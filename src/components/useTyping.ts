@@ -43,7 +43,9 @@ export function useTyping(): Typing {
         if (editable(e.target)) box = e.target;
       },
       onKey: (e: KeyboardEvent) => {
-        if (e.key === "Escape" || e.key === "Tab") left();
+        // Enter in an answer of your own is done with it (CardAsks.tsx SomethingElse).
+        const done = e.key === "Enter" && !e.shiftKey && !e.isComposing && e.target instanceof Element && e.target.matches(".rd-change-words");
+        if (e.key === "Escape" || e.key === "Tab" || done) left();
         else if (editable(e.target)) box = e.target;
       },
       onPointer: (e: Event) => {

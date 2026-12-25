@@ -1,0 +1,377 @@
+/* A card's question on Decisions' page (AskStage.tsx, InboxItem.tsx), and a
+   terminal's prompt the same way: the question, its why, its options. The
+   options are the only things with a surface of their own. */
+.ask-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.ask-stage.is-fwd {
+  animation: ask-fwd var(--t-view) var(--ease-smooth);
+}
+.ask-stage.is-back {
+  animation: ask-rev var(--t-view) var(--ease-smooth);
+}
+.stage-q,
+.inbox-item > .qa > .qa-prompt {
+  margin: 0;
+  color: var(--text);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.stage-q.is-long {
+  font-size: 25px;
+  line-height: 1.26;
+}
+.ask-q:focus {
+  outline: none;
+}
+.stage-q .rd-why {
+  display: block;
+  margin-top: 8px;
+}
+.stage-q .rd-why,
+.stage-why {
+  color: var(--muted);
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+.stage-why > * {
+  margin: 0;
+}
+.stage-name {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stage-note,
+.stage-also {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.stage-also > p {
+  margin: 0 0 6px;
+}
+/* Where you are among a card's questions. */
+.stage-steps-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stage-steps-row b {
+  color: var(--text);
+  font-weight: 500;
+}
+.stage-back {
+  width: 24px;
+  height: 24px;
+  margin-left: -6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+}
+.stage-back:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.stage-back:disabled {
+  display: none;
+}
+.stage-pips {
+  display: flex;
+  gap: 5px;
+  margin-left: auto;
+}
+.stage-pips > i {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 20%, transparent);
+}
+.stage-pips > i.is-done {
+  background: var(--accent);
+}
+.stage-pips > i.is-on {
+  background: var(--text);
+}
+/* The options: big enough to read across the room, the letter first. */
+.ask-stage > .rd-q {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.ask-stage .rd-picks,
+.inbox-item > .qa > .qa-choices {
+  display: grid;
+  gap: 8px;
+}
+.ask-stage .rd-pick,
+.inbox-item > .qa .qa-choice {
+  align-items: start;
+  gap: 14px;
+  width: 100%;
+  padding: 15px 18px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+  font-size: 16px;
+  text-align: left;
+}
+.ask-stage .rd-pick:hover:not(:disabled),
+.inbox-item > .qa .qa-choice:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text) 11%, transparent);
+}
+.ask-stage .rd-pick.is-default:not(.is-on, :hover) {
+  border-color: transparent;
+}
+.ask-stage .rd-pick.is-on,
+.ask-stage .rd-pick.is-on:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ask-stage .rd-pick-mark {
+  display: none;
+}
+.ask-stage .rd-pick-key,
+.inbox-item > .qa .qa-choice kbd {
+  display: grid;
+  order: -1;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  margin: -2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ask-stage .rd-pick {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.ask-stage .rd-pick.is-default:not(.is-on) .rd-pick-key {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--muted);
+}
+.ask-stage .rd-pick.is-on .rd-pick-key {
+  background: var(--accent);
+  color: var(--night);
+}
+.ask-stage .rd-pick-text {
+  gap: 3px;
+}
+.ask-stage .rd-pick-detail {
+  font-size: 14px;
+}
+.ask-stage .rd-pick.is-default .rd-pick-label::after {
+  content: "Recommended";
+  margin-left: 10px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+/* With pictures, each option is its picture, as large as the page allows. */
+.ask-stage .rd-picks.is-pictured {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 16px;
+}
+.ask-stage .rd-pick-cell {
+  gap: 0;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-content: stretch;
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  /* A pale picture on a pale page needs an edge. */
+  box-shadow: 0 0 0 1px var(--line);
+}
+.ask-stage .rd-pick-cell:has(.is-on) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.ask-stage .rd-pick-cell .rd-pick,
+.ask-stage .rd-pick-cell .rd-pick:is(:hover, .is-on, .is-on:hover):not(:disabled) {
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+}
+.ask-stage .rd-pick-cell .rd-pic {
+  display: grid;
+  order: -1;
+  place-items: center;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.ask-stage .rd-pick-cell .rd-pic img {
+  max-height: max(240px, calc(100vh - 530px));
+}
+.ask-stage .stage-steps-row ~ .rd-q .rd-pic img {
+  max-height: max(240px, calc(100vh - 560px));
+}
+.ask-stage .rd-pick-cell .rd-pick {
+  padding: 12px 16px 14px;
+}
+/* A terminal's prompt: what it asks first, then what it's about. */
+.inbox-item > .qa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+.inbox-item > .qa > .ask-steps {
+  order: -3;
+}
+.inbox-item > .qa > .qa-prompt {
+  order: -2;
+}
+.inbox-item > .qa > .qa-about {
+  order: -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15.5px;
+}
+/* The whole script is there to be read before a Yes. */
+.inbox-item > .qa > .rd-ask-detail {
+  max-height: min(38vh, 30em);
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--term);
+  font-size: 13.5px;
+}
+.inbox-item > .qa .qa-choice {
+  display: flex;
+  font-weight: 600;
+}
+.inbox-item > .qa .qa-reply input {
+  padding: 11px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  font-size: 14px;
+}
+/* The one line under it all: a note, and Send. */
+.inbox-compose {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+  padding-block: 8px 10px;
+  background: var(--panel);
+}
+.inbox-compose textarea {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: 11em;
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: none;
+}
+.inbox-compose textarea:focus-visible,
+.inbox-item > .qa .qa-reply input:focus-visible {
+  border-bottom-color: var(--accent);
+  outline: none;
+}
+.inbox-compose > .btn {
+  min-width: 92px;
+  height: 38px;
+  justify-content: center;
+  border-radius: 10px;
+  font-size: 14px;
+}
+/* All of a card's questions with your answers. */
+.stage-review {
+  display: grid;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.stage-review > li + li {
+  border-top: 1px solid var(--line);
+}
+.stage-review button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  width: 100%;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+}
+.stage-review button:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.stage-review-a {
+  color: var(--text);
+  font-weight: 600;
+}
+.stage-review-a.is-open {
+  color: var(--amber);
+  font-weight: 500;
+}
+.stage-report > summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 13px;
+}
+.stage-report-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 80ch;
+  padding-top: 12px;
+  font-size: 14px;
+}
+.inbox-item > .inbox-earlier {
+  padding: 0;
+  border: 0;
+}
+@container inbox (max-width: 640px) {
+  .stage-q,
+  .inbox-item > .qa > .qa-prompt {
+    font-size: 23px;
+  }
+  .stage-q.is-long {
+    font-size: 20px;
+  }
+}

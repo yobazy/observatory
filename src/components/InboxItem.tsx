@@ -2,17 +2,20 @@
 // and a box to answer in, or a choice a thread stopped on in its terminal.
 import { flushSync } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { answerable, besidePlace, firstPlace, nextPlace, type Place } from "../nebula/askSteps";
 import { flash, useAppState } from "../nebula/store";
 import { withSaid } from "../nebula/blockForm";
 import { underWay } from "../nebula/answerOut";
 import { keepWords, type Outgoing } from "../nebula/answerSend";
 import { DECLINE } from "../nebula/replyAnswers";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
-import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
+import { answerText, asksYou, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { backLines, draftStale, dropStale, outgoing, outgoingLate, recommendedFor, staleIn, unanswered, unansweredLine, unmarked, withDraft, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { withPreselect } from "../nebula/confirmPick";
 import type { Agent } from "../nebula/types";
-import { CardReply, Md, Where, toHtml } from "./reader";
+import { Where } from "./reader";
+import { BlockHomeContext } from "./blocks/context";
+import { AskStage, Report } from "./AskStage";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { SETTLE_MS } from "../nebula/decisionStep";
@@ -31,6 +34,12 @@ const focusChange = (card: HTMLElement | null, n: number, open: () => void) => {
   flushSync(open);
   card?.querySelector<HTMLElement>(`[data-ask="${n}"] .rd-change-words`)?.focus();
 };
+/** A pick is seen to land before the next question comes. */
+const SEEN_MS = 200;
+/** Just after, the same key pressed again was meant for the one before. */
+const AGAIN_MS = 450;
+
+const sendLabel = (n: number) => (n > 1 ? `Send ${n} answers` : "Send");
 
 /** Its thread moved on while you were typing: the card stays for your words. */
 function HeldNote({ agent }: { agent: Agent }) {
@@ -122,7 +131,7 @@ export function InboxItem({
   const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
   // A lead's questions are answered by letters only.
   const typed = oldWords ? { picks: {}, rest: draft } : typedAnswers(card, draft, !waiting.lead);
-  const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
+  const shown: Record<number, string> = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
   const backSaid = backLines(earlier, answer);
   // Answers to earlier replies keep a paragraph of their own, as in the Read view.
   const text = outgoing(earlier, { ...answer, picks });
@@ -139,6 +148,7 @@ export function InboxItem({
   const holdBack = (stale: number[]) => {
     onHeldBack(stale);
     setFlashKey((k) => k + 1);
+    if (several && asks.some((x) => x.n === stale[0])) goPlace(stale[0]);
     const which = stale.length === 1 ? `Decision ${stale[0]}` : `Decisions ${stale.join(", ")}`;
     flash(`${which} changed before your answer went. Here's the new version: pick again.`, 6000);
   };
@@ -175,10 +185,46 @@ export function InboxItem({
       if (!gone) release();
     }
   };
+  // One question at a time (askSteps.ts); another card of its thread's starts over.
+  const asks = useMemo(() => answerable(plain), [plain]);
+  const several = asks.length > 1;
+  const [spot, setSpot] = useState<{ n: number; at: Place; way: "" | "fwd" | "back" }>(() => ({ n: waiting.n, at: firstPlace(asks, shown), way: "" }));
+  const here = spot.n === waiting.n && (spot.at === "review" ? several : asks.some((x) => x.n === spot.at)) ? spot : { n: waiting.n, at: firstPlace(asks, shown), way: "fwd" as const };
+  if (here !== spot) setSpot(here);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const came = useRef(0);
+  const soon = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(soon.current), []);
+  const order = (p: Place) => (p === "review" ? Infinity : asks.findIndex((x) => x.n === p));
+  const goPlace = (at: Place) => {
+    window.clearTimeout(soon.current);
+    if (at === here.at) return;
+    // The keys were on something that goes: they're on the question that comes.
+    const had = !!heading.current?.parentElement?.contains(document.activeElement);
+    came.current = Date.now();
+    flushSync(() => setSpot({ n: waiting.n, at, way: order(at) > order(here.at) ? "fwd" : "back" }));
+    if (had) heading.current?.focus({ preventScroll: true });
+  };
+  /** On from a question once it has an answer, after a moment to see it. */
+  const goOn = (n: number, now: Record<number, string>) => {
+    if (!several) return;
+    window.clearTimeout(soon.current);
+    soon.current = window.setTimeout(() => goPlace(nextPlace(asks, now, n)), SEEN_MS);
+  };
+  // Until you've been through a card's questions, on to the next one; then Send.
+  const goesOn = several && here.at !== "review" && !draft.trim() && !out;
+  const forward = () => (goesOn && here.at !== "review" ? goPlace(nextPlace(asks, shown, here.at)) : void send());
+  const takeAll = (all: Record<number, string>) => {
+    setPicks(all);
+    if (several) goPlace(firstPlace(asks, { ...shown, ...all }));
+  };
   const pick = (n: number, letter: string) => {
+    // Taken back, it stays on this question.
+    window.clearTimeout(soon.current);
     const fromBox = Object.keys(typed.picks).length > 0;
     const base = fromBox ? { ...typed.picks, ...picks } : picks;
     onAnswer((a) => withPicks(fromBox ? withDraft(a, card, waiting.n, typed.rest) : a, card, waiting.n, { ...base, [n]: base[n] === letter ? "" : letter }));
+    if (base[n] !== letter && asks.find((x) => x.n === n)?.options.some((o) => o.letter === letter)) goOn(n, { ...shown, [n]: letter });
   };
   // A number, then a letter, picks that option: "2" "b". With one question
   // the letter alone does.
@@ -191,24 +237,33 @@ export function InboxItem({
   if (keys.focused)
     keys.handler.current = (e) => {
       const k = e.key;
-      const asks = card.asks.filter((a) => a.options.length);
+      if (Date.now() - came.current < AGAIN_MS && !/^\d$|^Arrow/.test(k) && chord === null) return true;
       if (k === "Enter") {
         // After a decision's number, Enter takes that decision's default;
-        // on a card not started yet, every default. Else it sends.
+        // on a card not started yet, every default. Else it goes on, or sends.
         const ask = chord !== null ? asks.find((a) => a.n === chord) : undefined;
         setChord(null);
+        const all = recommendedFor(card, { ...answer, picks });
         if (ask) {
           if (recommended[ask.n] && picks[ask.n] !== recommended[ask.n]) pick(ask.n, recommended[ask.n]);
-        } else if (!text && Object.keys(recommendedFor(card, { ...answer, picks })).length) setPicks(recommendedFor(card, { ...answer, picks }));
-        else void send();
+        } else if (!text && Object.keys(all).length) takeAll(all);
+        else forward();
+        return true;
+      }
+      if (k === "ArrowLeft" || k === "ArrowRight") {
+        const to = besidePlace(asks, here.at, k === "ArrowRight" ? 1 : -1);
+        if (to !== null) goPlace(to);
         return true;
       }
       if (/^[1-9]$/.test(k) && asks.some((a) => a.n === Number(k))) {
         setChord(Number(k));
+        goPlace(Number(k));
         return true;
       }
       if (e.metaKey || !/^[a-z]$/i.test(k)) return false;
-      const alone = asks.length === 1 && !asks[0].options.some((o) => ACTION_KEYS.has(o.letter)) ? asks[0] : undefined;
+      // The question on screen takes a letter alone, unless that would hide an action's.
+      const up = asks.find((a) => a.n === here.at);
+      const alone = up && !up.options.some((o) => ACTION_KEYS.has(o.letter)) ? up : undefined;
       const ask = chord !== null ? asks.find((a) => a.n === chord) : alone;
       const chorded = chord !== null;
       setChord(null);
@@ -216,14 +271,15 @@ export function InboxItem({
         pick(ask.n, k.toUpperCase());
         return true;
       }
-      if (ask && k === "n") {
+      if (ask?.options.length && k === "n") {
+        window.clearTimeout(soon.current);
         // Not over words already there.
         focusChange(self.current, ask.n, () => (!picks[ask.n] || ask.options.some((o) => o.letter === picks[ask.n])) && pick(ask.n, DECLINE));
         return true;
       }
       // A letter after a number was meant for that decision, not an action.
       if (chorded) return true;
-      if (k === "r" && Object.keys(recommended).length) setPicks(recommended);
+      if (k === "r" && Object.keys(recommended).length) takeAll(recommended);
       else if (k === "e") box.current?.focus();
       else if (k === "o") openByKey(waiting);
       else if (k === "l") keys.laterButton.current?.click();
@@ -245,9 +301,57 @@ export function InboxItem({
       <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} />
       {keys.held && <HeldNote agent={agent} />}
       {out && <NotThere out={out} onOpen={() => openWaiting(waiting)} />}
-      {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, thread: `${agent.id}:${agent.session_id}`, root, prUrl: null, turnEndedAt: null }}>
-        <CardReply home={{ id: `${agent.id}:${agent.session_id}:${waiting.n}`, said: null, box: draft, put: (b) => onAnswer((a) => withDraft(a, card, waiting.n, withSaid(a.draft, b))) }} card={plain} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
+        <BlockHomeContext.Provider value={{ id: `${agent.id}:${agent.session_id}:${waiting.n}`, from: agent.id, live: true, asks: card.asks, picks: shown, pick, said: null, box: draft, put: (b) => onAnswer((a) => withDraft(a, card, waiting.n, withSaid(a.draft, b))) }}>
+          <AskStage key={`${waiting.n}:${here.at}`} card={plain} from={agent.id} asks={asks} at={here.at} way={here.way} picks={shown} onPick={pick} onConfirm={forward} onKept={(n) => goOn(n, shown)} onPlace={goPlace} changed={changed} flashKey={flashKey} heading={heading} />
+          {latestLeft && (
+            <p className="inbox-hint" role="status">
+              This answers the earlier replies only. Its latest decisions above go unanswered.
+            </p>
+          )}
+          <div className="inbox-compose">
+            {oldWords && (
+              <p className="inbox-left is-old" role="status">
+                {answer.wrote?.question ? `You wrote this for an earlier question: “${answer.wrote.question}”` : "You wrote this for an earlier reply"}
+              </p>
+            )}
+            {!oldWords && !goesOn && left.length > 0 && (
+              <p className="inbox-left" role="status">
+                {unansweredLine(left)}
+              </p>
+            )}
+            <textarea
+              ref={box}
+              rows={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={ghost ? (several ? "Write back, or Tab for what it recommends" : `Write back, or Tab for ${ghost.replace(/^\d+ /, "")}`) : "Add a note"}
+              aria-label={`Reply to ${agent.name}`}
+              onKeyDown={(e) => {
+                if (e.key === "Tab" && !e.shiftKey && ghost) {
+                  e.preventDefault();
+                  takeAll(recommended);
+                } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  if (e.shiftKey) onSendAll();
+                  else void send();
+                }
+              }}
+            />
+            {goesOn && here.at !== "review" ? (
+              <button className={`btn${shown[here.at] ? " btn-primary" : ""}`} onClick={forward} title={shown[here.at] ? "On to the next question (↵)" : "Leave this one for now (→)"}>
+                {shown[here.at] ? "Next" : "Skip"}
+              </button>
+            ) : (
+              <button className="btn btn-primary" disabled={!text || (!!out && (underWay(out.phase) || out.phase === "queued"))} onClick={() => void send()}>
+                {!out ? (several && here.at === "review" ? sendLabel(asks.filter((x) => shown[x.n]).length) : "Send") : underWay(out.phase) ? "Sending…" : out.phase === "queued" ? "Queued" : "Send again"}
+              </button>
+            )}
+          </div>
+          <Report card={plain} from={agent.id}>
+            {asked && <Asked text={asked} />}
+          </Report>
+        </BlockHomeContext.Provider>
       </Where.Provider>
       {earlier.length > 0 && (
         <EarlierDecisions
@@ -268,49 +372,6 @@ export function InboxItem({
           }}
         />
       )}
-      {latestLeft && (
-        <p className="inbox-hint" role="status">
-          This answers the earlier replies only. Its latest decisions above go unanswered.
-        </p>
-      )}
-      {keys.focused && chord !== null && (
-        <p className="inbox-hint inbox-chord" role="status">
-          Decision {chord}: now its letter
-        </p>
-      )}
-      <div className="inbox-compose">
-        {oldWords && (
-          <p className="inbox-left is-old" role="status">
-            {answer.wrote?.question ? `You wrote this for an earlier question: “${answer.wrote.question}”` : "You wrote this for an earlier reply"}
-          </p>
-        )}
-        {!oldWords && left.length > 0 && (
-          <p className="inbox-left" role="status">
-            {unansweredLine(left)}
-          </p>
-        )}
-        <textarea
-          ref={box}
-          rows={1}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={ghost ? `${ghost}    Tab to use it` : `Reply to ${agent.name}`}
-          aria-label={`Reply to ${agent.name}`}
-          onKeyDown={(e) => {
-            if (e.key === "Tab" && !e.shiftKey && ghost) {
-              e.preventDefault();
-              setPicks(recommended);
-            } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              if (e.shiftKey) onSendAll();
-              else void send();
-            }
-          }}
-        />
-        <button className="btn btn-primary" disabled={!text || (!!out && (underWay(out.phase) || out.phase === "queued"))} onClick={() => void send()}>
-          {!out ? "Send" : underWay(out.phase) ? "Sending…" : out.phase === "queued" ? "Queued" : "Send again"}
-        </button>
-      </div>
     </article>
   );
 }
@@ -362,17 +423,14 @@ export function PromptItem({
       onMouseDown={onFocus}
     >
       <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} />
-      {asked && <Asked text={asked} />}
-      {said && card && (
+      <QuickAnswer agent={agent} onOpen={() => openWaiting(waiting)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} instead onLost={(words) => keepWords(agent.id, words)} />
+      {card && (
         <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
-          {isCard(card) && card.headline ? (
-            <p className="inbox-said" dangerouslySetInnerHTML={{ __html: toHtml(card.headline, true) }} />
-          ) : (
-            <Md className="inbox-said" text={said} />
-          )}
+          <Report card={card} from={agent.id} prompt>
+            {asked && <Asked text={asked} />}
+          </Report>
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openWaiting(waiting)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} instead onLost={(words) => keepWords(agent.id, words)} />
     </article>
   );
 }

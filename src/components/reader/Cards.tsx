@@ -7,21 +7,19 @@ import { reveal } from "../../nebula/reveal";
 import { untilText } from "../../nebula/checkin";
 import { beforeAfter, imagesIn } from "../../nebula/replyImages";
 import { optionText } from "../../nebula/askOptions";
-import { optionPictures } from "../../nebula/optionPictures";
 import { isCard, readCard, suggested, type Card, type Chip } from "../../nebula/replycard";
 import { withBefore, withRevisions } from "../../nebula/askVersions";
-import { withoutPicks } from "../../nebula/replyPicks";
 import { markReasons } from "../../nebula/needsYouWhy";
 import { canConfirm } from "../../nebula/confirmPick";
 import type { Entry } from "../../nebula/transcript";
 import { reducedMotion } from "../ReaderArrival";
 import { AskRow, SupersededAsk } from "../CardAsks";
-import { Md, openLink, toHtml } from "./Md";
+import { openLink, toHtml } from "./Md";
 import { BlockHomeContext, type BlockHome } from "../blocks/context";
-import { BlockView, ReplyMd } from "../blocks/ReplyMd";
+import { ReplyMd } from "../blocks/ReplyMd";
 import { askingIn, heldIn, heldText } from "../../nebula/blockHeld";
 import { formSaid } from "../../nebula/blockForm";
-import { partsOf, shotsIn } from "../../nebula/replyBlocks";
+import { shotsIn } from "../../nebula/replyBlocks";
 import { Pictures, Videos } from "./Media";
 
 /** How the reply closes: safe to close, with the button that does it while
@@ -111,8 +109,6 @@ interface CardReplyProps {
   /** What git says is left to ship, offered beside a verdict that keeps the
    *  thread open: Commit & push, Push or Resolve. */
   ship?: Ship | null;
-  /** Just the headline, status and decisions, as Decisions lists it. */
-  compact?: boolean;
   from: string;
   live: boolean;
   /** The picks are what you answered with, not taps waiting to be sent. */
@@ -141,7 +137,7 @@ interface CardReplyProps {
 /** A reply written as a card: headline, status, pictures, decisions to tap,
  *  and details folded away. Decisions only take taps on the latest reply. */
 export function CardReply(props: CardReplyProps) {
-  const { card, from, live, sent, picks, answered, onPick, home, compact } = props;
+  const { card, from, live, sent, picks, answered, onPick, home } = props;
   const asks = card.asks;
   // One you've answered takes no more picks, as its rows don't.
   const pick = (n: number, letter: string) => !answered?.[n] && onPick(n, letter);
@@ -150,7 +146,7 @@ export function CardReply(props: CardReplyProps) {
   const asking = useMemo(() => askingIn(card), [card]);
   const forms = asking.filter((p) => p.block.kind === "form" && !formSaid(p.block, said)).length;
   const open = live && !sent && asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]);
-  const sendAll = live && !sent && forms > (open ? 0 : 1) && send && !compact ? () => send(heldText(asking, (raw) => heldIn(id, raw), `${said ?? ""}\n\n${box}`, true)) : undefined;
+  const sendAll = live && !sent && forms > (open ? 0 : 1) && send ? () => send(heldText(asking, (raw) => heldIn(id, raw), `${said ?? ""}\n\n${box}`, true)) : undefined;
   return (
     <BlockHomeContext.Provider value={{ id, from, live: live && !sent, asks, picks: { ...picks, ...answered }, pick, said, send, put: home?.put, box, sendAll }}>
       <CardParts {...props} />
@@ -162,7 +158,6 @@ function CardParts({
   card,
   pair,
   ship = null,
-  compact = false,
   from,
   live,
   sent,
@@ -178,22 +173,16 @@ function CardParts({
   changed,
   flashKey,
 }: CardReplyProps) {
-  // Decisions marks its picks on the options themselves.
-  const note = useMemo(() => (compact ? withoutPicks(card) : card.asksNote), [card, compact]);
   const headline = useMemo(() => (card.headline ? toHtml(card.headline, true) : ""), [card.headline]);
   const home = useContext(BlockHomeContext);
   const { sendAll } = home;
   // The option each decision's reply marks as its pick, offered first.
   const defaults = useMemo(() => suggested(card), [card]);
-  // In Decisions, one named on a line of its own ("B: `b.png`") too.
-  const byOption = useMemo(() => (compact ? card.asks.map((a) => (a.superseded ? {} : optionPictures(card, a))) : null), [card, compact]);
   // An option's own pictures are by the option (CardAsks.tsx), not up here.
   const pictures = useMemo(() => {
-    const theirs = new Set([...shotsIn(`${card.body}\n\n${card.asksNote}\n\n${card.details ?? ""}`), ...card.asks.flatMap((a) => (a.superseded ? [] : a.options.flatMap((o) => imagesIn(optionText(o))))), ...(byOption ?? []).flatMap((by) => Object.values(by).flat())]);
+    const theirs = new Set([...shotsIn(`${card.body}\n\n${card.asksNote}\n\n${card.details ?? ""}`), ...card.asks.flatMap((a) => (a.superseded ? [] : a.options.flatMap((o) => imagesIn(optionText(o)))))]);
     return card.images.filter((p) => !theirs.has(p));
-  }, [card, byOption]);
-  // Decisions shows the comparisons its decisions are about, not folded away.
-  const compares = useMemo(() => (compact ? partsOf(card.body).flatMap((p) => ("block" in p && p.block.kind === "compare" && card.asks.some((a) => p.block.kind === "compare" && a.n === p.block.ask) ? [p] : [])) : []), [card, compact]);
+  }, [card]);
   return (
     <article className="rd-card" data-thread={from}>
       {headline && <h3 className="rd-head" dangerouslySetInnerHTML={{ __html: headline }} onClick={openLink} />}
@@ -206,19 +195,14 @@ function CardParts({
           ))}
         </div>
       )}
-      {/* Small in Decisions' list, but there: what it looks like is often what decides it. */}
-      <Pictures paths={pictures} from={from} pair={pair} small={compact} />
-      {!compact && <Videos paths={card.videos} from={from} />}
-      {!compact && card.body && <ReplyMd text={card.body} />}
-      {compact && <More card={card} from={from} />}
-      {compares.map((p) => (
-        <BlockView key={`${home.id} ${p.raw}`} block={p.block} raw={p.raw} />
-      ))}
+      <Pictures paths={pictures} from={from} pair={pair} />
+      <Videos paths={card.videos} from={from} />
+      {card.body && <ReplyMd text={card.body} />}
       {/* Needs you without numbered decisions still says what to do: a command to run, a file to look at. */}
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
           <h4>Needs you</h4>
-          {card.asks.map((a, i) =>
+          {card.asks.map((a) =>
             a.superseded ? (
               <SupersededAsk key={a.n} ask={a} said={sent ? (picks[a.n] ?? "") : ""} />
             ) : (
@@ -229,8 +213,6 @@ function CardParts({
                 changed={!!changed?.includes(a.n)}
                 live={live && !answered?.[a.n]}
                 sent={sent || !!answered?.[a.n]}
-                roving={!compact}
-                pictures={byOption?.[i]}
                 pick={answered?.[a.n] ?? picks[a.n] ?? ""}
                 onPick={onPick}
                 was={given?.[a.n]}
@@ -241,9 +223,9 @@ function CardParts({
               />
             ),
           )}
-          {note && <ReplyMd text={markReasons(note)} />}
-          {/* One Confirm for the card, off until something's picked. Decisions has its Send for it. */}
-          {(sendAll || (onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]))) && (
+          {card.asksNote && <ReplyMd text={markReasons(card.asksNote)} />}
+          {/* One Confirm for the card, off until something's picked. */}
+          {(sendAll || (onConfirm && live && !sent && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]))) && (
             <div className="rd-confirm-row">
               <button
                 className="btn btn-primary btn-sm rd-confirm"
@@ -257,7 +239,7 @@ function CardParts({
           )}
         </section>
       )}
-      {!compact && card.details && (
+      {card.details && (
         <details className="rd-fold">
           <summary>Details</summary>
           <ReplyMd text={card.details} />
@@ -269,39 +251,6 @@ function CardParts({
 }
 
 export type Ship = { label: string; title: string; run: () => void };
-
-/** The rest of a compact card, folded: what was done and why, its
- *  videos and Details, for when the headline isn't enough to decide on.
- *  Nothing in it loads until it's opened. */
-function More({ card, from }: { card: Card; from: string }) {
-  const [open, setOpen] = useState(false);
-  const videos = card.videos.length;
-  const what = [
-    card.body && "what it did",
-    videos && (videos === 1 ? "1 video" : `${videos} videos`),
-    card.details && "Details",
-  ].filter(Boolean);
-  if (!what.length) return null;
-  // Its opening words, unfolded, when they're prose: often what decides it.
-  const lead = card.body.trim().split(/\n\s*\n/)[0];
-  // Not one that leads into what's folded ("…like this:").
-  const prose = !!lead && !/^(```|~~~|\||[-*+] |\d+\. |#|>|!\[|<)/.test(lead) && !/:\s*$/.test(lead);
-  return (
-    <>
-      {prose && !open && <Md className="rd-lead" text={lead} />}
-      <details className="rd-fold rd-more" onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>More: {what.join(", ")}</summary>
-        {open && (
-          <>
-            <Videos paths={card.videos} from={from} />
-            {card.body && <ReplyMd text={card.body} />}
-            {card.details && <ReplyMd text={card.details} />}
-          </>
-        )}
-      </details>
-    </>
-  );
-}
 
 /** Fades a reply in word by word when `on`, as a streamed one would. It's
  *  held hidden from the first paint, then split into words once the

@@ -47,9 +47,6 @@ export function InboxRail({
   onChosen,
   recommendable,
   onPickRecommended,
-  ready,
-  sendingAll,
-  onSendAll,
 }: {
   rail: RefObject<HTMLElement | null>;
   /** The cards in the list and those put off, leaving ones left out, in order. */
@@ -65,9 +62,6 @@ export function InboxRail({
   onChosen: () => void;
   recommendable: number;
   onPickRecommended: () => void;
-  ready: number;
-  sendingAll: boolean;
-  onSendAll: () => void;
 }) {
   const state = useAppState();
   const done = useResolved();
@@ -83,9 +77,8 @@ export function InboxRail({
   return (
     <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
       <ListMotion attr="key" />
-      {(recommendable > 0 || ready > 1 || sendingAll) && (
+      {recommendable > 0 && (
         <div className="inbox-rail-actions">
-          {recommendable > 0 && (
             <button
               className="btn btn-sm"
               onClick={onPickRecommended}
@@ -93,13 +86,6 @@ export function InboxRail({
             >
               Pick recommended · {recommendable}
             </button>
-          )}
-          {/* One answer goes with its card's Send. */}
-          {(ready > 1 || sendingAll) && (
-            <button className="btn btn-sm" disabled={sendingAll} onClick={onSendAll} title="Send every card's answer at once (⇧↵), after a look at what each says">
-              {sendingAll ? "Sending…" : `Send ${ready} answers`}
-            </button>
-          )}
         </div>
       )}
       {open.length > 0 && (

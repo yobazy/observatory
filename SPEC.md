@@ -3054,11 +3054,14 @@ As a user, I want to see the options side by side and turn them all down in my o
 Notes:
 - A picture belongs to an option only when the reply says so (`optionPictures.ts`). A click enlarges it in place, and it can be picked from there.
 - "Something else…" is the one way to answer with none of the options. "Change it, then ask me again" approves nothing (`turnDown.ts`); "Go ahead with this" is an answer of your own.
-- Opening Decisions hides the project list; the rail stays. ⌘B or its button shows the list there, and leaving puts it back as it was (`useListHidden.ts`). In a narrow window Decisions' own list folds into a strip.
+- Opening Decisions hides the project list; the rail stays. ⌘B or its button shows the list there, and leaving puts it back as it was (`useListHidden.ts`).
+- One question has the middle of the page: who asks, the question, a line or two of why, its options, and one Send. What the thread reported is folded under it. The list is a strip in the band with a mark for each card left, and its count opens the whole of it.
+- A card with several questions shows them one at a time (`askSteps.ts`), then all of them with your answers before they go together. An answer goes on by itself.
 
 Acceptance criteria:
 - Given options with a picture each, then they're side by side, and a picture two options claim is nobody's (unit test).
 - Given "Something else…", then what's sent says nothing is approved, or is my own words, and Cancel goes back (browser test).
+- Given a card with several questions, when I answer or skip one, then the next without an answer comes, and after the last the look over them all (unit test).
 - Given a project list shown or hidden, when I open and leave Decisions, then it's as it was (preview).
 
 Status: in review

@@ -13,16 +13,16 @@ import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decision
 import { suggested, type Card } from "../nebula/replycard";
 import { useOverlayKeys } from "./Overlay";
 import { InboxItem, PromptItem } from "./InboxItem";
-import { NO_ANSWER, draftStale, keepWritten, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
-import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
+import { NO_ANSWER, draftStale, firstQuestion, keepWritten, outgoing, recommendedFor, staleIn, standing, unanswered, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { ForkGlyph, InboxDone, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
-import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
 import { OpenCard, stepIn, strayKey, waitingLine, withHeld } from "../nebula/decisionStep";
 import { modalOpen } from "../nebula/reducedMotion";
 import type { KeyHandler, Keys } from "./InboxHead";
 import { InboxStrip } from "./InboxStrip";
 import { InboxRail, keyOf, projectLine } from "./InboxRail";
+import "./decisionsPage.css";
 import { Moving } from "./InboxMoving";
 import { editable, typingIn, useTyping } from "./useTyping";
 import { SendAllDialog } from "./SendAllDialog";
@@ -36,10 +36,10 @@ const opened = new OpenCard();
 const sameBox = (a: Waiting, b: Waiting) => a.agent.id === b.agent.id && !a.prompt && !b.prompt;
 
 /** Decisions (⌥⌘J): every thread whose latest reply asks you to decide
- *  something, to answer one after another without opening each. The queue
- *  sits on the left, one line a thread; the card it's on fills the right.
- *  What you pick on a card stays while you move between them, so several
- *  can be answered and sent together. */
+ *  something, to answer one after another without opening each. One question
+ *  has the page; how many are left is a slim strip in its band, and the whole
+ *  list opens from there. What you pick on a card stays while you move
+ *  between them, so several can be answered and sent together. */
 export function InboxView() {
   const state = useAppState();
   const title = useRef<HTMLHeadingElement>(null);
@@ -96,8 +96,11 @@ export function InboxView() {
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
   // The card keys go to: the one on screen, till it leaves or you move on.
   useState(() => opened.back());
+  // One put off comes up only when you go to it: with nothing else left, you're done.
+  const [atLater, setAtLater] = useState<string | null>(null);
   const goTo = (k: string, waitFrom?: number) => {
     if (k === focus) return;
+    setAtLater(putOff.some((w) => keyOf(w) === k) ? k : null);
     isHeld.current = false;
     hold.current = null;
     opened.goTo(k, waitFrom);
@@ -106,8 +109,13 @@ export function InboxView() {
   // Later cards come last, and can have the keys too.
   const live = [...list, ...putOff].filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)));
   // Where it stands in the list's order, for "3 of 9 ‹ ›" and j/k.
-  const step = found === null ? stepIn([], null, 0) : opened.in(live.map(keyOf), Date.now(), live.filter((w) => !isOff(w)).length);
+  const openNow = live.filter((w) => !isOff(w)).length;
+  const finished = found !== null && !openNow && !(atLater && live.some((w) => keyOf(w) === atLater));
+  const step = found === null || finished ? stepIn([], null, 0) : opened.in(live.map(keyOf), Date.now(), openNow);
   const focus = step.key;
+  // Which way the next one comes in: from the right as you go on, or answer.
+  const last = useRef<{ key: string | null; at: number; way: "" | "fwd" | "back" | "after" }>({ key: null, at: 0, way: "" });
+  if (focus !== last.current.key) last.current = { key: focus, at: step.at, way: last.current.key === null ? last.current.way : step.at < last.current.at && step.at >= 0 ? "back" : leaving.length ? "after" : "fwd" };
   const openAt = all.findIndex((w) => keyOf(w) === focus);
   was.current = openAt >= 0 ? { card: all[openAt], at: openAt } : null;
   const typing = useTyping();
@@ -188,7 +196,7 @@ export function InboxView() {
       run: () => setAnswers((s) => takeBack(s, made, before)),
     });
   };
-  // In a narrow window the list opens over the card from a strip (InboxStrip.tsx).
+  // The list opens over the page from its count (InboxStrip.tsx).
   const [listOpen, setListOpen] = useState(false);
   const [sendingAll, setSendingAll] = useState(false);
   // An answer goes only to the version of each decision you picked on: the
@@ -301,9 +309,6 @@ export function InboxView() {
     later: later.until(keyOf(w)),
     back: later.back(keyOf(w)),
     laterButton: keyOf(w) === focus ? laterButton : noButton,
-    step: keyOf(w) === focus ? step : null,
-    // Its button goes with its card, so a second Enter would land on the page.
-    onStep: (k) => moveTo(k, Date.now()),
     onLater: (until) => {
       if (!until) return bringBack(keyOf(w));
       putOffTo(keyOf(w), until, w.agent.name);
@@ -324,26 +329,39 @@ export function InboxView() {
             <PanelGlyph />
           </button>
         )}
-        <div data-tauri-drag-region className="inbox-title">
-          <h1 id="inbox-title" ref={title} tabIndex={-1}>Decisions</h1>
-          <p className="usage-sub">
-            {found === null
-              ? "Reading your threads…"
-              : shown.length
-                ? waitingLine(shown.length, shown.filter((w) => w.prompt).length, putOff.length)
-                : "No thread is waiting on you."}
-          </p>
-        </div>
+        <h1 id="inbox-title" className="inbox-title" ref={title} tabIndex={-1} data-tauri-drag-region>
+          Decisions
+        </h1>
+        {load.phase === "content" && live.length > 0 && !finished && (
+          <InboxStrip
+            step={step}
+            marks={live.map((w) => {
+              const k = keyOf(w);
+              const out = outOf(w.agent.id);
+              return { key: k, title: `${w.agent.name}: ${firstQuestion(w.card)?.text ?? "a prompt in its terminal"}`, is: out?.key === k && (out.phase === "failed" || out.phase === "unknown") ? "lost" : ready.some((r) => keyOf(r.w) === k) ? "ready" : "" };
+            })}
+            open={listOpen}
+            onOpen={setListOpen}
+            // A button pressed twice shouldn't answer the card it brought up.
+            onGo={(k, stepped) => moveTo(k, stepped ? Date.now() : undefined)}
+            title={waitingLine(shown.length, shown.filter((w) => w.prompt).length, putOff.length)}
+          />
+        )}
         <div className="usage-controls">
-          {live.length > 0 && <InboxKeys />}
+          {(ready.length > 1 || sendingAll) && (
+            <button className="btn" disabled={sendingAll} onClick={askSendAll} title="Send every card's answer at once (⇧↵), after a look at what each says">
+              {sendingAll ? "Sending…" : `Send ${ready.length} answers`}
+            </button>
+          )}
+          {live.length > 0 && !finished && <InboxKeys />}
           <button className="btn" onClick={() => setState({ view: "sessions" })}>
             Done
           </button>
         </div>
       </header>
       <div className={`usage-body inbox-body${listOpen ? " is-list-open" : ""}`} aria-busy={load.phase !== "content" || undefined}>
-        {load.phase !== "content" && <div className="inbox-rail"><Pending phase={load.phase} rows={5} /></div>}
-        {load.phase === "content" && live.length > 0 && <InboxStrip step={step} open={listOpen} onOpen={setListOpen} />}
+        {load.phase !== "content" && <div className="inbox-pending"><Pending phase={load.phase} rows={5} /></div>}
+        {listOpen && <div className="inbox-shade" onMouseDown={() => setListOpen(false)} />}
         {load.phase === "content" && (
           <InboxRail
             rail={rail}
@@ -357,14 +375,9 @@ export function InboxView() {
             onChosen={() => setListOpen(false)}
             recommendable={recommendable.length}
             onPickRecommended={pickRecommended}
-            ready={ready.length}
-            sendingAll={sendingAll}
-            onSendAll={askSendAll}
           />
         )}
-        <div className="inbox-pane" ref={pane}>
-          <Moving waiting={found} />
-          <ListMotion attr="key" exit={false} highlight={false} />
+        <div className="inbox-pane" ref={pane} data-way={last.current.way || undefined}>
           {inPane.map((w) => {
             const k = keyOf(w);
             const isLeaving = leaving.some((l) => keyOf(l.w) === k);
@@ -420,8 +433,11 @@ export function InboxView() {
               />
             );
           })}
-          {found !== null && !live.length && <InboxEmpty />}
+          {found !== null && finished && !inPane.length && (
+            <InboxDone later={putOff.length} next={putOff.map((w) => later.until(keyOf(w))!).sort()[0]} onLater={() => putOff[0] && goTo(keyOf(putOff[0]))} />
+          )}
         </div>
+        {found !== null && <Moving waiting={found} />}
       </div>
       {listed && (
         <SendAllDialog

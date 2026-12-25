@@ -82,8 +82,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   projects. `⌘J` cycles through them, and you get a macOS notification and a dock badge. A
   permission prompt's choices show as buttons above the terminal, so you can answer without
   reaching for the keyboard. **Decisions** (`⌥⌘J`) lists every open question in one place:
-  a queue on the left, one card at a time on the right. Your picks stay as you move between
-  cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
+  one question at a time in the middle of the page, with its options. The strip at the top shows how
+  many are left and jumps to any; its count opens the whole list. A card with several questions goes
+  through them (`←` `→`), then shows all your answers before they go together. What the thread reported
+  is folded under the question. Your picks stay as you move between cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, with an Undo, and
   **Send** (`⇧↵`) answers them all at once, after listing what each thread is about to be told; untick
   one to leave it. `↵` on a card you haven't started picks its defaults (after a
   decision's number, just that one's). A project's lead is there too, as one card of the questions
@@ -411,7 +413,7 @@ search, ⌘K and the phone.
   reply names one by its path in backticks (spaces and all, `~/`, or from the checkout), as a bare
   absolute path, or as a Markdown image. Click a picture to step through the gallery. An option
   that names a picture shows it under itself, with the options side by side, so you can pick by
-  looking; Decisions shows a reply's pictures small. Hover a public link for a preview card.
+  looking; Decisions gives an option's picture the room there is. Hover a public link for a preview card.
 - **Links** open in your browser, and dev servers in a tab here. Settings › Reading & previews ›
   **Open web links** sends every link to a tab here instead. ⌥-click opens one in the other place,
   and right-click offers both, **Copy link** and **Always open web links here**. In a terminal a

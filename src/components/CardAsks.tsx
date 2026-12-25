@@ -22,8 +22,7 @@ import { useShowable } from "./ReaderAttach";
 
 /** A question, its why muted, any command fenced under it as its own
  *  block, and a marker after it ("revised"). */
-export function AskText({ n, text: all, aside, tag }: { n: number; text: string; /** The end of `text` that's its why, drawn under it. */ aside?: string; tag?: ReactNode }) {
-  const text = aside && all.endsWith(aside) ? all.slice(0, -aside.length).trimEnd() : all;
+export function AskText({ n, text, tag }: { n: number; text: string; tag?: ReactNode }) {
   const at = text.search(/^(```|~~~)/m);
   const lead = at < 0 ? text : text.slice(0, at);
   const line = <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${withReason(lead)}`, true) }} />;
@@ -36,7 +35,6 @@ export function AskText({ n, text: all, aside, tag }: { n: number; text: string;
       ) : (
         line
       )}
-      {text !== all && <span className="rd-q-aside" dangerouslySetInnerHTML={{ __html: toHtml(aside!, true) }} />}
       {at >= 0 && <ReplyMd className="rd-q-more" text={text.slice(at)} />}
     </>
   );
@@ -59,6 +57,8 @@ export function AskRow({
   was,
   bare = false,
   roving = true,
+  staged = false,
+  onKept,
   pictures,
   from,
 }: {
@@ -80,6 +80,10 @@ export function AskRow({
   /** One Tab stop for its options, and the arrows between them. Not in
    *  Decisions, where the arrows move between its cards. */
   roving?: boolean;
+  /** Its question stands over it, and Enter is the page's (AskStage.tsx). */
+  staged?: boolean;
+  /** Enter in an answer of your own there: done with this question. */
+  onKept?: (n: number) => void;
   /** In Decisions: each option's pictures by its letter (optionPictures.ts),
    *  and one "Something else" for an answer of your own. */
   pictures?: Record<string, string[]>;
@@ -101,7 +105,7 @@ export function AskRow({
   const declined = change !== null;
   const inDecisions = !!pictures && live && a.options.length > 0;
   const written = !declined && !a.options.some((o) => o.letter === pick) ? pick : "";
-  const takesEnter = !bare && live && !!def && a.options.length > 0;
+  const takesEnter = !bare && !staged && live && !!def && a.options.length > 0;
   /** The option a click began on: a second one lands on another if the page moved. */
   const pressed = useRef("");
   // Picking is a radio's: the picked one stays picked.
@@ -147,11 +151,10 @@ export function AskRow({
         if (next instanceof HTMLElement) next.focus();
       }}
     >
-      {!bare && (
+      {!bare && !staged && (
         <AskText
           n={a.n}
           text={a.text}
-          aside={pictures && a.aside}
           tag={a.revised ? <span className="rd-q-tag is-revised" title="An earlier reply asked this too. This is its newest version.">revised</span> : undefined}
         />
       )}
@@ -167,7 +170,7 @@ export function AskRow({
       )}
       {big}
       {a.options.length > 0 && (
-        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`} onKeyDown={arrows}>
+        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare || staged ? a.text : `Decision ${a.n}`} onKeyDown={arrows}>
           {a.options.map((o, i) => {
             const on = pick === o.letter;
             const pics = shown.filter((p) => named[i].includes(p.path));
@@ -231,7 +234,7 @@ export function AskRow({
           })}
         </div>
       )}
-      {inDecisions && <SomethingElse n={a.n} pick={pick} change={change} written={written} onSet={(v) => onPick(a.n, v)} />}
+      {inDecisions && <SomethingElse n={a.n} pick={pick} change={change} written={written} onSet={(v) => onPick(a.n, v)} onKept={() => onKept?.(a.n)} />}
       {!inDecisions && (a.options.length > 0 || a.own) && (live || written || declined) && (
         <span className="rd-opts">
           {(live || written) && <OtherAnswer value={written} was={was && was.length > 1 && turnedDown(was) === null ? was : undefined} live={live} sent={sent} label={a.own ? "Write an answer…" : undefined} onSet={(v) => onPick(a.n, v)} />}
@@ -272,7 +275,7 @@ const plainLabel = (s: string) => withoutImages(s).replace(/(\*\*|__|`)/g, "").t
  *  write on, and whether that's to change and ask you again, which approves
  *  nothing, or your answer, to go ahead with. Left empty, it turns them all
  *  down. Enter keeps it and gives the keys back to the card, where Enter sends. */
-function SomethingElse({ n, pick, change, written, onSet }: { n: number; pick: string; change: string | null; written: string; onSet: (v: string) => void }) {
+function SomethingElse({ n, pick, change, written, onSet, onKept }: { n: number; pick: string; change: string | null; written: string; onSet: (v: string) => void; onKept: () => void }) {
   const open = !!written || change !== null;
   const [mine, setMine] = useState(!!written);
   const [text, setText] = useState(change ?? written);
@@ -310,6 +313,7 @@ function SomethingElse({ n, pick, change, written, onSet }: { n: number; pick: s
           e.preventDefault();
           e.stopPropagation();
           e.currentTarget.blur();
+          if (e.key === "Enter") onKept();
         }}
       />
       <span className="rd-else-how" role="group" aria-label={`Decision ${n}: what happens next`}>

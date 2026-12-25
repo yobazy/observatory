@@ -20,7 +20,7 @@ function askOf(q: DeskQuestion, n: number): Ask {
   const wait = q.wait ? ` Until you answer, ${/[.!?]$/.test(q.wait) ? q.wait : `${q.wait}.`}` : "";
   const why = q.why ? ` ${/[.!?]$/.test(q.why) ? q.why : `${q.why}.`}` : "";
   const aside = `${why}${wait}`.trim();
-  return { n, text: `${name}${q.text}${why}${wait}`, ...(aside ? { aside } : {}), options: q.options.map((o) => ({ ...o, bold: o.letter === q.pick })), ...(q.options.length ? {} : { own: true }) };
+  return { n, text: `${name}${q.text}${why}${wait}`, ...(aside ? { aside } : {}), ...(name ? { name: q.name } : {}), options: q.options.map((o) => ({ ...o, bold: o.letter === q.pick })), ...(q.options.length ? {} : { own: true }) };
 }
 
 /** A number for these questions as they're worded: another when one is

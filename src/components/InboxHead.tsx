@@ -1,6 +1,5 @@
 // The head of a card in Decisions (Inbox.tsx): the thread's name, where it
-// is, how long it has waited, Later and Open thread, and on the open card
-// "3 of 9 ‹ ›" to step through the list without it (decisionStep.ts).
+// is, how long it has waited, Later and Open thread.
 import type { MutableRefObject, RefObject } from "react";
 import { openLeadChat } from "../nebula/leadCalls";
 import { flash, setState } from "../nebula/store";
@@ -8,7 +7,7 @@ import { backWhen } from "../nebula/laterTimes";
 import { LaterMenu } from "./LaterMenu";
 import { relativeTime, statusReason } from "../nebula/status";
 import { reasonText } from "../nebula/programStatus";
-import { dropTypedOn, stepLabel, type Step } from "../nebula/decisionStep";
+import { dropTypedOn } from "../nebula/decisionStep";
 import type { Agent } from "../nebula/types";
 import { since, type Waiting } from "../nebula/waiting";
 import "./decisionStep.css";
@@ -29,9 +28,6 @@ export interface Keys {
   onLater: (until: string | null) => void;
   /** Its Later button, for the key that opens it. */
   laterButton: RefObject<HTMLButtonElement | null>;
-  /** Where the open card stands in the list, and a way to the next; null on the others. */
-  step: Step | null;
-  onStep: (key: string) => void;
 }
 
 /** A thread's name, where it is, how long it has waited, and a way in. */
@@ -57,7 +53,6 @@ export function ItemHead({ waiting, project, branch, keys }: { waiting: Waiting;
         {lead ? "Open its desk" : "Open thread"}
         </button>
       </span>
-      {keys.step && keys.step.of > 1 && <Stepper step={keys.step} onStep={keys.onStep} />}
       <div className="inbox-where">
         {project && <span className="inbox-project">{project}</span>}
         {branch && (
@@ -76,34 +71,6 @@ export function ItemHead({ waiting, project, branch, keys }: { waiting: Waiting;
         )}
       </div>
     </div>
-  );
-}
-
-/** "3 of 9 ‹ ›": the open card's place, and the cards either side of it in
- *  the list's order. At an end its button greys out. */
-function Stepper({ step, onStep }: { step: Step; onStep: (key: string) => void }) {
-  const go = (key: string | null) => key && onStep(key);
-  return (
-    <span className="inbox-step" role="group" aria-label="Step through decisions">
-      <span className="inbox-step-count" aria-live="polite">
-        {stepLabel(step)}
-      </span>
-      {/* Pressing keeps the keys where they were, as the list's rows do. */}
-      <button className="icon-btn inbox-step-btn" disabled={!step.prev} onMouseDown={(e) => e.preventDefault()} onClick={() => go(step.prev)} aria-label="Previous decision" title="Previous (k)">
-        <StepChevron flip={false} />
-      </button>
-      <button className="icon-btn inbox-step-btn" disabled={!step.next} onMouseDown={(e) => e.preventDefault()} onClick={() => go(step.next)} aria-label="Next decision" title="Next (j)">
-        <StepChevron flip />
-      </button>
-    </span>
-  );
-}
-
-function StepChevron({ flip }: { flip: boolean }) {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden style={flip ? { transform: "rotate(180deg)" } : undefined}>
-      <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }
 

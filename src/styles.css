@@ -12827,48 +12827,13 @@ button.board-main:hover .board-title {
   }
 }
 
-/* Decisions (Inbox.tsx): the queue on the left, one line a thread, and the
-   card it's on on the right. Each scrolls on its own. */
-.inbox-body {
-  display: grid;
-  grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
-  padding: 0;
-  gap: 0;
-  overflow: hidden;
-}
-.inbox-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 18px 32px 28px;
-}
-.inbox-pane > * {
-  width: 100%;
-  max-width: 80ch;
-  margin-inline: auto;
-}
-/* One card at a time, picked out in the queue: no bar beside it. */
-.inbox-pane .inbox-item.is-focus::before {
-  content: none;
-}
-/* Nothing waiting: the pane takes the whole width. */
-.inbox-pane:only-child {
-  grid-column: 1 / -1;
-}
-.inbox-empty {
-  margin: 24px auto 0;
-  color: var(--muted);
-}
 .inbox-rail {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 10px 20px;
-  border-right: 1px solid var(--line);
+  padding: 10px;
 }
 .inbox-rail-actions {
   display: flex;
@@ -13083,82 +13048,11 @@ button.board-main:hover .board-title {
   margin-left: auto;
   white-space: nowrap;
 }
-/* A compact card's opening words, two lines at most. */
-.rd-lead {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  color: var(--muted);
-}
-.rd-lead > :first-child {
-  margin-top: 0;
-}
-.rd-lead > :last-child {
-  margin-bottom: 0;
-}
-/* Stopped on a terminal prompt: a quiet tag, and what it last said. */
+/* Stopped on a terminal prompt, or back from Later: a quiet tag. */
 .inbox-kind {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
-}
-.inbox-said {
-  margin: 0;
-  max-height: 7.5em;
-  overflow: hidden;
-  /* From where a sixth line would be cut, so a short one isn't faded. */
-  mask-image: linear-gradient(to bottom, #000 5.8em, transparent 7.5em);
-  font-size: 13.5px;
-}
-.inbox-item > .qa {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--st-waiting) 7%, transparent);
-}
-/* The card has the page to itself, so a script gets room to be read. */
-.inbox-item > .qa > .rd-ask-detail {
-  max-height: min(40vh, 30em);
-}
-/* The card keys go to: a bar at its left edge, out in the gutter. */
-.inbox-item {
-  position: relative;
-}
-.inbox-item.is-focus::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 -14px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .inbox-item.is-focus::before {
-    animation: fade var(--dur-quick) var(--ease-quick);
-  }
-}
-/* Put off with Later: at the bottom, quieter. */
-/* Its name and card fade; its buttons keep full contrast. */
-.inbox-item.is-later > :not(.inbox-head),
-.inbox-item.is-later .inbox-name {
-  opacity: 0.62;
-}
-.inbox-item.is-later:hover > :not(.inbox-head),
-.inbox-item.is-later:hover .inbox-name,
-.inbox-item.is-later:focus-within > :not(.inbox-head),
-.inbox-item.is-later:focus-within .inbox-name {
-  opacity: 1;
-}
-.inbox-head .inbox-later-btn {
-  margin-left: auto;
-  color: var(--muted);
-}
-.inbox-head .inbox-later-btn:hover {
-  color: var(--accent);
-}
-.inbox-head .inbox-later-btn + .link-btn {
-  margin-left: 0;
 }
 .inbox-keys {
   margin: 0;
@@ -13211,9 +13105,6 @@ button.board-main:hover .board-title {
 .inbox-keys-chip:focus-visible {
   outline: none;
   box-shadow: var(--ring-cursor);
-}
-.inbox-chord {
-  color: var(--accent);
 }
 /* Threads answered from here, and how each is getting on. */
 .inbox-moving {
@@ -13272,9 +13163,6 @@ button.board-main:hover .board-title {
   margin: 0;
   color: var(--muted);
   font-size: 12.5px;
-}
-.rd-more > summary {
-  margin-bottom: 2px;
 }
 .inbox-hint {
   margin: 0;
