@@ -2992,4 +2992,5 @@ Acceptance criteria:
 - Given a prompt, a question in its reply, a failure its parent hasn't picked up in time, a parent gone, archived or stopped, or one you started, wrote to or flagged, then it shows (a unit test each).
 - Given your own thread that only answered another agent's question or a check-in, then it's no news if you had read it before, and is otherwise (unit tests).
 - Given the rule can't be run on pc, then every push goes, as before.
+
 Status: in review
