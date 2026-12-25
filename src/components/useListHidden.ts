@@ -8,6 +8,7 @@ import { startSlide, useHidden } from "./Resizer";
 type To = boolean | ((hidden: boolean) => boolean);
 
 let hiddenNow = false;
+let savedNow = false;
 let setNow: (to: To) => void = () => {};
 const subs = new Set<() => void>();
 
@@ -18,6 +19,8 @@ export const useListAway = () =>
     () => hiddenNow,
   );
 export const showList = () => setNow(false);
+/** Whether you put the list away yourself (⌘B), on every page but Decisions. */
+export const listPutAway = () => savedNow;
 
 export function useListHidden(app: RefObject<HTMLElement | null>, alone: boolean): [boolean, (to: To) => void] {
   const [saved, setSaved] = useHidden("projects");
@@ -39,8 +42,9 @@ export function useListHidden(app: RefObject<HTMLElement | null>, alone: boolean
   );
   useLayoutEffect(() => {
     hiddenNow = hidden;
+    savedNow = saved;
     setNow = set;
     subs.forEach((f) => f());
-  }, [hidden, set]);
+  }, [hidden, saved, set]);
   return [hidden, set];
 }
