@@ -49,6 +49,7 @@ mod open_in_app;
 mod opencode_log;
 mod origins;
 mod outcomes;
+mod page_fit;
 mod pastes;
 mod permission_claude;
 mod permission_hooks;
@@ -236,6 +237,7 @@ pub fn run() {
                 let _ = window.hide();
             }
             window_place::on_event(window, event);
+            page_fit::on_event(window, event);
         })
         .setup(|app| {
             main_window(app.handle())?;

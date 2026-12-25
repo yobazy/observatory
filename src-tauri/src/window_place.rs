@@ -383,12 +383,12 @@ pub fn finish(window: Window, o: &Opening) {
 }
 
 #[cfg(target_os = "macos")]
-fn after_queued(then: impl FnOnce() + Send + 'static) {
+pub(crate) fn after_queued(then: impl FnOnce() + Send + 'static) {
     dispatch2::DispatchQueue::main().exec_async(then);
 }
 
 #[cfg(not(target_os = "macos"))]
-fn after_queued(then: impl FnOnce() + Send + 'static) {
+pub(crate) fn after_queued(then: impl FnOnce() + Send + 'static) {
     then();
 }
 
