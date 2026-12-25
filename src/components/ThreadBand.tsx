@@ -38,6 +38,7 @@ import { NoteDialog, noteLabel } from "./BranchNote";
 import { noteOf } from "../nebula/branchNotes";
 import { READ_DETAILS, readDetailOf } from "../nebula/readDetail";
 import { setThreadDetail } from "../nebula/organize";
+import { ViewOffer } from "./ViewOffer";
 import { useIsPhone } from "../web/phone";
 import { PhoneTitle } from "../web/PhoneTitle";
 
@@ -119,6 +120,12 @@ export function ThreadBand({
       : []),
   ];
 
+  const openBrowser = () => {
+    // "Beside" in Settings: a lone card splits for it, as the preview used to.
+    if (state.prefs.previewPlacement === "beside" && onSplit && !showing("browser") && splitAt(null, "right", { view: "browser" })) return;
+    openView("browser");
+  };
+
   return (
     <header className="pane-head top-band thread-band" data-tauri-drag-region>
       <div className="pane-title" data-tauri-drag-region>
@@ -170,6 +177,7 @@ export function ThreadBand({
         </span>
       </div>
 
+      {live && !phone && <ViewOffer agent={agent} onBrowser={openBrowser} />}
       <nav className="band-tabs" aria-label="Views">
         <div className="band-tab-pair" role="group" aria-label="Show the thread as">
           {canRead && (
@@ -197,11 +205,7 @@ export function ThreadBand({
           <AgentServerLink
             agentId={agent.id}
             tab={browsing}
-            onOpen={() => {
-              // "Beside" in Settings: a lone card splits for it, as the preview used to.
-              if (state.prefs.previewPlacement === "beside" && onSplit && !showing("browser") && splitAt(null, "right", { view: "browser" })) return;
-              openView("browser");
-            }}
+            onOpen={openBrowser}
             onPointerDown={(e) => startViewDrag(e, "browser", "Browser")}
           />
         )}

@@ -2866,7 +2866,7 @@ Acceptance criteria:
 - Given a thread that's reading, editing, running a preview or waiting on a pull request, then that view is the one offered (unit tests).
 - Given I'm typing, scrolling or have picked a view myself, then nothing moves.
 
-Status: todo
+Status: in review (one button in the band, `src/nebula/viewOffer.ts`)
 
 ## Reviews stay with the agents that asked for them (S188)
 

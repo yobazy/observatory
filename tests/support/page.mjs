@@ -31,7 +31,7 @@ async function bundle(PAGE, swap) {
       },
     ],
     moduleTypes: { '.css': 'empty', '.svg': 'text', '.png': 'dataurl', '.woff2': 'empty' },
-    transform: { define: { 'import.meta.env.DEV': 'false', 'import.meta.env.MODE': '"test"', 'process.env.NODE_ENV': '"production"' } },
+    transform: { define: { 'import.meta.env.DEV': 'false', 'import.meta.env.VITE_OBSERVATORY_CHANNEL': 'undefined', 'import.meta.env.MODE': '"test"', 'process.env.NODE_ENV': '"production"' } },
   });
   const { output } = await b.generate({ format: 'esm', codeSplitting: false });
   return { code: output[0].code, css: css.join('\n') };
