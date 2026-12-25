@@ -529,3 +529,22 @@ fn a_removed_projects_threads_go_from_the_icon_with_it() {
     });
     assert!(ids(&t).is_empty());
 }
+
+#[test]
+fn what_a_lead_says_in_its_chat_isnt_work_that_finished() {
+    use crate::serve::pusher::{decide, note_of};
+    use crate::serve::schedule::{PushPrefs, Role, Schedule};
+    let mut t = threads();
+    t.agents.get_mut("a1").unwrap().name = "Lead  demo-api".into();
+    let p = PushPrefs::read(&json!({}));
+    let at = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+    let at = at.and_hms_opt(10, 0, 0).unwrap();
+    let mut s = Schedule::default();
+    for id in ["a1", "a2"] {
+        let c = t.apply(status(id, AgentStatus::Finished)).unwrap();
+        let note = note_of(&c, "Done.".into());
+        assert_eq!(decide(&mut s, &c, note, &p, at, Role::Home), None);
+    }
+    let kept: Vec<_> = s.gathered.iter().map(|i| i.thread.as_str()).collect();
+    assert_eq!(kept, ["agent-2"]);
+}

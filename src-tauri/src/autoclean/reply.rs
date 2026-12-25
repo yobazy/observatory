@@ -249,7 +249,7 @@ fn plain(line: &str) -> String {
 }
 
 /// The lines outside code fences.
-fn prose(reply: &str) -> Vec<&str> {
+pub(crate) fn prose(reply: &str) -> Vec<&str> {
     let mut fenced = false;
     reply
         .lines()
