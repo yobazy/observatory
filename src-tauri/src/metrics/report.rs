@@ -129,6 +129,64 @@ fn tasks(out: &mut String, t: &super::tasks::Tasks) {
     table(out, &head, rows);
 }
 
+/// How Home's questions went (S192).
+fn home(out: &mut String, h: &super::home::Home) {
+    section(out, "Home");
+    let took = |t: &super::home::Took| {
+        format!(
+            "median {}, p90 {} (from {})",
+            opt(t.median_ms),
+            opt(t.p90_ms),
+            t.count
+        )
+    };
+    // One shown before these days can be answered in them.
+    let inline = h.inline.min(h.reviews);
+    out.push_str(&format!(
+        "{inline} of {}{} answered without opening the thread; {} with it.\n",
+        h.reviews,
+        pct(inline, h.reviews),
+        h.with_thread
+    ));
+    out.push_str(&format!(
+        "- Your time on one, to the first pick: {}. Until it arrived: {}.\n- The rest of the time it waited: {}.\n",
+        took(&h.first_pick),
+        took(&h.sent),
+        took(&h.waited)
+    ));
+    out.push_str(&format!(
+        "- More context {}. Put off {}; back when due {}, early {}, because it changed {}.\n",
+        h.context, h.later, h.returned_due, h.returned_early, h.returned_changed
+    ));
+    out.push_str(&format!(
+        "- Previews missing {}. Sends that failed {} of {}{}.\n",
+        h.missing,
+        h.failed,
+        h.sends,
+        pct(h.failed, h.sends)
+    ));
+    out.push_str(&format!(
+        "- Resume opened a preview {}, a thread {}: opened, which doesn't prove work went on.\n\n",
+        h.resume_preview, h.resume_thread
+    ));
+    let rows = h
+        .spans
+        .iter()
+        .map(|x| {
+            let part = |t: &super::home::Took| format!("{} ({})", opt(t.median_ms), t.count);
+            vec![
+                super::day_of(x.until),
+                x.reviews.to_string(),
+                x.inline.to_string(),
+                part(&x.first_pick),
+                part(&x.sent),
+            ]
+        })
+        .collect();
+    let head = ["Up to", "Shown", "No thread", "First pick", "Arrived"];
+    table(out, &head, rows);
+}
+
 pub fn markdown(s: &Summary) -> String {
     let mut out = format!("# Observatory metrics: the last {} days\n\n", s.days);
     let apps: Vec<String> = s
@@ -154,6 +212,9 @@ pub fn markdown(s: &Summary) -> String {
 
     if let Some(t) = &s.tasks {
         tasks(&mut out, t);
+    }
+    if let Some(h) = &s.home {
+        home(&mut out, h);
     }
 
     section(&mut out, "Top workflows");
