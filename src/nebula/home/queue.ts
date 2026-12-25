@@ -5,9 +5,9 @@
 // another question, to put off, answer or count on its own. Pure, tested in
 // tests/homeDecideQueue.test.mjs.
 import { askHash } from "../askVersions.ts";
-import type { Waiting } from "../waiting.ts";
+import { since, type Waiting } from "../waiting.ts";
 
-type Asked = Pick<Waiting, "agent" | "prompt" | "n" | "card" | "earlier">;
+type Asked = Pick<Waiting, "agent" | "prompt" | "n" | "card" | "earlier" | "lead">;
 
 /** What a thread asks, whichever reply says it: its decisions' own words. A
  *  reply with none is told by where it is, a prompt by when it came up. */
@@ -34,7 +34,7 @@ export function hubOrder<W extends Asked>(rows: readonly Row<W>[], current: stri
     (a, b) =>
       Number(b.w.prompt) - Number(a.w.prompt) ||
       Number(b.project === current) - Number(a.project === current) ||
-      a.w.agent.status_changed_at - b.w.agent.status_changed_at ||
+      since(a.w) - since(b.w) ||
       a.w.agent.id.localeCompare(b.w.agent.id),
   );
 }

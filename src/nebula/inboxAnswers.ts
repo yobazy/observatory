@@ -136,13 +136,14 @@ export function outgoingLate(card: Card, earlier: Earlier[], a: Answer): string 
 
 /** The latest reply's decisions a half-given answer says nothing about, by
  *  number: some picked and these not. Words with no pick at all answer the
- *  reply as a whole, and an answer to nothing leaves none out. */
-export function unanswered(card: Card | null, earlier: Earlier[], a: Answer): number[] {
+ *  reply as a whole, and an answer to nothing leaves none out. `words`: a
+ *  "yes" may answer one; not a lead's, which only letters do. */
+export function unanswered(card: Card | null, earlier: Earlier[], a: Answer, words = true): number[] {
   if (!card || !outgoing(earlier, a)) return [];
-  const typed = typedAnswers(card, a.draft);
+  const typed = typedAnswers(card, a.draft, words);
   const picks: Record<number, string> = { ...typed.picks, ...Object.fromEntries(Object.entries(a.picks).filter(([, l]) => l.trim())) };
   if (!Object.keys(picks).length && a.draft.trim()) return [];
-  return card.asks.filter((q) => q.options.length && !q.superseded && !picks[q.n]).map((q) => q.n);
+  return card.asks.filter((q) => (q.options.length || q.own) && !q.superseded && !picks[q.n]).map((q) => q.n);
 }
 
 /** "Decision 2 is unanswered", "Decisions 2 and 3 are unanswered". */

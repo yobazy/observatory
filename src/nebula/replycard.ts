@@ -38,6 +38,8 @@ export interface Ask {
   superseded?: boolean;
   /** An earlier reply asked it too; this is its newest version. */
   revised?: boolean;
+  /** A lead's question with no letters: answered in your own words. */
+  own?: boolean;
 }
 
 export interface Card {

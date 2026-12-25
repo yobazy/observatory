@@ -2994,3 +2994,26 @@ Acceptance criteria:
 - Given the rule can't be run on pc, then every push goes, as before.
 
 Status: in review
+
+## A lead's questions are in Decisions (S195)
+
+Decided 2026-12-24: a lead's open questions show in Decisions, everywhere and counted.
+
+### S195: A lead's open questions are one entry in Decisions
+Type: feature · Risk: medium (an answer could reach the wrong question) · Blocked by: none
+As a user, I want what a project's lead asks me in Decisions with everything else, so that every count agrees and I answer in one place.
+
+Notes:
+- One rule, `leadWaiting()` in `leadWaiting.ts`, for the Mac (`decisions.ts`), the phone (`mobile/src/nebula/decisions.ts`) and the icon's number (`iconCount.ts`). Decisions counts threads, so a lead is one entry however many questions it has open.
+- The entry's number comes from its questions as worded, so a pick, a Later or a put away never lands on another question. On the Mac and the phone a pick follows its question when another is answered.
+- An answer is the desk's own line, which names its question, through the lead's own sender. The desk is read again just before it goes.
+- Left out everywhere alike: a lead's merge and archive asks, whose state only the Mac knows (they stay on its desk, and as a row in the Inbox and on Home), and the All projects lead and the assistant, whose questions are answered in their chats.
+- The phone and the icon read a lead's last 600 messages. A question older than that can still stand on the Mac's desk, which is stored.
+
+Acceptance criteria:
+- Given one world with threads and leads, then the Mac's list, the phone's and the icon's number agree, with two leads, one on pc, one at a prompt, one working, and after an answer, part of one, a settle and a rewording (unit test over the real bundles).
+- Given an answer from Decisions, then the lead gets a line naming its question, never "1 A", and only that question leaves (unit tests, Mac and phone).
+- Given words that aren't a letter, then they go as a message and the questions stay (unit tests, Mac and phone).
+- Given a question answered or reworded elsewhere, then the answer to it doesn't go (unit tests, Mac and phone).
+
+Status: in review

@@ -501,8 +501,10 @@ function Below() {
   const asking = useLeadsAsking();
   // A prompt before Decisions has been read; then all it lists: prompts, and
   // the questions replies ask.
-  const asks = new Map((waiting ?? []).map((w) => [w.agent.id, w]));
-  const needs = oneEach(state, waiting?.map((w) => w.agent) ?? waitingAgents(state));
+  // The leads among them come first, as rows of their own.
+  const threads = waiting?.filter((w) => !w.lead);
+  const asks = new Map((threads ?? []).map((w) => [w.agent.id, w]));
+  const needs = oneEach(state, threads?.map((w) => w.agent) ?? waitingAgents(state));
   const [allLeads, setAllLeads] = useState(false);
   const needsList = useRef<HTMLElement>(null);
   // The button goes, so the keyboard carries on at the first lead it showed.
@@ -526,7 +528,7 @@ function Below() {
         <section aria-labelledby="home-needs" ref={needsList}>
           <h3 id="home-needs">
             Needs you
-            {(waiting?.length ?? needs.length) > Math.min(room, needs.length) && (
+            {(waiting?.length ?? needs.length) > Math.min(room, needs.length) + leads.filter((l) => l.listed).length && (
               <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
                 All {waiting?.length ?? needs.length}
               </button>

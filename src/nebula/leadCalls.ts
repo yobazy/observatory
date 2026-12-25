@@ -171,6 +171,10 @@ const placesOf = (s: Pick<State, "agents" | "worktrees" | "projects" | "machineO
 const leadsIn = (s: Pick<State, "agents" | "worktrees" | "projects" | "prefs" | "machineOf" | "repoOf">, cards = allCards()) =>
   leadsOf(cards, s.prefs.topLead, s.agents, s.projects, placesOf(s));
 
+/** The projects' running leads, this Mac's and the other machines': not the
+ *  top lead or the assistant, whose questions are answered in their chats. */
+export const projectLeads = (s: State = getState()): Agent[] => leadsIn(s).flatMap((l) => (l.projectId !== null && s.agents[l.agentId] ? [s.agents[l.agentId]] : []));
+
 /** Each project's running lead, for asking it by name: one a project, this
  *  Mac's first. */
 export function namedLeads(s: State = getState()): NamedLead[] {

@@ -98,7 +98,7 @@ export function useSend(o: {
   // down the list rather than back and forth between the top two.
   const waitingNow = useWaiting();
   const nextUp = useMemo(() => {
-    const order = (waitingNow ?? []).filter((w) => !w.agent.archived && justSent.get(w.agent.id) !== w.agent.status_changed_at);
+    const order = (waitingNow ?? []).filter((w) => !w.lead && !w.agent.archived && justSent.get(w.agent.id) !== w.agent.status_changed_at);
     const i = order.findIndex((w) => w.agent.id === agent.id);
     if (i < 0) return order[0] ?? null;
     return order.length > 1 ? order[(i + 1) % order.length] : null;
