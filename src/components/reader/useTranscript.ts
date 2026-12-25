@@ -8,6 +8,7 @@ import { merge, type Transcript } from "../../nebula/transcript";
 import { keepMeter } from "../../nebula/contextGauge";
 import { waitingFrom } from "../../nebula/subagents";
 import { noteMadeFrom } from "../../nebula/madeStore";
+import { noteDoing, readingLog } from "../../nebula/viewOfferStore";
 import { LOADING_CUE_MS, NOTHING_SAID, readError, readerView, type ReaderView } from "../../nebula/readerView";
 import type { Agent } from "../../nebula/types";
 
@@ -113,6 +114,13 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
   useEffect(() => {
     if (entries) noteMadeFrom(agent, entries);
   }, [entries, agent.id]);
+
+  // What its turn is on, for the band's offer (ViewOffer.tsx).
+  useEffect(() => readingLog(agent.id), [agent.id]);
+  const said = standIn?.entries ?? entries;
+  useEffect(() => {
+    if (said) noteDoing(agent.id, said);
+  }, [said, agent.id]);
 
   // Fast reads paint nothing; a slow one says it's reading after a moment.
   const waiting = !!session && !now.got && !now.missing && !now.error;

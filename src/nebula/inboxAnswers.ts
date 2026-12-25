@@ -2,6 +2,7 @@
 // apart from the cards so it survives moving between them, and what each
 // would send. The queue beside the card reads it too.
 
+import { withoutFences } from "./replyBlocks.ts";
 import { DECLINE, ENDS_MARKED, MARKED, answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
 import { optionText } from "./askOptions.ts";
 import { askHash, seenOf, stalePicks, type Seen } from "./askVersions.ts";
@@ -202,3 +203,8 @@ export function pickedWords(card: Pick<Card, "asks"> | null, a: Pick<Answer, "pi
   const typed = a.draft.trim();
   return [...words, typed && `“${typed}”`].filter(Boolean).join(" · ");
 }
+
+/** What a finished thread's reply asks, in a line, for the lists it waits in. */
+export const replyAsks = (w: { card: Card | null; earlier: readonly unknown[] }): string =>
+  firstQuestion(w.card)?.text ??
+  (w.earlier.length ? "Decisions left open earlier" : (withoutFences(w.card?.asksNote ?? "").split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, ""));

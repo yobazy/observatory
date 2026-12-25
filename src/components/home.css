@@ -135,6 +135,9 @@
 }
 .home-out.is-failed small {
   color: var(--st-error);
+}
+.home-out.is-failed small,
+.home-out.is-waiting small {
   white-space: normal;
 }
 .home-below {
@@ -150,6 +153,10 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
+}
+
+.home-more {
+  margin: 4px 8px 6px;
 }
 
 .continuity {

@@ -166,3 +166,23 @@ test('a task is only handed to New task, and an earlier reply offers neither it 
   await page.waitForFunction(() => document.querySelectorAll('.rb-do button').length === 1);
   assert.deepEqual(await page.getByRole('button').allInnerTexts(), ['Open']);
 });
+
+test("a Gantt chart is drawn as wide as its document, and a picture that never loads doesn't hold it up", { timeout: 90_000 }, async (t) => {
+  const page = await open(t, `Done.\n\n${DO}`);
+  await page.route('**/never.png', () => {});
+  const got = await page.evaluate(async () => {
+    const d = document.createElement('div');
+    d.style.width = '640px';
+    document.body.append(d);
+    const texts = ['gantt\n dateFormat YYYY-MM-DD\n section A\n One :a1, 2024-01-01, 3d', 'flowchart LR\n a["<img src=\'http://localhost/never.png\'/> hi"]-->b', 'flowchart LR\n c-->d'];
+    d.innerHTML = texts.map(() => '<pre><code class="language-mermaid"></code></pre>').join('');
+    d.querySelectorAll('code').forEach((c, i) => (c.textContent = texts[i]));
+    const from = performance.now();
+    await window.app.drawDiagrams(d, true);
+    const figs = [...d.querySelectorAll('.md-diagram')];
+    return { drawn: figs.length, gantt: figs[0].shadowRoot.querySelector('svg').viewBox.baseVal.width, took: performance.now() - from };
+  });
+  assert.equal(got.drawn, 3);
+  assert.ok(got.gantt > 500 && got.gantt <= 640, JSON.stringify(got));
+  assert.ok(got.took > 3000, 'the picture was waited for');
+});

@@ -2853,7 +2853,7 @@ Acceptance criteria:
 - Given an action that isn't on the list, or a pull request or file that isn't the thread's own, then there's no button (unit tests, one per refusal).
 - Given Merge, then nothing goes until I confirm a sentence naming the pull request, its branch and where it merges.
 
-Status: in review
+Status: done
 
 ### S187: The view leads with what the thread is doing
 Type: feature · Risk: medium · Blocked by: S183
@@ -2866,7 +2866,7 @@ Acceptance criteria:
 - Given a thread that's reading, editing, running a preview or waiting on a pull request, then that view is the one offered (unit tests).
 - Given I'm typing, scrolling or have picked a view myself, then nothing moves.
 
-Status: todo
+Status: in review (one button in the band, `src/nebula/viewOffer.ts`)
 
 ## Reviews stay with the agents that asked for them (S188)
 

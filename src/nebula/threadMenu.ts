@@ -4,7 +4,8 @@
 // say more to it, mark it, change it, the rarely used clusters behind a
 // submenu each, and what puts it away last, with Delete apart at the very
 // end. Opening it isn't here, since a click on the row does that in every
-// list; opening it apart, in a tab or a window of its own, comes first.
+// list; opening it apart, in a tab or a window of its own, or at its place
+// under its project, comes first.
 // Grouping after Orca's worktree menu (a Copy submenu, destructive last).
 import { nextPriority, PRIORITIES, type Priority } from "./priority.ts";
 import { noteLabel } from "./branchNotes.ts";
@@ -13,6 +14,7 @@ import { noteLabel } from "./branchNotes.ts";
 export type ThreadAct =
   | "tab"
   | "window"
+  | "show"
   | "prompt"
   | "review"
   | "browser"
@@ -73,6 +75,8 @@ export interface ThreadFacts {
   /** Where it can open apart from the open thread: not on the phone, and a
    *  window only from the app itself. */
   apart: { tab: boolean; window: boolean };
+  /** Its row is somewhere other than under its project, so the menu can go there. */
+  elsewhere: boolean;
   hasIssue: boolean;
   priority: Priority | null;
   /** How carefully its work is checked, e.g. "Default (Standard)". */
@@ -202,6 +206,7 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
   const apart: Group = [
     f.apart.tab && { act: "tab", label: "Open in new tab", keys: "⌥ click" },
     f.apart.window && { act: "window", label: "Open in new window" },
+    f.elsewhere && { act: "show", label: "Show in the list" },
   ];
   const away: Group = [{ act: "archive", label: "Archive" }];
 

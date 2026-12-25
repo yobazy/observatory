@@ -43,6 +43,15 @@ export function useListForAsk(open: () => void) {
   }, [asked]);
 }
 
+/** How far down the page an element is laid out, before any scrolling. Not
+ *  its box on screen: a row gliding in from the search's results (ListMotion)
+ *  is still on its way when this is asked. */
+function placeOf(el: HTMLElement): number {
+  let top = 0;
+  for (let at: Element | null = el; at instanceof HTMLElement; at = at.offsetParent) top += at.offsetTop;
+  return top;
+}
+
 /** The list's half: `clear` drops its filter, Needs you and chip, and the
  *  machine filter goes when it hides them; then the project opens, its
  *  folder too, and scrolls into view with the thread. */
@@ -67,16 +76,19 @@ export function useShowInList(clear: () => void) {
     // Once what opens has opened, so the rows are where they'll stay.
     const timer = window.setTimeout(() => {
       set(null);
-      const list = document.querySelector(".column-sidebar .sidebar-scroll");
-      const row = list?.querySelector(".project-row.is-selected");
+      const list = document.querySelector<HTMLElement>(".column-sidebar .sidebar-scroll");
+      const row = list?.querySelector<HTMLElement>(".project-row.is-selected");
       if (!list || !row) return;
-      const thread = asked.agent && row.closest("li")?.querySelector(`[data-agent="${CSS.escape(asked.agent)}"]`);
-      // Both, when they fit; else the project, whose threads follow it.
-      const fits = thread && thread.getBoundingClientRect().bottom - row.getBoundingClientRect().top < list.clientHeight;
+      const thread = asked.agent && row.closest("li")?.querySelector<HTMLElement>(`[data-agent="${CSS.escape(asked.agent)}"]`);
       const behavior = reducedMotion() ? "auto" : "smooth";
-      const [top, foot] = [row.getBoundingClientRect(), (fits ? thread : row).getBoundingClientRect()];
-      const box = list.getBoundingClientRect();
-      if (top.top < box.top || foot.bottom > box.bottom) list.scrollBy({ top: top.top - box.top - 8, behavior });
+      const top = placeOf(row) - placeOf(list);
+      const from = thread ? placeOf(thread) - placeOf(list) : top;
+      const foot = from + (thread || row).offsetHeight;
+      const tall = list.clientHeight;
+      // Both, when they fit; else the thread, midway down: under a project
+      // with a long list, its name alone wouldn't say where the thread is.
+      if (foot - top >= tall) list.scrollTo({ top: (from + foot - tall) / 2, behavior });
+      else if (top < list.scrollTop || foot > list.scrollTop + tall) list.scrollTo({ top: top - 8, behavior });
     }, T.layout + 60);
     return () => clearTimeout(timer);
   }, [asked]);
