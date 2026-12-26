@@ -3278,3 +3278,29 @@ Acceptance criteria:
 - Given Add a project over New task, however it was opened, then Tab and ⇧Tab can't reach New task's Start, nor while a project is being made or cloned (browser tests).
 
 Status: in review
+
+## A failed review reaches its builder (S203)
+
+Asked 2026-12-26: a reviewer that didn't merge only left a comment on GitHub, so #644, #664, #667 and #669 sat for hours before anyone noticed.
+
+### S203: The thread that built a pull request is told when its review fails
+Type: feature · Risk: medium (a message to the wrong thread, or sent twice) · Blocked by: none
+As a user, I want a failed review to go to the thread that built the pull request, so that it's fixed without me passing it on.
+
+Notes:
+- The verdict is the reviewer's comment on GitHub, posted while it was at work, never what its reply says. `prVerdict.ts` knows more of the ways reviewers have put it, and a last line `VERDICT: FAIL`; the prompt for a moment's review and CLAUDE.md now ask for `Review: FAIL` as the first line.
+- The builder is a thread in a checkout of the pull request's own branch, there before the review: the one that asked for the review, else the only one there, for an app that sees every machine. Never a lead, another reviewer, or a guess between several.
+- One message, in the app's name, with the number, the comment's address and how it opens, quoted as data. It waits for a builder at work and wakes one that's asleep.
+- Once per comment, by a record beside the review's machine's other ones (`reviewFailed.ts`), whichever apps and servers are open. Reviews that ended before a copy first ran this are left alone.
+- Nobody to tell (archived, stopped with an error, not found, several, or it won't take the message): the project's lead hears, else the review is flagged for follow-up with a notice. A review you started, of a pull request no thread here built, is yours to read.
+- A builder on another machine is told by an app that has both machines. While that app waits for a builder at work, the review's machine leaves it to it; with every app closed, it messages only the thread that asked for the review, and otherwise tells its lead, naming the thread on the branch if there's one.
+- Not covered: a review by something that isn't a thread (the `pr-reviewer` job on pc), a second pull request named late in one review's prompt, and a verdict worded in a way `prVerdict.ts` doesn't know.
+
+Acceptance criteria:
+- Given a review that left a FAIL, then its builder gets one message, after a restart and with two apps and a server open too (tests).
+- Given a pass, a merged pull request or no verdict, then nothing is sent (tests).
+- Given a builder asleep, then it's woken; at work, then it's told when its turn ends (tests).
+- Given a thread on another branch, in another project, started after the review, or a fork's branch of the same name, then it isn't told (tests).
+- Given the builder archived, or none, then the lead or you hear it (tests).
+
+Status: in review

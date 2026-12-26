@@ -92,6 +92,21 @@ pub(crate) fn review_state(dir: &Path, url: &str, number: u64) -> Option<serde_j
     repository_of(&answer)
 }
 
+/// What a review left on a pull request, and whose branch it's on.
+const SAID: &str = "number,url,state,headRefName,isCrossRepository,comments";
+
+/// Pull request `number` of the checkout's repo with every comment on it, for
+/// reviewFailed.ts to read a review's verdict from.
+#[tauri::command]
+pub async fn gh_pr_comments(path: PathBuf, number: u64) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = gh(&path, &["pr", "view", &number.to_string(), "--json", SAID])?;
+        serde_json::from_str(&out).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Whether every check still to finish is waiting for a runner to take it.
 fn waits_for_runner(pr: &serde_json::Value) -> bool {
     let words = |c: &serde_json::Value| c["status"].as_str().unwrap_or_default().to_string();
