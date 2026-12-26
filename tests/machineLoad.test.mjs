@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const data = new Map();
 globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) };
 
-const { GB, diskFolder, gb, healthParts, heavyLine, memoryFloor, meters, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
+const { GB, diskFolder, gb, healthParts, heavyLine, memoryFloor, meters, pressureAt, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
 const { launchPlan, waitingWords } = await import('../src/nebula/launchOrder.ts');
 const { cancelPendingTask, loadBatches, updateTask, newTaskBatch, startAnyway, queueNewTask, allBatches } = await import('../src/nebula/batch.ts');
 
@@ -190,4 +190,12 @@ test('a meter says how full it is, and is over only when the machine is', () => 
 test("an older server's load has no CPU meter, and one that can't be read has none", () => {
   assert.deepEqual(meters(PC).map((m) => m.id), ['memory']);
   assert.deepEqual(meters({ ...load(null), cpu: null }), []);
+});
+
+test('only recent evidence of low memory survives a missed poll', () => {
+  const at = pressureAt(undefined, { memory: mem(31, 2, 23, 0) }, NOW);
+  assert.equal(at, NOW);
+  assert.equal(pressureAt(at, null, NOW + 1000), NOW);
+  assert.equal(pressureAt(undefined, null, NOW), undefined);
+  assert.equal(pressureAt(at, { memory: mem(31, 12) }, NOW + 2000), undefined);
 });
