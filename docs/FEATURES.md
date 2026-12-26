@@ -529,7 +529,7 @@ search, ⌘K and the phone.
   absolute, `~/`, or relative to the task's checkout, and a long path the agent's CLI broke across
   lines still counts, spaces and all.
 - **The preview opens over the terminal, or beside it** (Settings › Reading & previews). HTML
-  mockups render with their own CSS, images and scripts, at phone, tablet or full width; Markdown
+  mockups render with their own CSS, images and scripts, at a phone's or tablet's screen size or filling the pane; Markdown
   renders Mermaid diagrams. When the agent edits the file, the preview updates on its own. **Open in its app**
   accepts files in projects, temporary folders or Observatory's own folder. Programs and
   installers are refused.
