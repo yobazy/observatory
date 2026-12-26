@@ -14,6 +14,9 @@ pub struct CodexModel {
     pub line: Option<String>,
     /// The reasoning levels it takes, lowest first.
     pub efforts: Vec<String>,
+    /// The one it runs at when nothing asks for another.
+    #[serde(rename = "defaultEffort")]
+    pub default_effort: Option<String>,
 }
 
 /// The models in the cache's text that Codex lists in its own picker; none
@@ -30,6 +33,7 @@ fn parse(text: &str) -> Vec<CodexModel> {
             Some(CodexModel {
                 name: text("display_name"),
                 line: text("description"),
+                default_effort: text("default_reasoning_level"),
                 slug: m["slug"].as_str()?.to_string(),
                 efforts: levels
                     .into_iter()
@@ -68,7 +72,7 @@ mod tests {
     #[test]
     fn lists_the_models_codex_shows_in_its_order_and_skips_what_it_cant_read() {
         let text = r#"{"fetched_at":"x","models":[
-            {"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","description":"Most capable.","visibility":"list","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"}]},
+            {"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","description":"Most capable.","visibility":"list","default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"low"},{"effort":"medium"}]},
             {"slug":"codex-auto-review","visibility":"hide","supported_reasoning_levels":[]},
             {"display_name":"no slug"},
             {"slug":"gpt-6-sol"}]}"#;
@@ -79,13 +83,15 @@ mod tests {
                     slug: "gpt-6.3-astra".into(),
                     name: Some("GPT-6.3-Astra".into()),
                     line: Some("Most capable.".into()),
-                    efforts: vec!["low".into(), "medium".into()]
+                    efforts: vec!["low".into(), "medium".into()],
+                    default_effort: Some("low".into()),
                 },
                 CodexModel {
                     slug: "gpt-6-sol".into(),
                     name: None,
                     line: None,
-                    efforts: vec![]
+                    efforts: vec![],
+                    default_effort: None,
                 },
             ]
         );
