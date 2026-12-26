@@ -88,10 +88,10 @@ const brief = (t: WorkThread) => (t.recent_prompts.length < PROMPTS_KEPT ? (t.re
 
 /** When a thread started: from its id, else its first prompt; null when
  *  neither says. */
-const startedAt = (t: WorkThread) => ulidMs(t.id) ?? firstPrompt(t.recent_prompts);
+const startedAt = (t: Pick<WorkThread, "id" | "recent_prompts">) => ulidMs(t.id) ?? firstPrompt(t.recent_prompts);
 
 /** Started after `b`, or not known to have been before it. */
-export function after(t: WorkThread, b: WorkThread): boolean {
+export function after(t: Pick<WorkThread, "id" | "recent_prompts">, b: Pick<WorkThread, "id" | "recent_prompts">): boolean {
   const at = startedAt(t);
   const from = startedAt(b);
   return at === null || from === null || at >= from;

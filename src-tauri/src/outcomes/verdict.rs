@@ -45,6 +45,13 @@ fn past_lead(line: &str) -> &str {
 pub fn verdict(body: &str) -> Option<bool> {
     let first = body.lines().find(|l| !l.trim().is_empty())?;
     let plain = first.replace("**", "").replace("__", "").replace('`', "");
+    // A reviewer told to end on its verdict does: "VERDICT: FAIL".
+    let last = body.trim_end().lines().last().unwrap_or_default();
+    match last.trim_matches(|c: char| c.is_whitespace() || "*_`.".contains(c)) {
+        "VERDICT: PASS" => return Some(true),
+        "VERDICT: FAIL" => return Some(false),
+        _ => {}
+    }
     let line = plain
         .trim_start_matches(|c: char| c.is_whitespace() || "#>*_-✅❌🟢🔴\u{fe0f}".contains(c))
         .trim()
@@ -60,6 +67,7 @@ pub fn verdict(body: &str) -> Option<bool> {
         "not yet",
         "not safe",
         "not ready",
+        "not merging yet",
         "changes needed",
         "changes requested",
         "blocked",
@@ -97,6 +105,17 @@ mod tests {
             ("\n✅ Review of #12 — approved", Some(true)),
             ("Don’t merge: the queue drops one", Some(false)),
             ("Looks good to me", Some(true)),
+            (
+                "**Review: not merging yet.** The button holds up",
+                Some(false),
+            ),
+            ("**Not merging yet: it names the wrong one**", Some(false)),
+            (
+                "**One fix is needed before merge**\n\n**VERDICT: FAIL**\n",
+                Some(false),
+            ),
+            ("**No blocking problems.**\n\nVERDICT: PASS", Some(true)),
+            ("Done.\n\nVERDICT: FAIL\n\nwas about 1c527c3", None),
             ("Passing thought: rename this", None),
             ("I reviewed it: PASS", None),
             ("Failure modes to think about", None),

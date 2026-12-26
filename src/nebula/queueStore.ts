@@ -17,8 +17,8 @@ export interface Queued {
   /** Held while its usage limit is used up, though its menu is closed: a
    *  lead's. What you write yourself goes then, `/model` above all. */
   room?: true;
-  /** The lead whose nudge or answer it is, or the review that failed
-   *  (reviewFailedRunner.ts): told of if its thread doesn't take it. */
+  /** The lead whose nudge or answer it is, or the review that failed,
+   *  or its branch's checkout (reviewFailedRunner.ts): told of if its thread doesn't take it. */
   from?: string;
   /** That lead has been told so. */
   said?: true;
