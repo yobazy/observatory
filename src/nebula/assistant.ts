@@ -7,6 +7,7 @@
 // rows for those tasks finishing or needing you, and each machine's
 // projects and threads by state for its context file. Pure, so its tests
 // run under Node.
+import { copyName } from "./copyName.ts";
 import { withoutFences } from "./replyBlocks.ts";
 import type { Agent, Project, Worktree } from "./types";
 import type { ChatItem, ChatTask } from "./projectChat";
@@ -318,7 +319,7 @@ export function contextMachines(
                 const state = contextState(t);
                 if (!state) return [];
                 const ask = state === "waiting" ? asks.get(t.key) : undefined;
-                return [{ name: t.agent.name, state, branch: t.worktree && !t.worktree.is_main ? t.worktree.branch : null, since: t.since, ...(ask ? { asks: ask } : {}) }];
+                return [{ name: t.agent.name, state, branch: t.worktree && !t.worktree.is_main ? copyName(t.worktree) : null, since: t.since, ...(ask ? { asks: ask } : {}) }];
               }),
           ],
         })),

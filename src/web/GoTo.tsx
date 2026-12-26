@@ -3,6 +3,7 @@
 // what's new marked. The ranking is shared with the iPhone app (goTo.ts).
 // In an open thread, "Next needing you ›" goes to the next thread waiting
 // on you.
+import { treeName } from "../nebula/copies";
 import { itemsIn } from "../nebula/itemsNow";
 import { asOne } from "../nebula/workItems";
 import { useMemo, useRef, useState } from "react";
@@ -49,7 +50,7 @@ function rowsOf(s: State, here: string | null): Row[] {
     .map((item) => {
       const a = asOne(item);
       const project = projectOfWorktree(s, a.worktree_id);
-      const branch = s.worktrees[a.worktree_id]?.branch ?? "";
+      const branch = s.worktrees[a.worktree_id] ? treeName(s.worktrees[a.worktree_id]) : "";
       return {
         kind: "thread",
         agent: a,

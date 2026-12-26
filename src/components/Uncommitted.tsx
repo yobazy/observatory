@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useEffect, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { ProjectDot, selectAgent } from "./Sidebar";
@@ -71,11 +72,11 @@ export function UncommittedView() {
       ) : (
         <div className="usage-body">
           {work.map(({ worktree, project, groups, error: failed }) => (
-            <section key={worktree.id} className="uc-branch" aria-label={`${project?.name ?? ""} ${worktree.branch}`}>
+            <section key={worktree.id} className="uc-branch" aria-label={`${project?.name ?? ""} ${treeName(worktree)}`}>
               <h2 className="uc-branch-head">
                 <ProjectDot project={project} />
                 <span>{project?.name}</span>
-                <span className="uc-branch-name">{worktree.branch}</span>
+                <span className="uc-branch-name">{treeName(worktree)}</span>
                 {worktree.is_main && <span className="uc-muted">main checkout</span>}
                 <button className="link-btn uc-review" onClick={() => openReview(worktree.id)}>
                   Review all

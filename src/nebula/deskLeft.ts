@@ -5,7 +5,8 @@
 // isn't in, or that git can't compare with main, stays in that number. Kept
 // free of the app so its tests run under plain Node.
 import { holdsPrWork } from "./autoclean.ts";
-import { isDetached, worktreeName } from "./branches.ts";
+import { isDetached } from "./branches.ts";
+import { copyName } from "./copyName.ts";
 import { ulidMs } from "./codexSession.ts";
 import type { GitState, GitStatus } from "./git";
 import type { PrState } from "./prs";
@@ -45,6 +46,8 @@ export interface LeftThread {
 
 export interface LeftInput {
   worktrees: { id: string; branch: string; path: string; is_main: boolean }[];
+  /** What a worktree on no branch is a copy of (copies.ts). */
+  nameOf?: (wt: { id: string; branch: string; path: string }) => string;
   /** Every thread but the leads'. */
   threads: LeftThread[];
   git: Record<string, GitState | null | undefined>;
@@ -104,7 +107,7 @@ function leftWhy(wt: { branch: string }, git: GitState | null | undefined, pr: P
   const of = pr?.kind === "found" ? pr.pr : null;
   if (landed(g, pr)) {
     if (of?.state === "merged") return { why: `#${of.number} merged, nothing left in it`, does: "remove" };
-    return { why: isDetached(wt) ? "On no branch, nothing in it that main doesn’t have" : "Nothing in it that main doesn’t have", does: "remove" };
+    return { why: "Nothing in it that main doesn’t have", does: "remove" };
   }
   const going = openPr(pr);
   if (going) return { why: `#${going.number} ${prWord(going)}, ${nobody}`, does: "start" };
@@ -114,7 +117,7 @@ function leftWhy(wt: { branch: string }, git: GitState | null | undefined, pr: P
   // ask GitHub whether they landed.
   if (of?.state === "merged") return { why: `#${of.number} merged, but there are commits here it didn’t have`, does: "ask" };
   if (of?.state === "closed") return { why: `#${of.number} closed without merging, ${ahead}`, does: "ask" };
-  if (isDetached(wt)) return { why: `On no branch, ${ahead}`, does: "ask" };
+  if (isDetached(wt)) return { why: ahead, does: "ask" };
   // gh hasn't said whether it has one: don't say it hasn't.
   if (pr?.kind !== "none") return { why: ahead, does: "ask" };
   return { why: `${ahead}, no pull request`, does: "start" };
@@ -158,7 +161,7 @@ export function leftRows(i: LeftInput): LeftRow[] {
     if (i.now - Math.max(at, ulidMs(wt.id) ?? 0) < HOUR || (!done && i.now - rested < DAY)) continue;
     const left = leftWhy(wt, git, pr, !threads.length ? "no thread on it" : threads.every((t) => t.status === "finished") ? "its thread has finished" : threads.every((t) => t.status === "fresh") ? "its thread never started" : "its thread has stopped");
     const stays = left?.does === "remove" ? i.kept?.(wt.id) : null;
-    if (left) out.push({ key: wt.id, lane: "left", worktree: wt.id, agent: null, title: isDetached(wt) ? worktreeName(wt) : branchLabel(wt.branch), ...left, ...(stays ? { stays } : {}), at });
+    if (left) out.push({ key: wt.id, lane: "left", worktree: wt.id, agent: null, title: isDetached(wt) ? (i.nameOf?.(wt) ?? copyName(wt)) : branchLabel(wt.branch), ...left, ...(stays ? { stays } : {}), at });
   }
   return out.sort((a, b) => b.at - a.at);
 }

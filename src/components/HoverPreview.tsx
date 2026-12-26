@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { itemOf, useItemFacts } from "../nebula/itemsNow";
 import { ItemLine, speaksUp } from "./StageLine";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -167,7 +168,7 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
         {wt && (
           <>
             <dt>Branch</dt>
-            <dd>{wt.is_main ? `${wt.branch}, the main checkout` : wt.branch}</dd>
+            <dd>{wt.is_main ? `${treeName(wt)}, the main checkout` : treeName(wt)}</dd>
             <dt>Worktree</dt>
             <dd className="preview-path">{homeShort(wt.path)}</dd>
           </>

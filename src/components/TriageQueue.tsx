@@ -1,3 +1,4 @@
+import { nameIn } from "../nebula/copies";
 import { useMemo, useState } from "react";
 import { selectAgent } from "./Sidebar";
 import { followUp, stopTurn } from "../nebula/actions";
@@ -185,7 +186,7 @@ function TriageRow({ row }: { row: QueueRow }) {
   const agent = state.agents[row.id];
   if (!agent) return null;
   const project = projectOfWorktree(state, agent.worktree_id)?.name ?? "";
-  const branch = state.worktrees[agent.worktree_id]?.branch;
+  const branch = nameIn(state.worktrees[agent.worktree_id]);
   return (
     <li className={`board-row triage-row is-${row.label}`}>
       <div className="board-line">

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { goToLabel } from "@shared/nebula/goTo";
+import { useTreeNames } from "@/nebula/copies";
 import { useApp } from "@/nebula/store";
 import { useProjectGroups } from "@/nebula/fleet";
 import { useTasks } from "@/nebula/useTasks";
@@ -57,7 +58,8 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
   const tasks = useTasks(now);
   const groups = useProjectGroups();
   const machines = useApp((s) => s.hosts.length);
-  const rows = useMemo(() => goToRows(tasks.all, groups), [tasks.all, groups]);
+  const nameOf = useTreeNames();
+  const rows = useMemo(() => goToRows(tasks.all, groups, nameOf), [tasks.all, groups, nameOf]);
   const sections = useMemo(() => goToSections(query, rows), [query, rows]);
   const { height } = useWindowDimensions();
   const keyboard = useKeyboardHeight();
