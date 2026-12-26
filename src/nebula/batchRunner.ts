@@ -3,6 +3,9 @@
 // within each Shared project's own limit, and not while spend is over a
 // budget (budgetHold.ts). Sent only while the app is open; pending tasks
 // wait in localStorage across launches.
+import { checkProviders, conditions } from "./dispatchConditions";
+import { localChoice, providerPick } from "./dispatchPolicy";
+import { enabledKinds } from "./harnesses";
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp } from "./actions";
 import { readSettings, request } from "./client";
@@ -123,7 +126,7 @@ async function launch(batchId: string, t: BatchTask) {
   if (cancellingStart(t.id)) return;
   // Saved before anything goes out: the next tick, or the next launch of
   // the app, sees it taken.
-  updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined });
+  updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined, routedKind: undefined });
   inflight.add(t.id);
   let outcome: Outcome;
   try {
@@ -131,7 +134,18 @@ async function launch(batchId: string, t: BatchTask) {
     const mine = await mayLaunch(t, batchId).catch(() => null);
     if (mine === false) return;
     if (mine === null) return updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
-    outcome = await launchTask(t, await deps(batchId, t.id));
+    const d = await deps(batchId, t.id);
+    if (t.policy?.provider && localChoice(t)) {
+      const current = await readSettings().then(enabledKinds, () => []);
+      // Saved with no wait between, so the next launch's pick counts this one.
+      const { kind } = providerPick(t.policy, { ...conditions(), enabled: current }, Date.now());
+      if (!kind || getState().machineOf[t.projectId!]) {
+        updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
+        return;
+      }
+      updateTask(batchId, t.id, { routedKind: kind });
+      outcome = await launchTask({ ...t, kind }, d);
+    } else outcome = await launchTask(t, d);
   } catch (e) {
     outcome = { state: "failed", note: errText(e) };
   } finally {
@@ -200,6 +214,7 @@ function tick() {
   // Under a budget, not before what's been spent on every machine is known. A
   // serve goes by its own rule, and says so (leadStarts.ts handMay).
   if (pending.length && (handNow() || !budgeted(s.prefs, cards) || !stillAdding(s, performance.now()))) {
+    if (pending.some(({ t }) => t.policy?.provider)) checkProviders();
     const limits = limitsNow({ ...s, prefs: { ...s.prefs, dispatchCap: s.prefs.dispatchCap ?? prefsLoaded.dispatchCap } }, cards);
     // What's free moves by itself, so it's read again while tasks wait.
     for (const m of new Set(pending.map((x) => limits.room!.ofTask(x.t)))) void readLoad(m, READ_MS);
