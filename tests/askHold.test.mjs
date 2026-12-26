@@ -1,4 +1,5 @@
-// A Claude thread whose question is on screen while nebula has it working: held
+// A Claude thread whose question is on screen while nebula has it working, or
+// finished: held
 // as waiting on you (askHold.ts, holds.ts) until the question goes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,6 +11,7 @@ const js = (code) => ({ url: `data:text/javascript,${encodeURIComponent(`const w
 registerHooks({
   resolve(spec, ctx, next) {
     if (spec === './client') return js('export const statusChanged = (a, from) => void w.announced.push([from, a.status]);');
+    if (spec === './notify') return js('export const updateBadge = () => {};');
     if (spec === './screen') return js('export const readScreen = async () => w.screen;');
     return next(/^\.\/[^.]+$/.test(spec) ? `${spec}.ts` : spec, ctx);
   },
@@ -81,4 +83,34 @@ test("a usage limit's menu that comes up in the question's place lets it go, for
   // A real question that comes after it is held again.
   await look(card);
   assert.equal(now().status, 'needs_feedback');
+});
+
+// Claude Code's prompt for a command the scope guard asks about.
+const rule = '─'.repeat(60);
+const permission = [rule, ' Bash command', ' Run shell command', '', ' ls ~/other', '', ' Hook PreToolUse:Bash requires confirmation for this command:', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' tab to amend · esc to cancel', `${rule} Site ─`];
+
+test("a finished thread's prompt makes it wait on you, though another agent it ran finishes too, until it's gone", async () => {
+  row({ status: 'finished', status_changed_at: 200 });
+  await look(permission);
+  assert.equal(now().status, 'needs_feedback');
+  row({ status: 'finished', status_changed_at: 300 });
+  assert.equal(now().status, 'needs_feedback');
+  await look(idle);
+  assert.equal(now().status, 'finished');
+  assert.deepEqual(getState().asks, {});
+  // It finished before it asked: that isn't told a second time.
+  assert.deepEqual(w.announced, [['finished', 'needs_feedback']]);
+});
+
+test("a finished thread's prompt answered from the app goes back to finished, since no news would end a working", async () => {
+  row({ status: 'finished', status_changed_at: 200 });
+  await look(permission);
+  promptAnswered(now());
+  assert.equal(now().status, 'finished');
+});
+
+test('a finished thread whose reply only ends on a question is left finished', async () => {
+  row({ status: 'finished', status_changed_at: 200 });
+  await look(['● Do you want to proceed?', '  1. Yes', '  2. No', '', ...idle.slice(1)]);
+  assert.equal(now().status, 'finished');
 });

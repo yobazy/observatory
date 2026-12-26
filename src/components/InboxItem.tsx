@@ -23,6 +23,9 @@ import { useGrow } from "./useGrow";
 import { ItemHead, openByKey, openWaiting, type Keys } from "./InboxHead";
 import { answered } from "./InboxMoving";
 import { NotThere } from "./NotThere";
+import { useThreadColor } from "./DecisionDeck";
+import { useExit, type ExitSpec } from "./useExit";
+import { reducedMotion } from "../nebula/reducedMotion";
 import "./inboxItem.css";
 
 /** Keys a card takes for itself, so no option letter is picked by them alone. */
@@ -143,8 +146,9 @@ export function InboxItem({
   const left = latestLeft ? [] : unanswered(card, earlier, { ...answer, picks }, !waiting.lead);
   const ghost = !draft && !answerText(picks, "") && !backSaid.length ? answerText(recommended, "") : "";
   const self = useRef<HTMLElement>(null);
-  // Answered: the card fades where it stands, then leaves the list and the
-  // next moves up (ListMotion); you stay here for the next one.
+  const color = useThreadColor(agent.id);
+  // Answered: the card is thrown clear of the next one, which was under it
+  // (decisionDeck.css), then leaves the list; you stay here for that one.
   const leave = () => onSent(!!self.current);
   // Held back: the card flashes and says which changed.
   const holdBack = (stale: number[]) => {
@@ -312,6 +316,7 @@ export function InboxItem({
       ref={self}
       data-key={`${waiting.agent.id}:${waiting.n}`}
       className={`inbox-item${leaving ? " is-leaving" : ""}${keys.focused ? " is-focus" : ""}${keys.later ? " is-later" : ""}`}
+      style={color}
       inert={leaving}
       onFocusCapture={onFocus}
       onMouseDown={onFocus}
@@ -409,6 +414,15 @@ export function InboxItem({
   );
 }
 
+/** An answered prompt goes as an answered card does (decisionDeck.css). */
+const AWAY = "translate(calc(-60% - 50cqw), -4%) rotate(-8deg)";
+const THROWN: ExitSpec = {
+  ms: "ui",
+  parts: [{ to: { opacity: 0, transform: AWAY } }],
+  // Whole as it goes, so its words don't show through onto the next one's.
+  partsAt: () => [{ to: reducedMotion() ? { opacity: 0 } : { transform: AWAY } }],
+};
+
 /** A thread stopped on a choice in its terminal (a permission, a question):
  *  what it was doing, and the choice as buttons. Picking one answers the
  *  terminal; the thread then works on and leaves the list. */
@@ -433,6 +447,12 @@ export function PromptItem({
   const { agent, asked, said } = waiting;
   const card = useMemo(() => (said ? readCard(said) : null), [said]);
   const self = useRef<HTMLElement>(null);
+  const color = useThreadColor(agent.id);
+  // Its thread decides when it goes, so a copy is what's thrown; not when
+  // it asked something else after, nor when you only moved on.
+  const picked = useRef(false);
+  const asking = useRef("");
+  useExit(self, `decision:${agent.id}:${agent.status_changed_at}`, { ...THROWN, skip: () => !picked.current });
   // A choice's number picks it, as in the terminal.
   if (keys.focused)
     keys.handler.current = (e) => {
@@ -452,11 +472,23 @@ export function PromptItem({
       ref={self}
       data-key={`${agent.id}:p${agent.status_changed_at}`}
       className={`inbox-item${keys.focused ? " is-focus" : ""}${keys.later ? " is-later" : ""}`}
+      style={color}
       onFocusCapture={onFocus}
       onMouseDown={onFocus}
     >
       <ItemHead waiting={waiting} project={project} branch={branch} keys={keys} />
-      <QuickAnswer agent={agent} onOpen={() => openWaiting(waiting)} onPicked={() => answered(waiting)} onAsk={onAsk} every={4000} instead />
+      <QuickAnswer
+        agent={agent}
+        onOpen={() => openWaiting(waiting)}
+        onPicked={() => ((picked.current = true), answered(waiting))}
+        onAsk={(ask) => {
+          if (ask && ask !== asking.current) picked.current = false;
+          asking.current = ask;
+          onAsk(ask);
+        }}
+        every={4000}
+        instead
+      />
       {card && (
         <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
           <Report card={card} from={agent.id} prompt>

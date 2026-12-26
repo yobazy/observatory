@@ -54,10 +54,12 @@ const CLAUDE_MD_BEFORE: &[&str] = &[
     include_str!("shipped/CLAUDE-3.md"),
     include_str!("shipped/CLAUDE-4.md"),
     include_str!("shipped/CLAUDE-5.md"),
+    include_str!("shipped/CLAUDE-6.md"),
 ];
 /// Its permissions, written beside CLAUDE.md: the orchestrator
 /// commands it starts and reads tasks with, moving the app you wrote from
-/// (drive/), and its own notes, without a prompt each time.
+/// (drive/), and its own notes, without a prompt each time. Claude Code's own
+/// way to message its sessions is off: it has no Undo, and leaves no log.
 const SETTINGS: &str = r#"{
   "permissions": {
     "allow": [
@@ -68,6 +70,10 @@ const SETTINGS: &str = r#"{
       "Read(./context.md)",
       "Read(./notes.md)",
       "Edit(./notes.md)"
+    ],
+    "deny": [
+      "ListAgents",
+      "SendMessage"
     ]
   }
 }
@@ -76,6 +82,7 @@ const SETTINGS: &str = r#"{
 const SETTINGS_BEFORE: &[&str] = &[
     include_str!("shipped/settings-1.json"),
     include_str!("shipped/settings-2.json"),
+    include_str!("shipped/settings-3.json"),
 ];
 
 /// The assistant's folder: `$XDG_DATA_HOME/observatory/assistant`, else

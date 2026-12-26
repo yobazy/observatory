@@ -61,7 +61,6 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const dictation = useDictation(hostId);
   const file = info?.path ?? path;
   const comments = useComments(hostId, file);
-  const unsent = comments.filter((c) => !c.sent).length;
   const to = recipientFor(file, world.agents, world.worktrees, thread);
 
   // The thread it came from: its files, to flip through.
@@ -146,7 +145,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     setNote("");
   };
   const send = async () => {
-    if (!to || !info || !unsent) return;
+    if (!to || !info || !comments.length) return;
     setSending(true);
     haptic.press();
     try {
@@ -219,7 +218,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
       headers={headers}
       base={base(host)}
       media={kind !== "html"}
-      pins={kind === "html" ? comments.map((c, i) => ({ n: i + 1, selector: c.target.selector, sent: c.sent })) : []}
+      pins={kind === "html" ? comments.map((c, i) => ({ n: i + 1, selector: c.target.selector })) : []}
       onPick={(raw) => {
         const t = pageTarget(raw);
         if (t) pick(t);
@@ -297,37 +296,34 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
             {comments.length ? (
               <ScrollView style={{ maxHeight: 132 }} contentContainerStyle={{ gap: 6 }}>
                 {comments.map((c, i) => (
-                  <View key={c.id} style={[styles.comment, c.sent && { opacity: 0.55 }]}>
-                    <Text style={[styles.num, c.sent && { backgroundColor: C.idle }]}>{i + 1}</Text>
+                  <View key={c.id} style={styles.comment}>
+                    <Text style={styles.num}>{i + 1}</Text>
                     <Text style={styles.commentText} numberOfLines={2}>
                       <Text style={{ color: C.faint }}>{onWhat(c.target)}: </Text>
                       {c.note}
-                      {c.sent ? <Text style={{ color: C.faint }}> · sent</Text> : null}
                     </Text>
-                    {!c.sent ? (
-                      <Pressable onPress={() => removeComment(hostId, file, c.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove comment ${i + 1}`}>
-                        <Text style={styles.remove}>✕</Text>
-                      </Pressable>
-                    ) : null}
+                    <Pressable onPress={() => removeComment(hostId, file, c.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove comment ${i + 1}`}>
+                      <Text style={styles.remove}>✕</Text>
+                    </Pressable>
                   </View>
                 ))}
               </ScrollView>
             ) : null}
-            {unsent ? (
+            {comments.length ? (
               <Pressable
                 onPress={() => void send()}
                 disabled={!to || sending}
                 style={[styles.primary, styles.sendBtn, (!to || sending) && { opacity: 0.4 }]}
                 accessibilityRole="button"
-                accessibilityLabel={`Send ${unsent} ${unsent === 1 ? "comment" : "comments"}`}
+                accessibilityLabel={`Send ${comments.length} ${comments.length === 1 ? "comment" : "comments"}`}
               >
                 <Text style={styles.primaryText}>
-                  Send {unsent} {unsent === 1 ? "comment" : "comments"}
+                  Send {comments.length} {comments.length === 1 ? "comment" : "comments"}
                   {to ? ` to ${to.name}` : ""}
                 </Text>
               </Pressable>
             ) : null}
-            {unsent && !to ? <Text style={styles.hint}>No live thread works in this file's checkout to send them to.</Text> : null}
+            {comments.length && !to ? <Text style={styles.hint}>No live thread works in this file's checkout to send them to.</Text> : null}
           </View>
         ) : null}
         {thread && strip.length > 1 && !pending ? (

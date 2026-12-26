@@ -2170,7 +2170,7 @@ As a user, I want a lead's page to show where things stand, what needs me and th
 Notes:
 - **The lead's lines** (`leadDesk.ts`, told in `leadDeskRules.ts`): `NOW: <one sentence>`; `QUESTION <name>: <question> | about: … | why: … | wait: … | A <label>: <what happens> | B …`; `SETTLED <name>: <why>`. A question keeps its name, its place and its first time through any rewording; asked again word for word it's the same question, and once answered it stays answered.
 - **Read from the transcript**, so any machine shows the same desk, another machine's lead included. `leadDeskStore.ts` keeps what a long transcript has dropped, and a restarted lead takes over its questions.
-- **Your answer** goes to the lead as `[observatory] the user answered "<name>": <letter, label, note> (your question: …)`. "Put it more plainly" asks for the same question in other words. The S28 asks to merge or archive are answered the same way, and leave by themselves once the PR merges or the thread goes.
+- **Your answer** goes to the lead as `[observatory] the user answered "<name>": <letter, label, note> (your question: …)`. "More context" isn't an answer: the lead asks the question again with what it's about and what each choice changes, or takes it off if it's over. Every question has it, one from a "Needs you" list too. The S28 asks to merge or archive are answered the same way, and leave by themselves once the PR merges or the thread goes.
 - **The page** (`LeadDesk.tsx`): the lead's line with its age beside what the app knows; the questions by name, one open at a time; the project's work by stage (`stages.ts`) and what the lead did, folded, at the right, under the questions when narrow; and only what you and the lead said to each other. Letters pick, ↵ confirms, ← → move. In the box, "cart retries, B" answers that question and "B" the open one, and it says so first.
 - **Elsewhere:** the lead's badge counts what's open on its desk until it's answered, and hops only until you've looked. The Inbox lists leads with questions. Answers go under Decisions' Resolved.
 - **Leads from before this** keep working: until one writes a desk line, its latest "Needs you" list is read as questions.
@@ -2747,7 +2747,7 @@ Acceptance criteria:
 - Given "open settings for leads", then Settings opens on Leads (the phone: its nearest page, or a line saying it's on the Mac).
 - Given a turn opened by `nebula ask`, or any thread but the assistant's, then `app open` is refused and says why (unit test).
 
-Status: in review
+Status: done (merged 2026-12-25, #638 and #643)
 
 ### S176: Say what to do, and it's done, with Undo
 Type: feature · Risk: high (types into threads and archives them) · Blocked by: S175
@@ -2756,7 +2756,9 @@ As a user, I want to dictate a reply, an answer, a task or an archive and have t
 Notes:
 - **Commands:** `app tell <thread> "<text>"`, `app answer <thread> "2 A"`, `app start <project> "<task>"`, `app done <thread>`, `app archive <thread>`, `app set <row> <value>`.
 - **Harmless settings** are a list in code, by row id, and a row not on it is refused and opened instead, so a new setting starts out refused. On it: how the app looks and reads (`app-mode`, `app-theme`, `color-theme`, `sidebar-cat`, `status-bar`, `one-column-sidebar`, `terminal-size`, `terminal-line-spacing`, `terminal-font`, `reader-text-size`, `reader-width`, `chat-bubbles`, `read-detail`, `made-under-rows`, `preview-placement`, `preview-hover`), and what you hear (`sounds`, `sand-sound`, `quiet-hours`, `quiet-days`). Not on it: anything that decides what an agent may do, what gets removed, sent, spent or answered, or what reaches another machine. It changes on the device you wrote from, through that Settings row's own save, and Undo puts the old value back. A row that device doesn't have is said so.
-- **Who does it:** the serve, through the app's own rules in the Node process it already runs for leads (S165, `src/headless/`): `enqueue`, `askingNow` and `checkAnswer`, `markDone`, `ArchiveAgent`. So it works with every app closed. That process must run for this even with leads' "acts for it" switch off, without acting for a lead. A thread on the Mac goes through the Mac app while it's connected; otherwise the assistant says the Mac can't be reached, and nothing waits unsaid.
+- **In three PRs:** first `tell` and `answer`, with Undo and the log on disk; then `start`, `done` and `archive`, threads on the Mac, and the log on screen; then `set`.
+- **Who does it:** the serve itself, in Rust (`assistant/drive/act.rs`), on the messages it already holds and types for the phone (`serve/held.rs`, S164). So it works with every app closed, and with leads' "acts for it" switch off, which the Node process that was planned here doesn't. A thread on the Mac is to go through the Mac app while it's connected; until then the assistant says it's on the Mac and offers to open it, and nothing waits unsaid.
+- **Claude Code's own `SendMessage`** is off in the assistant's folder: it reaches the same threads with no Undo and no log.
 - **Undo:** a reply or answer is held 5 s before it's typed, as Home holds a task (S172), with "Telling Login fix: 2 A · Undo" on the device you wrote from. The serve does the holding, so locking the phone doesn't stop it. Archive and done happen at once, and Undo takes them back.
 - **An answer is checked twice,** when asked and when typed: the thread must still ask that question and have that letter, else nothing goes and the assistant says so.
 - **At most five actions a turn.** More become one card (S177).
@@ -2773,7 +2775,7 @@ Acceptance criteria:
 - Given a sixth action in one turn, then it isn't run but put on a card (unit test).
 - Given any action, done, refused or undone, then the log has one line for it (unit test).
 
-Status: todo
+Status: in review (`tell` and `answer`; the rest is todo)
 
 ### S177: The big ones wait for one tap
 Type: feature · Risk: high (merges and approves) · Blocked by: S176
@@ -3225,5 +3227,29 @@ Notes:
 
 Acceptance criteria:
 - Given an answer typed and not shown, a send that breaks off, one in the queue, and a restart in the middle, then it's never called sent, nor sent twice (unit tests).
+
+Status: in review
+
+## The lead, All projects and assistant pages (S201)
+
+Asked for 2026-12-25: "we're missing a lot of animations on the lead and assistant panels. That includes all projects as well. It's just a bit jarring when I send messages and stuff. I think the layout of it could use some enhancements".
+
+### S201: One calm layout for every lead's page
+Type: improvement · Risk: medium (three pages share it) · Blocked by: none
+As a user, I want sending to feel like one movement and the page to put my open question first, so that talking to a lead isn't jarring.
+
+Notes:
+- "Stage" was picked over "Front page", which put the work on top: that took half the height and pushed down what was being read.
+- `talkMotion.ts` says what moves, with no DOM; `useTalkMotion.ts` measures only the rows near the view.
+- Answering with none of the options is Decisions' own "Something else…" (S197). On a Yes or No to merge or archive, the only choice there is what to change; the lead hears your words, then no, and words that don't go stay on the question.
+- "More context" (#644) sits beside "Something else…" on every question with something to pick, on all three pages. All projects and the Assistant have no desk, so there it's a message (`moreContext.ts`) that no reading takes for an answer; asked again in the same words, the question replaces the old one. A Yes or No to merge or archive has none.
+- The phone keeps its own pages for now.
+
+Acceptance criteria:
+- Given a message sent, then it goes from the box to its place, and nothing already on the page jumps (unit and browser tests).
+- Given an open question, then it's the largest thing on the page, others are small under it, and the hello is gone (browser test).
+- Given nothing open, then the talk has the page and the pane is narrower.
+- Given Reduce motion, then nothing slides (browser test).
+- Given a talk of 600 messages, then typing and sending are no slower than before.
 
 Status: in review

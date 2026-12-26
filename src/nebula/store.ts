@@ -107,8 +107,9 @@ export interface State {
    *  against, and when it was seen (stallWatch.ts). Shown as finished meanwhile. */
   stalls: Record<string, { since: number; seenAt?: number }>;
   /** Claude threads with a question on their screen though nebula has them
-   *  working (askHold.ts). Shown as waiting on you meanwhile. */
-  asks: Record<string, true>;
+   *  working or finished (askHold.ts), and which. Shown as waiting on you
+   *  meanwhile. */
+  asks: Record<string, "running" | "finished">;
   /** What each agent's CLI last said about itself, by agent id: its terminal's
    *  OSC 7501 report and Observatory's own hook events (programStatus.ts). */
   live: Record<string, { osc?: Live; hook?: Live }>;

@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(nebula orchestrator spawn:*)",
+      "Bash(nebula orchestrator list:*)",
+      "Bash(nebula orchestrator read:*)",
+      "Bash(~/.config/observatory/bin/observatory app:*)",
+      "Read(./context.md)",
+      "Read(./notes.md)",
+      "Edit(./notes.md)"
+    ]
+  }
+}

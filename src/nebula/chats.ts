@@ -52,6 +52,10 @@ export function byDay(chats: readonly Agent[], now: number): { day: ChatDay; cha
   return [...out].map(([day, list]) => ({ day, chats: list }));
 }
 
+/** The chats marked active (prefs.activeThreads), newest mark first. */
+export const activeChats = (chats: readonly Agent[], marks: Record<string, number> = {}): Agent[] =>
+  chats.filter((c) => marks[c.id] !== undefined).sort((a, b) => marks[b.id] - marks[a.id]);
+
 /** The last thing you said in it. */
 export const lastSaid = (a: Pick<Agent, "recent_prompts">) => withoutAddedLine(a.recent_prompts[a.recent_prompts.length - 1]?.text ?? "");
 

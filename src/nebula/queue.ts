@@ -26,7 +26,7 @@ import { endRun, startRun } from "./shellruns";
 import { flash, getState, setState } from "./store";
 import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
-import { tellSaid } from "./appSaid";
+import { tellSaid, untold } from "./appSaid";
 import type { Agent } from "./types";
 import { inWindow } from "./windowsOpen";
 import { IS_HAND } from "../web/platform";
@@ -251,6 +251,7 @@ async function type(agent: Agent, item: Queued, select: boolean, guarded = false
     landing.end(item.id);
     if (run) endRun(agent.id, run);
     unsent();
+    untold(agent.id, text);
     if (e instanceof HeldAtLimit) heldAt.set(agent.id, { at: Date.now(), why: String(e.cause ?? e.message), known: !!healthOf(agent.id)?.limit });
     throw e;
   } finally {

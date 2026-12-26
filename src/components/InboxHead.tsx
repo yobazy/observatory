@@ -5,6 +5,7 @@ import { openLeadChat } from "../nebula/leadCalls";
 import { flash, setState } from "../nebula/store";
 import { backWhen } from "../nebula/laterTimes";
 import { LaterMenu } from "./LaterMenu";
+import { ThreadIcon } from "./DecisionDeck";
 import { relativeTime, statusReason } from "../nebula/status";
 import { reasonText } from "../nebula/programStatus";
 import { dropTypedOn } from "../nebula/decisionStep";
@@ -38,6 +39,7 @@ export function ItemHead({ waiting, project, branch, keys, more = 0, onMore }: {
   const reason = statusReason(agent);
   return (
     <div className="inbox-head">
+      <ThreadIcon agent={agent.id} />
       <span className="inbox-name" title={agent.name}>
         {agent.name}
       </span>

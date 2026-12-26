@@ -40,6 +40,12 @@ export const tellServe = (hostId: string, note: Record<string, unknown>): Promis
     );
 export const sayHere = (hostId: string) => void tellServe(hostId, { here: HERE });
 
+/** Take back act `id`: false when its serve had already sent it on. */
+export const undoAct = (hostId: string, id: number): Promise<boolean> =>
+  conn(hostId)
+    .invoke(APP_NOTE, { note: { undo: { id } } })
+    .then((ok) => ok === true, () => false);
+
 /** `text`, which you sent at `at`, is about to be typed into a thread: when
  *  that's the assistant its serve hears so first, which is what lets it open
  *  anything for you. Null for any other. */

@@ -66,7 +66,7 @@ describe("a thread's files to preview", () => {
 });
 
 describe("comments on a preview", () => {
-  const c = (target: MockComment["target"], note: string): MockComment => ({ id: note, target, note, sent: false });
+  const c = (target: MockComment["target"], note: string): MockComment => ({ id: note, target, note });
 
   it("a spot on a picture, a doc's blocks, a line and a row make the desktop's prompt", () => {
     expect(spotTarget(0.4, 1.3)).toEqual({ selector: "", tag: "img", text: "", at: { x: 0.4, y: 1 } });

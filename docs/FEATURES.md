@@ -186,6 +186,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
   `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
   marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
+  A chat is marked the same way on the Chats page and Home; Active lists those after the projects.
   From a search, the Active chip or All threads, **Show in the list** in a thread's right-click
   menu goes to its row under its project; the open thread's **⋯** has it too, with **Mark active**.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
@@ -381,7 +382,7 @@ search, ⌘K and the phone.
 - **Under the reply box**, change the project's permission level on the machine running it.
   Run free needs a new start for bypass mode. Pick a model and effort where available.
   The model menu lists the versions Claude Code or Codex has on that machine: type to find one
-  ("opus 5.5"), or open **More models** for the older ones. Effort is a slider with the levels that
+  ("opus 5.5"), or open **More models** for the older ones. Effort is one row with the levels that
   model takes. The menu stays open, so you can set both.
   Claude Code gets the command when idle and can remember it for later sessions. For CLIs
   without a live switch, the choice changes launch settings for new threads. The model menu also
@@ -567,7 +568,8 @@ search, ⌘K and the phone.
   `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
   nothing has changed there for 30 minutes, no process is in them and every thread whose conversation
   has the folder's path is done too. A message you haven't sent keeps only the worktree its
-  thread is in. A thread at work whose conversation can't be read holds them all; one
+  thread is in, and so does a last reply that says it isn't finished but asks you nothing. A thread at
+  work whose conversation can't be read holds them all; one
   at rest doesn't. A reviewer's copy that only merged main into a pull request to try it goes once
   that pull request has merged, though its merge was never pushed.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
@@ -738,9 +740,14 @@ search, ⌘K and the phone.
   the task. Configure the command with read-only access.
 - Optional project leads can start tasks and receive their reports, within the level you set.
   A top lead can coordinate across projects.
-  **All projects** (the top lead) and **Assistant** open on what you two said last, with a desk beside
-  the chat: each project's lead and what it asks you, the threads waiting on you and what's running.
-  The top lead's also has what it handed over and whether that went; the assistant's, the tasks it started.
+  **A lead's page, All projects and Assistant share one layout.** An open question holds the page, the
+  first one large and any others small under it; with nothing open, the talk has the page. Beside it a
+  pane says what needs you, then what's working, with the rest a line each to open: what landed and
+  what's left over for a project's lead, what it handed over for the top lead, the tasks it started for
+  the assistant. **Something else…** under the options is the one in Decisions: say what to change, or answer
+  in your own words. **More context** beside it isn't an answer: that one question is asked again with
+  its background, and the others stay as they are. In a narrow window the pane is a line over the talk. **⋯** at the top right has the
+  terminal, the lead's level, its settings and its project's lead on another machine.
 - **Threads can work with other agents.** Off until you turn on **Let threads work with other
   agents** in Settings › Agents. Then ask any thread to bring in another agent ("get Codex to review
   this"): it starts a teammate on Claude Code, Codex, Cursor, Pi or OpenCode as a thread of its own,
@@ -773,7 +780,7 @@ search, ⌘K and the phone.
   tells it what happened, while your Mac sleeps. An open app then shows what's done and doesn't act;
   it takes over when the serve is off, gone or too old, and hands back. The rules and limits are the
   app's own, and what they count is kept beside the lead, so a handover starts nothing over. A
-  release waits for the Mac. The desk says which machine acts, or in amber that nothing can, since
+  release waits for the Mac. The desk's **⋯** menu says which machine acts, and the page itself, in amber, when nothing can, since
   when and why; its log says which machine did each thing. **Settings › Machines › Project leads**
   has a switch for each machine, on to begin with. The machine needs Node.js 20 or later, and to
   have heard of the lead from the desktop app once.
@@ -938,6 +945,9 @@ See [the server guide](SERVE.md) for scope rules and setup.
 - Ask the assistant, on the phone or the Mac, to open a thread, project, page or setting:
   "open the login thread", "open settings for leads". The app you wrote on goes there, with
   **Back**. If you've touched it since, it leaves you a button instead.
+- Or to write to a thread for you: "tell the docs thread to use the new name", "reply 2 A to
+  the login thread". It waits five seconds with **Undo**, then goes, with the phone locked too.
+  An answer goes only while the thread still asks that. Threads on the assistant's machine only.
 - Read and stop turns, use saved quick commands and retry failed sends. Attach photos or
   videos to a reply, a chat or a new task, press Send and lock the phone: the thread's machine
   sends the message once they've arrived. Dictation needs Whisper configured on the machine running the thread.
