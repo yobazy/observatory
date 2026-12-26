@@ -10,6 +10,7 @@ import { bringBack, offWords, putOff as putOffTo, useLater, useWaitingNow } from
 import { PanelGlyph } from "./SidebarParts";
 import { showList, useListAway } from "./useListHidden";
 import { onLeadCard } from "../nebula/leadWaiting";
+import { carriedAnswer } from "../nebula/carriedAsks";
 import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { suggested, type Card } from "../nebula/replycard";
 import { useOverlayKeys } from "./Overlay";
@@ -187,7 +188,7 @@ export function InboxView() {
     // Each of those is for the version of its question that's up now.
     const picks = withPreselect(answerOf(w).picks, w.card ? suggested(w.card) : {}, state.prefs.preselectRecommended === true);
     const filled = Object.fromEntries(Object.entries(picks).filter(([n]) => !(n in answerOf(w).picks)));
-    const a = w.card ? { ...withPicks(answerOf(w), w.card, w.n, filled), picks } : answerOf(w);
+    const a = carriedAnswer(w.card, w.n, w.earlier, w.card ? { ...withPicks(answerOf(w), w.card, w.n, filled), picks } : answerOf(w));
     return [{ w, a, text: outgoing(w.earlier, a), left: unanswered(w.card, w.earlier, a, !w.lead).length > 0, lines: saidLines(w.card, w.earlier, a, !w.lead) }];
   });
   // Nor one with a decision still unanswered: that goes only from its card.
