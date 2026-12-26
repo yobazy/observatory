@@ -5,9 +5,9 @@
 // and words; what it starts on is startModel.ts's.
 import { useRef, useState } from "react";
 import { useModels } from "../nebula/models";
-import { launchFor, isPicked, menuBelow, pickModel, startMenu, startWords, type Picked } from "../nebula/startModel";
+import { launchFor, isPicked, menuBelow, startMenu, startWords, type Picked } from "../nebula/startModel";
 import type { AgentKind } from "../nebula/types";
-import { StripMenu, type Group } from "./reader/StripMenus";
+import { StripMenu, startGroups } from "./reader/StripMenus";
 import "./startModel.css";
 
 export function StartModel(p: {
@@ -31,10 +31,7 @@ export function StartModel(p: {
   const now = launchFor(p.kind, p.settings, p.preset, p.picked);
   const menu = startMenu(p.kind, now, offered);
   if (!menu) return null;
-  const groups: Group[] = [
-    { head: "Model", tight: true, search: true, rows: menu.models.map((r) => ({ ...r, stay: true, pick: () => p.onPick(pickModel(offered.find((m) => m.id === r.id)!, now, p.picked)) })) },
-    { head: "Effort", scale: true, none: menu.noEffort, rows: menu.efforts.map((r) => ({ ...r, stay: true, pick: () => p.onPick({ ...p.picked, effort: r.id }) })) },
-  ].filter((g) => g.rows.length || g.none);
+  const groups = startGroups(menu, offered, now, p.picked, p.onPick);
   const base = startWords(launchFor(p.kind, p.settings, p.preset), offered);
 
   return (

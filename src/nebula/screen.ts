@@ -8,7 +8,7 @@ import { Terminal } from "@xterm/xterm";
 import { decode, promptAnswered, sendInput, tailOutput } from "./client";
 import type { Agent, SessionRef } from "./types";
 import { findQuestion, stillThere, type Choice, type Question } from "./question";
-import { replayScreen } from "./replay";
+import { REPLAY_GRID, replayScreen } from "./replay";
 import { createKept, type History } from "./screenKept";
 import { onAnySessionExit } from "./taps";
 import { forgetKeys } from "./typed";
@@ -47,11 +47,13 @@ onAnySessionExit((session) => "Agent" in session && kept.drop(session.Agent));
  *  terminal to read. `unwrap`: a row the terminal wrapped joins the row
  *  before it, so a long command reads whole instead of split mid-word.
  *  `sure`: for a key about to be pressed, so it goes by nothing kept from
- *  before, and throws where the end of the output alone may not say it all. */
+ *  before, and throws where the end of the output alone may not say it all.
+ *  `whole`: from its very top, where a CLI with little to say yet says it,
+ *  when the PTY is taller than the size known here. */
 export async function readScreen(
   agent: Agent,
   maxBytes = 48_000,
-  { unwrap = false, sure = false }: { unwrap?: boolean; sure?: boolean } = {},
+  { unwrap = false, sure = false, whole = false }: { unwrap?: boolean; sure?: boolean; whole?: boolean } = {},
 ): Promise<string[] | null> {
   if (!agent.alive) {
     kept.drop(agent.id);
@@ -59,12 +61,14 @@ export async function readScreen(
   }
   const tail = await tailOutput({ Agent: agent.id }, maxBytes, null);
   if (!tail) return null;
-  const whole = await kept.read(agent.id, tail, maxBytes, unwrap, sure).catch((e) => {
+  const drawn = await kept.read(agent.id, tail, maxBytes, unwrap, sure).catch((e) => {
     if (sure) throw e;
     return null;
   });
-  if (whole) return whole;
-  return replayScreen((opts) => new Terminal(opts), tail.data, sizes.get(agent.id) ?? lastSize, unwrap);
+  if (drawn) return drawn;
+  const size = sizes.get(agent.id) ?? lastSize;
+  const rows = whole ? Math.max(size.rows, tail.rows ?? REPLAY_GRID.rows) : size.rows;
+  return replayScreen((opts) => new Terminal(opts), tail.data, { ...size, rows }, unwrap);
 }
 
 /** `choice` as the terminal has it now, or null when it no longer asks `q`:

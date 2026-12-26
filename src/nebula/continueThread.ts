@@ -6,6 +6,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview, readSettings } from "./client";
 import { createAgent, defaultKind, enabledKinds } from "./actions";
 import { continuationPrompt, continueChoices, firstChoice, type ContinueChoice, type ContinueWhy } from "./continuation";
+import { settingsFor } from "./settingsFor";
+import type { Picked } from "./startModel";
 import { readTranscript } from "./moveThread";
 import { linkContinued } from "./organize";
 import { readScreen } from "./screen";
@@ -41,13 +43,14 @@ export function continueReason(s: Pick<State, "limits">, stuckFlags: StuckEntrie
   return stuck ? { why: "stuck", reason: stuck } : null;
 }
 
-/** The agents `a` can continue in, from the harnesses Settings has on, the
- *  one to pick first, and your default agent. */
-export async function choicesFor(a: Agent): Promise<{ choices: ContinueChoice[]; first: AgentKind | null; preferred: AgentKind }> {
-  const settings = await readSettings().catch(() => ({}));
+/** The agents `a` can continue in, from the harnesses Settings has on here or
+ *  on the thread's machine, the one to pick first, your default agent, and the
+ *  settings they'd start with. */
+export async function choicesFor(a: Agent): Promise<{ choices: ContinueChoice[]; first: AgentKind | null; preferred: AgentKind; settings: Record<string, unknown> }> {
+  const settings = await settingsFor(a.worktree_id, await readSettings().catch(() => ({})));
   const choices = continueChoices(a.kind, enabledKinds(settings), limitedKinds(getState()));
   const preferred = defaultKind(settings);
-  return { choices, first: firstChoice(choices, preferred), preferred };
+  return { choices, first: firstChoice(choices, preferred), preferred, settings };
 }
 
 async function logPath(a: Agent): Promise<string | null> {
@@ -77,8 +80,8 @@ function arrival(id: string, ms = 15_000): Promise<void> {
 
 /** Start `kind` on `a`'s checkout with a prompt that picks up where it
  *  stopped, link the two threads and open the new one. Resolves with the
- *  new thread's id. */
-export async function continueThread(a: Agent, kind: AgentKind, why: ContinueWhy, reason?: string | null): Promise<string | null> {
+ *  new thread's id. `launch` is the model and effort picked for it. */
+export async function continueThread(a: Agent, kind: AgentKind, why: ContinueWhy, reason?: string | null, launch?: Picked): Promise<string | null> {
   const s = getState();
   const wt = s.worktrees[a.worktree_id];
   if (!wt) {
@@ -101,8 +104,8 @@ export async function continueThread(a: Agent, kind: AgentKind, why: ContinueWhy
     screen,
     logPath: path,
   });
-  const settings = await readSettings().catch(() => ({}));
-  const id = await createAgent({ worktree: wt.id, kind, settings, prompt });
+  const settings = await settingsFor(wt.id, await readSettings().catch(() => ({})));
+  const id = await createAgent({ worktree: wt.id, kind, settings, prompt, launch });
   if (!id) {
     flash(`Couldn't start ${KIND_LABEL[kind]}.`);
     return null;

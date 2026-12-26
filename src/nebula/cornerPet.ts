@@ -27,6 +27,8 @@ export interface CodexModel {
   name?: string | null;
   line?: string | null;
   efforts: string[];
+  /** The level it runs at when nothing asks for another. */
+  defaultEffort?: string | null;
 }
 
 const KINDS: Record<string, AgentKind> = { claude: "claude", codex: "codex", cursor: "cursor", opencode: "open_code", muse: "muse" };

@@ -224,8 +224,8 @@ pub(crate) fn is_nested(p: &Value) -> bool {
 /// The Claude Code lines that tell what `raw` (one Codex log line) does;
 /// none for the many lines that don't matter here.
 pub(crate) fn as_claude(raw: &str) -> Vec<String> {
-    // Cheap reject: everything read here is an event.
-    if !raw.contains("\"event_msg\"") {
+    // Cheap reject: everything read here is an event, or a turn's settings.
+    if !raw.contains("\"event_msg\"") && !raw.contains("\"turn_context\"") {
         return vec![];
     }
     let Ok(line) = serde_json::from_str::<Value>(raw) else {
@@ -235,6 +235,19 @@ pub(crate) fn as_claude(raw: &str) -> Vec<String> {
     let Some(p) = line.get("payload") else {
         return vec![];
     };
+    // What the turn runs on, for the requests after it. Codex names an effort
+    // only when it isn't the model's own.
+    if str_of(&line, "type") == "turn_context" {
+        if is_nested(p) {
+            return vec![];
+        }
+        let effort = p.get("effort").and_then(Value::as_str);
+        return vec![
+            json!({ "type": "system", "subtype": "codex_on", "timestamp": at,
+            "effort": effort.unwrap_or("default"), "message": { "model": p.get("model") } })
+            .to_string(),
+        ];
+    }
     match str_of(p, "type") {
         // The request's size, for the reply box's gauge: a reply line with
         // only its usage, which the reader doesn't show as one.

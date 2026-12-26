@@ -383,10 +383,13 @@ search, ⌘K and the phone.
   Run free needs a new start for bypass mode. Pick a model and effort where available.
   The model menu lists the versions Claude Code or Codex has on that machine: type to find one
   ("opus 5.5"), or open **More models** for the older ones. Effort is one row with the levels that
-  model takes. The menu stays open, so you can set both.
-  Claude Code gets the command when idle and can remember it for later sessions. For CLIs
-  without a live switch, the choice changes launch settings for new threads. The model menu also
-  lists your other agents: pick one and a new thread carries on there (**Continue with…**, above).
+  model takes, on the one the thread's last request ran at (a Codex thread that was never given
+  one is on its model's default, and it says so). The menu stays open, so you can set both.
+  Claude Code and Codex get the command when idle. Claude Code can remember it for later
+  sessions; Codex keeps it to that thread. For CLIs without a live switch, the choice changes
+  launch settings for new threads. The model menu also lists the other agents on that machine:
+  pick one, choose its model and effort, and a new thread carries on there (**Continue with…**,
+  above).
 - **It follows the thread's end** as replies come in, and stops only when you scroll up yourself
   (a picture loading or a fold opening never moves you). Past a short way up, **Jump to latest**
   takes you back. Switch to another thread and back, and it opens where you were reading, unless
