@@ -8,45 +8,12 @@ import {
   type DispatchItem,
 } from "../nebula/dispatch";
 import { isDispatched, routableItems, useBatches } from "../nebula/batch";
-import { batchSummary, dispatchedLine } from "../nebula/board";
 import { addLines, alreadyStarted, ideaLines, notListed } from "../nebula/ideaDispatch";
 import type { Idea } from "../nebula/ideaList";
-import { useWaits } from "../nebula/launchRoom";
 import { setState, useAppState } from "../nebula/store";
+import { DispatchedSummary } from "./DispatchedSummary";
 import { RouteReview } from "./RouteReview";
 import { Scrim } from "./Scrim";
-
-/** What's been dispatched, in a line, and why any task couldn't start;
- *  the board (DispatchBoard.tsx) tracks each task. */
-function DispatchedSummary({ onBoard }: { onBoard: () => void }) {
-  const batches = useBatches();
-  const { agents, queue } = useAppState();
-  const waits = useWaits();
-  const tasks = useMemo(() => batches.filter((b) => !b.dismissed).flatMap((b) => b.tasks), [batches]);
-  if (!tasks.length) return null;
-  // The board's counts, so a session stopped at its plan says it needs you.
-  const line = dispatchedLine(batchSummary(tasks, agents, (id) => queue[id]?.length ?? 0), waits);
-  const stuck = tasks.filter((t) => (t.state === "blocked" || t.state === "failed") && t.note);
-  return (
-    <div className="dialog-note dispatched" role="status">
-      <p>
-        Dispatched: {line}{" "}
-        <button type="button" className="link-btn" onClick={onBoard}>
-          Open the board
-        </button>
-      </p>
-      {stuck.length > 0 && (
-        <ul className="dispatch-context">
-          {stuck.map((t) => (
-            <li key={t.id}>
-              “{t.text}”: {t.note}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 /** The day's to-do list: paste it in, check items off as they're done, and
  *  route what's left to projects (RouteReview). */
