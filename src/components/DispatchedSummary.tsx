@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { retryTask, useBatches, type Batch, type BatchTask } from "../nebula/batch";
 import { kickBatches, putBackOnBoard, takeOffBoard } from "../nebula/batchRunner";
-import { batchSummary, dispatchedLine, taskTitle } from "../nebula/board";
+import { batchSummary, dismissable, dispatchedLine, taskTitle } from "../nebula/board";
 import { useWaits } from "../nebula/launchRoom";
 import { flash, useAppState } from "../nebula/store";
 import "./dispatched.css";
@@ -51,8 +51,6 @@ export function DispatchedSummary({ onBoard }: { onBoard: () => void }) {
 function Stuck({ batch, task: t, project }: { batch: Batch; task: BatchTask; project?: string }) {
   const title = taskTitle(t.text);
   const unsure = /cut short/i.test(t.note ?? "");
-  // Off the board a batch goes whole, so only when nothing else is in it.
-  const alone = batch.tasks.every(isStuck);
   const dismiss = () => {
     takeOffBoard([batch.id]);
     flash(`Dismissed “${taskTitle(t.text, undefined, 48)}”`, 6000, { label: "Undo", run: () => putBackOnBoard([batch.id]) });
@@ -85,7 +83,7 @@ function Stuck({ batch, task: t, project }: { batch: Batch; task: BatchTask; pro
           Retry
         </button>
       )}
-      {alone && (
+      {dismissable(batch) && (
         <button type="button" className="icon-btn" onClick={dismiss} title="Take it off the board" aria-label={`Dismiss ${title}`}>
           ×
         </button>
