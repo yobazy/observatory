@@ -1,5 +1,6 @@
 import { isChats } from "../nebula/chats";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { byName } from "../nebula/byName";
 import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, getState, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
@@ -24,7 +25,6 @@ import { NotSetUp, PushHint, RunOnOffline, useRunOn, useSettingsOn } from "./Run
 import { settingsThere } from "../nebula/harnesses";
 import { useFrom } from "./StartFrom";
 import { NewTree, useTaken } from "./launch/NewTree";
-import { PickTitle } from "./launch/PickTitle";
 import { recordStack } from "../nebula/stacks";
 import { FanOutFields } from "./FanOutFields";
 import { StartModel } from "./StartModel";
@@ -197,15 +197,6 @@ export function LaunchDialog({
     // What's been picked in the box already stays picked.
     if (!hand.current.kind) ((routedFrom.current = undefined), setKind(opens), whereRaw !== FAN_OUT && setKinds([opens]));
     if (!kindOnly && !initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
-  }
-
-  function changeProject(to: string) {
-    // One just made may be listed under this Mac's copy of it.
-    const id = listedProject(getState(), to);
-    setPickedProject(id);
-    runOn.pick(undefined);
-    // From the store: one just made isn't in this render's.
-    openOn(getState().projects[id], runSettings);
   }
 
   /** Started: the project's next task opens on what was picked for this one. */
@@ -454,8 +445,25 @@ export function LaunchDialog({
               (handoff.named ? `. It named “${handoff.named}”, which isn't one project here: pick it.` : ". Pick the project.")}
           </p>
         )}
-        {pickProject || handoff ? (
-          <PickTitle project={project} projects={projects} busy={busy} onPick={changeProject} />
+        {(pickProject || handoff) && projects.length > 1 ? (
+          <h2 id="launch-title" className="launch-title-pick">
+            New task in{" "}
+            <select
+              value={project.id}
+              onChange={(e) => {
+                setPickedProject(e.target.value);
+                runOn.pick(undefined);
+                openOn(state.projects[e.target.value], runSettings);
+              }}
+              aria-label="Project"
+            >
+              {byName(projects).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </h2>
         ) : (
           <h2 id="launch-title">New task in {project.name}</h2>
         )}

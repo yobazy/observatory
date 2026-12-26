@@ -103,11 +103,10 @@ Note on every invoice: [ ]
 Preview: docs/plan.html
 Task: Fix the import test that fails at random
 Merge: #42
-Project: garden-planner
 ```
 ````
 
-- One to four lines, each one of these four actions, written just so. Anything else and the block is text.
+- One to four lines, each one of these three actions, written just so. Anything else and the block is text.
 - `Preview:` opens a file from the thread's own checkout beside it. One that isn't there, or is a link to
   somewhere else, has no button.
 - `Task:` opens New task filled in with those words (up to 300 characters), in the thread's project. Nothing
@@ -116,12 +115,7 @@ Project: garden-planner
   naming the pull request, its branch and where it merges, all from GitHub. If any of that changes before
   the yes, nothing merges. There's no button when GitHub's branch isn't the checkout's own, comes from a
   fork, or has a name with anything but plain letters, digits and `-_./+#@=,` in it.
-- `Project:` is for work whose project isn't in the app yet. A short folder name opens **Create new project**
-  with it filled in; a repository (`https://…`, `git@host:owner/repo`, or `owner/repo` on GitHub) opens
-  **Clone from URL**. Nothing is made until the user presses Create or Clone. From a chat, New task then opens
-  in the new project on what was said, so the chat can go on there. The address can't hold a password, a port
-  or a query.
-- A task, a merge and a project are offered on the latest reply only.
+- A task and a merge are offered on the latest reply only.
 - On the phone they're text for now.
 
 ## When a block isn't right

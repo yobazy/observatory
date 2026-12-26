@@ -13,7 +13,7 @@ import { useAppState } from "../nebula/store";
 import { projectPermissions, type PermissionLevel } from "../nebula/cards";
 import { machineList } from "../nebula/machines";
 import { IS_WEB } from "../web/platform";
-import { addAndOpen, browseFolder, projectsFolderOn, type RepoScan } from "../nebula/addProjectOps";
+import { browseFolder, projectsFolderOn, type RepoScan } from "../nebula/addProjectOps";
 import { browseEntries, startMachine, tildify } from "../nebula/addSource";
 import type { MenuItem } from "./Menu";
 import { AddConfirmDialog, type AddStep } from "./AddProject";
@@ -21,7 +21,6 @@ import { CloneView } from "./AddClone";
 import { CreateView, ImportView } from "./AddCreate";
 import { AddPermissions } from "./AddPermissions";
 import { Scrim } from "./Scrim";
-import { useTopEscape } from "./useTopEscape";
 import "./addProject.css";
 
 /** How the dialog opens: at its start, or straight into one way. */
@@ -35,14 +34,6 @@ export interface Place {
   home: string | null;
 }
 
-/** Opened for something that needs a project (New task's picker, a reply's
- *  Project button): what to start from, and who gets the project's id. */
-export interface AddFor {
-  /** The name to create it under, or the URL to clone. */
-  seed?: string;
-  onAdded: (projectId: string) => void;
-}
-
 /** What each way's view gets from the dialog. */
 export interface ViewProps {
   machine: string | null;
@@ -54,15 +45,12 @@ export interface ViewProps {
   setBusy: (busy: boolean) => void;
   /** The permissions level picked for what's added, and the pick itself. */
   level: PermissionLevel;
-  seed: string;
-  /** Add the folder made or cloned at `path`, on the machine picked. */
-  add: (path: string, kind: "create" | "clone") => Promise<void>;
   pick: (busy: boolean) => React.ReactNode;
 }
 
 // One dialog at a time, opened from anywhere (App's ⌘O, the sidebar, the palette).
 // `machine` is where it starts, when the opener said; else the last one picked.
-let opened: { way: AddWay; n: number; machine?: string | null; use?: AddFor } | null = null;
+let opened: { way: AddWay; n: number; machine?: string | null } | null = null;
 let lastMachine: string | null = null;
 const listeners = new Set<() => void>();
 const watch = (l: () => void) => {
@@ -74,14 +62,8 @@ const setOpened = (o: typeof opened) => {
   listeners.forEach((l) => l());
 };
 
-let count = 0;
 export function openAddProject(way: AddWay = "start", machine?: string | null) {
-  setOpened({ way, n: ++count, machine });
-}
-
-/** Create or clone a project for something that's waiting to use it. */
-export function addProjectFor(way: "create" | "clone", machine: string | null | undefined, use: AddFor) {
-  setOpened({ way, n: ++count, machine, use });
+  setOpened({ way, n: (opened?.n ?? 0) + 1, machine });
 }
 
 /** The other machines a project can be added on now: listed, and connected. */
@@ -113,7 +95,6 @@ export function AddProjectHost() {
           key={o.n}
           initial={o.way}
           asked={o.machine}
-          use={o.use}
           onClose={close}
           onStep={(s) => {
             close();
@@ -155,13 +136,11 @@ const TITLES: Record<View["kind"], string> = {
 function AddProjectDialog({
   initial,
   asked,
-  use,
   onClose,
   onStep,
 }: {
   initial: AddWay;
   asked: string | null | undefined;
-  use: AddFor | undefined;
   onClose: () => void;
   onStep: (s: AddStep) => void;
 }) {
@@ -231,25 +210,25 @@ function AddProjectDialog({
     if (view.kind === "start" && !browsing) ways.current[cursor]?.focus();
   }, [view.kind, browsing, cursor]);
 
-  // It can be over New task, which mustn't close with it.
-  useTopEscape(() => {
-    if (busy || browsing) return;
-    if (view.kind !== "start" && onBack) onBack();
-    else onClose();
-  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || busy || browsing) return;
+      e.preventDefault();
+      if (view.kind !== "start" && onBack) onBack();
+      else onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, browsing, view.kind, onBack, onClose]);
 
   // The picker is up on its own: the dialog waits out of the way.
   if (browsing) return null;
 
   const pick = (off: boolean) => <AddPermissions level={level} onPick={setLevel} disabled={off} />;
-  const add = async (path: string, kind: "create" | "clone") => {
-    const id = await addAndOpen(machine, path, kind, level, false, !use);
-    use?.onAdded(id);
-  };
-  const props: ViewProps = { machine, place, onBack, onClose, setBusy, level, pick, seed: use?.seed ?? "", add };
+  const props: ViewProps = { machine, place, onBack, onClose, setBusy, level, pick };
   const where = tildify(place.folder ?? "", place.home) || "your projects folder";
   return (
-    <Scrim returnFocus={!!use} onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="dialog add-project" role="dialog" aria-modal="true" aria-labelledby="add-project-title">
         <header className="add-head">
           <h2 id="add-project-title">{TITLES[view.kind]}</h2>

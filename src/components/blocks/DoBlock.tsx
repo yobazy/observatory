@@ -1,10 +1,9 @@
 // A reply's next steps, as buttons. The reply only names them; what each does
 // comes from the app (blockDo.ts), and one that may not be done is its text
-// and why. A file opens, a task fills in New task, a project
-// fills in Add a project, and a merge asks first.
+// and why. A file opens, a task fills in New task, and a merge asks first.
 import { useContext, useEffect, useId, useState } from "react";
 import { inside, mayMerge, mergeAsk, wanted, type Act, type Merging } from "../../nebula/blockDo";
-import { offerProject, offerTask } from "../../nebula/handoffLinks";
+import { offerTask } from "../../nebula/handoffLinks";
 import { openPreview } from "../../nebula/preview";
 import { refreshPrs } from "../../nebula/prs";
 import { askToMerge, mergeAgreed } from "../../nebula/replyMerge";
@@ -24,14 +23,6 @@ export function DoBlock({ acts }: { acts: Act[] }) {
           <Preview key={`p ${a.path}`} path={a.path} root={wt?.path ?? ""} from={from} />
         ) : a.act === "task" ? (
           <Row key={`t ${a.text}`} said={a.text} press={live ? "New task…" : null} title="Opens New task with these words, for you to read and start" run={() => offerTask(from, a.text)} />
-        ) : a.act === "project" ? (
-          <Row
-            key={`n ${a.url ?? a.name}`}
-            said={a.url ?? a.name}
-            press={live ? (a.url ? "Clone project…" : "New project…") : null}
-            title={a.url ? "Opens Clone from URL with this address, for you to check first" : "Opens Create new project with this name, for you to check first"}
-            run={() => offerProject(from, a)}
-          />
         ) : (
           <Merge key={`m ${a.number}`} number={a.number} live={live} worktree={wt?.id ?? ""} />
         ),
