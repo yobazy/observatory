@@ -109,7 +109,7 @@ The sidebar's filter finds threads by what you or the agent said, on every conne
 
 ### Models and other agents
 
-- The model menu lists the versions Claude Code or Codex has on that machine, finds one as you type, and has an effort slider.
+- The model menu lists the versions Claude Code or Codex has on that machine, finds one as you type, and sets the effort in one row.
 - When a thread hits its limit, continue it in another agent, such as Codex.
 - Or let it wait: a Claude Code or Codex thread continues a minute after the limit resets. If its message doesn't say when, the time now comes from your plan. The machine it runs on needs the app open, or a server on 0.28.0 running. **Continue after a usage limit**, in Settings › Agents, turns this off on that machine.
 - A Claude Code thread stopped at a limit now shows as Needs you, and a message you send it waits until there's room. Observatory never picks the menu's paid options. This needs 0.28.0 on the thread's machine.
