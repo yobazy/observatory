@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { addAndOpen } from "../nebula/addProjectOps";
 import type { PermissionLevel } from "../nebula/cards";
 import { Scrim } from "./Scrim";
-import { tabLoop } from "./launch/useTabLoop";
-import { useOver } from "./useOver";
 
 /** What Browse folder stopped to ask about (AddProjectDialog.tsx), or the
  *  daemon's refusal, on the machine it was browsing, with the permissions
@@ -57,8 +55,6 @@ export function AddConfirmDialog({
   const confirmBtn = useRef<HTMLButtonElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const copy = COPY[step.kind];
-  const box = useRef<HTMLFormElement>(null);
-  useOver(box);
 
   useEffect(() => {
     (confirmBtn.current ?? closeBtn.current)?.focus();
@@ -70,8 +66,6 @@ export function AddConfirmDialog({
   return (
     <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onDone(null)}>
       <form
-        ref={box}
-        onKeyDown={tabLoop}
         className="dialog dialog-narrow"
         role="alertdialog"
         aria-modal="true"

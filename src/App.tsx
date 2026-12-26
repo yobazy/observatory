@@ -12,7 +12,7 @@ import { DispatchBoard } from "./components/DispatchBoard";
 import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
-import { moveLaunch, useMoveRequests } from "./nebula/moveThread";
+import { useMoveRequests } from "./nebula/moveThread";
 import { useNewTaskAsked } from "./components/Marks";
 import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
@@ -149,10 +149,10 @@ export default function App() {
   // A thread moving to another project: the box opens on its brief, the
   // project for you to pick.
   useMoveRequests(
-    useCallback((m) => {
+    useCallback(({ agent, prompt, from, projectId, origin }) => {
       setState({ view: "sessions" });
       setLaunchKey((k) => k + 1);
-      setLaunch(moveLaunch(m));
+      setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name, origin } });
     }, []),
   );
   // New task asked for elsewhere: an empty state's next step, or a worktree

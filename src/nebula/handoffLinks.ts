@@ -24,8 +24,6 @@ export interface Handoff {
   prompt: string;
   /** "From <task> in <project>", or "From a link". */
   from: string;
-  /** The project just made for it (moveThread.ts). */
-  made?: string;
 }
 
 /** The project lead a thread is, with its project and level, or null. */
@@ -134,7 +132,7 @@ export const offerProject = mainOnly("a reply's project", (agentId: string, offe
     onAdded: (added) => {
       const now = getState().agents[agentId];
       const projectId = listedProject(getState(), added);
-      if (isChats(from) && now && !now.archived) void moveThread(now, { projectId, made: added });
+      if (isChats(from) && now && !now.archived) void moveThread(now, { projectId });
       else flash(`${offer.name} is in your projects now`);
     },
   });

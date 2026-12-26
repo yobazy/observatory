@@ -63,7 +63,7 @@ export function LaunchDialog({
 }: {
   initialWorktree: string | null;
   /** A task another project's agent handed over by link (handoff.ts). */
-  handoff?: { projectId: string | null; named: string | null; prompt: string; from: string; made?: string } | null;
+  handoff?: { projectId: string | null; named: string | null; prompt: string; from: string } | null;
   /** Let the project be picked here, as quick capture does from anywhere. */
   pickProject?: boolean;
   /** Duplicate's starting point: the task and harness to begin from. */
@@ -108,8 +108,7 @@ export function LaunchDialog({
   const inherited = newThreadCare(state, projectId, cards);
 
   // Which machine it runs on, and the project and checkouts there (S44).
-  const [made, setMade] = useState(handoff?.made);
-  const runOn = useRunOn(state, project, initialWorktree, made);
+  const runOn = useRunOn(state, project, initialWorktree);
   const { choices, runProject, worktrees, cantRun } = runOn;
 
   const [settings, setSettings] = useState<Settings>({});
@@ -153,7 +152,7 @@ export function LaunchDialog({
   const hand = useRef(byHand);
   hand.current = byHand;
   // A worktree made by a Start whose agent then failed: the next Start uses it.
-  const madeTree = useRef<{ project: string; branch: string; id: string } | null>(null);
+  const made = useRef<{ project: string; branch: string; id: string } | null>(null);
   const [keepOld, setKeepOld] = useState(false);
   // A moved thread keeps its care level.
   const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
@@ -200,12 +199,10 @@ export function LaunchDialog({
     if (!kindOnly && !initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
   }
 
-  function changeProject(to: string, justMade = false) {
+  function changeProject(to: string) {
     // One just made may be listed under this Mac's copy of it.
     const id = listedProject(getState(), to);
     setPickedProject(id);
-    // It starts in the one made, not in another copy of it.
-    setMade(justMade ? to : undefined);
     runOn.pick(undefined);
     // From the store: one just made isn't in this render's.
     openOn(getState().projects[id], runSettings);
@@ -351,14 +348,14 @@ export function LaunchDialog({
       let worktree = where; // A pull request's thread: nebula checks its branch out.
       const plan = where === NEW_WORKTREE ? from.plan(effectiveBranch.trim()) : null;
       if (plan?.via === "worktree") {
-        const kept = madeTree.current;
+        const kept = made.current;
         tree = plan.branch;
         if (kept && kept.project === runProject && kept.branch === plan.branch) worktree = kept.id;
         else {
           step = "worktree";
           setDoing(`Making the worktree ${plan.branch}${on}…`);
           worktree = await newWorktree(runProject, plan.branch, plan.base, { setup: !extras.skipSetup });
-          madeTree.current = { project: runProject, branch: plan.branch, id: worktree };
+          made.current = { project: runProject, branch: plan.branch, id: worktree };
           if (plan.onTopOf) recordStack(worktree, plan.onTopOf);
           track("action", "worktree.new", { ok: true });
         }
@@ -384,7 +381,7 @@ export function LaunchDialog({
         name: extras.name,
       });
       // It exists now: nothing that fails from here on is a reason to start it again.
-      madeTree.current = null;
+      made.current = null;
       step = "started";
       trackStart(agent, kind);
       if (care && agent) await setThreadCare(agent, care);
@@ -410,7 +407,7 @@ export function LaunchDialog({
       if (step === "worktree") track("action", "worktree.new", { ok: false });
       track("action", "task.start", { ok: false, step, kind: fanning ? "fanout" : kind });
       const why = e instanceof Error ? e.message : String(e);
-      const kept = step === "agent" && madeTree.current?.branch === tree ? madeTree.current : null;
+      const kept = step === "agent" && made.current?.branch === tree ? made.current : null;
       // Its name stays put, so Start again goes into the worktree that's there now.
       if (kept) (setBranch(kept.branch), setBranchTouched(true));
       setError(kept ? `${why} The worktree ${kept.branch} was made: Start again uses it.` : why);

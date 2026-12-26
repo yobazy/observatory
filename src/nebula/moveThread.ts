@@ -22,20 +22,10 @@ export interface MoveRequest {
   /** The project it's going to, when that's decided already (a handoff
    *  on the map); else you pick it in the box. */
   projectId?: string;
-  /** The project just made for it, which it starts in, though `projectId` is
-   *  the copy of it the list shows. */
-  made?: string;
   /** Who the new thread is started for (lineage.ts): under the lead it
    *  was handed to. */
   origin?: Origin;
 }
-
-/** New task's box as App opens it for a thread on the move. */
-export const moveLaunch = ({ agent, prompt, from, projectId, made, origin }: MoveRequest) => ({
-  worktree: null,
-  handoff: { projectId: projectId ?? null, named: null, prompt, from, made },
-  moving: { agentId: agent.id, name: agent.name, origin },
-});
 
 const listeners = new Set<(m: MoveRequest) => void>();
 const askMove = mainOnly("move", (m: MoveRequest) => listeners.forEach((l) => l(m)));
@@ -64,7 +54,7 @@ export async function readTranscript(agent: Agent): Promise<Transcript | null> {
 
 /** Start moving `agent`: the box opens once its brief is written, on the
  *  project in `to` when one is given. */
-export async function moveThread(agent: Agent, to?: { projectId: string; origin?: Origin; made?: string }) {
+export async function moveThread(agent: Agent, to?: { projectId: string; origin?: Origin }) {
   const s = getState();
   const wt = s.worktrees[agent.worktree_id];
   const project = wt ? s.projects[wt.project_id] : undefined;

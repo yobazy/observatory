@@ -22,8 +22,6 @@ import { CreateView, ImportView } from "./AddCreate";
 import { AddPermissions } from "./AddPermissions";
 import { Scrim } from "./Scrim";
 import { useTopEscape } from "./useTopEscape";
-import { useOver } from "./useOver";
-import { tabLoop } from "./launch/useTabLoop";
 import "./addProject.css";
 
 /** How the dialog opens: at its start, or straight into one way. */
@@ -240,9 +238,6 @@ function AddProjectDialog({
     else onClose();
   });
 
-  const box = useRef<HTMLDivElement>(null);
-  useOver(box);
-
   // The picker is up on its own: the dialog waits out of the way.
   if (browsing) return null;
 
@@ -255,7 +250,7 @@ function AddProjectDialog({
   const where = tildify(place.folder ?? "", place.home) || "your projects folder";
   return (
     <Scrim returnFocus={!!use} onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div ref={box} className="dialog add-project" onKeyDown={tabLoop} role="dialog" aria-modal="true" aria-labelledby="add-project-title">
+      <div className="dialog add-project" role="dialog" aria-modal="true" aria-labelledby="add-project-title">
         <header className="add-head">
           <h2 id="add-project-title">{TITLES[view.kind]}</h2>
           {machines.length > 0 && (
