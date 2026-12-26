@@ -45,7 +45,7 @@ pub(crate) mod schedule;
 pub(crate) mod spawn;
 mod transcribe;
 mod updates;
-mod uploads;
+pub(crate) mod uploads;
 mod webpush;
 
 pub use auth::owner_from_status;

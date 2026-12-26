@@ -17,9 +17,9 @@ const DEBOUNCE_MS = 250;
 /** A draft left this long on a thread you never went back to is let go. */
 const KEEP_MS = 30 * 24 * 3600_000;
 
-/** `text` is the whole draft, as it's sent. `files` are the pictures and
- *  videos attached to it, as they're named at its end: the box shows them as
- *  thumbnails, not as their paths. */
+/** `text` is the whole draft, as it's sent. `files` are the files attached to
+ *  it, as they're named at its end: the box shows them as thumbnails and
+ *  chips, not as their paths. */
 type Saved = { text: string; at: number; files?: string[] };
 
 let drafts: Map<string, Saved> | null = null;
@@ -158,15 +158,14 @@ export function putSaid(agentId: string, b: Said) {
   listeners.forEach((l) => l(agentId, false));
 }
 
-/** Put files in `agentId`'s draft from outside the box (a drop, the Files
- *  list, a phone's photo): pictures and videos attached, the rest as paths
- *  in its words. One your words name already is left as it is. */
+/** Attach files to `agentId`'s draft from outside the box (a drop, a paste,
+ *  the + menu, the Files list, a phone's photo). One your words name already
+ *  is left as it is. */
 export function attachToDraft(agentId: string, paths: string[]) {
   for (const path of paths) {
     const token = shellQuote(path);
     const text = draftFor(agentId);
-    if (!isMedia(path)) keepDraft(agentId, joinDraft(withPath(splitDraft(text, filesFor(agentId)).words, token), filesFor(agentId)));
-    else if (withoutToken(text, token) === text) keepDraft(agentId, joinDraft(text, [token]), [...filesFor(agentId), token]);
+    if (withoutToken(text, token) === text) keepDraft(agentId, joinDraft(text, [token]), [...filesFor(agentId), token]);
   }
   listeners.forEach((l) => l(agentId, true));
 }
@@ -233,6 +232,9 @@ export interface Named {
   path: string;
   token: string;
 }
+
+/** The path a token names: shellQuote, undone. */
+export const pathOf = (token: string) => (token.startsWith("'") ? token.slice(1, -1).replace(/'\\''/g, "'") : token);
 
 const NAMED = /(?:^|(?<=\s))(?:'((?:[^']|'\\'')*)'|(\/[^\s'"`]+))(?=\s|$)/g;
 const PICTURE = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i;
