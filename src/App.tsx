@@ -149,10 +149,10 @@ export default function App() {
   // A thread moving to another project: the box opens on its brief, the
   // project for you to pick.
   useMoveRequests(
-    useCallback(({ agent, prompt, from, projectId, origin }) => {
+    useCallback(({ agent, prompt, from, projectId, madeOn, origin }) => {
       setState({ view: "sessions" });
       setLaunchKey((k) => k + 1);
-      setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name, origin } });
+      setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from, madeOn }, moving: { agentId: agent.id, name: agent.name, origin } });
     }, []),
   );
   // New task asked for elsewhere: an empty state's next step, or a worktree

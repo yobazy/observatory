@@ -63,7 +63,7 @@ export function LaunchDialog({
 }: {
   initialWorktree: string | null;
   /** A task another project's agent handed over by link (handoff.ts). */
-  handoff?: { projectId: string | null; named: string | null; prompt: string; from: string } | null;
+  handoff?: { projectId: string | null; named: string | null; prompt: string; from: string; madeOn?: string | null } | null;
   /** Let the project be picked here, as quick capture does from anywhere. */
   pickProject?: boolean;
   /** Duplicate's starting point: the task and harness to begin from. */
@@ -108,7 +108,7 @@ export function LaunchDialog({
   const inherited = newThreadCare(state, projectId, cards);
 
   // Which machine it runs on, and the project and checkouts there (S44).
-  const runOn = useRunOn(state, project, initialWorktree);
+  const runOn = useRunOn(state, project, initialWorktree, handoff?.madeOn);
   const { choices, runProject, worktrees, cantRun } = runOn;
 
   const [settings, setSettings] = useState<Settings>({});
@@ -199,11 +199,12 @@ export function LaunchDialog({
     if (!kindOnly && !initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
   }
 
-  function changeProject(to: string) {
+  function changeProject(to: string, made = false) {
     // One just made may be listed under this Mac's copy of it.
     const id = listedProject(getState(), to);
     setPickedProject(id);
-    runOn.pick(undefined);
+    // It starts where it was made, not in another machine's copy.
+    runOn.pick(made ? (getState().machineOf[to] ?? null) : undefined);
     // From the store: one just made isn't in this render's.
     openOn(getState().projects[id], runSettings);
   }

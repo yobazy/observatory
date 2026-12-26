@@ -40,12 +40,13 @@ import type { Project } from "../nebula/types";
 import "./runOn.css";
 import "./addProject.css";
 
-/** New task's machine: opened from a checkout, that checkout's; else where
+/** New task's machine: opened from a checkout, that checkout's; `madeOn`, for a
+ *  project just made there, which another machine may have a copy of; else where
  *  the project ran last, or Settings' "New tasks run on" (runOn.ts). With it,
  *  the project there (the listed one or its twin) and its checkouts. */
-export function useRunOn(state: State, project: Project | undefined, initialWorktree: string | null) {
+export function useRunOn(state: State, project: Project | undefined, initialWorktree: string | null, madeOn?: string | null) {
   const [picked, pick] = useState<string | null | undefined>(
-    initialWorktree && state.worktrees[initialWorktree] ? (state.machineOf[initialWorktree] ?? null) : undefined,
+    initialWorktree && state.worktrees[initialWorktree] ? (state.machineOf[initialWorktree] ?? null) : madeOn,
   );
   const machines = useMemo(() => (IS_WEB ? [] : machineList(state.prefs).map((p) => p.name)), [state.prefs]);
   const choices = useMemo(() => (project ? runOnChoices(state, project.id, machines) : []), [state, project, machines]);

@@ -22,6 +22,9 @@ export interface MoveRequest {
   /** The project it's going to, when that's decided already (a handoff
    *  on the map); else you pick it in the box. */
   projectId?: string;
+  /** The machine that project was just made on (null: this Mac), so it starts
+   *  there and not in another machine's copy. */
+  madeOn?: string | null;
   /** Who the new thread is started for (lineage.ts): under the lead it
    *  was handed to. */
   origin?: Origin;
@@ -54,7 +57,7 @@ export async function readTranscript(agent: Agent): Promise<Transcript | null> {
 
 /** Start moving `agent`: the box opens once its brief is written, on the
  *  project in `to` when one is given. */
-export async function moveThread(agent: Agent, to?: { projectId: string; origin?: Origin }) {
+export async function moveThread(agent: Agent, to?: { projectId: string; origin?: Origin; madeOn?: string | null }) {
   const s = getState();
   const wt = s.worktrees[agent.worktree_id];
   const project = wt ? s.projects[wt.project_id] : undefined;

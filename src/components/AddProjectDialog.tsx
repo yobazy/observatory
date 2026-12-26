@@ -8,7 +8,7 @@
 // project it adds keeps as its own.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/components/sidebar/project-admission/.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAppState } from "../nebula/store";
 import { projectPermissions, type PermissionLevel } from "../nebula/cards";
 import { machineList } from "../nebula/machines";
@@ -22,6 +22,7 @@ import { CreateView, ImportView } from "./AddCreate";
 import { AddPermissions } from "./AddPermissions";
 import { Scrim } from "./Scrim";
 import { useTopEscape } from "./useTopEscape";
+import { tabLoop } from "./launch/useTabLoop";
 import "./addProject.css";
 
 /** How the dialog opens: at its start, or straight into one way. */
@@ -238,6 +239,16 @@ function AddProjectDialog({
     else onClose();
   });
 
+  // Nor may the keys reach New task's Start from here, even while a clone has
+  // every control in this one off and there's nothing for Tab to stop on.
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!use) return;
+    const under = [...document.querySelectorAll<HTMLElement>(".scrim")].filter((el) => !el.inert && !el.contains(box.current));
+    under.forEach((el) => (el.inert = true));
+    return () => under.forEach((el) => (el.inert = false));
+  }, [use]);
+
   // The picker is up on its own: the dialog waits out of the way.
   if (browsing) return null;
 
@@ -250,7 +261,7 @@ function AddProjectDialog({
   const where = tildify(place.folder ?? "", place.home) || "your projects folder";
   return (
     <Scrim returnFocus={!!use} onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="dialog add-project" role="dialog" aria-modal="true" aria-labelledby="add-project-title">
+      <div ref={box} className="dialog add-project" onKeyDown={tabLoop} role="dialog" aria-modal="true" aria-labelledby="add-project-title">
         <header className="add-head">
           <h2 id="add-project-title">{TITLES[view.kind]}</h2>
           {machines.length > 0 && (

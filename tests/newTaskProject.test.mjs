@@ -1,6 +1,7 @@
 // New task's project picker (S202) in a real browser, with the list filtered
 // to one machine: the project it names is the one Start uses, also when the
-// filter hides that project.
+// filter hides that project. One just made starts on the machine it was made
+// on, and the keys stay in Add a project while it's over New task.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openPage, src } from './support/page.mjs';
@@ -30,11 +31,20 @@ setState((s) => ({
   projects: { alpha: project("alpha", "alpha", "/srv/alpha"), beta: project("beta", "beta", "/srv/beta"), chats: project("chats", "Chats", "/home/me/.local/share/observatory/chats") },
   worktrees: { aw: main("aw", "alpha", "/srv/alpha"), bw: main("bw", "beta", "/srv/beta"), cw: main("cw", "chats", "/home/me/.local/share/observatory/chats") },
 }));
+// An older garden-planner on one machine ("here" is this Mac), where its last task ran.
+const old = window.__old;
+if (old) setState((s) => ({
+  prefs: { ...s.prefs, lastMachine: { "garden-planner": old } },
+  projects: { ...s.projects, o: project("o", "garden-planner", "/old/garden-planner") },
+  worktrees: { ...s.worktrees, ow: main("ow", "o", "/old/garden-planner") },
+  // The chat is on the other one.
+  machineOf: old === "here" ? { ...s.machineOf, chats: "pc", cw: "pc", a: "pc" } : { ...s.machineOf, o: old, ow: old },
+}));
 window.app = { getState, sent: [] };
 function Page() {
   const [launch, setLaunch] = useState(null);
   // As App opens it for a thread on the move.
-  useMoveRequests((m) => setLaunch({ handoff: { projectId: m.projectId ?? null, named: null, prompt: m.prompt, from: m.from }, moving: { agentId: m.agent.id, name: m.agent.name } }));
+  useMoveRequests((m) => setLaunch({ handoff: { projectId: m.projectId ?? null, named: null, prompt: m.prompt, from: m.from, madeOn: m.madeOn }, moving: { agentId: m.agent.id, name: m.agent.name } }));
   return createElement(Fragment, null,
     createElement("button", { onClick: () => setLaunch({ pickProject: true }) }, "Quick capture"),
     createElement(Reply, { text: ${JSON.stringify(`Sure.\n\n${F}obs-do\nProject: garden-planner\n${F}`)}, from: "a", live: true, sent: false, picks: {}, onPick() {} }),
@@ -59,11 +69,11 @@ const swap = {
   return "n";
 }
 async function unusedAdd(`)
-      .replace(/export const createProjectOn = [\s\S]*?;\n/, 'export const createProjectOn = async (_: string | null, parent: string, name: string) => `${parent}/${name}`;\n'),
+      .replace(/export const createProjectOn = [\s\S]*?;\n/, 'export const createProjectOn = async (_: string | null, parent: string, name: string) => ((window as any).__slow ? new Promise<string>(() => {}) : `${parent}/${name}`);\n'),
 };
 
-const open = async (t) => {
-  const { page, ready } = await openPage(t, PAGE, { swap });
+const open = async (t, set = {}) => {
+  const { page, ready } = await openPage(t, PAGE, { swap, before: [(s) => Object.assign(window, s), set] });
   await ready(page.locator('.rb-do'));
   return page;
 };
@@ -100,4 +110,56 @@ test("a chat's new project, hidden by the filter, is the one New task names and 
   await picker(page).waitFor();
   assert.equal(await named(page), 'garden-planner');
   assert.deepEqual(await start(page), ['nw']);
+});
+
+test("a chat's project made on pc starts there, though this Mac's copy had the last task", { timeout: 90_000 }, async (t) => {
+  const page = await open(t, { __old: 'here' });
+  await page.getByRole('button', { name: 'New project…' }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await picker(page).waitFor();
+  assert.equal(await named(page), 'garden-planner');
+  assert.deepEqual(await start(page), ['nw']);
+});
+
+test("a project made on this Mac from New task starts here, though pc's copy had the last task", { timeout: 90_000 }, async (t) => {
+  const page = await open(t, { __old: 'pc' });
+  await page.getByRole('button', { name: 'Quick capture' }).click();
+  await picker(page).selectOption({ label: 'New project…' });
+  await page.getByLabel('Name', { exact: true }).fill('garden-planner');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Create new project' }).waitFor({ state: 'detached' });
+  assert.equal(await named(page), 'garden-planner');
+  assert.deepEqual(await start(page), ['nw']);
+});
+
+/** Whether the keys are in New task's box, or in Add a project's, after each press. */
+async function tabbed(page, key, times) {
+  const at = new Set();
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.press(key);
+    at.add(await page.evaluate(() => (document.activeElement.closest('.launch-dialog') ? 'New task' : document.activeElement.closest('.add-project') ? 'Add a project' : 'neither')));
+  }
+  return [...at];
+}
+
+test('Tab and ⇧Tab stay in Add a project while it is over New task, which has them back after', { timeout: 90_000 }, async (t) => {
+  const page = await open(t);
+  await page.getByRole('button', { name: 'Quick capture' }).click();
+  await picker(page).selectOption({ label: 'New project…' });
+  await page.getByLabel('Name', { exact: true }).focus();
+  assert.deepEqual(await tabbed(page, 'Shift+Tab', 12), ['Add a project']);
+  assert.deepEqual(await tabbed(page, 'Tab', 12), ['Add a project']);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Create new project' }).waitFor({ state: 'detached' });
+  await page.getByLabel('Task', { exact: true }).focus();
+  assert.deepEqual(await tabbed(page, 'Shift+Tab', 3), ['New task']);
+});
+
+test("while the project is being made, the keys can't start the task behind it", { timeout: 90_000 }, async (t) => {
+  const page = await open(t, { __slow: true });
+  await page.getByRole('button', { name: 'Quick capture' }).click();
+  await picker(page).selectOption({ label: 'New project…' });
+  await page.getByLabel('Name', { exact: true }).fill('garden-planner');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  assert.ok(!(await tabbed(page, 'Shift+Tab', 12)).includes('New task'));
 });
