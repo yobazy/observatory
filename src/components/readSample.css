@@ -1,0 +1,22 @@
+/* Settings › Read view's sample (SettingsReadSample.tsx): the Read view's own
+   styles, in a box under the row. Its column is narrower than a thread's, so
+   Reading width and Full width still differ in here. */
+.reader.read-sample {
+  --rd-measure: 500px;
+  position: static;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  pointer-events: none;
+}
+.read-sample .rd-col {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px 18px;
+  gap: 12px;
+  animation: none;
+}
+.read-sample .rd-col > .rd-you {
+  margin-top: 0;
+}

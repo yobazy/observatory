@@ -13,6 +13,8 @@ import { flash, useAppState } from "../nebula/store";
 import { baseName, DEMO_HTML, previewUrl, type PreviewFile } from "../nebula/preview";
 import { clipRect, pickTarget, sanitizePick } from "../nebula/pickPayload";
 import { remotePage } from "../nebula/remotePage";
+import { toPage, toPoints } from "../nebula/appSize";
+import { appZoom } from "../nebula/appZoom";
 import { useNativeView } from "./nativeView";
 import { useText } from "./PreviewText";
 import type { ScreenSize } from "./Browser";
@@ -58,14 +60,16 @@ function usePins(path: string): string {
  *  it for the agent before the comment box opens over it (at most 2 s). */
 function takePick(data: Record<string, unknown>, at: DOMRect, onPick: Picking["onPick"]) {
   const pick = sanitizePick(data);
-  const box = pick.rect ?? { x: 0, y: 0, width: 0, height: 0 };
-  const spot = { x: at.left + box.x, y: at.top + box.y, w: box.width, h: box.height };
+  const r = pick.rect ?? { x: 0, y: 0, width: 0, height: 0 };
+  // The mockup's webview keeps its own size, whatever the app's is.
+  const box = toPage({ x: r.x, y: r.y, w: r.width, h: r.height }, appZoom());
+  const spot = { x: at.left + box.x, y: at.top + box.y, w: box.w, h: box.h };
   const done = (shot?: string) => onPick({ ...pickTarget(data), pick: shot ? { ...pick, shot } : pick }, spot);
   // Only what's inside the page's own area.
   const crop = clipRect(spot, at);
   if (isPreview() || !crop) return done();
   void Promise.race([
-    new Promise((r) => setTimeout(r, 60)).then(() => invoke<string>("pick_shot", crop)),
+    new Promise((r) => setTimeout(r, 60)).then(() => invoke<string>("pick_shot", { ...toPoints(crop, appZoom()) })),
     new Promise<undefined>((r) => setTimeout(() => r(undefined), 2_000)),
   ])
     .catch(() => undefined)

@@ -27,6 +27,7 @@ import type { Spot } from "./Comments";
 import { CameraGlyph, markUp } from "./Markup";
 import { useDesign } from "./Design";
 import { pickTarget, sanitizePick } from "../nebula/pickPayload";
+import { appZoom } from "../nebula/appZoom";
 import { useNativeView } from "./nativeView";
 
 /** The screens a page can be seen at, an iPhone's and an iPad's. A pane
@@ -158,9 +159,11 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
       const rect = e.rect as { x: number; y: number; width: number; height: number } | undefined;
       if (!rect || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) return;
       const at = stage.current.getBoundingClientRect();
+      // The page's own zoom, on an app drawn at its own size.
+      const by = zoom / appZoom();
       onPick(
         { ...pickTarget(e), pick: sanitizePick(e) },
-        { x: at.left + rect.x * zoom, y: at.top + rect.y * zoom, w: rect.width * zoom, h: rect.height * zoom },
+        { x: at.left + rect.x * by, y: at.top + rect.y * by, w: rect.width * by, h: rect.height * by },
       );
     }
   }, commenting || design.open);
