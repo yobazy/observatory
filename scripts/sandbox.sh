@@ -84,8 +84,11 @@ export OBSERVATORY_HTTPS_PORT="${OBSERVATORY_HTTPS_PORT:-$HTTPS_PORT}"
 # Observatory's `heavy` on its PATH, as its threads do. The text is looked for
 # first: an older `observatory` would open the app instead.
 heavy() {
-  local o
-  if o=$(command -v observatory) && grep -q "observatory heavy" "$o"; then
+  local o installed="${OBSERVATORY_SERVE_DIR:-$HOME/.local/share/observatory-serve}/observatory"
+  # scripts/pc starts a login shell without a thread's PATH.
+  if [ "$(uname)" = Linux ] && [ -x "$installed" ]; then
+    "$installed" heavy "$@"
+  elif o=$(command -v observatory) && grep -q "observatory heavy" "$o"; then
     "$o" heavy "$@"
   else
     while [ "$1" != -- ]; do shift; done

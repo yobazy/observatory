@@ -1,10 +1,12 @@
-// What a paste does in the reply box. Characters you can't see come out of
+// What a paste does in the reply box. A picture or a file is attached
+// (attach.ts); the rest is about text. Characters you can't see come out of
 // it first (hiddenChars.ts), with a note saying what went. A long one is
 // saved as a file (pastes.ts, pastes.rs) and shows as a chip over the box,
 // which opens to show the text; the reply carries its path. On the phone
 // the file is saved on the machine the page is served from, the same way.
 import { useEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { pasteFiles } from "../../nebula/attach";
 import { isPreview } from "../../nebula/client";
 import { addRemoved, hiddenNote, stripHidden, type Stripped } from "../../nebula/hiddenChars";
 import { MISSING, goesToFile, keepPastes, lineCount, onPastes, pasteLabel, pastesFor, type Paste } from "../../nebula/pastes";
@@ -86,6 +88,7 @@ export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAr
     had.current = !!d.draft || list.length > 0;
   }, [d.draft, list.length]);
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (pasteFiles(e.nativeEvent, agentId)) return;
     const raw = e.clipboardData.getData("text/plain");
     if (!raw) return;
     const el = e.currentTarget;

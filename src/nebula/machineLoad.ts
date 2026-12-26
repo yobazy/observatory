@@ -44,6 +44,13 @@ export function memoryFloor(m: NonNullable<MachineLoad["memory"]>): number {
   return m.swap_total > 0 && m.swap_free < m.swap_total / 10 ? floor * 2 : floor;
 }
 
+/** Remember actual pressure across missed polls, never infer it from a timeout. */
+export function pressureAt(previous: number | undefined, load: MachineLoad | null, now: number): number | undefined {
+  if (!load) return previous;
+  const m = load.memory;
+  return m && m.available < memoryFloor(m) ? now : undefined;
+}
+
 /** Under this much free, a disk is low. */
 export const diskFloor = (total: number): number => clamp(total / 25, 5 * GB, 20 * GB);
 

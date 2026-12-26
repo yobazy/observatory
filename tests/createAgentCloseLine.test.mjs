@@ -13,7 +13,7 @@ const STUBS = {
   './typed': none('promptKeys', 'stopKeys'),
   './status': "export const defaultAgentName = () => 'agent-1';",
   './harnesses': 'export const defaultKind = () => null; export const enabledKinds = () => []; export const HARNESSES = [];',
-  './store': `${none('flash', 'setState')} export const getState = () => ({ worktrees: {}, agents: {}, prefs: {} });`,
+  './store': `${none('flash', 'setState')} export const getState = () => ({ worktrees: {}, agents: {}, prefs: {}, machineOf: {} });`,
   './git': none('remoteOf'),
   './queuegate': 'export const BOOTING_MS = 0;',
   './worktrees': none('adoptWorktreeOf', 'preflightTrust'),

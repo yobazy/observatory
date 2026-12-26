@@ -6,13 +6,14 @@ import { useEffect, useSyncExternalStore } from "react";
 import { isPreview } from "./client";
 import { invokeOn } from "./hubs";
 import { getState } from "./store";
-import { diskFolder, type MachineLoad } from "./machineLoad.ts";
+import { diskFolder, pressureAt, type MachineLoad } from "./machineLoad.ts";
 
 /** Null: this machine. */
 export type Machine = string | null;
 /** `load` is null when it couldn't be read (an older server, say). */
 export interface Reading {
   at: number;
+  pressure?: number;
   load: MachineLoad | null;
 }
 
@@ -46,7 +47,9 @@ export function readLoad(machine: Machine, maxAge = 0): Promise<void> {
   if (under) return under;
   const job = read(machine).then((load) => {
     asking.delete(machine);
-    readings = new Map(readings).set(machine, { at: Date.now(), load });
+    const at = Date.now();
+    const pressure = pressureAt(readings.get(machine)?.pressure, load, at);
+    readings = new Map(readings).set(machine, { at, load, pressure });
     listeners.forEach((l) => l());
   });
   asking.set(machine, job);
@@ -84,4 +87,10 @@ export function useLoads(machines: Machine[], every = WATCH_MS): ReadonlyMap<Mac
     };
   }, [key, every]);
   return useReadings();
+}
+
+/** Keep checking while a disconnect notice is visible, even with the status bar hidden. */
+export function useRecentPressure(machine: string): boolean {
+  const at = useLoads([machine]).get(machine)?.pressure;
+  return at !== undefined && Date.now() - at < STALE_MS;
 }

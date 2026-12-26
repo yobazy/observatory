@@ -4,6 +4,7 @@
 // offlineThread.ts's; the look is the limit card's (LimitCard.tsx).
 import { useMemo, useRef, useSyncExternalStore } from "react";
 import { sameFields, useStore } from "../../nebula/store";
+import { useRecentPressure } from "../../nebula/machineLoadWatch";
 import { isIdle } from "../../nebula/queue";
 import { retryHub } from "../../nebula/hubs";
 import { offlineTitle, offlineWhy, sendGate, type Gate } from "../../nebula/offlineThread";
@@ -41,6 +42,7 @@ export function OfflineCard({ machine, link }: Lost) {
   // The machine's own look (asleep, server off) says why.
   useWatch(useMemo(() => (url ? [{ name: machine, url }] : []), [machine, url]));
   const h = useHealth()[url ?? ""];
+  const pressure = useRecentPressure(machine);
   const online = useSyncExternalStore(onLine, () => navigator.onLine);
   const box = useRef<HTMLDivElement>(null);
   useExit(box, `offline-${machine}`, POP_EXIT);
@@ -49,7 +51,7 @@ export function OfflineCard({ machine, link }: Lost) {
     <div ref={box} className="rd-limit rd-offline" role="status">
       <span className="rd-offline-words">
         <span className="rd-limit-title">{offlineTitle(machine, link?.since ?? null, Date.now())}</span>
-        <span className="rd-offline-why">{offlineWhy(h?.state, online)}</span>
+        <span className="rd-offline-why">{online && pressure && h?.state !== "server_off" ? `${machine} was low on memory at the last check. Retrying…` : offlineWhy(h?.state, online)}</span>
       </span>
       <span className="rd-limit-acts">
         <button
