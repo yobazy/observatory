@@ -33,8 +33,28 @@ const scaled = (r: Rect, by: number): Rect => (by === 1 ? r : { x: r.x * by, y: 
 /** A box on the page (CSS pixels), in the window's points. */
 export const toPoints = (r: Rect, zoom: number): Rect => scaled(r, zoom);
 
-/** A box in the window's points, on the page (CSS pixels). */
-export const toPage = (r: Rect, zoom: number): Rect => scaled(r, 1 / zoom);
+/** The stage on the page for a screen of `size`, shown by a webview laid over
+ *  it: that has a zoom of its own, so the stage is scaled the other way and
+ *  the page in it still gets exactly that screen. A frame in the page is
+ *  zoomed with it and takes `size` as it is. */
+export const stageFor = (size: { width: number; height: number } | undefined, zoom: number): { width: number; height: number } | undefined =>
+  size && { width: size.width / zoom, height: size.height / zoom };
+
+/** Where something picked in a shown page is on the app's page: `rect` is in
+ *  the shown page's own pixels, `at` is where that page sits, and `scale` how
+ *  many of the app's pixels one of its pixels takes. */
+export const pickSpot = (rect: { x: number; y: number; width: number; height: number }, at: { left: number; top: number }, scale: number): Rect => ({
+  x: at.left + rect.x * scale,
+  y: at.top + rect.y * scale,
+  w: rect.width * scale,
+  h: rect.height * scale,
+});
+
+/** `scale` for a webview laid over the page, itself zoomed by `own`. */
+export const overScale = (zoom: number, own = 1): number => own / zoom;
+
+/** `scale` for a frame in the page: the app's zoom covers both alike. */
+export const FRAME_SCALE = 1;
 
 /** Where macOS's traffic lights end, in points from the window's left edge. */
 const LIGHTS_END = 70;

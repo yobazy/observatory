@@ -10,6 +10,14 @@ const RAIL = 40;
 let zoom = 1;
 let wanted = 1;
 
+const watching = new Set<() => void>();
+
+/** Hear when it changes (useAppZoom.ts); returns how to stop. */
+export function onAppZoom(heard: () => void): () => void {
+  watching.add(heard);
+  return () => void watching.delete(heard);
+}
+
 /** The page's zoom right now. */
 export const appZoom = (): number => zoom;
 
@@ -30,6 +38,7 @@ export async function setAppZoom(next: number): Promise<void> {
   const root = document.documentElement.style;
   root.setProperty("--lights-past-rail", `${lightsPast(RAIL, next)}px`);
   root.setProperty("--lights-past-edge", `${lightsPast(4, next)}px`);
+  for (const heard of watching) heard();
   // What was laid out while the zoom was changing measures again.
   window.dispatchEvent(new Event("resize"));
 }
