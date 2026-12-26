@@ -78,6 +78,18 @@ test('a review of the commit before, posted after a push, is left', () => {
   assert.equal(standingVerdict({ ...pr, commits: undefined }), null);
 });
 
+test('which commit a review is of is what it opens with, not one it mentions', () => {
+  const one = (commits, at, body) => standingVerdict({ number: 1, url: 'https://github.com/yobazy/observatory/pull/1', state: 'OPEN', commits: commits.map((c) => ({ oid: c.split(' ')[0].padEnd(40, '0'), committedDate: c.split(' ')[1] })), comments: [{ author: { login: 'yobazy' }, authorAssociation: 'OWNER', createdAt: at, body, url: 'u' }] });
+  // On #564: about the newest commit, with an aside on the review before.
+  const aside = '**Not yet: the feature is sound, but merging it now turns `npm test` red on main. It needs a rebase and one line less.**\n\n**Checked:** I read the whole diff. The three blocking findings from the review at e169661f (focus, Start another, PR wording) are fixed in the code.\n\nVERDICT: FAIL';
+  assert.ok(one(['e169661f 2026-12-24T01:10:28Z', 'fc43aaed 2026-12-24T03:40:39Z'], '2026-12-24T03:53:44Z', aside));
+  // On #647: posted four seconds after the commit that answers it.
+  const before = '**VERDICT: FAIL** at `b7837644c99b6bc3dc2f78e3e4687d1ea0d183de`, by an independent reviewer agent.\n\nThe next commit answers the first three.';
+  const commits = ['b7837644c99b6bc3dc2f78e3e4687d1ea0d183de 2026-12-25T20:56:20Z', '97384c2c 2026-12-25T21:54:18Z'];
+  assert.equal(one(commits, '2026-12-25T21:54:22Z', before), null);
+  assert.ok(one(commits.slice(0, 1), '2026-12-25T21:54:22Z', before));
+});
+
 // ---- the app's own runner ----
 
 const URL = 'https://github.com/acme/shop/pull/12';

@@ -50,7 +50,8 @@ export function failedVerdict(pr: PrSaid, from: number, to: number): SaidVerdict
 }
 
 /** "still apply at ee9415b8", "Fresh review of c13075d6": the commit a review
- *  says it's of. */
+ *  says it's of. Read in its opening line only: further down, an older commit
+ *  is an aside (an earlier review's, or where a bug came from). */
 const REVIEWED = /\b(?:at|of|reviewed|commit|head)\b[ `(]{1,3}([0-9a-f]{7,40})\b/g;
 
 /** The verdict that keeps an open pull request out as it is now, whoever left
@@ -67,7 +68,8 @@ export function standingVerdict(pr: PrSaid): SaidVerdict | null {
   const v = verdictsOf(pr.comments.filter((c) => c?.authorAssociation === "OWNER" && String(c.author?.login).toLowerCase() === owner && c.isMinimized !== true)).at(-1);
   if (!v || v.pass || v.at < since) return null;
   // Pushed to while it was being read: it's of the commit before.
-  const of = [...v.body.matchAll(REVIEWED)].map((m) => oids.find((o) => o.startsWith(m[1]))).filter(Boolean);
+  const opens = v.body.split("\n").find((l) => l.trim()) ?? "";
+  const of = [...opens.matchAll(REVIEWED)].map((m) => oids.find((o) => o.startsWith(m[1]))).filter(Boolean);
   return of.length && !of.includes(newest) ? null : v;
 }
 

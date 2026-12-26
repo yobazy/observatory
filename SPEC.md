@@ -3313,7 +3313,7 @@ As a user, I want the thread that built a pull request to hear when a review's c
 
 Notes:
 - No new polling: the app already looks up each branch's pull request, with the last verdict in its comments (`prs.ts`). Its comments are read once when that's a FAIL.
-- Only the repo owner's own account counts, by its login, and only what it said since the newest commit; a comment that names an older commit it's of is left. A commit made before the review but pushed after it can't be told apart unless the comment names its commit.
+- Only the repo owner's own account counts, by its login, and only what it said since the newest commit; a comment whose first line says it's of an older commit is left. A commit made before the review but pushed after it can't be told apart unless the comment names its commit.
 - The same message, record and fallbacks as S203, so a comment a review's thread left is passed on once, by whichever sees it. While that thread is still to be looked at, the comment waits for it: who asked for the review says more.
 - With no thread to have asked, the builder is the only one in a checkout of the branch, which takes an app that sees every machine. With every app closed, or its window hidden, pc's server tells the lead after 8 minutes, naming the thread.
 - A pull request no thread here built, or a fork's, sends nothing. A repo an organisation owns isn't covered: it has no account of its own.

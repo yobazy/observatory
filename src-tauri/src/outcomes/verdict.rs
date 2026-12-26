@@ -44,7 +44,6 @@ fn past_lead(line: &str) -> &str {
 /// Whether a comment passes or fails the work; None when it's no verdict.
 pub fn verdict(body: &str) -> Option<bool> {
     let first = body.lines().find(|l| !l.trim().is_empty())?;
-    let plain = first.replace("**", "").replace("__", "").replace('`', "");
     // A reviewer told to end on its verdict does: "VERDICT: FAIL".
     let last = body.trim_end().lines().last().unwrap_or_default();
     match last.trim_matches(|c: char| c.is_whitespace() || "*_`.".contains(c)) {
@@ -52,6 +51,7 @@ pub fn verdict(body: &str) -> Option<bool> {
         "VERDICT: FAIL" => return Some(false),
         _ => {}
     }
+    let plain = first.replace("**", "").replace("__", "").replace('`', "");
     let line = plain
         .trim_start_matches(|c: char| c.is_whitespace() || "#>*_-✅❌🟢🔴\u{fe0f}".contains(c))
         .trim()
