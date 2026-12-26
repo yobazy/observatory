@@ -8,7 +8,7 @@ import { addProjectFor } from "../AddProjectDialog";
 const CREATE = "+create";
 const CLONE = "+clone";
 
-export function PickTitle({ project, projects, busy, onPick }: { project: Project; projects: Project[]; busy: boolean; onPick: (id: string) => void }) {
+export function PickTitle({ project, projects, busy, onPick }: { project: Project; projects: Project[]; busy: boolean; onPick: (id: string, made?: boolean) => void }) {
   // The one it's on is always there, even when the list's machine filter hides
   // it: a select without its value's option names the first one instead.
   const all = projects.some((p) => p.id === project.id) ? projects : [...projects, project];
@@ -20,7 +20,7 @@ export function PickTitle({ project, projects, busy, onPick }: { project: Projec
         disabled={busy}
         onChange={(e) => {
           const to = e.target.value;
-          if (to === CREATE || to === CLONE) addProjectFor(to === CREATE ? "create" : "clone", undefined, { onAdded: onPick });
+          if (to === CREATE || to === CLONE) addProjectFor(to === CREATE ? "create" : "clone", undefined, { onAdded: (id) => onPick(id, true) });
           else onPick(to);
         }}
         aria-label="Project"

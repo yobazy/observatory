@@ -3274,5 +3274,7 @@ Acceptance criteria:
 - Given Create pressed, then the chat moves to the project just made; given Esc, or a thread that isn't a chat, then nothing moves (browser tests).
 - Given New project… picked in New task, then it's the project picked, and what was typed is still there (sandbox).
 - Given the list filtered to one machine and the project made on another, then New task names that project and Start uses it, from the picker or a chat's button (browser tests).
+- Given a project made on one machine that another has a copy of, then its task starts in the one just made, wherever the last one ran (browser tests).
+- Given Add a project over New task, however it was opened, then Tab and ⇧Tab can't reach New task's Start, nor while a project is being made or cloned (browser tests).
 
 Status: in review
