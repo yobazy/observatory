@@ -208,7 +208,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   {!asked && <TalkFace key="face" lead={lead} />}
                   {/* Small over a question, and the page's own line without one. */}
                   {clear ? (
-                    <p key="clear" className="desk-now is-big">The lead has nothing to ask you.</p>
+                    <p key="clear" className="desk-now is-big">No questions for you right now.</p>
                   ) : now ? (
                     <p key={`${asked}:${now.text}`} className={`desk-now${asked ? "" : " is-big"}`}>
                       <span dangerouslySetInnerHTML={{ __html: toHtml(now.text, true) }} />{" "}

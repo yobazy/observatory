@@ -9,7 +9,7 @@
 import { launchSetting } from "./harnesses.ts";
 import { modelWord } from "./inspectorThread.ts";
 import { fitEffort, versionOf, type ModelOption } from "./modelCatalog.ts";
-import { modelMenu, type MenuRow } from "./stripMenus.ts";
+import { effortLabel, modelMenu, type MenuRow } from "./stripMenus.ts";
 import type { AgentKind } from "./types";
 
 type Settings = Record<string, unknown>;
@@ -46,6 +46,20 @@ export function isPicked(p: Picked | null | undefined): boolean {
 export function startWords(l: Launch, offered: readonly ModelOption[] = []): string {
   const model = l.model ? modelWord(versionOf(offered, l.model)) : "Default model";
   return l.effort ? `${model} · ${l.effort}` : model;
+}
+
+/** The effort on its own, where it has its own control (a marked moment's
+ *  card): each level the model takes, with what it starts on when none is
+ *  picked as `value` "". Null for a model with no levels. */
+export function effortChoices(levels: readonly string[], base: string | null, picked: string | null | undefined): { value: string; choices: { value: string; label: string }[] } | null {
+  if (!levels.length) return null;
+  const value = picked && picked !== base ? picked : "";
+  const words = (e: string) => `${effortLabel(e)} effort`;
+  const rows = levels.map((e) => (e === base ? { value: "", label: `${words(e)} (default)` } : { value: e, label: words(e) }));
+  if (base && levels.includes(base)) return { value, choices: rows };
+  // Settings' level isn't one to go back to on a model that doesn't take it.
+  const own = !base ? "Default effort" : !value ? `${words(base)} (default)` : null;
+  return { value, choices: own ? [{ value: "", label: own }, ...rows] : rows };
 }
 
 /** `picked` once `model` is picked too. An effort the model doesn't take
