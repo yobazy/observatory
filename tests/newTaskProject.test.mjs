@@ -12,9 +12,9 @@ import { createRoot } from "react-dom/client";
 import { createElement, Fragment, useState } from "react";
 import { Reply } from "${src}components/reader/Cards.tsx";
 import { LaunchDialog } from "${src}components/LaunchDialog.tsx";
-import { AddProjectHost } from "${src}components/AddProjectDialog.tsx";
+import { AddProjectHost, openAddProject } from "${src}components/AddProjectDialog.tsx";
 import { setState, getState } from "${src}nebula/store.ts";
-import { useMoveRequests } from "${src}nebula/moveThread.ts";
+import { moveLaunch, useMoveRequests } from "${src}nebula/moveThread.ts";
 const agent = { id: "a", worktree_id: "cw", name: "Garden", kind: "claude", status: "finished", archived: false, archived_at: 0, alive: true, unseen: false, session_id: null, claude_session_id: null, status_changed_at: 1000, model: null, effort: null, recent_prompts: [{ text: "a planner for my garden", submitted_at: 1 }] };
 const project = (id, name, repo_path) => ({ id, name, repo_path, sort_order: 0 });
 const main = (id, project_id, path) => ({ id, project_id, branch: "main", path, is_main: true, sort_order: 0 });
@@ -40,11 +40,16 @@ if (old) setState((s) => ({
   // The chat is on the other one.
   machineOf: old === "here" ? { ...s.machineOf, chats: "pc", cw: "pc", a: "pc" } : { ...s.machineOf, o: old, ow: old },
 }));
-window.app = { getState, sent: [] };
+// And one on pc, in another folder.
+if (window.__older) setState((s) => ({
+  projects: { ...s.projects, x: project("x", "garden-planner", "/older/garden-planner") },
+  worktrees: { ...s.worktrees, xw: main("xw", "x", "/older/garden-planner") },
+  machineOf: { ...s.machineOf, x: "pc", xw: "pc" },
+}));
+window.app = { getState, openAddProject, sent: [] };
 function Page() {
   const [launch, setLaunch] = useState(null);
-  // As App opens it for a thread on the move.
-  useMoveRequests((m) => setLaunch({ handoff: { projectId: m.projectId ?? null, named: null, prompt: m.prompt, from: m.from, madeOn: m.madeOn }, moving: { agentId: m.agent.id, name: m.agent.name } }));
+  useMoveRequests((m) => setLaunch(moveLaunch(m)));
   return createElement(Fragment, null,
     createElement("button", { onClick: () => setLaunch({ pickProject: true }) }, "Quick capture"),
     createElement(Reply, { text: ${JSON.stringify(`Sure.\n\n${F}obs-do\nProject: garden-planner\n${F}`)}, from: "a", live: true, sent: false, picks: {}, onPick() {} }),
@@ -121,6 +126,14 @@ test("a chat's project made on pc starts there, though this Mac's copy had the l
   assert.deepEqual(await start(page), ['nw']);
 });
 
+test("a chat's project made on pc is the one it starts in, though pc has an older one of that name", { timeout: 90_000 }, async (t) => {
+  const page = await open(t, { __old: 'here', __older: true });
+  await page.getByRole('button', { name: 'New project…' }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  await picker(page).waitFor();
+  assert.deepEqual(await start(page), ['nw']);
+});
+
 test("a project made on this Mac from New task starts here, though pc's copy had the last task", { timeout: 90_000 }, async (t) => {
   const page = await open(t, { __old: 'pc' });
   await page.getByRole('button', { name: 'Quick capture' }).click();
@@ -162,4 +175,20 @@ test("while the project is being made, the keys can't start the task behind it",
   await page.getByLabel('Name', { exact: true }).fill('garden-planner');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
   assert.ok(!(await tabbed(page, 'Shift+Tab', 12)).includes('New task'));
+});
+
+test("opened with ⌘O over New task, it keeps the keys too, and New task has them back after", { timeout: 90_000 }, async (t) => {
+  const page = await open(t, { __slow: true });
+  await page.getByRole('button', { name: 'Quick capture' }).click();
+  await page.evaluate(() => window.app.openAddProject('create'));
+  await page.getByLabel('Name', { exact: true }).fill('garden-planner');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  assert.ok(!(await tabbed(page, 'Shift+Tab', 12)).includes('New task'));
+  // Another ⌘O takes its place, and New task waits for that one.
+  await page.evaluate(() => window.app.openAddProject('create'));
+  assert.deepEqual(await tabbed(page, 'Shift+Tab', 12), ['Add a project']);
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Create new project' }).waitFor({ state: 'detached' });
+  await page.getByLabel('Task', { exact: true }).focus();
+  assert.deepEqual(await tabbed(page, 'Shift+Tab', 3), ['New task']);
 });

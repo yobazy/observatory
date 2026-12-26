@@ -11,7 +11,7 @@
 // one over it. Add existing folder… goes straight to that machine's folders,
 // as Orca's Browse folder goes straight to the picker.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { flash, getState, useAppState, type State } from "../nebula/store";
+import { flash, getState, listedProject, useAppState, type State } from "../nebula/store";
 import { machineList } from "../nebula/machines";
 import { IS_WEB } from "../web/platform";
 import { savePrefs } from "../nebula/theme";
@@ -40,20 +40,21 @@ import type { Project } from "../nebula/types";
 import "./runOn.css";
 import "./addProject.css";
 
-/** New task's machine: opened from a checkout, that checkout's; `madeOn`, for a
- *  project just made there, which another machine may have a copy of; else where
+/** New task's machine: opened from a checkout, that checkout's; with `made`, a
+ *  project just made, that very one where it is, not another copy of it; else where
  *  the project ran last, or Settings' "New tasks run on" (runOn.ts). With it,
  *  the project there (the listed one or its twin) and its checkouts. */
-export function useRunOn(state: State, project: Project | undefined, initialWorktree: string | null, madeOn?: string | null) {
+export function useRunOn(state: State, project: Project | undefined, initialWorktree: string | null, made?: string) {
   const [picked, pick] = useState<string | null | undefined>(
-    initialWorktree && state.worktrees[initialWorktree] ? (state.machineOf[initialWorktree] ?? null) : madeOn,
+    initialWorktree && state.worktrees[initialWorktree] ? (state.machineOf[initialWorktree] ?? null) : undefined,
   );
   const machines = useMemo(() => (IS_WEB ? [] : machineList(state.prefs).map((p) => p.name)), [state.prefs]);
   const choices = useMemo(() => (project ? runOnChoices(state, project.id, machines) : []), [state, project, machines]);
   const fallback = project ? defaultMachine(state.prefs, project.repo_path, choices) : { machine: null, wanted: null };
-  const machine = picked !== undefined ? picked : fallback.machine;
+  const own = made && project && state.projects[made] && listedProject(state, made) === listedProject(state, project.id) ? made : null;
+  const machine = picked !== undefined ? picked : own ? (state.machineOf[own] ?? null) : fallback.machine;
   const chosen = choices.find((c) => c.machine === machine);
-  const runProject = chosen?.projectId ?? null;
+  const runProject = own && (state.machineOf[own] ?? null) === machine ? own : (chosen?.projectId ?? null);
   const worktrees = useMemo(
     () =>
       Object.values(state.worktrees)

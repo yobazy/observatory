@@ -8,7 +8,7 @@
 // project it adds keeps as its own.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/components/sidebar/project-admission/.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAppState } from "../nebula/store";
 import { projectPermissions, type PermissionLevel } from "../nebula/cards";
 import { machineList } from "../nebula/machines";
@@ -22,6 +22,7 @@ import { CreateView, ImportView } from "./AddCreate";
 import { AddPermissions } from "./AddPermissions";
 import { Scrim } from "./Scrim";
 import { useTopEscape } from "./useTopEscape";
+import { useOver } from "./useOver";
 import { tabLoop } from "./launch/useTabLoop";
 import "./addProject.css";
 
@@ -239,15 +240,8 @@ function AddProjectDialog({
     else onClose();
   });
 
-  // Nor may the keys reach New task's Start from here, even while a clone has
-  // every control in this one off and there's nothing for Tab to stop on.
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (!use) return;
-    const under = [...document.querySelectorAll<HTMLElement>(".scrim")].filter((el) => !el.inert && !el.contains(box.current));
-    under.forEach((el) => (el.inert = true));
-    return () => under.forEach((el) => (el.inert = false));
-  }, [use]);
+  useOver(box);
 
   // The picker is up on its own: the dialog waits out of the way.
   if (browsing) return null;
