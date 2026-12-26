@@ -2761,6 +2761,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .moment-actions select,
 .moment-agent select {
   min-width: 0;
+  color: var(--text);
   background: var(--night);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
