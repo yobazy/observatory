@@ -7,6 +7,10 @@
 // (src/headless/leads.ts); that one goes first where it acts, since it's there
 // with every app closed, but it sees only its own machine's threads. An app
 // sees them all, so it tells a builder on another machine.
+//
+// A review by something that isn't a thread here (a job that reviews pull
+// requests, S204) is only its comment. The pull requests the app looks up
+// anyway (prs.ts) say when one has a verdict; its comments are read then.
 import { useEffect } from "react";
 import { allCards } from "./cards";
 import { isPreview } from "./client";
@@ -21,12 +25,13 @@ import { notify } from "./notify";
 import { flagFollowUp } from "./organize";
 import { enqueue } from "./queue";
 import type { Queued } from "./queueStore";
-import { builderOf, failedMessage, failedVerdict, finish, has, lookedAt, notTakenLine, prsAsked, readPassed, repoAsked, take, untoldLine, waitedOn, type PassedOn, type PrSaid } from "./reviewFailed";
+import { builderOf, commentIn, failedMessage, failedVerdict, finish, has, lookedAt, notTakenLine, prsAsked, readPassed, repoAsked, standingVerdict, take, untoldLine, waitedOn, type PassedOn, type PrSaid, type Reviewer } from "./reviewFailed";
 import { turnMs } from "./reviewShared";
 import { flash, getState, listedProject, type State } from "./store";
 import { ulidMs } from "./codexSession";
 import { readOrigins } from "./toParent";
 import { logHandoff } from "./traffic";
+import type { SaidVerdict } from "./prVerdict";
 import type { Agent } from "./types";
 import { isReview } from "./workItems";
 import { IS_HAND } from "../web/platform";
@@ -39,6 +44,9 @@ const AFTER_SERVER_MS = 30_000;
 /** And how long a server gives an app that sees more machines before it says
  *  there's no builder. */
 const AFTER_APPS_MS = 3 * 60_000;
+/** The same for a comment, which an app sees when it next looks at the pull
+ *  request (prs.ts, every five minutes). */
+const AFTER_POLL_MS = 8 * 60_000;
 /** And an app a machine it can't reach. */
 const AFTER_MACHINES_MS = 60 * 60_000;
 /** Looked at again this often, and less so once that's been a while: each look asks GitHub. */
@@ -52,6 +60,22 @@ const MOST_MS = 3 * 24 * 60 * 60_000;
 const ME = crypto.randomUUID();
 const SINCE = "observatory.reviewFailed.since";
 
+/** One verdict to look for. */
+interface Case {
+  /** Whose: its turns are counted by it, here and in the record. */
+  id: string;
+  /** The review's thread; null for a comment by something else. */
+  review: Agent | null;
+  by: Reviewer;
+  projectId: string;
+  n: number;
+  end: number;
+  verdict: (pr: PrSaid) => SaidVerdict | null;
+}
+
+/** Verdicts this copy has passed on, whichever record it wrote that in: a
+ *  branch can be checked out on two machines. */
+const passed = new Set<string>();
 /** Turns looked at, by review, and when to look again at the others. */
 const done = new Map<string, number>();
 const next = new Map<string, { at: number; looks: number }>();
@@ -98,8 +122,9 @@ async function starters(machine: string | null, threads: readonly Agent[]): Prom
   };
 }
 
-/** Say where it's seen that nobody was told. */
-async function tellUntold(review: Agent, projectId: string, key: string, line: string) {
+/** Say where it's seen that nobody was told; `flag` is the thread to flag for
+ *  you when there's no lead. */
+async function tellUntold(flag: string | null, projectId: string, key: string, line: string) {
   const s = getState();
   const lead = leadOf(s, projectId);
   if (lead) {
@@ -109,37 +134,34 @@ async function tellUntold(review: Agent, projectId: string, key: string, line: s
   // A server has nobody to show it to: an app says it.
   if (IS_HAND) throw new Error("no lead to tell");
   const words = line.replace(/^\[observatory\] r/, "R");
-  if (!(await flagFollowUp(review.id))) throw new Error("the review couldn't be flagged");
+  if (flag && !(await flagFollowUp(flag))) throw new Error("the review couldn't be flagged");
   flash(words);
   void notify("A failed review reached nobody", words);
 }
 
-/** Look at `a`'s turn that ended at `end` about pull request `n`. True once
- *  there's nothing more to do about it. */
-async function lookAt(a: Agent, projectId: string, n: number, end: number): Promise<boolean> {
+/** Look for one verdict. True once there's nothing more to do about it. */
+async function lookAt({ id: whose, review, by, projectId, n, end, verdict }: Case): Promise<boolean> {
   let s = getState();
   const project = s.projects[projectId];
   if (!project) return true;
-  const machine = s.machineOf[a.id] ?? null;
+  const machine = s.machineOf[review?.id ?? projectId] ?? null;
   const id = `${projectId}-pr${n}`;
-  const taken = await change(machine, id, (r, now) => (lookedAt(r, a.id, end) ? null : take(r, ME, now)));
-  if (!taken.changed) return lookedAt(taken.record, a.id, end);
+  const taken = await change(machine, id, (r, now) => (lookedAt(r, whose, end) ? null : take(r, ME, now)));
+  if (!taken.changed) return lookedAt(taken.record, whose, end);
   let settled: { turn?: number; told?: string } = {};
   let waits: string | undefined;
   try {
     const pr = await invokeOn<PrSaid>(machine, "gh_pr_comments", { path: project.repo_path, number: n });
-    const repo = repoAsked(a);
-    const its = !repo || String(pr.url).toLowerCase().includes(`/${repo}/pull/`);
-    const v = its ? failedVerdict(pr, ulidMs(a.id) ?? end, end) : null;
+    const v = verdict(pr);
     const key = v && (v.url || `#${n} ${v.at}`);
-    if (!v || !key || taken.record.told.includes(key)) {
+    if (!v || !key || passed.has(key) || taken.record.told.includes(key)) {
       settled = { turn: end };
       return true;
     }
     s = getState();
-    const startedBy = await starters(machine, Object.values(s.agents).filter((x) => (s.machineOf[x.id] ?? null) === machine && isReview(x)));
+    const startedBy = review ? await starters(machine, Object.values(s.agents).filter((x) => (s.machineOf[x.id] ?? null) === machine && isReview(x))) : () => null;
     const all = !IS_HAND && allLanded(s);
-    const built = builderOf(a, pr, {
+    const built = builderOf(by, pr, {
       all,
       threads: Object.values(s.agents),
       worktrees: s.worktrees,
@@ -151,12 +173,12 @@ async function lookAt(a: Agent, projectId: string, n: number, end: number): Prom
       if (!all) {
         // It may be on a machine that isn't in yet, or that this copy never
         // sees; a copy that found it there is waiting to tell it.
-        if (Date.now() - end < (IS_HAND ? AFTER_APPS_MS : AFTER_MACHINES_MS) || waitedOn(taken.record, key, taken.now)) return false;
+        if (Date.now() - end < (!IS_HAND ? AFTER_MACHINES_MS : review ? AFTER_APPS_MS : AFTER_POLL_MS) || waitedOn(taken.record, key, taken.now)) return false;
       }
       // One you started, of a pull request no thread here built, is yours to
       // read. Left open in the record: another copy may know the builder.
-      if (built.missing === "none" && !startedBy(a.id)) return true;
-      await tellUntold(a, projectId, key, untoldLine(n, v.url, built.missing, built.name));
+      if (built.missing === "none" && !startedBy(by.id)) return true;
+      await tellUntold(review?.id ?? null, projectId, key, untoldLine(n, v.url, built.missing, built.name));
       settled = { turn: end, told: key };
       return true;
     }
@@ -174,39 +196,64 @@ async function lookAt(a: Agent, projectId: string, n: number, end: number): Prom
       if (!(await change(machine, id, (r, now) => (r.doing?.copy === ME ? take(r, ME, now) : null))).changed) return false;
       const text = failedMessage(n, v);
       try {
-        await enqueue(b, text, { stay: true, room: true, from: a.id });
+        await enqueue(b, text, { stay: true, room: true, from: review?.id ?? by.worktree_id });
       } catch (e) {
         const tries = (refused.get(key) ?? 0) + 1;
         refused.set(key, tries);
         if (tries < MOST_TRIES) throw e;
-        await tellUntold(a, projectId, key, notTakenLine(text, b.name, e instanceof Error ? e.message : String(e))!);
+        await tellUntold(review?.id ?? b.id, projectId, key, notTakenLine(text, b.name, e instanceof Error ? e.message : String(e))!);
         settled = { turn: end, told: key };
         return true;
       }
-      void logHandoff({ from: a.id, to: b.id, text });
+      if (review) void logHandoff({ from: review.id, to: b.id, text });
     }
     settled = { turn: end, told: key };
     return true;
   } finally {
-    await change(machine, id, (r, now) => finish(r, ME, a.id, { ...settled, ...(waits && settled.turn === undefined ? { waits: { key: waits, at: now } } : {}) }));
+    if (settled.told) passed.add(settled.told);
+    await change(machine, id, (r, now) => finish(r, ME, whose, { ...settled, ...(waits && settled.turn === undefined ? { waits: { key: waits, at: now } } : {}) }));
   }
 }
 
 const RESTS = new Set<Agent["status"]>(["finished", "disconnected", "terminated"]);
 
-/** The reviews whose last turn is still to look at, the first to end first. */
-function due(s: State, now: number): { a: Agent; projectId: string; end: number }[] {
+/** How long a comment waits for a review's thread that's still at work. */
+const REVIEWING_MS = 30 * 60_000;
+
+/** Whether a review's own thread is still to be looked at for pull request `n`:
+ *  who asked for it says more of who built it than the comment does. */
+const reviewComes = (s: State, projectId: string, n: number, at: number, from: number, now: number) =>
+  Object.values(s.agents).some((a) => {
+    const project = s.worktrees[a.worktree_id]?.project_id;
+    if (!project || !isReview(a) || !prsAsked(a).includes(n) || listedProject(s, project) !== listedProject(s, projectId)) return false;
+    const end = turnMs(a.status_changed_at);
+    return RESTS.has(a.status) ? end >= Math.max(from, at - SETTLE_MS) && done.get(a.id) !== end : !a.archived && now - at < REVIEWING_MS;
+  });
+
+/** What's still to look at, the first to end first. */
+function due(s: State, now: number): Case[] {
   const from = Math.max(since(), now - MOST_MS);
-  return Object.values(s.agents)
-    .flatMap((a) => {
-      const end = turnMs(a.status_changed_at);
-      if (!RESTS.has(a.status) || end < from || done.get(a.id) === end || (next.get(a.id)?.at ?? 0) > now || !isReview(a)) return [];
-      const projectId = s.worktrees[a.worktree_id]?.project_id;
-      if (!projectId || !looksAfter(projectId)) return [];
-      const lead = leadOf(s, projectId);
-      return now - end < SETTLE_MS + (lead && yields(lead) ? AFTER_SERVER_MS : 0) ? [] : [{ a, projectId, end }];
-    })
-    .sort((x, y) => x.end - y.end);
+  const waits = (id: string, end: number) => end >= from && done.get(id) !== end && (next.get(id)?.at ?? 0) <= now;
+  const reviews = Object.values(s.agents).flatMap((a): Case[] => {
+    const end = turnMs(a.status_changed_at);
+    if (!RESTS.has(a.status) || !waits(a.id, end) || !isReview(a)) return [];
+    const projectId = s.worktrees[a.worktree_id]?.project_id;
+    if (!projectId || !looksAfter(projectId)) return [];
+    const lead = leadOf(s, projectId);
+    if (now - end < SETTLE_MS + (lead && yields(lead) ? AFTER_SERVER_MS : 0)) return [];
+    const repo = repoAsked(a);
+    const its = (pr: PrSaid) => !repo || String(pr.url).toLowerCase().includes(`/${repo}/pull/`);
+    return prsAsked(a).map((n) => ({ id: a.id, review: a, by: a, projectId, n, end, verdict: (pr) => (its(pr) ? failedVerdict(pr, ulidMs(a.id) ?? end, end) : null) }));
+  });
+  const comments = Object.entries(s.prs).flatMap(([worktreeId, p]): Case[] => {
+    const wt = s.worktrees[worktreeId];
+    if (!wt || wt.is_main || p.kind !== "found" || p.branch !== wt.branch || (p.pr.state !== "open" && p.pr.state !== "draft")) return [];
+    const { verdict: v, committedAt, number: n, url } = p.pr;
+    const id = `pr-${worktreeId}`;
+    if (!v || v.pass || v.at < (committedAt ?? 0) || !waits(id, v.at) || !looksAfter(wt.project_id) || reviewComes(s, wt.project_id, n, v.at, from, now)) return [];
+    return [{ id, review: null, by: commentIn(worktreeId, v.at), projectId: wt.project_id, n, end: v.at, verdict: (pr) => (pr.url === url ? standingVerdict(pr) : null) }];
+  });
+  return [...reviews, ...comments].sort((x, y) => x.end - y.end);
 }
 
 async function look() {
@@ -218,20 +265,22 @@ async function look() {
     const all = due(s, now);
     const hand = handNow();
     if (!all.length || (hand && !(await hand.refresh().then(() => hand.on(), () => false)))) return;
-    for (const { a, projectId, end } of all) {
-      let over = true;
-      for (const n of prsAsked(a))
-        over =
-          (await lookAt(a, projectId, n, end).catch((e) => {
-            console.warn(`review of #${n}: ${e instanceof Error ? e.message : String(e)}`);
-            return false;
-          })) && over;
-      if (over) {
-        done.set(a.id, end);
-        next.delete(a.id);
-      } else {
-        const looks = (next.get(a.id)?.looks ?? 0) + 1;
-        next.set(a.id, { at: now + (looks < QUICK_LOOKS ? AGAIN_MS : SLOWER_MS), looks });
+    // A review asked about several is looked at again until each is over.
+    const left = new Set<string>();
+    for (const c of all) {
+      const over = await lookAt(c).catch((e) => {
+        console.warn(`review of #${c.n}: ${e instanceof Error ? e.message : String(e)}`);
+        return false;
+      });
+      if (!over) left.add(c.id);
+    }
+    for (const { id, end } of all) {
+      if (!left.has(id)) {
+        done.set(id, end);
+        next.delete(id);
+      } else if ((next.get(id)?.at ?? 0) <= now) {
+        const looks = (next.get(id)?.looks ?? 0) + 1;
+        next.set(id, { at: now + (looks < QUICK_LOOKS ? AGAIN_MS : SLOWER_MS), looks });
       }
     }
   } finally {
@@ -242,11 +291,13 @@ async function look() {
 /** A failed review its builder didn't take: said as when there's none to tell.
  *  False for any other message. */
 export function notTaken(builder: Pick<Agent, "id" | "name">, item: Queued, why: string): boolean {
-  const review = getState().agents[item.from ?? ""];
-  const line = review && notTakenLine(item.text, builder.name, why);
-  const projectId = review && getState().worktrees[review.worktree_id]?.project_id;
+  const s = getState();
+  const from = item.from ?? "";
+  // From a review's thread, or for a comment from the branch's checkout.
+  const line = notTakenLine(item.text, builder.name, why);
+  const projectId = s.worktrees[s.agents[from]?.worktree_id ?? from]?.project_id;
   if (!line || !projectId) return false;
-  void tellUntold(review, projectId, `${item.id}|${why}`, line).catch((e) => flash(`${builder.name} didn't take a failed review: ${e instanceof Error ? e.message : String(e)}`));
+  void tellUntold(s.agents[from] ? from : s.agents[builder.id] ? builder.id : null, projectId, `${item.id}|${why}`, line).catch((e) => flash(`${builder.name} didn't take a failed review: ${e instanceof Error ? e.message : String(e)}`));
   return true;
 }
 
