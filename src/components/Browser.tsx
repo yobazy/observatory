@@ -29,12 +29,17 @@ import { useDesign } from "./Design";
 import { pickTarget, sanitizePick } from "../nebula/pickPayload";
 import { useNativeView } from "./nativeView";
 
-export const WIDTHS = [
-  { id: "phone", label: "Phone", px: 390 },
-  { id: "tablet", label: "Tablet", px: 820 },
-  { id: "full", label: "Full", px: 0 },
+/** The screens a page can be seen at, an iPhone's and an iPad's. A pane
+ *  shorter than the screen cuts it to fit (styles.css). */
+export const SCREENS = [
+  { id: "phone", label: "Phone", size: { width: 390, height: 844 } },
+  { id: "tablet", label: "Tablet", size: { width: 820, height: 1180 } },
+  { id: "full", label: "Full", size: undefined },
 ] as const;
-export type Width = (typeof WIDTHS)[number]["id"];
+export type Screen = (typeof SCREENS)[number]["id"];
+export type ScreenSize = (typeof SCREENS)[number]["size"];
+
+export const sizeOf = (id: Screen): ScreenSize => SCREENS.find((s) => s.id === id)!.size;
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
@@ -129,7 +134,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
   const state = useAppState();
   const { page } = file;
   const tab = labelOf(file);
-  const [width, setWidth] = useState<Width>("full");
+  const [screen, setScreen] = useState<Screen>("full");
   const { zoom } = page;
   const [finding, setFinding] = useState(false);
   const [drawer, setDrawer] = useState(false);
@@ -169,8 +174,6 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
     setZoomTo(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (at < 0 ? ZOOMS.length - 1 : at) + by))]);
   };
 
-  const px = WIDTHS.find((w) => w.id === width)!.px;
-
   return (
     <div
       className="browser"
@@ -193,10 +196,10 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
     >
       <Toolbar
         file={file}
-        width={width}
+        screen={screen}
         design={design.open && !commenting}
         toggleDesign={() => { if (commenting) onEscape(); if (!commenting || !design.open) design.toggle(); }}
-        onWidth={setWidth}
+        onScreen={setScreen}
         zoom={zoom}
         onZoom={zoomStep}
         onZoomReset={() => setZoomTo(1)}
@@ -208,7 +211,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
       {finding && <FindBar tab={tab} onClose={() => setFinding(false)} />}
       <div className="browser-stage">
         {page.target ? (
-          <BrowserViewport stageRef={stage} label={tab} page={page} shown={shown} width={px} />
+          <BrowserViewport stageRef={stage} label={tab} page={page} shown={shown} size={sizeOf(screen)} />
         ) : (
           <NewTab file={file} />
         )}
@@ -223,17 +226,17 @@ function BrowserViewport({
   label,
   page,
   shown,
-  width,
+  size,
 }: {
   stageRef: React.RefObject<HTMLDivElement | null>;
   label: string;
   page: BrowserPage;
   shown: boolean;
-  width: number;
+  size: ScreenSize;
 }) {
   const frozen = usePlacement(stageRef, label, page, shown);
   return (
-    <div ref={stageRef} className={`browser-page${width ? " is-framed" : ""}`} style={width ? { width } : undefined}>
+    <div ref={stageRef} className={`browser-page${size ? " is-framed" : ""}`} style={size}>
       {isPreview() ? (
         // The browser preview has no second webview: a frame stands in.
         <iframe className="browser-demo" title={page.title || page.url} srcDoc={DEMO_HTML} sandbox="allow-scripts" />
@@ -271,10 +274,10 @@ async function go(tab: string, to: "back" | "forward" | "reload" | "stop") {
 
 function Toolbar({
   file,
-  width,
+  screen,
   design,
   toggleDesign,
-  onWidth,
+  onScreen,
   zoom,
   onZoom,
   onZoomReset,
@@ -283,10 +286,10 @@ function Toolbar({
   onDrawer,
 }: {
   file: BrowserTab;
-  width: Width;
+  screen: Screen;
   design: boolean;
   toggleDesign: () => void;
-  onWidth: (w: Width) => void;
+  onScreen: (s: Screen) => void;
   zoom: number;
   onZoom: (by: number) => void;
   onZoomReset: () => void;
@@ -345,10 +348,10 @@ function Toolbar({
           aria-label="Address"
         />
       </form>
-      <div className="segmented segmented-sm" role="radiogroup" aria-label="Width">
-        {WIDTHS.map((w) => (
-          <button key={w.id} role="radio" aria-checked={width === w.id} className={width === w.id ? "is-on" : ""} onClick={() => onWidth(w.id)}>
-            {w.label}
+      <div className="segmented segmented-sm" role="radiogroup" aria-label="Screen size">
+        {SCREENS.map((s) => (
+          <button key={s.id} role="radio" aria-checked={screen === s.id} className={screen === s.id ? "is-on" : ""} onClick={() => onScreen(s.id)}>
+            {s.label}
           </button>
         ))}
       </div>
