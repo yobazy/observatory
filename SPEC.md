@@ -3268,7 +3268,7 @@ Notes:
 - One message, in the app's name, with the number, the comment's address and how it opens, quoted as data. It waits for a builder at work and wakes one that's asleep.
 - Once per comment, by a record beside the review's machine's other ones (`reviewFailed.ts`), whichever apps and servers are open. Reviews that ended before a copy first ran this are left alone.
 - Nobody to tell (archived, stopped with an error, not found, several, or it won't take the message): the project's lead hears, else the review is flagged for follow-up with a notice. A review you started, of a pull request no thread here built, is yours to read.
-- A builder on another machine is told by an app that has both machines. With every app closed, the review's machine tells its lead it found no builder.
+- A builder on another machine is told by an app that has both machines. While that app waits for a builder at work, the review's machine leaves it to it; with every app closed, it tells its lead it found no builder.
 - Not covered: a review by something that isn't a thread (the `pr-reviewer` job on pc), a second pull request named late in one review's prompt, and a verdict worded in a way `prVerdict.ts` doesn't know.
 
 Acceptance criteria:

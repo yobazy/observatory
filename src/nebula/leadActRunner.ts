@@ -71,8 +71,9 @@ export function tellReports(leadId: string, reports: Report[], quiet = false) {
 
 /** A nudge or answer its thread didn't take: its lead hears why. */
 export const watchUntaken = () =>
-  onUntaken((a, item, why) => {
-    if (notTaken(a, item, why)) return;
+  onUntaken((a, item, why, dropped) => {
+    // A lead knows of a thread it archived; nobody knows of a review's words.
+    if (notTaken(a, item, why) || dropped) return;
     const leadId = heirOf(item.from!) ?? item.from!;
     const line = `${LINE_PREFIX}not taken: your message to ${a.name} (agent ${a.id}): ${why}`;
     noteDid(leadId, [line]);

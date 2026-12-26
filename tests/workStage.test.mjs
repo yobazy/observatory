@@ -78,6 +78,9 @@ test('a verdict is a comment that opens with one, by someone who can write to th
   assert.deepEqual(of('**Fails: the socket stays open.**'), [false, null]);
   // As reviewers here have put it (#644, #664, #667, #586, #458).
   for (const b of ['**Review: not merging yet.** The button holds up, but', '**Not merging yet: New task can name the wrong project.**', '**Review: one fix needed, not merged** (at bfe64321)', '**One fix is needed before merge: × can dismiss tasks.**', 'Fresh review of c13075d6: **not merged, one more thing.** The rest holds up.', 'Review: FAIL\n\nThe total is wrong.']) assert.deepEqual(of(b), [false, null], b);
+  for (const b of ['# PR #670 review: FAIL', 'Review of PR #12: FAIL']) assert.deepEqual(of(b), [false, null], b);
+  // Passed and held, or nothing to fix: no failure, however it's put.
+  for (const b of ['Review: no changes needed before merge', 'No fixes needed before merge.', 'Nothing is needed before merging.', 'Review: nothing needed, not merged (held for you)', 'Review: not merged, on hold. All good.', 'Not merged: labelled hold. Everything holds up.', 'Not merging: it is a draft.', 'Review: no fix needed, not merged']) assert.equal(of(b), null, b);
   // Told to end on it, it does, however it opens.
   assert.deepEqual(of('**Blocking: the comment still applies.**\n\nVERDICT: FAIL'), [false, null]);
   assert.deepEqual(of('**No blocking problems.**\n\n**VERDICT: PASS**\n'), [true, null]);

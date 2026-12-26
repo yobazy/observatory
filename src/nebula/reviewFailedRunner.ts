@@ -21,7 +21,7 @@ import { notify } from "./notify";
 import { flagFollowUp } from "./organize";
 import { enqueue } from "./queue";
 import type { Queued } from "./queueStore";
-import { builderOf, failedMessage, failedVerdict, finish, has, lookedAt, notTakenLine, prsAsked, readPassed, repoAsked, take, untoldLine, type PassedOn, type PrSaid } from "./reviewFailed";
+import { builderOf, failedMessage, failedVerdict, finish, has, lookedAt, notTakenLine, prsAsked, readPassed, repoAsked, take, untoldLine, waitedOn, type PassedOn, type PrSaid } from "./reviewFailed";
 import { turnMs } from "./reviewShared";
 import { flash, getState, listedProject, type State } from "./store";
 import { ulidMs } from "./codexSession";
@@ -75,13 +75,13 @@ const leadOf = (s: State, projectId: string) => {
 };
 
 /** One change to a pull request's record, on the machine of its review. */
-async function change(machine: string | null, id: string, f: (r: PassedOn, now: number) => PassedOn | null): Promise<{ record: PassedOn; changed: boolean }> {
+async function change(machine: string | null, id: string, f: (r: PassedOn, now: number) => PassedOn | null): Promise<{ record: PassedOn; changed: boolean; now: number }> {
   for (let tries = 0; tries < 10; tries++) {
     const { rev, now, record } = await invokeOn<{ rev: number; now: number; record: unknown }>(machine, "review_record_read", { agent: id });
     const was = readPassed(record);
     const to = f(was, now);
-    if (!to) return { record: was, changed: false };
-    if (await invokeOn<boolean>(machine, "review_record_write", { agent: id, rev, record: to })) return { record: to, changed: true };
+    if (!to) return { record: was, changed: false, now };
+    if (await invokeOn<boolean>(machine, "review_record_write", { agent: id, rev, record: to })) return { record: to, changed: true, now };
   }
   throw new Error("the pull request's record keeps changing");
 }
@@ -123,6 +123,7 @@ async function lookAt(a: Agent, projectId: string, n: number, end: number): Prom
   const taken = await change(machine, id, (r, now) => (lookedAt(r, a.id, end) ? null : take(r, ME, now)));
   if (!taken.changed) return lookedAt(taken.record, a.id, end);
   let settled: { turn?: number; told?: string } = {};
+  let waits: string | undefined;
   try {
     const pr = await invokeOn<PrSaid>(machine, "gh_pr_comments", { path: project.repo_path, number: n });
     const repo = repoAsked(a);
@@ -145,11 +146,18 @@ async function lookAt(a: Agent, projectId: string, n: number, end: number): Prom
     if (!("agent" in built)) {
       // It may be on a machine that isn't in yet, or that this copy never sees.
       if (!allLanded(s) || (IS_HAND && Date.now() - end < AFTER_APPS_MS)) return false;
-      // One you started, of a pull request no thread here built, is yours to read.
-      if (built.missing !== "none" || startedBy(a.id)) await tellUntold(a, projectId, key, untoldLine(n, v.url, built.missing, built.name));
+      if (built.missing === "none") {
+        // An app that sees more machines has found it, and waits to tell it.
+        if (waitedOn(taken.record, key, taken.now)) return false;
+        // One you started, of a pull request no thread here built, is yours to
+        // read. Left open in the record: another copy may know the builder.
+        if (!startedBy(a.id)) return true;
+      }
+      await tellUntold(a, projectId, key, untoldLine(n, v.url, built.missing, built.name));
       settled = { turn: end, told: key };
       return true;
     }
+    waits = key;
     const b = s.agents[built.agent];
     // Typed by a copy that stopped before it could say so.
     const went = has([...b.recent_prompts.map((p) => p.text), ...(s.queue[b.id] ?? []).map((q) => q.text)], v.url);
@@ -177,7 +185,7 @@ async function lookAt(a: Agent, projectId: string, n: number, end: number): Prom
     settled = { turn: end, told: key };
     return true;
   } finally {
-    await change(machine, id, (r) => finish(r, ME, a.id, settled));
+    await change(machine, id, (r, now) => finish(r, ME, a.id, { ...settled, ...(waits && settled.turn === undefined ? { waits: { key: waits, at: now } } : {}) }));
   }
 }
 

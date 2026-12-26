@@ -14,8 +14,10 @@ export interface PrVerdict {
 }
 
 /** "Review verdict: ", "## Break-in review: ". */
-const LEAD = /^(?:[\w-]+ ){0,4}(?:review|verdict)\b(?: verdict)?(?: (?:of|for|on) #?\w+)?\s*[:—–-]\s*/i;
+const LEAD = /^(?:#?[\w-]+ ){0,4}(?:review|verdict)\b(?: verdict)?(?: (?:of|for|on) (?:PR )?#?\w+)?\s*[:—–-]\s*/i;
 const PASS = /^(?:pass(?:es|ed)?\b|(?:safe|good|ready|ok|okay) to merge\b|looks good\b|lgtm\b|approved?\b)/i;
+/** "No changes needed", or one that passed and is only held: not a FAIL. */
+const NOT_FAIL = /^(?:(?:no|none|nothing|zero|0)\b|not (?:yet|merging|merged)\b[^.]*\b(?:on hold|held|draft|labell?ed|nothing|no (?:\w+ )?(?:problems?|bugs?|issues?|changes?|fix(?:es)?))\b)/i;
 const FAIL =
   /^(?:fail(?:s|ed)?\b|(?:do not|don['’]t) merge\b|not (?:yet|safe|ready|merging|merged)\b|changes (?:needed|requested)\b|(?:[\w-]+ ){1,3}(?:is |are )?needed(?: before (?:the )?merg\w+|, not merged)\b|blocked\b)/i;
 /** A reviewer told to end on its verdict does: "VERDICT: FAIL", the last line. */
@@ -34,7 +36,7 @@ export function verdictIn(body: string, at: number): PrVerdict | null {
     .trim();
   const said = line.replace(LEAD, "");
   const last = LAST.exec(body)?.[1];
-  if (last ? last === "FAIL" : FAIL.test(said)) {
+  if (last ? last === "FAIL" : FAIL.test(said) && !NOT_FAIL.test(said)) {
     const n = COUNT.exec(body.slice(0, 600))?.[1].toLowerCase();
     const problems = n === undefined ? null : /^\d/.test(n) ? Number(n) : WORDS.indexOf(n);
     return { pass: false, problems: problems || null, at };

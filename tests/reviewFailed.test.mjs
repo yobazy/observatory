@@ -291,3 +291,49 @@ test('a server that can’t see the builder leaves it to an app, then says so to
   await looks(hand, 20);
   assert.match(hand.toLead(), /no thread that built it could be found/);
 });
+
+/** An app that sees the builder on another machine, and pc's server that doesn't. */
+async function apart(by, status = 'running') {
+  const pc = machine();
+  pc.by = by;
+  const mac = await open(pc, { serve: pcServe(), b: { status } });
+  const hand = await open(pc, { beside: mac, hand: true, storage: new Map() });
+  hand.m.setState((s) => ({ agents: Object.fromEntries(Object.entries(s.agents).filter(([id]) => id !== 'B')) }));
+  await ends(pc, mac, hand);
+  const both = async (n) => {
+    for (let i = 0; i < n; i++) for (const c of [hand, mac]) await c.later(5_500);
+  };
+  return { pc, mac, hand, both };
+}
+
+test('a builder at work on another machine is still told when it ends, however long that takes', async () => {
+  for (const by of [{ R: { by: 'B' } }, {}]) {
+    const { mac, hand, both } = await apart(by);
+    await both(50);
+    assert.deepEqual([typed('B', mac, hand).length, /could be found/.test(hand.toLead() + mac.toLead())], [0, false], JSON.stringify(by));
+    mac.put('B', { status: 'finished', status_changed_at: Date.now() });
+    await both(40);
+    assert.deepEqual([typed('B', mac, hand).length, /could be found/.test(hand.toLead() + mac.toLead())], [1, false], JSON.stringify(by));
+  }
+});
+
+test('and when the app waiting for it is closed, the lead hears', async () => {
+  const { mac, hand, both } = await apart({ R: { by: 'B' } });
+  await both(20);
+  mac.dies();
+  for (let i = 0; i < 90; i++) await hand.later(11_000);
+  assert.match(hand.toLead(), /no thread that built it could be found/);
+});
+
+test('one still queued when its builder is archived is said, not dropped in silence', async () => {
+  const pc = machine();
+  const app = await open(pc);
+  await app.rests();
+  app.m.setState({ queue: { B: [{ id: 'x', text: 'first', at: 1, notBefore: Date.now() + 9e8 }] } });
+  await ends(pc, app);
+  await looks(app, 3);
+  assert.equal(app.m.getState().queue.B.length, 2);
+  app.put('B', { archived: true });
+  await looks(app);
+  assert.match(app.toLead(), /#12: FAIL, not merged\. \S+ Cart total, which built it, didn't take the message: it was archived before/);
+});

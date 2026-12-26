@@ -166,11 +166,17 @@ export interface PassedOn {
   told: string[];
   /** The copy looking now, and when it last said so. */
   doing?: { copy: string; at: number };
+  /** The verdict a copy has found the builder of and is still to pass on (it's
+   *  at work, say), and when that copy last looked. */
+  waits?: { key: string; at: number };
 }
 
 /** A copy quiet for this long has stopped: longer than it takes to wake a
  *  thread and type into it. */
 export const LEASE_MS = 3 * 60_000;
+/** A copy waiting for a builder looks every few minutes: one quiet for this
+ *  long was closed. */
+export const WAITS_MS = 10 * 60_000;
 const KEEP = 50;
 
 const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
@@ -178,15 +184,20 @@ const num = (x: unknown): x is number => typeof x === "number" && Number.isFinit
 export function readPassed(raw: unknown): PassedOn {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<PassedOn>;
   const d = r.doing;
+  const w = r.waits;
   return {
     turns: Object.fromEntries(Object.entries(r.turns && typeof r.turns === "object" ? r.turns : {}).filter((e) => num(e[1]))),
     told: Array.isArray(r.told) ? r.told.filter((k) => typeof k === "string") : [],
     ...(d && typeof d.copy === "string" && num(d.at) ? { doing: { copy: d.copy, at: d.at } } : {}),
+    ...(w && typeof w.key === "string" && num(w.at) ? { waits: { key: w.key, at: w.at } } : {}),
   };
 }
 
 /** Whether `review`'s turn that ended at `turn` was looked at. */
 export const lookedAt = (r: PassedOn, review: string, turn: number): boolean => (r.turns[review] ?? 0) >= turn;
+
+/** Whether some copy knows who built it and is waiting to tell them. */
+export const waitedOn = (r: PassedOn, key: string, now: number): boolean => r.waits?.key === key && Math.abs(now - r.waits.at) < WAITS_MS;
 
 /** `copy` has the pull request, or null while another does. */
 export function take(r: PassedOn, copy: string, now: number): PassedOn | null {
@@ -194,11 +205,14 @@ export function take(r: PassedOn, copy: string, now: number): PassedOn | null {
 }
 
 /** `copy` is done: with the turn when `turn` is given, and the verdict passed
- *  on when `told` is. Null when it isn't `copy`'s any more. */
-export function finish(r: PassedOn, copy: string, review: string, done: { turn?: number; told?: string }): PassedOn | null {
+ *  on when `told` is; `waits` when its builder is found and still to tell.
+ *  Null when it isn't `copy`'s any more. */
+export function finish(r: PassedOn, copy: string, review: string, done: { turn?: number; told?: string; waits?: { key: string; at: number } }): PassedOn | null {
   if (r.doing?.copy !== copy) return null;
   const turns = done.turn === undefined ? r.turns : { ...r.turns, [review]: Math.max(r.turns[review] ?? 0, done.turn) };
+  const waits = done.waits ?? (done.turn === undefined ? r.waits : undefined);
   return {
+    ...(waits ? { waits } : {}),
     turns: Object.fromEntries(Object.entries(turns).sort((a, b) => a[1] - b[1]).slice(-KEEP)),
     told: done.told && !r.told.includes(done.told) ? [...r.told, done.told].slice(-KEEP) : r.told,
   };
