@@ -1,0 +1,68 @@
+/* What's been dispatched, at the foot of the Dispatch dialog (DispatchedSummary.tsx). */
+.dispatched {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dispatched-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dispatched-line .link-btn {
+  flex: none;
+}
+.dispatched-stuck {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.dispatched-stuck li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 10px 12px;
+}
+.dispatched-stuck li + li {
+  border-top: 1px solid var(--line);
+}
+.dispatched-what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dispatched-title {
+  color: var(--text);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Two lines of why: an error can run on, and its tooltip has it all. */
+.dispatched-why {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.dispatched-why b {
+  font-weight: 500;
+  color: var(--text);
+}
+.dispatched-why b::after {
+  content: " · ";
+}
+.dispatched-more {
+  align-self: flex-start;
+}
