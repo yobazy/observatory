@@ -464,7 +464,7 @@ if [ -z "$1" ] && [ -n "$FAKE_TEAM" ]; then
 fi
 case "$1" in
   "You're working with another agent"*) team_task "$1" ;;
-  ask* | card* | menu* | nested* | prompts* | blank* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
+  ask* | card* | menu* | nested* | prompts* | blank* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '* | 'project '*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do
