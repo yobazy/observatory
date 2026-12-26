@@ -1139,8 +1139,10 @@ or install Claude Code status hooks for more precise wait detection. Session set
 idle timeouts and prewarming. **Remember the last
 agent**, under Terminal app, carries a session's agent and model to the next one there.
 
-Each Settings page starts with a summary. Reading settings include text size, width, chat
-bubbles and whether to preselect a recommended answer.
+Each Settings page starts with a summary. **App size**, under Appearance, makes the whole app
+smaller or larger in every window but Quick entry's: text, icons and spacing. Reading settings
+include text size, width, chat bubbles and whether to preselect a recommended answer; a short
+sample under Text size shows what you pick.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
 **↺** beside it (on hover, or when you're on it) puts it back. A section with one has the

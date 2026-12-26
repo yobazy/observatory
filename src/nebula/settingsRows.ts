@@ -90,13 +90,14 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Appearance", "Desktop app", [
     { id: "app-mode", label: "Appearance", hint: "System follows macOS. Black is pure black, for OLED screens.", keywords: ["dark", "light", "black", "mode", "theme"] },
     { id: "app-theme", label: "Theme", hint: "The window's colors, in the appearance above. The iPhone app has the same themes, in its own Settings.", keywords: ["theme", "colors", "colours", "palette", "look", "graphite", "dusk", "moss", "ember", "tide"] },
+    { id: "app-size", label: "App size", hint: "How big everything is: text, icons and spacing.", keywords: ["text size", "font size", "zoom", "scale", "bigger", "larger", "smaller", "accessibility"] },
     { id: "color-theme", label: "Accent", hint: "Default is the theme's own. The others are shared with the terminal app.", keywords: ["accent", "colour", "color theme"] },
     { id: "sidebar-cat", label: "Pet", hint: "Your pet in the window's corner: say what you want and it starts the thread. And a cat that keeps a working thread company in the Read view.", keywords: ["cat", "jaguar", "assistant", "corner", "sidebar cat"] },
     { id: "status-bar", label: "Status bar", hint: "A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon." },
     { id: "one-column-sidebar", label: "One-column sidebar", hint: "Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side.", keywords: ["layout", "river", "rail"] },
   ]),
   ...rows("Appearance", "Terminal text", [
-    { id: "terminal-size", label: "Size", hint: "⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.", keywords: ["font size", "text size", "zoom"] },
+    { id: "terminal-size", label: "Size", hint: "On top of the app's size. ⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.", keywords: ["font size", "text size", "zoom"] },
     { id: "terminal-line-spacing", label: "Line spacing", hint: "Tight fits more lines on screen; Relaxed is easier to read.", keywords: ["line height"] },
     { id: "terminal-font", label: "Font", hint: "Shown in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
   ]),
@@ -112,7 +113,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "draft-command", label: "Draft command", hint: "Draft beside Commit & push and Open PR runs this in the worktree with the diff on its input.", keywords: ["commit message", "pull request"] },
   ]),
   ...rows("Reading & previews", "Read view", [
-    { id: "reader-text-size", label: "Text size", hint: "How large replies read when a thread is shown as Read.", keywords: ["font"] },
+    { id: "reader-text-size", label: "Text size", hint: "How large replies read when a thread is shown as Read, on top of the app's size.", keywords: ["font"] },
     { id: "reader-width", label: "Width", hint: "A column kept to a comfortable line length, or the whole pane." },
     { id: "chat-bubbles", label: "Chat bubbles", hint: "Your messages in the project's colour and replies in soft bubbles, with the time only where time has passed.", keywords: ["messages", "colour", "color", "time"] },
     { id: "read-detail", label: "Detail", hint: "How much of the work a thread shows as Read: Normal, Thinking or Verbose. A thread's ⋯ can set its own.", keywords: ["normal", "thinking", "verbose", "steps", "tool calls", "output"] },
