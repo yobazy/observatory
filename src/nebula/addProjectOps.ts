@@ -116,15 +116,17 @@ async function keepLevel(machine: string | null, id: string, repo: string, level
   if (machine) await invokeOn(machine, "write_project_setting", { repo, field: "permissions", value: level }).catch(() => {});
 }
 
-/** Add `path` as a project on `machine`, with `level` as its own, select
- *  it and say so. */
-export async function addAndOpen(machine: string | null, path: string, kind: string, level: PermissionLevel, createMissing = false): Promise<void> {
+/** Add `path` as a project on `machine`, with `level` as its own, and say
+ *  so. It's opened too, unless something waits to use it (`select`). Its id. */
+export async function addAndOpen(machine: string | null, path: string, kind: string, level: PermissionLevel, createMissing = false, select = true): Promise<string> {
   try {
     const id = await addProjectOn(machine, path, createMissing);
     await keepLevel(machine, id, path, level);
-    setState({ selectedProject: id, selectedSession: null });
+    if (select) setState({ selectedProject: id, selectedSession: null });
+    else await arrived([id]);
     track("action", "project.add", { ok: true, kind });
     flash(`Added ${baseName(path)}`);
+    return id;
   } catch (e) {
     track("action", "project.add", { ok: false, kind });
     throw e;

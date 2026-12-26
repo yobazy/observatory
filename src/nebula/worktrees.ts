@@ -7,6 +7,7 @@ import { isPreview, request } from "./client";
 import { getState } from "./store";
 import { markCreated, shouldPreflight } from "./launch.ts";
 import { runSetup } from "./workspaceHooks";
+import { startError } from "./startErrors.ts";
 import { hasSharedFiles, placeSharedFiles } from "./sharedFiles";
 import type { AgentKind, Worktree } from "./types";
 
@@ -15,7 +16,9 @@ import type { AgentKind, Worktree } from "./types";
 export async function newWorktree(project: string, branch: string, base: string | null, opts: { setup?: boolean } = {}): Promise<string> {
   // Main brought up to origin first, so the work starts from what's merged (S87).
   await import("./mainSyncRunner").then((m) => m.syncBeforeNewTask(project)).catch(() => {});
-  const created = await request("CreateWorktree", { project, branch, base });
+  const created = await request("CreateWorktree", { project, branch, base }).catch((e) => {
+    throw new Error(startError(e instanceof Error ? e.message : String(e)));
+  });
   if (!created || !("Worktree" in created)) throw new Error("The daemon didn't return the new worktree.");
   const id = created.Worktree;
   // The project's shared files go in before the thread starts, so it finds

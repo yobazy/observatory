@@ -7,6 +7,7 @@
 // tested without the rest of the app; batchRunner.ts wires it to the store.
 // Value imports name their .ts files: the tests load this module in Node.
 import { useSyncExternalStore } from "react";
+import { startError } from "./startErrors.ts";
 import { canSchedule, homeCard, isFolderKey, type Cards } from "./cards.ts";
 import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchItem } from "./dispatch.ts";
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
@@ -413,7 +414,7 @@ export function loadBatches(): Batch[] {
       .filter((b: Batch) => b && typeof b.id === "string" && Array.isArray(b.tasks))
       .map((b: Batch) => ({
         ...b,
-        tasks: b.tasks.filter(isTask).map((t) => ({ ...t, context: Array.isArray(t.context) ? t.context : [] })),
+        tasks: b.tasks.filter(isTask).map((t) => ({ ...t, ...(t.note ? { note: startError(t.note) } : {}), context: Array.isArray(t.context) ? t.context : [] })),
       }));
   } catch {
     return [];
