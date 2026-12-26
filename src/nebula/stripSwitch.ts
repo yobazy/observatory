@@ -96,7 +96,7 @@ async function heardCodex(agent: Agent, c: Change) {
   let said: ReturnType<typeof codexAnswer> = null;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, 400));
-    const screen = await readScreen(getState().agents[agent.id] ?? agent).catch(() => null);
+    const screen = await readScreen(getState().agents[agent.id] ?? agent, undefined, { whole: true }).catch(() => null);
     said = screen && codexAnswer(screen, c);
     // A model with no level asked for runs at its own.
     if (said?.ok) return note(agent.id, c.what === "model" ? { ...c, effort: c.effort ?? "default" } : c);

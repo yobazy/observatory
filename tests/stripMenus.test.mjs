@@ -59,6 +59,7 @@ test('Codex says whether it switched', () => {
   assert.equal(codexAnswer(['• Model changed to gpt-6.2-sol', '  high for this session only', ...box], sol).ok, true, 'wrapped');
   const no = ["■ Reasoning level 'persistent' is unavailable for", '  gpt-6-luna. Available: low, medium.'];
   assert.deepEqual(codexAnswer([high, ...no, ...box], sol), { ok: false, why: "Reasoning level 'persistent' is unavailable for gpt-6-luna. Available: low, medium." });
+  assert.equal(codexAnswer(["■ Model 'x' is unavailable.", '▸ Ran ls', ...box], sol).why, "Model 'x' is unavailable.");
   assert.equal(codexAnswer([...no, high, ...box], sol).ok, true, 'an older refusal');
 });
 

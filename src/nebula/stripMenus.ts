@@ -284,7 +284,8 @@ export function switchAnswered(screen: readonly string[], command: string): bool
 export function codexAnswer(screen: readonly string[], c: Change): { ok: boolean; why: string } | null {
   const at = screen.reduce((last, l, i) => (/^\s*(■|• Model changed to )/.test(l) ? i : last), -1);
   if (at < 0) return null;
-  const end = screen.findIndex((l, i) => i > at && (!l.trim() || /^\s*[■•›─]/.test(l)));
+  // Its wrapped lines are indented; whatever comes next isn't.
+  const end = screen.findIndex((l, i) => i > at && !/^\s+\S/.test(l));
   const said = screen.slice(at, end < 0 ? undefined : end).map((l) => l.trim()).join(" ");
   if (said.startsWith("■")) return { ok: false, why: said.slice(1).trim() };
   const [model, effort] = said.replace("• Model changed to ", "").split(" ");
