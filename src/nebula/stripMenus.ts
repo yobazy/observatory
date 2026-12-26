@@ -31,10 +31,10 @@ import type { AgentKind } from "./types";
 export const NEW_THREADS = "Applies to new threads in this project";
 
 /** The model menu's footer. */
-export const REREAD = "Switching model re-reads the whole thread.";
-export const SAVED_DEFAULT = "Claude Code keeps your pick as its new default.";
+export const REREAD = "A new model re-reads the thread.";
+export const SAVED_DEFAULT = "Picks set your default.";
 /** Said when the footer is pointed at. */
-export const KEEP_DEFAULT = "A re-read uses more of your plan. To keep your default, start a new thread on this model instead.";
+export const KEEP_DEFAULT = "A re-read uses more of your plan. Claude Code saves a pick as its default for new threads: to keep yours, start a new thread on this model instead.";
 
 /** Past this much of its context used, a model switch asks first. */
 export const CONFIRM_PCT = 50;
@@ -94,7 +94,7 @@ export function effortLabel(level: string): string {
   return level === "xhigh" ? "XHigh" : level.charAt(0).toUpperCase() + level.slice(1);
 }
 
-/** Said under the scale when the thread was started on no effort of its own. */
+/** Said beside the scale's heading when the thread was started on no effort of its own. */
 export const OWN_EFFORT = "On the CLI's own default.";
 
 export interface ModelMenu {
@@ -151,6 +151,8 @@ export function listedRows<R extends MenuRow>(rows: readonly R[], query: string,
 
 /** The heading over the agents a thread can continue in. */
 export const ELSEWHERE = "Continue in another agent";
+/** Said across from it: what picking any of them does. */
+export const SAME_CHECKOUT = "New thread, same checkout";
 
 /** The agents a thread can continue in (continuation.ts), as rows after the
  *  model menu's own, which have used the digits up. */
@@ -159,7 +161,7 @@ export function agentRows(choices: ContinueChoice[]): MenuRow<AgentKind>[] {
     id: c.kind,
     key: "",
     label: KIND_LABEL[c.kind],
-    line: c.unavailable ?? "New thread, same checkout",
+    line: c.unavailable ?? "",
     current: false,
     note: null,
     ...(c.unavailable ? { off: true } : {}),

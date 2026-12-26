@@ -70,10 +70,10 @@ test('the model menu lists the CLI’s versions, ticks the one the log says it r
   assert.equal(menu.efforts[4].line, 'The deepest and slowest. This session only.');
   assert.ok([...menu.models, ...menu.efforts].every((r) => r.note === null && r.key === ''), 'digits go to the search box');
   assert.deepEqual(menu.footer, [
-    'Switching model re-reads the whole thread.',
-    'Claude Code keeps your pick as its new default.',
+    'A new model re-reads the thread.',
+    'Picks set your default.',
   ]);
-  assert.equal(menu.hint, 'A re-read uses more of your plan. To keep your default, start a new thread on this model instead.');
+  assert.equal(menu.hint, 'A re-read uses more of your plan. Claude Code saves a pick as its default for new threads: to keep yours, start a new thread on this model instead.');
 });
 
 test('before the CLI has answered, the four families stand in and match by family', () => {
@@ -82,7 +82,7 @@ test('before the CLI has answered, the four families stand in and match by famil
   assert.equal(menu.efforts.length, 5);
 });
 
-test('a model with no effort levels says so in place of the slider', () => {
+test('a model with no effort levels says so in place of the steps', () => {
   const menu = modelMenu({ kind: 'claude', model: 'claude-haiku-4-5-20251001', effort: 'high', offered: CLAUDE });
   assert.deepEqual(menu.efforts, []);
   assert.equal(menu.noEffort, 'Haiku 4.5 has no effort levels.');
@@ -202,7 +202,7 @@ test('the agents a thread can continue in are rows without a digit, and one at i
   assert.deepEqual(
     rows.map((r) => [r.id, r.key, r.label, r.line, r.current, !!r.off]),
     [
-      ['codex', '', 'Codex', 'New thread, same checkout', false, false],
+      ['codex', '', 'Codex', '', false, false],
       ['cursor', '', 'Cursor', 'At its usage limit too', false, true],
     ],
   );
