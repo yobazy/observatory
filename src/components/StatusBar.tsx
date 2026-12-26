@@ -2,6 +2,7 @@
 // of what's true right now (the plans' limits, threads, the branch, dev
 // servers, keep awake, each machine's load, the daemon), each item opening a popover above it.
 // Right-click it to pick the items; Settings hides the whole bar.
+import { headName } from "../nebula/copies";
 import { useWaitingNow } from "../nebula/laterStore";
 import { oneEach } from "../nebula/itemsNow";
 import { useContext, useRef, useState, type ReactNode } from "react";
@@ -210,7 +211,7 @@ function ThreadsItem({ state }: { state: State }) {
 /* ---------- git ---------- */
 
 /** The checkout in focus: the open thread's, else the project's main one. */
-function focusedCheckout(s: State): { name: string; git: GitStatus; isMain: boolean; unpushed: boolean } | null {
+function focusedCheckout(s: State): { name: string; on: string; git: GitStatus; isMain: boolean; unpushed: boolean } | null {
   const sel = s.selectedSession;
   const agent = sel && "Agent" in sel ? s.agents[sel.Agent] : undefined;
   const wt = agent
@@ -219,7 +220,7 @@ function focusedCheckout(s: State): { name: string; git: GitStatus; isMain: bool
   if (!wt) return null;
   const g = s.git[wt.id];
   if (!g || "error" in g) return null;
-  return { name: s.projects[wt.project_id]?.name ?? "", git: g, isMain: wt.is_main, unpushed: neverPushed(g, wt) };
+  return { name: s.projects[wt.project_id]?.name ?? "", on: headName(wt, g), git: g, isMain: wt.is_main, unpushed: neverPushed(g, wt) };
 }
 
 function GitItem({ state }: { state: State }) {
@@ -233,7 +234,7 @@ function GitItem({ state }: { state: State }) {
       title="The branch in focus"
       label={
         <>
-          {g.branch ?? "detached"}
+          {c.on}
           {g.ahead > 0 && <span className="status-sub">↑{g.ahead}</span>}
           {g.behind > 0 && <span className="status-sub">↓{g.behind}</span>}
           {changed > 0 && <span className="status-sub">±{changed}</span>}
@@ -241,9 +242,15 @@ function GitItem({ state }: { state: State }) {
       }
     >
       <PopHead>
-        {c.name} on {g.branch ?? "a detached HEAD"}
+        {c.name}{g.branch ? ` on ${g.branch}` : `: ${c.on}`}
       </PopHead>
       <dl className="status-facts">
+        {!g.branch && g.head && (
+          <>
+            <dt>Commit, on no branch</dt>
+            <dd>{g.head.slice(0, 7)}</dd>
+          </>
+        )}
         <dt>Upstream</dt>
         <dd>{g.upstreamGone ? "deleted on the remote" : (g.upstream ?? (c.unpushed ? "never pushed" : "none"))}</dd>
         <dt>Ahead / behind</dt>

@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
@@ -41,7 +42,7 @@ export function chosenEditor(list: string[]): string | null {
 
 export async function openInEditor(wt: Worktree, app: string) {
   if (isPreview()) {
-    flash(`Opened ${wt.branch} in ${app}`);
+    flash(`Opened ${treeName(wt)} in ${app}`);
     return;
   }
   try {
@@ -60,13 +61,13 @@ export function EditorButton({ worktree }: { worktree: Worktree }) {
   const app = chosenEditor(list);
   const machine = machineOf[worktree.id];
   if (machine)
-    return <MachineTag id={worktree.id} title={`${worktree.branch} is on ${machine}: its threads and shells run there. Open it in an editor on ${machine}.`} />;
+    return <MachineTag id={worktree.id} title={`${treeName(worktree)} is on ${machine}: its threads and shells run there. Open it in an editor on ${machine}.`} />;
   if (!app) return null;
   return (
     <button
       className="icon-btn"
-      title={`Open ${worktree.branch} in ${app}`}
-      aria-label={`Open ${worktree.branch} in ${app}`}
+      title={`Open ${treeName(worktree)} in ${app}`}
+      aria-label={`Open ${treeName(worktree)} in ${app}`}
       onClick={() => void openInEditor(worktree, app)}
     >
       <CodeGlyph />

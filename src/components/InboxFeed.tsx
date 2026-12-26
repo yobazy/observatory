@@ -6,6 +6,7 @@
 // name and its time, then where it lives (its project, and its branch when
 // that isn't its main checkout's) and what it asks or its turn did, as marks.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx
+import { treeName } from "../nebula/copies";
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
 import { archiveItem } from "../nebula/itemActions";
@@ -150,7 +151,7 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
     const flagged = isFollowUp(state, agent.id);
     return {
       project: projectOfWorktree(state, agent.worktree_id),
-      branch: wt && wt.branch !== mainBranch[wt.project_id] ? wt.branch : null,
+      branch: wt && wt.branch !== mainBranch[wt.project_id] ? treeName(wt) : null,
       root: wt?.path ?? "",
       selected: item.threads.some((t) => sameSession(state.selectedSession, { Agent: t.id })),
       item,

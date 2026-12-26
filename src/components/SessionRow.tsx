@@ -7,6 +7,7 @@
 // Hovering it, or reaching it from the keyboard, turns the plate into the one
 // thing the status asks of you (DotAction). The newest pictures it made sit
 // under it (RowMade), smaller in the river.
+import { nameIn } from "../nebula/copies";
 import { createContext, Fragment, useContext } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { send } from "../nebula/client";
@@ -70,7 +71,7 @@ export function AgentRow({
   const of = item.speaks;
   // A lead-started task's DONE report, once it has one (workerReport.ts).
   const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
-  const detail = rowDetail(agent, statusLine(agent), report ? reportText(report) : null, state.worktrees[agent.worktree_id]?.branch);
+  const detail = rowDetail(agent, statusLine(agent), report ? reportText(report) : null, nameIn(state.worktrees[agent.worktree_id]));
   const stackedOn = useStackedOn(agent.worktree_id);
   const pinned = !agent.archived && item.threads.some((t) => isPinned(state, t));
   // Your flag; the app's own, on a turn that ended unseen, would be on most

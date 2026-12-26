@@ -27,8 +27,7 @@ import { OPENS_TO } from "./ownThread.ts";
 import type {
   Agent,
   AgentStatus,
-  LinkState,
-  Project,
+  LinkState, Project,
   SessionRef,
   TerminalTab,
   Worktree,
@@ -64,6 +63,7 @@ export interface State {
   compare: string | null;
   /** The pull request on each worktree's branch, by worktree id (prs.ts). */
   prs: Record<string, PrState>;
+  copies: Record<string, import("./copyName.ts").CopyFacts>; // by copyKey (copies.ts)
   /** Prompts waiting for an agent's turn to end, by agent id (queue.ts). */
   queue: Record<string, Queued[]>;
   /** Commands each agent was given as "! cmd" and hasn't finished. */
@@ -222,6 +222,7 @@ let state: State = {
   fanouts: loadFanOuts(),
   compare: null,
   prs: {},
+  copies: {},
   queue: {},
   shellRuns: {},
   runUrls: {},
