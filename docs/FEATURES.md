@@ -427,12 +427,15 @@ search, ⌘K and the phone.
   opens in the preview, a PR number links to the PR, and an edit step shows its diff.
   Expand the quote to review it. Typing and pasted dictation use the same reply box.
   The quote stays with you when switching threads in the same window. Replies quote up to
-  600 characters of the selected passage.
-- **Keep** saves selected reply text on this device for the current session. Add a reminder
+  600 characters of the selected passage; expand a longer one to see which part isn't sent.
+- **Keep** saves selected reply text on this device with its thread, in every window that
+  shows it, and it stays there after `/clear` or a new session. Add a reminder
   and find it under **Kept** by text or local date. **Go to reply** returns to the source,
   and **Latest** jumps back to the end. If the source changes, the saved excerpt remains.
   **Copy handoff** copies the excerpt and reminder for pasting elsewhere. It sends nothing.
-  **Remove** deletes the saved copy. Kept text persists across restarts until removed.
+  **Remove** deletes the saved copy. Kept text persists across restarts until you remove it or
+  the thread is deleted: its passages go the next time the full list of threads loads.
+  Archiving a thread keeps them.
 - **Diffs** are colored by language with the words that changed marked, and numbered only where
   the log says where the change landed. A new, deleted or moved file shows as one (a move as
   ~~old~~ → new). After a turn, its changed files list each file's type (or Deleted), its path in

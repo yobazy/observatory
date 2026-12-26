@@ -248,7 +248,7 @@ export function Reader({
     });
   };
   const [pointed, setPointed] = useTarget(thread);
-  const shelf = useKept(thread, entries);
+  const shelf = useKept(agent.id, entries);
   // Text selected in a reply, offered as "Reply about this" beside it.
   const { selected, setSelected, readSelection } = useSelected(scroller);
   const [pointing, setPointing] = useState<number | null>(null);

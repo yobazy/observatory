@@ -20,6 +20,27 @@ function Preview() {
 createRoot(document.querySelector('#root')).render(<Preview />);
 `;
 
+const long = `
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { ReplyContext } from './components/reader/ReplyContext';
+import { passageText } from './nebula/replyPassage';
+const quote = 'a'.repeat(599) + 'TAIL of the passage';
+window.outgoing = passageText(quote, 'why?');
+createRoot(document.querySelector('#root')).render(<ReplyContext pointed={{ entry: 1, passage: true, shot: null, quote }} remove={() => {}} resume={() => {}} />);
+`;
+
+test('a long quote shows where it is cut, as it is sent', async t => {
+  const { page, ready } = await openPage(t, long);
+  await ready(page.locator('.rd-review'));
+  assert.equal(await page.locator('.rd-unsent').count(), 0);
+  await page.locator('.rd-review').click();
+  assert.equal(await page.locator('.rd-unsent').textContent(), 'Not sent, past 600 characters: TAIL of the passage');
+  const sent = 'a'.repeat(599) + '…';
+  assert.ok((await page.locator('.rd-quote').textContent()).startsWith(`On “${sent}”`));
+  assert.ok((await page.evaluate(() => window.outgoing)).includes(`> ${sent}\n`));
+});
+
 test('reviewing and removing a quote returns to the draft without losing the caret', async t => {
   const { page, ready } = await openPage(t, preview);
   const toggle = page.locator('.rd-review');

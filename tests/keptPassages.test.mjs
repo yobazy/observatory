@@ -54,5 +54,14 @@ test('saved passages and reply targets stay in their thread, stale excerpts surv
   assert.equal(await page.getByText('Go to reply').count(), 0);
   await click('Remove');
   await click('Remove');
-  assert.equal(await page.evaluate(() => localStorage.getItem('observatory.kept.one')), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem('observatory.kept')), null);
+  // Another window keeps one: it shows here, and keeping one here leaves it.
+  await page.evaluate(() => {
+    localStorage.setItem('observatory.kept', JSON.stringify({ one: [{ entry: 4, sourceAt: 123, fingerprint: 1, text: 'Elsewhere', saved: 1, note: '' }] }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'observatory.kept' }));
+  });
+  await ready(page.getByRole('button', { name: /Kept · 1/ }));
+  await click('One');
+  await ready(page.getByRole('button', { name: /Kept · 2/ }));
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('observatory.kept')).one.map(c => c.text)), ['First', 'Elsewhere']);
 });
