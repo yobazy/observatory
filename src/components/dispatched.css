@@ -60,9 +60,6 @@
   font-weight: 500;
   color: var(--text);
 }
-.dispatched-why b::after {
-  content: " · ";
-}
 .dispatched-more {
   align-self: flex-start;
 }

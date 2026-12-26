@@ -64,7 +64,11 @@ function Stuck({ batch, task: t, project }: { batch: Batch; task: BatchTask; pro
           {title}
         </span>
         <span className="dispatched-why" title={t.note}>
-          {project && <b>{project}</b>}
+          {project && (
+            <>
+              <b>{project}</b> ·{" "}
+            </>
+          )}
           {t.note}
         </span>
       </div>
