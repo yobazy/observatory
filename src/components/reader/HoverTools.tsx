@@ -136,19 +136,16 @@ export function ReminderLine({ agentId }: { agentId: string }) {
 
 /** "Reply about this" over text selected in a reply: quoted, and the
  *  selection let go. */
-export function AboutSelection(p: { at: { entry: number; text: string; x: number; y: number }; onQuote: (entry: number, text: string) => void; onDone: () => void }) {
+export function AboutSelection(p: { at: { entry: number; text: string; x: number; y: number }; onQuote: (entry: number, text: string) => void; onKeep: (entry: number, text: string) => void; onDone: () => void }) {
+  function apply(action: typeof p.onQuote) {
+    action(p.at.entry, p.at.text);
+    p.onDone();
+    window.getSelection()?.removeAllRanges();
+  }
   return (
-    <button
-      className="rd-about"
-      style={{ left: p.at.x, top: p.at.y }}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
-        p.onQuote(p.at.entry, p.at.text);
-        p.onDone();
-        window.getSelection()?.removeAllRanges();
-      }}
-    >
-      Reply about this
-    </button>
+    <div className="rd-about" style={{ left: p.at.x, top: p.at.y }} onMouseDown={e => e.preventDefault()}>
+      <button onClick={() => apply(p.onQuote)}>Reply about this</button>
+      <button onClick={() => apply(p.onKeep)} title="Save this passage on this device">Keep</button>
+    </div>
   );
 }

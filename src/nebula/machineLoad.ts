@@ -8,6 +8,7 @@ import type { HubLink } from "./remote";
 /** load/mod.rs `Load`. */
 export interface MachineLoad {
   cpus: number;
+  gpu_free?: number | null;
   /** How busy the cores are together (load/cpu.rs): `used` from 0 to 1, and
    *  `load`, what's running or waiting for one. Older servers don't say. */
   cpu?: { used: number; load: number } | null;

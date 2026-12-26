@@ -64,9 +64,11 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas {
   cancelled?: boolean;
   /** Checked off on the board; its source items are checked too. */
   done?: boolean;
+  checkedAt?: number;
   /** Queued from the New task box (queueNewTask) or a marked moment: the
    *  harness, model and branch picked there, used in place of the defaults. */
   kind?: AgentKind;
+  routedKind?: AgentKind;
   launch?: Picked;
   branch?: string;
   /** "Start anyway" on a row a budget held (budgetHold.ts): it launches
@@ -99,8 +101,6 @@ export const HOME_LANE = "home";
 /** A launch still unconfirmed after this, across a restart, is given up on. */
 export const LAUNCH_TIMEOUT_MS = 90_000;
 
-// ---- making a batch ----
-
 /** The confirmed plan as a batch: every task pending, except `you` tasks
  *  with nothing to book them, which stay on the list. */
 export function makeBatch(
@@ -123,6 +123,7 @@ export function makeBatch(
       ...t,
       // Plan ids are only unique within the plan.
       id: `${id}-${t.id}`,
+      ...(t.policy?.after ? { policy: { ...t.policy, after: `${id}-${t.policy.after}` } } : {}),
       context: t.sourceItemIds.flatMap((i) => contextOf.get(i) ?? []),
       ...(scheduled && ideasOf(t, items).length ? { ideaIds: ideasOf(t, items) } : {}),
       state: scheduled ? "pending" : "listed",
@@ -261,8 +262,6 @@ export function whereTo(t: BatchTask, w: World): Where {
   }
   return { how: "new_worktree", projectId };
 }
-
-// ---- launching ----
 
 /** What launching needs from the app, passed in so it can be tested alone. */
 export interface LaunchDeps {
@@ -510,7 +509,7 @@ export function startAnyway(batchId: string, taskId: string, what: "budget" | "l
 export function checkOffTask(batchId: string, taskId: string, done: boolean) {
   const t = findTask(batchId, taskId);
   if (!t) return;
-  updateTask(batchId, taskId, { done });
+  updateTask(batchId, taskId, { done, checkedAt: done ? Date.now() : undefined });
   setItemsChecked(t.sourceItemIds, done);
 }
 

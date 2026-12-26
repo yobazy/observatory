@@ -376,6 +376,9 @@ test('a passage you select is quoted ahead of what you say about it', async () =
   const { passageText } = await import('../src/nebula/replyPassage.ts');
   assert.equal(passageText(' two\nlines ', 'why?'), 'About this part of your reply:\n> two\n> lines\n\nwhy?');
   assert.equal(passageText('abcdef', 'x', 4), 'About this part of your reply:\n> abc…\n\nx');
+  const { cutPassage } = await import('../src/nebula/replyPassage.ts');
+  assert.deepEqual(cutPassage(' abcd ', 4), { sent: 'abcd', rest: '' });
+  assert.deepEqual(cutPassage('abcdef', 4), { sent: 'abc…', rest: 'def' });
 });
 
 test('an answer written in for "Other…" goes on its own line', () => {
