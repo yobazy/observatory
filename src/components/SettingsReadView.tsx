@@ -4,6 +4,7 @@ import { Group, More, Setting, Switch } from "./SettingsKit";
 import { getState, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { pickFolder } from "../nebula/client";
+import { ReadSample } from "./SettingsReadSample";
 import { ReadDetailSetting } from "./SettingsReadDetail";
 
 const READER_TEXT = [
@@ -28,7 +29,7 @@ export function ReadView() {
           <span className="setting-label" id="reader-text-label">
             Text size
           </span>
-          <span className="setting-hint">How large replies read when a thread is shown as Read.</span>
+          <span className="setting-hint">How large replies read when a thread is shown as Read, on top of the app's size.</span>
         </div>
         <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="reader-text-label">
           {READER_TEXT.map((o) => (
@@ -43,6 +44,7 @@ export function ReadView() {
             </button>
           ))}
         </div>
+        <ReadSample />
       </Setting>
       <Setting id="reader-width">
         <div className="setting-text">
