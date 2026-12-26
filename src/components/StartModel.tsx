@@ -5,7 +5,7 @@
 // and words; what it starts on is startModel.ts's.
 import { useRef, useState } from "react";
 import { useModels } from "../nebula/models";
-import { launchFor, isPicked, menuBelow, startMenu, startWords, type Picked } from "../nebula/startModel";
+import { effortChoices, launchFor, isPicked, menuBelow, startMenu, startWords, type Picked } from "../nebula/startModel";
 import type { AgentKind } from "../nebula/types";
 import { StripMenu, startGroups } from "./reader/StripMenus";
 import "./startModel.css";
@@ -22,6 +22,8 @@ export function StartModel(p: {
   /** On a marked moment's card: which way its menu opens. Left out, it's
    *  whichever way has room. */
   card?: "up" | "down";
+  /** The effort as a control of its own beside the model, not in its menu. */
+  apart?: boolean;
   /** A lead's (LeadCard.tsx), which may be running already. */
   lead?: boolean;
 }) {
@@ -31,8 +33,12 @@ export function StartModel(p: {
   const now = launchFor(p.kind, p.settings, p.preset, p.picked);
   const menu = startMenu(p.kind, now, offered);
   if (!menu) return null;
-  const groups = startGroups(menu, offered, now, p.picked, p.onPick);
-  const base = startWords(launchFor(p.kind, p.settings, p.preset), offered);
+  const own = launchFor(p.kind, p.settings, p.preset);
+  const base = startWords(own, offered);
+  const effort = p.apart ? effortChoices(menu.efforts.map((r) => r.id), own.effort, p.picked.effort) : null;
+  const groups = startGroups(menu, offered, now, p.picked, p.onPick).filter((g) => !effort || !g.scale);
+  // What the button says: without the effort where that has its own control.
+  const said = p.apart ? { ...now, effort: null } : now;
 
   return (
     <span className="start-model">
@@ -42,16 +48,31 @@ export function StartModel(p: {
         className={`start-model-btn${isPicked(p.picked) ? " is-picked" : ""}`}
         aria-haspopup="menu"
         aria-expanded={!!at}
-        aria-label={`Model and effort: ${startWords(now)}`}
+        aria-label={`${p.apart ? "Model" : "Model and effort"}: ${startWords(said)}`}
         disabled={p.disabled}
-        title={`The model and effort ${p.lead ? "the lead runs" : "this thread starts"} on. It doesn't change your default.`}
+        title={`The ${p.apart ? "model" : "model and effort"} ${p.lead ? "the lead runs" : "this thread starts"} on. It doesn't change your default.`}
         onClick={(e) => setAt(e.currentTarget.getBoundingClientRect())}
       >
-        {startWords(now, offered)}
+        {startWords(said, offered)}
         <span className="start-model-caret" aria-hidden>
           ▾
         </span>
       </button>
+      {effort && (
+        <select
+          value={effort.value}
+          onChange={(e) => p.onPick({ ...p.picked, effort: e.target.value || undefined })}
+          disabled={p.disabled}
+          aria-label="Effort"
+          title="How hard it thinks before it acts. It doesn't change your default."
+        >
+          {effort.choices.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      )}
       {isPicked(p.picked) && (
         <button
           type="button"
