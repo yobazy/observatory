@@ -9,6 +9,7 @@ import { goPlace, useArrivals, usePlaceButton } from "@/nebula/appMove";
 import { keepMover, sayHere } from "@/nebula/appSaid";
 import { placesWorld } from "@/nebula/appPlaces";
 import { useAssistant } from "@/nebula/assistant";
+import { useCopiesPolling, useTreeNames } from "@/nebula/copies";
 import { useDecisions } from "@/nebula/decisions";
 import { useMachines, useProjectGroups } from "@/nebula/fleet";
 import { useApp } from "@/nebula/store";
@@ -27,7 +28,9 @@ export function AppMover() {
   const up = useApp((s) => !!hostId && s.live[hostId]?.socket === "up");
   const open = /^\/h\/[^/]+\/thread\/([^/]+)$/.exec(path)?.[1] ?? null;
   const loaded = useMemo(() => machines.filter((m) => m.world.loaded), [machines]);
-  const world = useMemo(() => placesWorld(loaded, groups, new Set(list.map((d) => d.key)), open), [loaded, groups, list, open]);
+  useCopiesPolling();
+  const nameOf = useTreeNames();
+  const world = useMemo(() => placesWorld(loaded, groups, new Set(list.map((d) => d.key)), open, nameOf), [loaded, groups, list, open, nameOf]);
   useEffect(() => {
     const waiting = ready ? list.map((d) => ({ w: d.w, project: d.project?.name ?? "", machine: loaded.length > 1 ? d.hostName : null })) : null;
     keepMover({ at: hostId && agentId ? { hostId, agentId } : null, path, world, machines: loaded, waiting });

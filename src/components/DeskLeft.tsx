@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { defaultKind } from "../nebula/actions";
 import { readSettings } from "../nebula/client";
+import { isDetached, worktreeName } from "../nebula/branches";
 import { askAbout, CARRY_ON, pickUpTask, type Does, type LeftRow } from "../nebula/deskLeft";
 import { removeLeft } from "../nebula/deskRemove";
 import { allCards } from "../nebula/cards";
@@ -54,11 +55,13 @@ export function LeftOne({ row, lead, confirm }: { row: LeftRow; lead: Agent; con
     setDid(does === "ask" ? "Asked" : "Sent");
     try {
       if (does === "ask") {
+        // By the one-word name a lead's REMOVE takes.
+        const wt = worktrees[row.worktree];
         // Its REMOVE reaches its own project's worktrees, from level 3 up.
         const project = worktrees[row.worktree]?.project_id;
         const own = project === worktrees[lead.worktree_id]?.project_id;
         const card = project ? allCards()[project]?.lead : undefined;
-        await sayToLead(lead, askAbout(row.title, row.why, { path: worktrees[row.worktree]?.path ?? "", machine, mayRemove: own && card?.agentId === lead.id && levelOf(card) >= 3 }));
+        await sayToLead(lead, askAbout(wt && isDetached(wt) ? worktreeName(wt) : row.title, row.why, { path: worktrees[row.worktree]?.path ?? "", machine, mayRemove: own && card?.agentId === lead.id && levelOf(card) >= 3 }));
       }
       else if (agent) await enqueue(agent, CARRY_ON, { stay: true });
     } catch (e) {

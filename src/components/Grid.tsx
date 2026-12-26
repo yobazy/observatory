@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { itemsIn } from "../nebula/itemsNow";
 import { useEffect, useState } from "react";
 import { projectOfWorktree, setState, threadAgents, urgency, useAppState, type State } from "../nebula/store";
@@ -119,7 +120,7 @@ function GridTitle({ agent }: { agent: Agent | undefined }) {
       <span className="card-thread-name">{agent.name}</span>
       <span className="card-where">
         {project?.name}
-        {wt && !wt.is_main ? ` · ${wt.branch}` : ""}
+        {wt && !wt.is_main ? ` · ${treeName(wt)}` : ""}
       </span>
       <span className={`pill pill-${agent.status}`}>{statusLabel(agent)}</span>
     </>

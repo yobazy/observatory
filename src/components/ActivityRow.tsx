@@ -1,6 +1,7 @@
 // A line in a machine's list on the Activity page: a thread, a project's own
 // processes or an app, and what it takes. Opened, the processes in it, each
 // with its own controls.
+import { treeName } from "../nebula/copies";
 import { useState } from "react";
 import { bytes, leftRunning, percent, uptime, type Proc } from "../nebula/activity";
 import { shareText, type LoadRow, type Sort } from "../nebula/activityLoad";
@@ -64,7 +65,7 @@ export function ActivityRow({ row, machine, sort, all, cores, open, hot, toggle,
         <div className="lo-what">
           <i className={`lo-dot is-${row.kind}`} aria-hidden />
           {agent ? (
-            <button className="lo-name" onClick={() => selectAgent(agent)} title={`Open ${row.name}${worktree ? `, on ${worktree.branch || worktree.path}` : ""}`}>
+            <button className="lo-name" onClick={() => selectAgent(agent)} title={`Open ${row.name}${worktree ? `, on ${treeName(worktree) || worktree.path}` : ""}`}>
               {row.name}
             </button>
           ) : (

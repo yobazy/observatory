@@ -2,6 +2,8 @@
 // (machine, repo, branch and checkout), its latest todo list, and what it
 // runs with, down to its MCP servers as its log last said them
 // (inspectorThread.ts).
+import { headName, treeName } from "../nebula/copies";
+import { copyCommit } from "../nebula/copyName.ts";
 import { useMemo } from "react";
 import { useAppState } from "../nebula/store";
 import { PERMISSION_LABELS } from "../nebula/cards";
@@ -24,7 +26,10 @@ export function InspectorWhere({ worktree }: { worktree: Worktree }) {
   const { machine } = useMachine(worktree.id);
   const project = state.projects[worktree.project_id];
   const git = state.git[worktree.id];
-  const branch = (git && !("error" in git) ? git.branch : null) ?? worktree.branch;
+  const known = git && !("error" in git) ? git : null;
+  const branch = known ? headName(worktree, known) : treeName(worktree);
+  // On no branch, its commit is what there is to copy.
+  const commit = known ? (known.branch ? "" : (known.head ?? "")) : copyCommit(worktree);
   return (
     <section className="insp-where" aria-label="Where it runs">
       <p className="insp-where-line">
@@ -35,10 +40,10 @@ export function InspectorWhere({ worktree }: { worktree: Worktree }) {
       </p>
       <p className="insp-where-line">
         <BranchGlyph />
-        <code className="insp-where-branch" title={branch}>
+        <code className="insp-where-branch" title={commit ? `On no branch, at commit ${commit.slice(0, 7)}` : branch}>
           {branch}
         </code>
-        <button className="link-btn insp-quiet insp-where-copy" onClick={() => copy(branch, "the branch name")} aria-label={`Copy the branch name, ${branch}`}>
+        <button className="link-btn insp-quiet insp-where-copy" onClick={() => (commit ? copy(commit, "the commit") : copy(branch, "the branch name"))} aria-label={commit ? `Copy the commit, ${commit.slice(0, 7)}` : `Copy the branch name, ${branch}`}>
           Copy
         </button>
       </p>

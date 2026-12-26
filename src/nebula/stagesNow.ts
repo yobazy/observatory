@@ -1,5 +1,6 @@
 // The stages board's cards (stages.ts) from the app's state: for the board
 // (Stages.tsx) and a lead's desk (S149).
+import { named } from "./copies";
 import { ASK_FACTS, groupsNow } from "./itemsNow";
 import { stageCards, type StageCard, type StagePr } from "./stages";
 import { listedProject, threadAgents, type State } from "./store";
@@ -17,7 +18,7 @@ export function cardsOf(s: State, now: number): StageCard[] {
     if (g && !("error" in g) && g.lastCommit) lastCommit[id] = g.lastCommit.time * 1000;
   }
   return stageCards({
-    worktrees: Object.values(s.worktrees),
+    worktrees: Object.values(s.worktrees).map(named),
     threads: threadAgents(s).map((a) => ({ ...a, tags: threadTagsOf(s.prefs, a.id) })),
     prs,
     lastCommit,

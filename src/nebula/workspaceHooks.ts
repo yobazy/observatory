@@ -3,6 +3,7 @@
 // setup right after Observatory creates a worktree, in the background so the
 // thread starts meanwhile; archive just before Observatory removes one.
 // Either failing is shown, and blocks nothing.
+import { treeName } from "./copies";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { allCards } from "./cards";
@@ -38,11 +39,11 @@ export function hasSetup(projectId: string): boolean {
 /** Run the project's setup script in a worktree it just made. */
 export async function runSetup(wt: Worktree): Promise<void> {
   const r = await run("setup", wt).catch((e) => ({ ok: false, code: null, timed_out: false, log: "", tail: String(e) }) as HookRun);
-  if (r) flash(hookNotice("setup", wt.branch, r), r.ok ? undefined : 8000);
+  if (r) flash(hookNotice("setup", treeName(wt), r), r.ok ? undefined : 8000);
 }
 
 /** Run the project's archive script before a worktree goes. */
 export async function runArchive(wt: Worktree): Promise<void> {
   const r = await run("archive", wt).catch((e) => ({ ok: false, code: null, timed_out: false, log: "", tail: String(e) }) as HookRun);
-  if (r && !r.ok) flash(hookNotice("archive", wt.branch, r), 8000);
+  if (r && !r.ok) flash(hookNotice("archive", treeName(wt), r), 8000);
 }
