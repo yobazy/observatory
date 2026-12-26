@@ -17,6 +17,7 @@ import { useThreadIndexRunner } from "./nebula/threadIndexRunner";
 import { useLineageRunner } from "./nebula/lineageRunner";
 import { useParkRunner } from "./nebula/parkRunner";
 import { useReviewRunner } from "./nebula/reviewRunner";
+import { useReviewFailedRunner } from "./nebula/reviewFailedRunner";
 import { useAutoClose } from "./nebula/autocloseRunner";
 import { useCheckInRunner } from "./nebula/checkinRunner";
 import { useReminderRunner } from "./nebula/reminderRunner";
@@ -45,6 +46,8 @@ export function useBrain() {
   useLineageRunner();
   useParkRunner();
   useReviewRunner();
+  // S203: a failed review goes to the thread that built the pull request.
+  useReviewFailedRunner();
   useAutoClose();
   useCheckInRunner();
   // S120: a thread you asked to be reminded of, back in Follow up.
