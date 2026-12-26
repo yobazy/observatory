@@ -271,3 +271,24 @@ test("install writes a timer that runs the clone's script, and counts the build 
   r = pc.tick();
   assert.deepEqual(r.calls, [], "the build already in isn't rebuilt");
 });
+
+test("a busy machine defers the update before npm and retries the same commit", (t) => {
+  const pc = setup();
+  t.after(pc.done);
+  mkdirSync(pc.dir, { recursive: true });
+  const app = path.join(pc.dir, "observatory");
+  writeFileSync(app, `#!/bin/bash
+[[ "$1 $2 $3 $4" == "heavy --wait 0 --" ]] || exit 2
+[[ -f "$HOME/busy" ]] && exit 75
+shift 4
+exec "$@"
+`, { mode: 0o755 });
+  const busy = path.join(pc.root, "home/busy");
+  writeFileSync(busy, "");
+  const first = pc.tick();
+  assert.equal(first.status, 0, first.out);
+  assert.deepEqual(first.calls, []);
+  assert.equal(pc.stateOf("failed"), null);
+  rmSync(busy);
+  assert.match(pc.tick().out, /installed .* is up/);
+});
