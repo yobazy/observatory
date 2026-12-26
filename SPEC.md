@@ -3273,5 +3273,6 @@ Acceptance criteria:
 - Given a name that's a path, a command or an option, or an address with a password, a port or a query, or on anything but https or ssh, then there's no button (unit tests).
 - Given Create pressed, then the chat moves to the project just made; given Esc, or a thread that isn't a chat, then nothing moves (browser tests).
 - Given New project… picked in New task, then it's the project picked, and what was typed is still there (sandbox).
+- Given the list filtered to one machine and the project made on another, then New task names that project and Start uses it, from the picker or a chat's button (browser tests).
 
 Status: in review
