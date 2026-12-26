@@ -1,12 +1,14 @@
 // What a reply carries, over its box: the pictures and videos its text
-// names, as a drop or the Files list puts them in. On the web (a phone, say)
-// a button there sends a photo or video from this device to the machine the
-// thread runs on, and its path goes in the reply the same way; a mic beside
-// it dictates (web/Dictation.tsx).
+// names, and any other file attached to it, by name. The + beside the box
+// adds one (AttachMenu.tsx). On the web (a phone, say) it sends a file from
+// this device to the machine the thread runs on, and its path goes in the
+// reply the same way; a mic beside it dictates (web/Dictation.tsx).
+import { AttachMenu } from "./AttachMenu";
 import { PreviewImage } from "./PreviewImage";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IS_WEB, isPreview } from "../nebula/client";
-import { VIDEO, attachToDraft, picturesIn } from "../nebula/drafts";
+import { fileName } from "../nebula/carryFiles";
+import { VIDEO, attachToDraft, pathOf, picturesIn } from "../nebula/drafts";
 import { baseName, describe, openPreview, previewUrl, type PreviewFile } from "../nebula/preview";
 import { copyingFor, dropCopying, onCopying } from "../nebula/sendFiles";
 import { flash, useStore } from "../nebula/store";
@@ -78,16 +80,17 @@ export function Attached({ draft, files, from, onRemove }: { draft: string; file
   const shown = found.flatMap((p) => (p.file ? [{ ...p, src: previewUrl(p.file.path, 0, false, p.file.machine) }] : []));
   const unseen = settled ? found.filter((p) => !p.file && files.includes(p.token)) : [];
   const copying = useSyncExternalStore(onCopying, () => copyingFor(from));
+  const others = files.map((token) => ({ token, path: pathOf(token) })).filter((f) => !named.some((n) => n.token === f.token));
   const elsewhere = machine && connected && !isPreview() ? shown.filter((p) => p.file?.machine !== machine) : [];
   return (
     <>
       {IS_WEB && <AttachButton agent={from} />}
       {IS_WEB && <MicButton key={from} />}
-      {shown.length + unseen.length + copying.length > 0 && (
-        <div className="rd-attached" aria-label="Attached pictures and videos">
+      {shown.length + unseen.length + others.length + copying.length > 0 && (
+        <div className="rd-attached" aria-label="Attached files">
           {shown.map((p) => (
             <span key={p.path} className="rd-attached-pic">
-              <button className="rd-pic" onClick={() => void openPreview(shown.map((x) => x.path), from, p.path)} title={`Open ${p.path}`}>
+              <button type="button" className="rd-pic" onClick={() => void openPreview(shown.map((x) => x.path), from, p.path)} title={`Open ${p.path}`}>
                 {VIDEO.test(p.path) ? (
                   // A frame from its start stands in for a thumbnail.
                   <video src={`${p.src}#t=0.1`} muted playsInline preload="metadata" aria-label={baseName(p.path)} />
@@ -95,7 +98,7 @@ export function Attached({ draft, files, from, onRemove }: { draft: string; file
                   <PreviewImage src={p.src} alt={baseName(p.path)} />
                 )}
               </button>
-              <button className="rd-attached-x" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>
+              <button type="button" className="rd-attached-x" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>
                 ×
               </button>
             </span>
@@ -103,7 +106,21 @@ export function Attached({ draft, files, from, onRemove }: { draft: string; file
           {unseen.map((p) => (
             <span key={p.path} className="rd-picked rd-attached-name" title={p.path}>
               <span className="rd-quote">{baseName(p.path)}</span>
-              <button className="link-btn" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>
+              <button type="button" className="link-btn" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>
+                ×
+              </button>
+            </span>
+          ))}
+          {others.map((f) => (
+            <span key={f.path} className="rd-picked rd-attached-name" title={f.path}>
+              {f.path.endsWith("/") ? (
+                <span className="rd-quote">{fileName(f.path)}</span>
+              ) : (
+                <button type="button" className="rd-attached-open rd-quote" onClick={() => void openPreview([f.path], from)}>
+                  {fileName(f.path)}
+                </button>
+              )}
+              <button type="button" className="link-btn" onClick={() => onRemove(f.token)} aria-label={`Take ${fileName(f.path)} out of the reply`}>
                 ×
               </button>
             </span>
@@ -113,7 +130,7 @@ export function Attached({ draft, files, from, onRemove }: { draft: string; file
               <span className="rd-quote">
                 Copying {c.name} to {c.machine}…
               </span>
-              <button className="link-btn" onClick={() => dropCopying(from, c.id)} aria-label={`Don't add ${c.name}`}>
+              <button type="button" className="link-btn" onClick={() => dropCopying(from, c.id)} aria-label={`Don't add ${c.name}`}>
                 ×
               </button>
             </span>
@@ -125,11 +142,12 @@ export function Attached({ draft, files, from, onRemove }: { draft: string; file
           {elsewhere.length === 1 ? `${baseName(elsewhere[0].path)} isn't` : `${elsewhere.length} of these aren't`} on {machine}, so {elsewhere.length === 1 ? "it" : "they"} may not open for the agent there.
         </p>
       )}
+      {!IS_WEB && <AttachMenu agent={from} />}
     </>
   );
 }
 
-/** + in the box's corner: the device's photo picker (or camera), each file
+/** + in the box's corner: the device's photos, camera or files, each one
  *  sent up and its path added to the reply. */
 function AttachButton({ agent }: { agent: string }) {
   const input = useRef<HTMLInputElement>(null);
@@ -153,7 +171,6 @@ function AttachButton({ agent }: { agent: string }) {
       <input
         ref={input}
         type="file"
-        accept="image/*,video/*"
         multiple
         hidden
         onChange={(e) => {
@@ -166,8 +183,8 @@ function AttachButton({ agent }: { agent: string }) {
         className={`rd-attach${sending ? " is-sending" : ""}`}
         onClick={() => input.current?.click()}
         disabled={sending > 0}
-        aria-label={sending ? "Attaching…" : "Attach photos or videos"}
-        title="Attach photos or videos"
+        aria-label={sending ? "Attaching…" : "Attach files or photos"}
+        title="Attach files or photos"
       >
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
           <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" />

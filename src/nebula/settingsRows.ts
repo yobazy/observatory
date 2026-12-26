@@ -337,6 +337,7 @@ export const SHORTCUTS: [string, string][] = [
   ["⇧⌘R", "Matrix: what to do next, across projects"],
   ["⇧⌘L", "Stages: every branch by where it is, across projects"],
   ["⌘U", "Agent usage"],
+  ["⇧⌘U", "Attach files, in a reply or a task"],
   ["⌘,", "Settings"],
   ["⌘+ ⌘− ⌘0", "Terminal text: larger, smaller, back to normal"],
   ["⌘B", "Hide or show the projects sidebar"],

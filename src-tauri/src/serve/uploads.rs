@@ -24,19 +24,7 @@ pub async fn upload(req: Request) -> Response {
     let query = req.uri().query().unwrap_or("").to_string();
     let name = param(&query, "name").unwrap_or_default();
     let thread = param(&query, "thread");
-    // /tmp over macOS's own temp folder, whose long path would fill the
-    // reply box the path goes into.
-    let tmp = Path::new("/tmp");
-    let dir = if tmp.is_dir() {
-        tmp.to_path_buf()
-    } else {
-        std::env::temp_dir()
-    }
-    .join("observatory-uploads");
-    let dir = match thread.as_deref().map(thread_folder) {
-        Some(Some(folder)) => dir.join(folder),
-        _ => dir,
-    };
+    let dir = folder(thread.as_deref());
     let began = std::time::Instant::now();
     let saved = save(&dir, &name, req.into_body(), QUIET).await;
     let landed = saved.and_then(|(path, size)| {
@@ -53,6 +41,31 @@ pub async fn upload(req: Request) -> Response {
             .into_response(),
         Err((status, message)) => (status, message).into_response(),
     }
+}
+
+/// Where files for `thread` are saved, or for no thread yet.
+pub(crate) fn folder(thread: Option<&str>) -> PathBuf {
+    // /tmp over macOS's own temp folder, whose long path would fill the
+    // reply box the path goes into.
+    let tmp = Path::new("/tmp");
+    let dir = if tmp.is_dir() {
+        tmp.to_path_buf()
+    } else {
+        std::env::temp_dir()
+    }
+    .join("observatory-uploads");
+    match thread.and_then(thread_folder) {
+        Some(folder) => dir.join(folder),
+        None => dir,
+    }
+}
+
+/// `name` made safe, after a stamp of now that keeps two of a name apart.
+pub(crate) fn stamped(name: &str) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    format!("{}-{}", base36(now), safe_name(name))
 }
 
 /// How fast a file of any size came, for telling a slow link from a slow
@@ -137,14 +150,10 @@ async fn save(
 ) -> Result<(String, u64), (StatusCode, String)> {
     let failed = |e: std::io::Error| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     make_dir(dir).map_err(failed)?;
-    let stamp = base36(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis()),
-    );
-    let path = dir.join(format!("{stamp}-{}", safe_name(name)));
+    let name = stamped(name);
+    let path = dir.join(&name);
     let mut part = Part {
-        path: dir.join(format!("{stamp}-{}.{PART}", safe_name(name))),
+        path: dir.join(format!("{name}.{PART}")),
         kept: false,
     };
     let mut file = tokio::fs::File::create(&part.path).await.map_err(failed)?;
@@ -200,7 +209,7 @@ fn base36(mut n: u128) -> String {
 }
 
 /// The uploads folder, readable by this user only.
-fn make_dir(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn make_dir(dir: &Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

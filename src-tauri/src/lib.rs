@@ -2,6 +2,7 @@ mod activity;
 mod agent_cli;
 mod app_dirs;
 mod assistant;
+mod attach;
 mod autoclean;
 mod automations;
 mod awake;
@@ -449,6 +450,9 @@ pub fn run() {
             moments::moments_dir,
             moments::moment_bundle,
             moments::receive_moment,
+            attach::attach_save,
+            attach::attach_screenshot,
+            attach::pasted_paths,
             pastes::paste_save,
             pastes::paste_read,
             control::control_reply,

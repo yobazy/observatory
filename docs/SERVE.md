@@ -111,6 +111,8 @@ installed:
 4. Restarts `observatory-serve` and waits up to 30 s for it to be active and answering on
    127.0.0.1:7420 (any HTTP answer counts: without `tailscale serve`'s headers it's a 403).
 
+With Observatory installed, the updater asks for a build turn before starting npm. If the queue
+is busy or resources are low (exit 75), it leaves the server alone and retries on the next tick.
 A build that fails leaves the running server alone. A server that doesn't come back gets the
 previous build again and is restarted on it. Either way that commit is noted and not tried again;
 the next merge is. `rollback` does the same by hand when a build runs but misbehaves. One update

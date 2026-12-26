@@ -191,17 +191,17 @@ fn a_build_waits_for_memory() {
     let s = Duration::from_secs;
     let low = mem(31 * GB, 2 * GB);
     assert_eq!(
-        short(Some(&low), 0, s(0), "pc").as_deref(),
+        short(Some(&low), 0, s(0), false, "pc").as_deref(),
         Some("memory is low on pc (2 GB of 31 GB free)")
     );
     // Alone, it goes after five minutes; beside another, it waits on.
-    assert_eq!(short(Some(&low), 0, s(300), "pc"), None);
-    assert!(short(Some(&low), 1, s(300), "pc").is_some());
+    assert_eq!(short(Some(&low), 0, s(300), false, "pc"), None);
+    assert!(short(Some(&low), 1, s(300), false, "pc").is_some());
     // Enough for one, not for a second beside it.
     let some = mem(31 * GB, 4 * GB);
-    assert_eq!(short(Some(&some), 0, s(0), "pc"), None);
-    assert!(short(Some(&some), 1, s(0), "pc").is_some());
-    assert_eq!(short(None, 1, s(0), "pc"), None);
+    assert_eq!(short(Some(&some), 0, s(0), false, "pc"), None);
+    assert!(short(Some(&some), 1, s(0), false, "pc").is_some());
+    assert_eq!(short(None, 1, s(0), false, "pc"), None);
 }
 
 #[test]
@@ -257,10 +257,10 @@ fn full_swap_doubles_what_must_stay_free() {
     assert_eq!(memory_floor(&mem(8 * GB, 0)), 3 * GB / 2);
     assert_eq!(memory_floor(&mem(2 * GB, 0)), GB / 2);
     assert_eq!(memory_floor(&mem(128 * GB, 0)), 4 * GB);
-    assert_eq!(turns_for(Kind::Build, Some(&m)), 2);
-    assert_eq!(turns_for(Kind::Build, Some(&mem(16 * GB, 0))), 1);
-    assert_eq!(turns_for(Kind::Build, None), 1);
-    assert_eq!(turns_for(Kind::App, Some(&m)), 1);
+    assert_eq!(turns_for(Kind::Build, Some(&m), false), 2);
+    assert_eq!(turns_for(Kind::Build, Some(&mem(16 * GB, 0)), false), 1);
+    assert_eq!(turns_for(Kind::Build, None, false), 1);
+    assert_eq!(turns_for(Kind::App, Some(&m), false), 1);
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -354,4 +354,15 @@ fn a_threads_cargo_takes_a_turn_only_for_full_builds() {
     shim::install_for(&bin, &app, false).unwrap();
     assert!(!bin.join("cargo").exists());
     shim::install_for(&bin, &app, false).unwrap();
+}
+
+#[test]
+fn linux_builds_serialize_and_never_age_out_of_the_memory_check() {
+    let mut pc = mem(31 * GB, 6 * GB - 1);
+    assert_eq!(turns_for(Kind::Build, Some(&pc), true), 1);
+    let check = |m: &Memory| short(Some(m), 0, Duration::from_secs(1200), true, "pc");
+    assert!(check(&pc).is_some());
+    pc.available += 1;
+    assert_eq!(check(&pc), None);
+    assert_eq!(check(&mem(8 * GB, 2 * GB)), None);
 }
