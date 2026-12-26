@@ -1,25 +1,32 @@
 // Each machine's load (machineLoad.ts), as last read: this one's from the
 // app's own machine_load, another's over its connection. Read every 30
 // seconds, or as often as asked, while something on screen shows it, and by Dispatch's queue
-// (batchRunner.ts) before it starts anything.
+// (batchRunner.ts) before it starts anything. Each connected machine is also
+// read once a minute whatever shows (watchPressure), so that when one drops,
+// it's known whether it was low on memory.
 import { useEffect, useSyncExternalStore } from "react";
 import { isPreview } from "./client";
 import { invokeOn } from "./hubs";
-import { getState } from "./store";
-import { diskFolder, pressureAt, type MachineLoad } from "./machineLoad.ts";
+import { getState, subscribe as onState } from "./store";
+import { diskFolder, lowWhenLost, pressureAt, STALE_MS, type MachineLoad } from "./machineLoad.ts";
+import type { HubLink } from "./remote";
+
+export { STALE_MS };
 
 /** Null: this machine. */
 export type Machine = string | null;
 /** `load` is null when it couldn't be read (an older server, say). */
 export interface Reading {
   at: number;
+  /** When its memory was last read as low; gone once a reading has it back. */
   pressure?: number;
   load: MachineLoad | null;
 }
 
 const WATCH_MS = 30_000;
-/** Older than this, a reading says nothing about now. */
-export const STALE_MS = 2 * 60_000;
+/** Often enough that a low reading is still recent (STALE_MS) when a dead
+ *  connection is noticed, up to 28 s late (socket.ts). */
+const PRESSURE_MS = 60_000;
 const GIVE_UP_MS = 8_000;
 
 let readings = new Map<Machine, Reading>();
@@ -89,8 +96,49 @@ export function useLoads(machines: Machine[], every = WATCH_MS): ReadonlyMap<Mac
   return useReadings();
 }
 
-/** Keep checking while a disconnect notice is visible, even with the status bar hidden. */
-export function useRecentPressure(machine: string): boolean {
-  const at = useLoads([machine]).get(machine)?.pressure;
-  return at !== undefined && Date.now() - at < STALE_MS;
+/** The machines out of reach that were low on memory when they went. */
+let low: ReadonlySet<string> = new Set();
+let links: Record<string, HubLink> = {};
+
+/** A machine's low reading is from before it was lost: forget it. */
+function forgetPressure(machine: string) {
+  const r = readings.get(machine);
+  if (r?.pressure !== undefined) readings = new Map(readings).set(machine, { ...r, pressure: undefined });
 }
+
+/** Read a machine that's just back, once what it was asked before is settled. */
+const readAfresh = (machine: string) => void (asking.get(machine) ?? Promise.resolve()).then(() => readLoad(machine));
+
+function followLinks() {
+  const { hubs } = getState();
+  if (hubs === links) return;
+  const was = links;
+  links = hubs;
+  const now = Date.now();
+  low = new Set(Object.keys(hubs).filter((m) => lowWhenLost(was[m], hubs[m], low.has(m), readings.get(m)?.pressure, now)));
+  for (const m of new Set([...Object.keys(was), ...Object.keys(hubs)])) {
+    const back = hubs[m]?.state === "connected" && was[m]?.state !== "connected";
+    if (back || was[m]?.url !== hubs[m]?.url) forgetPressure(m);
+    // After this change: the projects whose disks it's asked about land with it.
+    if (back) setTimeout(readAfresh, 0, m);
+  }
+  listeners.forEach((l) => l());
+}
+
+let watching = false;
+
+/** Start noting which machines are low on memory as they drop: each is read
+ *  as it connects, then once a minute while it stays connected, even with the
+ *  status bar or the window hidden. */
+export function watchPressure() {
+  if (watching) return;
+  watching = true;
+  onState(followLinks);
+  followLinks();
+  setInterval(() => {
+    for (const [m, h] of Object.entries(getState().hubs)) if (h.state === "connected") void readLoad(m, PRESSURE_MS / 2);
+  }, PRESSURE_MS);
+}
+
+/** Whether `machine` is out of reach and was low on memory when it went. */
+export const useLowWhenLost = (machine: string): boolean => useSyncExternalStore(subscribe, () => low.has(machine));

@@ -997,12 +997,15 @@ each machine, and says so when something waits.
   and a lead hears it.
 - **Settings › Dispatch & automations › Sessions at once** is the most that work at once on each
   machine. **Automatic**, the default, goes by its cores and memory, between 4 and 12.
+- **When a machine disconnects,** the list and the thread remember if it was low on memory
+  in the two minutes before the drop. That note lasts through retries until the connection
+  returns. A known server shutdown or this Mac going offline takes precedence.
 - **Full builds take turns.** In a Claude Code thread, `cargo build`, `test`, `clippy`, `check`,
   `bench`, `doc`, `install` and `nextest` wait for a turn: one at a time on Linux, also shared by the PC sandbox prebuild and
-  server updater. A Linux build waits for at least 6 GiB available (a quarter of RAM on smaller
+  server updater. Linux also queues the compilation part of `cargo run`. A Linux build waits for at least 6 GiB available (a quarter of RAM on smaller
   hosts), or more if swap is nearly full. Other systems allow two builds with 24 GB of memory
   or more. The thread sees why it waits ("waiting: 2 heavy steps are running on pc (cargo
-  test in fix-login, …)"). A turn is let go when its command ends, even if it's killed. A wait gives
+  test in fix-login, …)"). On Linux a build keeps its turn if its supervisor is killed while the command still runs. A wait gives
   up after 20 minutes with exit code 75, having run nothing, and so does a build at once when its
   disk has under 5 GB free. Any other heavy command can join with
   `observatory heavy -- <command>`; `observatory heavy` alone lists the turns; and
