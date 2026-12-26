@@ -345,6 +345,9 @@ search, ⌘K and the phone.
   its turn ends. When the builder is archived, has stopped or can't be found, the project's lead
   hears so; with no lead, the review is flagged for follow-up with a notice. A builder on another
   machine is told while the app is open on one that has both; with every app closed, the lead hears.
+  The same goes for a review that isn't a thread here, such as a job that reviews pull requests: a
+  comment by the repo owner's own account that keeps the newest commit out is passed on, and nobody
+  else's is.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a
   review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A

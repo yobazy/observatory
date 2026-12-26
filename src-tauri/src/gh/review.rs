@@ -93,7 +93,7 @@ pub(crate) fn review_state(dir: &Path, url: &str, number: u64) -> Option<serde_j
 }
 
 /// What a review left on a pull request, and whose branch it's on.
-const SAID: &str = "number,url,state,headRefName,isCrossRepository,comments";
+const SAID: &str = "number,url,state,headRefName,isCrossRepository,comments,commits";
 
 /// Pull request `number` of the checkout's repo with every comment on it, for
 /// reviewFailed.ts to read a review's verdict from.
