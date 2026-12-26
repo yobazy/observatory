@@ -2,7 +2,7 @@
 // which copies fold away (src/nebula/copyName.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { copyDue, copyFinished, copyName, dueCopies, goneName, keepCopy } from '../src/nebula/copyName.ts';
+import { copyDue, copyName, dueCopies, goneName, keepCopy } from '../src/nebula/copyName.ts';
 
 const wt = (folder, over = {}) => ({ id: 'w', branch: 'detached @ 6e20c94', path: `/data/build/${folder}`, project_id: 'p', is_main: false, ...over });
 const facts = (number, state, over = {}) => ({ pr: number ? { number, state } : null, main: null, asked: true, at: 0, ...over });
@@ -65,22 +65,4 @@ test('when GitHub is out of reach a merge is kept, and an open one is not called
   assert.equal(copyName(wt('x'), after(facts(621, 'open'))), 'Copy of #621');
   assert.equal(copyName(wt('x'), after(undefined)), 'Copy at 6e20c94');
   assert.equal(copyName(wt('x'), keepCopy(facts(621, 'open'), none, true, 9)), 'Copy at 6e20c94, not in a pull request');
-});
-
-test('only a merged copy with nothing unsaved and nobody in it is finished', () => {
-  const clean = { head: '6e20c94aaaa', staged: 0, unstaged: 0, untracked: 0, conflicted: 0 };
-  const merged = facts(596, 'merged');
-  const empty = { agents: {}, terminals: {} };
-  const inside = (a) => ({ ...empty, agents: { a: { worktree_id: 'w', ...a } } });
-  assert.equal(copyFinished(wt('x'), merged, clean, empty), true);
-  assert.equal(copyFinished(wt('x'), merged, clean, inside({ archived: false })), false, 'a thread is in it');
-  assert.equal(copyFinished(wt('x'), merged, clean, inside({ archived: true })), true, 'only an archived one is');
-  assert.equal(copyFinished(wt('x'), merged, clean, { agents: {}, terminals: { t: { worktree_id: 'w' } } }), false, 'a shell is in it');
-  assert.equal(copyFinished(wt('x'), merged, { ...clean, head: 'bbbbbbbbbb' }, empty), false, 'it has moved on');
-  assert.equal(copyFinished(wt('x'), merged, { ...clean, untracked: 1 }, empty), false);
-  assert.equal(copyFinished(wt('x'), merged, undefined, empty), false, 'git has not said');
-  assert.equal(copyFinished(wt('x'), merged, { error: 'x' }, empty), false);
-  assert.equal(copyFinished(wt('x'), facts(596, 'closed'), clean, empty), false);
-  assert.equal(copyFinished(wt('x'), facts(0, '', { main: 'main' }), clean, empty), false);
-  assert.equal(copyFinished(wt('x', { branch: 'fix' }), merged, clean, empty), false);
 });

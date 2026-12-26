@@ -5,7 +5,6 @@
 import { isDetached } from "../nebula/branches";
 import { treeName } from "../nebula/copies";
 import { copyName, copyTitle, goneName } from "../nebula/copyName.ts";
-import { FOLD_COPIES } from "./QuietBranches";
 import { useEffect, useState, type ReactNode } from "react";
 import { readAutoclean, setAutoclean, setCleanRules, useAutoclean, type AutocleanState, type Cleaned } from "../nebula/autocleanNote";
 import { daysOf, going, IDLE_DAYS, matching, sameRules, unseenOf, type CleanMatch, type CleanRule, type CleanRules } from "../nebula/autocleanRules";
@@ -192,29 +191,6 @@ function GoneRow({ r }: { r: Cleaned }) {
   );
 }
 
-const ago = (at: number) => (relativeTime(at) === "now" ? "just now" : `${relativeTime(at)} ago`);
-
-/** What went, the latest first: the copies of merged pull requests as one row
- *  that opens, where the sidebar folds them too. */
-function Gone({ log }: { log: Cleaned[] }) {
-  const [open, setOpen] = useState(false);
-  const copies = FOLD_COPIES ? log.filter((r) => isDetached(r) && r.why.endsWith(" merged")) : [];
-  const row = (r: Cleaned) => <GoneRow key={`${r.worktree}.${r.at}`} r={r} />;
-  if (copies.length < 2) return <>{log.map(row)}</>;
-  return (
-    <>
-      <li>
-        <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-          {open ? "Hide" : "Show"} {copies.length} finished copies
-        </button>{" "}
-        removed, the last {ago(copies[0].at)}
-      </li>
-      {open && copies.map(row)}
-      {log.filter((r) => !copies.includes(r)).map(row)}
-    </>
-  );
-}
-
 function MachineRules({ name, machine, s }: { name: string; machine: string; s: AutocleanState }) {
   const { prs, worktrees } = useAppState();
   const [open, setOpen] = useState(false);
@@ -248,7 +224,9 @@ function MachineRules({ name, machine, s }: { name: string; machine: string; s: 
               {worktrees[k.worktree] && isDetached(worktrees[k.worktree]) ? <TreeName id={k.worktree} at={worktrees[k.worktree]} /> : <code>{k.path.split("/").pop()}</code>} stays: {k.why}
             </li>
           ))}
-          <Gone log={s.log} />
+          {s.log.map((r) => (
+            <GoneRow key={`${r.worktree}.${r.at}`} r={r} />
+          ))}
         </ul>
       )}
       {s.rules ? (

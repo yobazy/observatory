@@ -27,8 +27,7 @@ import { OPENS_TO } from "./ownThread.ts";
 import type {
   Agent,
   AgentStatus,
-  LinkState,
-  Project,
+  LinkState, Project,
   SessionRef,
   TerminalTab,
   Worktree,

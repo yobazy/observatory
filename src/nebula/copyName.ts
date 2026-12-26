@@ -3,7 +3,6 @@
 // git's "detached @ 00663e6". Shared with the phone, and pure, so its tests
 // run under plain Node. copies.ts asks for the facts.
 import { isDetached } from "./branches.ts";
-import type { GitState } from "./git";
 import { isReview, prAsked, type WorkThread } from "./workItems.ts";
 
 /** What `gh_copies` says a commit is a copy of. */
@@ -106,19 +105,4 @@ export function goneName(r: { branch: string; path: string; why: string; threads
   const n = /^#(\d+) merged/.exec(r.why);
   const threads = r.threads.map((t) => ({ ...t, recent_prompts: [], worktree_id: "", status: "finished" as const, unseen: false, archived: true, status_changed_at: 0 }));
   return copyName(r, { pr: n ? { number: Number(n[1]), state: "merged" } : null, main: null, asked: false }, threads, true);
-}
-
-/** What can be in a checkout. */
-interface Inside {
-  agents: Record<string, { worktree_id: string; archived: boolean }>;
-  terminals: Record<string, { worktree_id: string }>;
-}
-
-/** Whether a copy is over with: its pull request merged, everything in it is
- *  saved, git still has it at that commit, and no thread or shell is in it.
- *  One closed without merging isn't. */
-export function copyFinished(wt: { id: string; branch: string; is_main: boolean }, facts: CopyFacts | undefined, git: GitState | undefined, s: Inside): boolean {
-  if (!isDetached(wt) || wt.is_main || facts?.pr?.state !== "merged") return false;
-  if (Object.values(s.agents).some((a) => a.worktree_id === wt.id && !a.archived) || Object.values(s.terminals).some((t) => t.worktree_id === wt.id)) return false;
-  return !!git && !("error" in git) && !!git.head?.startsWith(copyCommit(wt)) && git.staged + git.unstaged + git.untracked + git.conflicted === 0;
 }

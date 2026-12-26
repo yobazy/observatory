@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isDetached } from "./branches";
 import { isPreview } from "./client";
-import { copyCommit, copyFinished, copyKey, copyName, dueCopies, keepCopy, type CopiesAnswer, type CopyFacts } from "./copyName.ts";
+import { copyCommit, copyKey, copyName, dueCopies, keepCopy, type CopiesAnswer, type CopyFacts } from "./copyName.ts";
 import { getState, setState, subscribe, type State } from "./store";
 import type { Worktree } from "./types";
 
@@ -32,11 +32,6 @@ export const nameIn = (wt: Worktree | undefined): string | undefined => wt && tr
  *  for a while, as in a rebase, before nebula lists it so. */
 export function headName(wt: Worktree, g: { branch: string | null; head: string | null }): string {
   return g.branch ?? (isDetached(wt) ? treeName(wt) : "On no branch");
-}
-
-/** Whether a copy is over with, and can be folded away. */
-export function finishedCopy(s: State, wt: Worktree): boolean {
-  return copyFinished(wt, factsOf(s, wt), s.git[wt.id], s);
 }
 
 /** Whether its commits are news no more: its pull request merged or closed. */

@@ -42,7 +42,7 @@ export { ShipButton };
 import { BranchMore } from "./BranchMore";
 import { MachineTag } from "./MachineTag";
 import { PickBar } from "./PickBar";
-import { FinishedCopies, FOLD_COPIES, isFinishedCopy, isQuiet, QuietBranches } from "./QuietBranches";
+import { isQuiet, QuietBranches } from "./QuietBranches";
 import { branchLabel } from "../nebula/quietBranches";
 
 /** Re-render once a minute so relative times stay honest. */
@@ -218,10 +218,7 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
   );
   // The narrow list folds away branches with nothing on them or left to do;
   // a search looks through them all.
-  const folds = compact && !filtering(filter);
-  const over = FOLD_COPIES && folds ? worktrees.filter((wt) => isFinishedCopy(state, wt)) : [];
-  const finished = over.length > 1 ? over : [];
-  const quiet = folds ? worktrees.filter((wt) => !finished.includes(wt) && isQuiet(state, wt)) : [];
+  const quiet = compact && !filtering(filter) ? worktrees.filter((wt) => isQuiet(state, wt)) : [];
 
   return (
     <section
@@ -350,8 +347,7 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
       <PicksContext.Provider value={picks}>
       <div className="bands" ref={bandsRef} data-preview onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
         {!compact && <ListMotion attr="agent" />}
-        {worktrees.filter((wt) => !quiet.includes(wt) && !finished.includes(wt)).map(band)}
-        <FinishedCopies worktrees={finished}>{band}</FinishedCopies>
+        {worktrees.filter((wt) => !quiet.includes(wt)).map(band)}
         <QuietBranches worktrees={quiet}>{band}</QuietBranches>
         {on.length > 0 && !firstMatch ? (
           <p className="sessions-no-match">
