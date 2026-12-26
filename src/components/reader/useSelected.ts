@@ -19,7 +19,9 @@ export function useSelected(scroller: RefObject<HTMLDivElement | null>) {
     if (!text || !reply || !sel?.rangeCount || !reader || !reply.contains(sel.focusNode)) return setSelected(null);
     const at = sel.getRangeAt(0).getBoundingClientRect();
     const frame = reader.getBoundingClientRect();
-    setSelected({ entry: Number(reply.dataset.n), text, x: at.left - frame.left + at.width / 2, y: at.top - frame.top });
+    const edge = Math.min(frame.width / 2, 112);
+    const x = Math.max(edge, Math.min(frame.width - edge, at.left - frame.left + at.width / 2));
+    setSelected({ entry: Number(reply.dataset.n), text, x, y: Math.max(48, at.top - frame.top) });
   };
   useEffect(() => {
     const clear = () => !window.getSelection()?.toString().trim() && setSelected(null);

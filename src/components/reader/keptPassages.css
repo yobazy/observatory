@@ -1,0 +1,71 @@
+.rd-about button,
+.rd-kept button {
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.rd-about button + button {
+  border-left: 1px solid var(--line);
+}
+.rd-about button:hover,
+.rd-kept button:hover {
+  color: var(--accent);
+}
+.rd-kept {
+  width: min(100% - 56px, var(--rd-measure));
+  margin: 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 4px 8px;
+}
+.rd-kept-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rd-kept-row span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-kept-list {
+  max-height: 32vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.rd-kept article {
+  padding: 8px 4px;
+  border-top: 1px solid var(--line);
+}
+.rd-kept blockquote {
+  margin: 8px 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd-kept input {
+  width: 100%;
+  padding: 6px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.rd-kept article .rd-kept-row {
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+.rd-kept article button:last-child {
+  margin-left: auto;
+}

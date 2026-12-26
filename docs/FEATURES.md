@@ -425,6 +425,14 @@ search, ⌘K and the phone.
   click follows the setting.
 - **Select part of a reply** and choose **Reply about this** to quote it. A file named in a reply
   opens in the preview, a PR number links to the PR, and an edit step shows its diff.
+  Expand the quote to review it. Typing and pasted dictation use the same reply box.
+  The quote stays with you when switching threads in the same window. Replies quote up to
+  600 characters of the selected passage.
+- **Keep** saves selected reply text on this device for the current session. Add a reminder
+  and find it under **Kept** by text or local date. **Go to reply** returns to the source,
+  and **Latest** jumps back to the end. If the source changes, the saved excerpt remains.
+  **Copy handoff** copies the excerpt and reminder for pasting elsewhere. It sends nothing.
+  **Remove** deletes the saved copy. Kept text persists across restarts until removed.
 - **Diffs** are colored by language with the words that changed marked, and numbered only where
   the log says where the change landed. A new, deleted or moved file shows as one (a move as
   ~~old~~ → new). After a turn, its changed files list each file's type (or Deleted), its path in
