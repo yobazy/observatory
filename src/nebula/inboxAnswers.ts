@@ -81,12 +81,13 @@ export interface Earlier {
   asks: Ask[];
 }
 
-/** Each earlier reply's answers said against it, as the Read view does. */
+/** Each earlier reply's answers said against it, as the Read view does. Each
+ *  line names its reply: one without a name isn't read as an answer to it. */
 export function backLines(earlier: Earlier[], a: Answer): string[] {
   return earlier
     .map((d) => [d.quote, answerText(a.back[d.entry] ?? {}, "")] as const)
     .filter(([, said]) => said)
-    .map(([quote, said]) => `About your reply that starts "${quote}": ${said}`);
+    .flatMap(([quote, said]) => said.split("\n").map((line) => `About your reply that starts "${quote}": ${line}`));
 }
 
 /** What Send would send: the latest reply's answers and anything typed, then
