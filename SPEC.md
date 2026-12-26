@@ -3292,7 +3292,7 @@ Notes:
 - Once per comment, by a record beside the review's machine's other ones (`reviewFailed.ts`), whichever apps and servers are open. Reviews that ended before a copy first ran this are left alone.
 - Nobody to tell (archived, stopped with an error, not found, several, or it won't take the message): the project's lead hears, else the review is flagged for follow-up with a notice. A review you started, of a pull request no thread here built, is yours to read.
 - A builder on another machine is told by an app that has both machines. While that app waits for a builder at work, the review's machine leaves it to it; with every app closed, it messages only the thread that asked for the review, and otherwise tells its lead, naming the thread on the branch if there's one.
-- Not covered: a review by something that isn't a thread (the `pr-reviewer` job on pc), a second pull request named late in one review's prompt, and a verdict worded in a way `prVerdict.ts` doesn't know.
+- Not covered: a second pull request named late in one review's prompt, and a verdict worded in a way `prVerdict.ts` doesn't know.
 
 Acceptance criteria:
 - Given a review that left a FAIL, then its builder gets one message, after a restart and with two apps and a server open too (tests).
@@ -3300,5 +3300,28 @@ Acceptance criteria:
 - Given a builder asleep, then it's woken; at work, then it's told when its turn ends (tests).
 - Given a thread on another branch, in another project, started after the review, or a fork's branch of the same name, then it isn't told (tests).
 - Given the builder archived, or none, then the lead or you hear it (tests).
+
+Status: in review
+
+## A failed review by something that isn't a thread (S204)
+
+Asked 2026-12-26, after S203: the job that reviews pull requests on pc isn't a thread, and it left failing comments on #644, #664 and #667.
+
+### S204: A comment that keeps a pull request out reaches its builder
+Type: feature · Risk: medium (a public repo: anyone can comment) · Blocked by: S203
+As a user, I want the thread that built a pull request to hear when a review's comment keeps it out, whoever left it, so that it's fixed without me passing it on.
+
+Notes:
+- No new polling: the app already looks up each branch's pull request, with the last verdict in its comments (`prs.ts`). Its comments are read once when that's a FAIL.
+- Only the repo owner's own account counts, by its login, and only what it said since the newest commit; a comment whose first line says it's of an older commit is left. A commit made before the review but pushed after it can't be told apart unless the comment names its commit.
+- The same message, record and fallbacks as S203, so a comment a review's thread left is passed on once, by whichever sees it. While that thread is still to be looked at, the comment waits for it: who asked for the review says more.
+- With no thread to have asked, the builder is the only one in a checkout of the branch, which takes an app that sees every machine. With every app closed, or its window hidden, pc's server tells the lead after 8 minutes, naming the thread.
+- A pull request no thread here built, or a fork's, sends nothing. A repo an organisation owns isn't covered: it has no account of its own.
+
+Acceptance criteria:
+- Given the comments left on #644, #664 and #667, then each is a verdict, and only until a newer commit or a pass (tests).
+- Given a FAIL by anyone but the owner, then nothing is sent (tests).
+- Given a FAIL by the owner on the newest commit, then the builder gets one message, over a restart and with a review's thread that left it too (tests).
+- Given the builder archived, or several on the branch, then the lead hears it once (tests).
 
 Status: in review
