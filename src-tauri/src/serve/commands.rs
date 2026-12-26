@@ -66,9 +66,6 @@ const WINDOW_ONLY: &[&str] = &[
     "machine_token",
     "forget_machine",
     "send_file_over",
-    "attach_save",
-    "attach_screenshot",
-    "pasted_paths",
 ];
 
 pub fn not_here(cmd: &str) -> Value {
