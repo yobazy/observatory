@@ -59,15 +59,19 @@ export interface BuilderFacts {
   startedBy: (id: string) => string | null;
   /** Leads, which build nothing. */
   leads: ReadonlySet<string>;
+  /** Whether `threads` are those of every machine. */
+  all: boolean;
 }
 
 /** Why nobody can be told. */
-export type Missing = "archived" | "stopped" | "none" | "several";
+export type Missing = "archived" | "stopped" | "none" | "several" | "unsure";
 export type Built = { agent: string } | { missing: Missing; name?: string };
 
 /** The thread that built `pr`: one at work in a checkout of its branch before
  *  the review began. The one that asked for the review, when it's among them;
- *  else the only one there. With several and nothing to tell them apart, none. */
+ *  else the only one there, which takes seeing every machine to know: it may
+ *  be a helper of one elsewhere. With several and nothing to tell them apart,
+ *  none. */
 export function builderOf(review: WorkThread, pr: PrSaid, f: BuilderFacts): Built {
   const project = f.worktrees[review.worktree_id]?.project_id;
   // A fork's branch can have the name of one here, and isn't it.
@@ -94,6 +98,7 @@ export function builderOf(review: WorkThread, pr: PrSaid, f: BuilderFacts): Buil
   const open = others.filter((t) => !t.archived);
   if (open.length > 1) return { missing: "several" };
   const only = open[0] ?? (others.length === 1 ? others[0] : undefined);
+  if (only && !f.all) return { missing: "unsure", name: only.name };
   return only ? told(only) : { missing: others.length ? "archived" : "none" };
 }
 
@@ -144,6 +149,7 @@ const WHY: Record<Missing, (name?: string) => string> = {
   archived: (name) => `the thread that built it${name ? ` (${name})` : ""} is archived`,
   stopped: (name) => `the thread that built it${name ? ` (${name})` : ""} stopped with an error`,
   none: () => "no thread that built it could be found",
+  unsure: (name) => `${name || "a thread"} is on its branch, but didn't ask for the review, and one on a machine out of sight from here may have built it`,
   several: () => "several threads are on its branch and none of them asked for the review",
 };
 
@@ -166,9 +172,9 @@ export interface PassedOn {
   told: string[];
   /** The copy looking now, and when it last said so. */
   doing?: { copy: string; at: number };
-  /** The verdict a copy has found the builder of and is still to pass on (it's
-   *  at work, say), and when that copy last looked. */
-  waits?: { key: string; at: number };
+  /** The verdicts a copy has found the builder of and is still to pass on
+   *  (it's at work, say), by when that copy last looked. */
+  waits: Record<string, number>;
 }
 
 /** A copy quiet for this long has stopped: longer than it takes to wake a
@@ -181,15 +187,16 @@ const KEEP = 50;
 
 const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
+const times = (x: unknown): Record<string, number> => Object.fromEntries(Object.entries(x && typeof x === "object" ? x : {}).filter((e) => num(e[1])));
+
 export function readPassed(raw: unknown): PassedOn {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<PassedOn>;
   const d = r.doing;
-  const w = r.waits;
   return {
-    turns: Object.fromEntries(Object.entries(r.turns && typeof r.turns === "object" ? r.turns : {}).filter((e) => num(e[1]))),
+    turns: times(r.turns),
+    waits: times(r.waits),
     told: Array.isArray(r.told) ? r.told.filter((k) => typeof k === "string") : [],
     ...(d && typeof d.copy === "string" && num(d.at) ? { doing: { copy: d.copy, at: d.at } } : {}),
-    ...(w && typeof w.key === "string" && num(w.at) ? { waits: { key: w.key, at: w.at } } : {}),
   };
 }
 
@@ -197,7 +204,7 @@ export function readPassed(raw: unknown): PassedOn {
 export const lookedAt = (r: PassedOn, review: string, turn: number): boolean => (r.turns[review] ?? 0) >= turn;
 
 /** Whether some copy knows who built it and is waiting to tell them. */
-export const waitedOn = (r: PassedOn, key: string, now: number): boolean => r.waits?.key === key && Math.abs(now - r.waits.at) < WAITS_MS;
+export const waitedOn = (r: PassedOn, key: string, now: number): boolean => key in r.waits && Math.abs(now - r.waits[key]) < WAITS_MS;
 
 /** `copy` has the pull request, or null while another does. */
 export function take(r: PassedOn, copy: string, now: number): PassedOn | null {
@@ -210,9 +217,10 @@ export function take(r: PassedOn, copy: string, now: number): PassedOn | null {
 export function finish(r: PassedOn, copy: string, review: string, done: { turn?: number; told?: string; waits?: { key: string; at: number } }): PassedOn | null {
   if (r.doing?.copy !== copy) return null;
   const turns = done.turn === undefined ? r.turns : { ...r.turns, [review]: Math.max(r.turns[review] ?? 0, done.turn) };
-  const waits = done.waits ?? (done.turn === undefined ? r.waits : undefined);
+  const waits = { ...r.waits, ...(done.waits ? { [done.waits.key]: done.waits.at } : {}) };
+  if (done.told) delete waits[done.told];
   return {
-    ...(waits ? { waits } : {}),
+    waits: Object.fromEntries(Object.entries(waits).slice(-KEEP)),
     turns: Object.fromEntries(Object.entries(turns).sort((a, b) => a[1] - b[1]).slice(-KEEP)),
     told: done.told && !r.told.includes(done.told) ? [...r.told, done.told].slice(-KEEP) : r.told,
   };

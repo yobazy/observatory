@@ -342,7 +342,7 @@ search, ⌘K and the phone.
   number, the comment's address and how it opens. It's woken if it's asleep; at work, it's told when
   its turn ends. When the builder is archived, has stopped or can't be found, the project's lead
   hears so; with no lead, the review is flagged for follow-up with a notice. A builder on another
-  machine is told while the app is open on one that has both.
+  machine is told while the app is open on one that has both; with every app closed, the lead hears.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a
   review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A

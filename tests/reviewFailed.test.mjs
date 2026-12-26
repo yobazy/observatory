@@ -36,8 +36,8 @@ test('what counts is a FAIL the review itself left on a pull request that is sti
 
 const th = (id, wt, prompt, more = {}) => ({ id, name: id, worktree_id: wt, status: 'finished', status_changed_at: 1, archived: false, unseen: false, recent_prompts: [{ text: prompt, submitted_at: { B: 1, B2: 2, O: 1 }[id] ?? 5 }], ...more });
 const TREES = { m: { project_id: 'p', branch: 'main', is_main: true }, w: { project_id: 'p', branch: 'fix', is_main: false }, o: { project_id: 'p', branch: 'other', is_main: false }, q: { project_id: 'q', branch: 'fix', is_main: false }, mac: { project_id: 'p-mac', branch: 'fix', is_main: false } };
-const built = (threads, by = {}, { pr = pull([]), leads = [], trees = TREES, review = 'R' } = {}) =>
-  builderOf(threads.find((t) => t.id === review), pr, { threads, worktrees: trees, listedAs: (p) => (p === 'p-mac' ? 'p' : p), startedBy: (id) => by[id] ?? null, leads: new Set(leads) });
+const built = (threads, by = {}, { pr = pull([]), leads = [], trees = TREES, review = 'R', all = true } = {}) =>
+  builderOf(threads.find((t) => t.id === review), pr, { threads, worktrees: trees, listedAs: (p) => (p === 'p-mac' ? 'p' : p), startedBy: (id) => by[id] ?? null, leads: new Set(leads), all });
 
 test('the builder is the thread at work on the pull request’s own branch, and no other', () => {
   const R = th('R', 'w', ASK(12));
@@ -74,6 +74,10 @@ test('with nobody to tell for sure, it says why', () => {
   // The one that asked is archived: another on the branch isn't told in its place.
   assert.deepEqual(built([R, { ...B, archived: true }, th('B2', 'w', 'Docs')], { R: 'B' }), { missing: 'archived', name: 'B' });
   assert.deepEqual(built([R, B, th('B2', 'w', 'Docs')]), { missing: 'several' });
+  // Without every machine in sight, only the one that asked is sure.
+  assert.deepEqual(built([R, B], {}, { all: false }), { missing: 'unsure', name: 'B' });
+  assert.deepEqual(built([R, { ...B, archived: true }], {}, { all: false }), { missing: 'unsure', name: 'B' });
+  assert.deepEqual(built([R, B], { R: 'B' }, { all: false }), { agent: 'B' });
   assert.match(untoldLine(12, URL, 'archived', 'Cart'), /^\[observatory\] review of #12: FAIL, not merged\. \S+ Nobody was told to fix it: the thread that built it \(Cart\) is archived$/);
 });
 
@@ -108,9 +112,9 @@ test('one copy has a pull request at a time, and a turn is looked at once', () =
   assert.ok(take(mine, 'pc', 1_000 + LEASE_MS), 'one that went quiet has stopped');
   assert.equal(finish(mine, 'pc', 'R', { turn: 5 }), null);
   const over = finish(mine, 'mac', 'R', { turn: 5, told: URL });
-  assert.deepEqual(over, { turns: { R: 5 }, told: [URL] });
+  assert.deepEqual(over, { turns: { R: 5 }, told: [URL], waits: {} });
   assert.deepEqual([lookedAt(over, 'R', 5), lookedAt(over, 'R', 6), lookedAt(over, 'R2', 5)], [true, false, false]);
-  assert.deepEqual(finish(mine, 'mac', 'R', {}), { turns: {}, told: [] }, 'nothing done: looked at again');
+  assert.deepEqual(finish(mine, 'mac', 'R', {}), { turns: {}, told: [], waits: {} }, 'nothing done: looked at again');
 });
 
 // ---- the app's own runner ----
@@ -293,11 +297,11 @@ test('a server that can’t see the builder leaves it to an app, then says so to
 });
 
 /** An app that sees the builder on another machine, and pc's server that doesn't. */
-async function apart(by, status = 'running') {
+async function apart(by, { status = 'running', agents = {} } = {}) {
   const pc = machine();
   pc.by = by;
-  const mac = await open(pc, { serve: pcServe(), b: { status } });
-  const hand = await open(pc, { beside: mac, hand: true, storage: new Map() });
+  const mac = await open(pc, { serve: pcServe(), b: { status }, agents });
+  const hand = await open(pc, { beside: mac, hand: true, storage: new Map(), agents });
   hand.m.setState((s) => ({ agents: Object.fromEntries(Object.entries(s.agents).filter(([id]) => id !== 'B')) }));
   await ends(pc, mac, hand);
   const both = async (n) => {
@@ -336,4 +340,58 @@ test('one still queued when its builder is archived is said, not dropped in sile
   app.put('B', { archived: true });
   await looks(app);
   assert.match(app.toLead(), /#12: FAIL, not merged\. \S+ Cart total, which built it, didn't take the message: it was archived before/);
+});
+
+test('a server never takes a helper on its own machine for a builder elsewhere', async () => {
+  const wrong = (...c) => typed('H', ...c).length;
+  for (const archived of [false, true]) {
+    const helper = agent('H', 'Failing test', 'Check the failing test', { archived, recent_prompts: [{ text: 'Check the failing test', submitted_at: 42 }] });
+    // An app that knows the builder (it asked) waits for it; the server lets it.
+    const { pc, mac, hand, both } = await apart({ R: { by: 'B' } }, { agents: { H: helper } });
+    await both(50);
+    assert.deepEqual([wrong(mac, hand), typed('B', mac, hand).length, pc.record().told], [0, 0, []]);
+    mac.put('B', { status: 'finished', status_changed_at: Date.now() });
+    await both(12);
+    assert.deepEqual([wrong(mac, hand), typed('B', mac, hand).length], [0, 1]);
+    // With every app closed, the lead hears, and the helper is sent nothing.
+    const alone = await apart({}, { agents: { H: helper } });
+    alone.mac.dies();
+    await looks(alone.hand, 24);
+    assert.equal(wrong(alone.hand), 0);
+    assert.match(alone.hand.toLead(), /Failing test is on its branch, but didn't ask for the review/);
+  }
+});
+
+test('two failed reviews both wait for a builder at work elsewhere, and both reach it', async () => {
+  const second = agent('R2', 'Review PR 12 again', ASK(12), { status: 'running' });
+  const { pc, mac, hand, both } = await apart({ R: { by: 'B' }, R2: { by: 'B' } }, { agents: { R2: second } });
+  await both(30);
+  const at = Date.now();
+  pc.more = { comments: [said(pc.body, pc.at), said('Review: FAIL, still wrong', at, { url: URL.replace('900', '901') })] };
+  for (const c of [mac, hand]) c.put('R2', { status: 'finished', status_changed_at: at });
+  await both(50);
+  assert.equal(Object.keys(pc.record().waits).length, 2);
+  mac.put('B', { status: 'finished', status_changed_at: Date.now() });
+  for (let i = 0; i < 8; i++) {
+    await both(8);
+    // It works on what it was sent.
+    mac.put('B', { status: 'running', status_changed_at: Date.now() });
+    await both(1);
+    mac.put('B', { status: 'finished', status_changed_at: Date.now() });
+  }
+  const got = typed('B', mac, hand);
+  assert.deepEqual([got.length, ...['900', '901'].map((n) => got.filter((t) => t.includes(`issuecomment-${n}`)).length)], [2, 1, 1]);
+  assert.deepEqual([pc.record().told.length, /could be found/.test(hand.toLead() + mac.toLead())], [2, false]);
+});
+
+test('one still queued when its builder is deleted is said too', async () => {
+  const pc = machine();
+  const app = await open(pc);
+  await app.rests();
+  app.m.setState({ queue: { B: [{ id: 'x', text: 'first', at: 1, notBefore: Date.now() + 9e8 }] } });
+  await ends(pc, app);
+  await looks(app, 3);
+  app.m.setState((s) => ({ agents: Object.fromEntries(Object.entries(s.agents).filter(([id]) => id !== 'B')) }));
+  await looks(app);
+  assert.match(app.toLead(), /didn't take the message: it was deleted before/);
 });

@@ -39,6 +39,8 @@ const AFTER_SERVER_MS = 30_000;
 /** And how long a server gives an app that sees more machines before it says
  *  there's no builder. */
 const AFTER_APPS_MS = 3 * 60_000;
+/** And an app a machine it can't reach. */
+const AFTER_MACHINES_MS = 60 * 60_000;
 /** Looked at again this often, and less so once that's been a while: each look asks GitHub. */
 const AGAIN_MS = 30_000;
 const SLOWER_MS = 3 * 60_000;
@@ -136,7 +138,9 @@ async function lookAt(a: Agent, projectId: string, n: number, end: number): Prom
     }
     s = getState();
     const startedBy = await starters(machine, Object.values(s.agents).filter((x) => (s.machineOf[x.id] ?? null) === machine && isReview(x)));
+    const all = !IS_HAND && allLanded(s);
     const built = builderOf(a, pr, {
+      all,
       threads: Object.values(s.agents),
       worktrees: s.worktrees,
       listedAs: (p) => listedProject(s, p) ?? p,
@@ -144,15 +148,14 @@ async function lookAt(a: Agent, projectId: string, n: number, end: number): Prom
       leads: leadIds(allCards(), s.prefs.topLead),
     });
     if (!("agent" in built)) {
-      // It may be on a machine that isn't in yet, or that this copy never sees.
-      if (!allLanded(s) || (IS_HAND && Date.now() - end < AFTER_APPS_MS)) return false;
-      if (built.missing === "none") {
-        // An app that sees more machines has found it, and waits to tell it.
-        if (waitedOn(taken.record, key, taken.now)) return false;
-        // One you started, of a pull request no thread here built, is yours to
-        // read. Left open in the record: another copy may know the builder.
-        if (!startedBy(a.id)) return true;
+      if (!all) {
+        // It may be on a machine that isn't in yet, or that this copy never
+        // sees; a copy that found it there is waiting to tell it.
+        if (Date.now() - end < (IS_HAND ? AFTER_APPS_MS : AFTER_MACHINES_MS) || waitedOn(taken.record, key, taken.now)) return false;
       }
+      // One you started, of a pull request no thread here built, is yours to
+      // read. Left open in the record: another copy may know the builder.
+      if (built.missing === "none" && !startedBy(a.id)) return true;
       await tellUntold(a, projectId, key, untoldLine(n, v.url, built.missing, built.name));
       settled = { turn: end, told: key };
       return true;
@@ -238,7 +241,7 @@ async function look() {
 
 /** A failed review its builder didn't take: said as when there's none to tell.
  *  False for any other message. */
-export function notTaken(builder: Agent, item: Queued, why: string): boolean {
+export function notTaken(builder: Pick<Agent, "id" | "name">, item: Queued, why: string): boolean {
   const review = getState().agents[item.from ?? ""];
   const line = review && notTakenLine(item.text, builder.name, why);
   const projectId = review && getState().worktrees[review.worktree_id]?.project_id;

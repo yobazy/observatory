@@ -3264,11 +3264,11 @@ As a user, I want a failed review to go to the thread that built the pull reques
 
 Notes:
 - The verdict is the reviewer's comment on GitHub, posted while it was at work, never what its reply says. `prVerdict.ts` knows more of the ways reviewers have put it, and a last line `VERDICT: FAIL`; the prompt for a moment's review and CLAUDE.md now ask for `Review: FAIL` as the first line.
-- The builder is a thread in a checkout of the pull request's own branch, there before the review: the one that asked for the review, else the only one there. Never a lead, another reviewer, or a guess between several.
+- The builder is a thread in a checkout of the pull request's own branch, there before the review: the one that asked for the review, else the only one there, for an app that sees every machine. Never a lead, another reviewer, or a guess between several.
 - One message, in the app's name, with the number, the comment's address and how it opens, quoted as data. It waits for a builder at work and wakes one that's asleep.
 - Once per comment, by a record beside the review's machine's other ones (`reviewFailed.ts`), whichever apps and servers are open. Reviews that ended before a copy first ran this are left alone.
 - Nobody to tell (archived, stopped with an error, not found, several, or it won't take the message): the project's lead hears, else the review is flagged for follow-up with a notice. A review you started, of a pull request no thread here built, is yours to read.
-- A builder on another machine is told by an app that has both machines. While that app waits for a builder at work, the review's machine leaves it to it; with every app closed, it tells its lead it found no builder.
+- A builder on another machine is told by an app that has both machines. While that app waits for a builder at work, the review's machine leaves it to it; with every app closed, it messages only the thread that asked for the review, and otherwise tells its lead, naming the thread on the branch if there's one.
 - Not covered: a review by something that isn't a thread (the `pr-reviewer` job on pc), a second pull request named late in one review's prompt, and a verdict worded in a way `prVerdict.ts` doesn't know.
 
 Acceptance criteria:
