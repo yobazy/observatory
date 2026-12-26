@@ -41,7 +41,7 @@ import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarP
 import { PanelGlyph, RecentPanel, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
-import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
+import { ActiveChats, ActiveThreads, CHIP_EMPTY, ListChips, useActiveChats, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
 import { Group } from "./Group";
 import { RECENT_SHOWN } from "../nebula/listChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
@@ -127,6 +127,7 @@ export function Sidebar({
 
   // Active shows each project's active threads in place of its tasks.
   const active = chip === "active" && !searching;
+  const activeChats = useActiveChats(active, needsOnly);
   // What a search opens and folds is the search's own: clearing it brings yours back.
   const opened = (p: Project) => river && !active && (searching ? found.isOpen(p) : isOpen(side, p.id, state.selectedProject));
 
@@ -467,7 +468,7 @@ export function Sidebar({
               <LooseRows label="Loading projects…" />
             </li>
           )}
-          {shown.length === 0 && state.loaded && !needsOnly && !query && (
+          {shown.length === 0 && !activeChats.length && state.loaded && !needsOnly && !query && (
             <li className="project-empty">
               {chip ? (
                 CHIP_EMPTY[chip]
@@ -482,6 +483,7 @@ export function Sidebar({
             </li>
           )}
         </ul>
+        <ActiveChats chats={activeChats} onMenu={rowMenu.openFor} />
         {state.loaded && (
           <FoundRest search={found} onMenu={rowMenu.openFor} />
         )}

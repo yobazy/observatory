@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { byDay, chatsIn, chattedAt, findChats, lastSaid } from "../nebula/chats";
 import { newChat } from "../nebula/chatsStart";
 import { openThread } from "../nebula/miniBoardBridge";
+import { activeClick, isActive, threadRowKey } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
 import { relativeTime } from "../nebula/status";
 import { machineFilterOf, useAppState } from "../nebula/store";
@@ -69,25 +70,30 @@ export function ChatsList({ onMenu }: { onMenu: OpenMenu }) {
 }
 
 /** A chat by its name and the last thing you said in it. How it stands only
- *  shows while it's answering, or waiting on you. */
+ *  shows while it's answering, or waiting on you; one marked active has the
+ *  cyan edge, and is marked as any thread is (⇧-click, A). */
 export function ChatRows({ chats, onMenu }: { chats: readonly Agent[]; onMenu?: OpenMenu }) {
-  const { selectedSession, machineOf } = useAppState();
+  const state = useAppState();
+  const { selectedSession, machineOf } = state;
   // The machine is only worth saying when they're on more than one.
   const mixed = new Set(chats.map((c) => machineOf[c.id] ?? null)).size > 1;
   return (
     <div className="found-list">
       {chats.map((c) => {
         const open = sameSession(selectedSession, { Agent: c.id });
+        const active = isActive(state, c);
         const said = lastSaid(c);
         return (
           <button
             key={c.id}
             type="button"
-            className={`side-row${open ? " is-selected" : ""}`}
+            className={`side-row${open ? " is-selected" : ""}${active ? " is-active-thread" : ""}`}
             data-agent={c.id}
             aria-current={open ? "true" : undefined}
-            onClick={() => openThread(c.id)}
+            onClick={(e) => activeClick(e, c) || openThread(c.id)}
             onContextMenu={onMenu && ((e) => onMenu(e, { Agent: c }))}
+            onKeyDown={(e) => void threadRowKey(e, c)}
+            aria-keyshortcuts="F A P"
           >
             <span className="side-row-name">
               {c.name}
@@ -101,6 +107,7 @@ export function ChatRows({ chats, onMenu }: { chats: readonly Agent[]; onMenu?: 
               {c.status !== "finished" && c.status !== "disconnected" && <StateWord agent={c} />}
               {said && <span className="side-row-text">{said}</span>}
             </span>
+            {active && <span className="sr-only">, marked active</span>}
           </button>
         );
       })}
