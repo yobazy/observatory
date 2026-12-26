@@ -126,7 +126,7 @@ async function launch(batchId: string, t: BatchTask) {
   if (cancellingStart(t.id)) return;
   // Saved before anything goes out: the next tick, or the next launch of
   // the app, sees it taken.
-  updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined });
+  updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined, routedKind: undefined });
   inflight.add(t.id);
   let outcome: Outcome;
   try {
@@ -137,6 +137,7 @@ async function launch(batchId: string, t: BatchTask) {
     const d = await deps(batchId, t.id);
     if (t.policy?.provider && localChoice(t)) {
       const current = await readSettings().then(enabledKinds, () => []);
+      // Saved with no wait between, so the next launch's pick counts this one.
       const { kind } = providerPick(t.policy, { ...conditions(), enabled: current }, Date.now());
       if (!kind || getState().machineOf[t.projectId!]) {
         updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });

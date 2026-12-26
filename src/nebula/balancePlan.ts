@@ -31,7 +31,9 @@ export function balancePlan(tasks: PlanTask[], destinations: Destination[]) {
     const dest = candidates.reduce((best, d) => score(d) > score(best) ? d : best, current);
     placements.set(dest.machine, 1 + (placements.get(dest.machine) ?? 0));
     const provider = dest.machine ? undefined : "either" as const;
-    return { ...t, projectId: dest.id, policy: { provider, reserve: provider ? 10 : undefined } };
+    // An unscheduled task runs while you're away, and balancing alone doesn't
+    // change that: only your own schedule asks for a task to wait for you.
+    return { ...t, projectId: dest.id, policy: { provider, reserve: provider ? 10 : undefined, independent: true } };
   });
   return updated;
 }

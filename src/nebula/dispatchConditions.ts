@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { allBatches } from "./batch";
 import { readSettings } from "./client";
+import { startsOf } from "./dispatchPolicy";
 import { enabledKinds } from "./harnesses";
 import { currentLimits, refreshLimits } from "./limitsLoad";
 import type { AgentKind } from "./types";
@@ -27,7 +29,7 @@ export function setAwayUntil(value: number) {
   changed();
 }
 export function conditions() {
-  return { enabled, awayUntil, report: currentLimits() };
+  return { enabled, awayUntil, report: currentLimits(), started: startsOf(allBatches().flatMap((b) => b.tasks)) };
 }
 
 // A pending task can outlive the visible status bar.
@@ -38,6 +40,8 @@ export function checkProviders() {
     enabled = kinds;
     changed();
   });
+  // A real read: a cached one never gets newer, and nothing else asks while the
+  // window is hidden. The server reads each provider at most once per 5 minutes.
   if (!currentLimits()?.providers.length || currentLimits()?.providers.some((p) => last - p.updatedAt >= 15 * 60_000))
-    void refreshLimits(false);
+    void refreshLimits(true);
 }

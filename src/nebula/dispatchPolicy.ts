@@ -20,7 +20,25 @@ export interface Conditions {
   report: LimitsReport | null;
   enabled: AgentKind[];
   awayUntil: number;
+  /** Launches on this machine's own plans (startsOf). */
+  started?: Start[];
 }
+
+export interface Start {
+  kind: AgentKind;
+  at: number;
+}
+
+/** A launch takes a while to show in a plan's reading. Until then "either"
+ *  counts it as this many points, so one reading can't send a whole batch to
+ *  one plan. A guess at a task's cost, used only to choose between plans. */
+const START_POINTS = 5;
+const START_MS = 15 * 60_000;
+
+/** The launches providerPick chose an agent for. */
+export const startsOf = (tasks: BatchTask[]): Start[] =>
+  tasks.flatMap((t) => t.routedKind && (t.state === "launching" || t.state === "launched")
+    ? [{ kind: t.routedKind, at: t.launchedAt ?? t.launchingAt ?? 0 }] : []);
 
 export function remaining(report: LimitsReport | null, kind: Provider, now: number) {
   const p = report?.providers.find((x) => x.provider === kind);
@@ -32,7 +50,7 @@ export function remaining(report: LimitsReport | null, kind: Provider, now: numb
     (b.window.resetsAt ?? Infinity) - (a.window.resetsAt ?? Infinity))[0];
   const left = Math.max(0, 100 - window.usedPercent);
   const reset = window.resetsAt ? " · resets in " + resetDuration(window.resetsAt - now) : "";
-  return { left, label: title + " · " + (left > 0 && left < 1 ? "<1" : Math.floor(left)) + "% left" + reset };
+  return { left, readAt: p.updatedAt, label: title + " · " + (left > 0 && left < 1 ? "<1" : Math.floor(left)) + "% left" + reset };
 }
 
 export function providerPick(policy: Policy, env: Conditions, now: number): { kind?: AgentKind; why?: string } {
@@ -44,12 +62,18 @@ export function providerPick(policy: Policy, env: Conditions, now: number): { ki
   if (!options.length) return { why: "check enabled agents in Settings" };
   const reasons = [];
   let best: Provider | undefined;
-  let most = policy.reserve ?? 0;
+  let most = -Infinity;
   for (const k of options) {
     const room = remaining(env.report, k, now);
-    if (room && room.left > most) {
-      most = room.left;
-      best = k;
+    // The reserve goes by the reading alone; only the choice counts new starts.
+    if (room && room.left > (policy.reserve ?? 0)) {
+      const since = Math.min(room.readAt, now - START_MS);
+      const starts = env.started?.filter((s) => s.kind === k && s.at > since).length ?? 0;
+      const score = room.left - starts * START_POINTS;
+      if (score > most) {
+        most = score;
+        best = k;
+      }
     }
     reasons.push(providerName(k) + " " + (room?.label ?? "needs fresh limits"));
   }
@@ -58,6 +82,16 @@ export function providerPick(policy: Policy, env: Conditions, now: number): { ki
 
 export function localChoice(t: BatchTask): boolean {
   return t.target === "project" && !!t.projectId && t.mode !== "existing_chat" && !t.kind && !t.launch && !t.origin;
+}
+
+/** Withdrawn from the queue, or cancelled at its plan: it can't be checked off. */
+export const withdrawn = (t: BatchTask) => !t.done && (t.state === "cancelled" || !!t.cancelled);
+
+/** Whether `t` waits for a task that will never be checked off. */
+export function deadEnd(t: BatchTask, tasks: BatchTask[]): boolean {
+  if (!t.policy?.after) return false;
+  const prev = tasks.find((x) => x.id === t.policy!.after);
+  return !prev || withdrawn(prev);
 }
 
 export function schedule(tasks: BatchTask[], env: Conditions, now: number) {
@@ -69,8 +103,11 @@ export function schedule(tasks: BatchTask[], env: Conditions, now: number) {
     if (!p || t.state !== "pending") continue;
     const prev = p.after && byId.get(p.after);
     if (p.after && (!prev || !prev.done)) {
-      unlocks.set(p.after, (unlocks.get(p.after) ?? 0) + 1);
-      blocked.set(t.id, prev ? "check off “" + prev.text.slice(0, 60) + "” first" : "the prerequisite is missing");
+      const gone = !!prev && withdrawn(prev);
+      if (!gone) unlocks.set(p.after, (unlocks.get(p.after) ?? 0) + 1);
+      blocked.set(t.id, !prev ? "the prerequisite is missing"
+        : gone ? "“" + prev.text.slice(0, 60) + "” was cancelled, so clear the dependency to start this"
+        : "check off “" + prev.text.slice(0, 60) + "” first");
     } else if (p.startAt && p.startAt > now) {
       blocked.set(t.id, "scheduled for " + new Date(p.startAt).toLocaleString());
     } else if (env.awayUntil > now && !p.independent) {

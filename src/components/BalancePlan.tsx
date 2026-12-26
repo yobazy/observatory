@@ -32,6 +32,12 @@ export function BalancePlan({tasks, change}: {tasks: PlanTask[]; change: (tasks:
     }).catch(() => {});
     return () => { live = false; };
   }, [lookup]);
+  const [undo, setUndo] = useState<{ before: PlanTask[]; after: PlanTask[] } | null>(null);
+  // Only until the plan is edited: putting it back then would drop the edit.
+  if (undo?.after === tasks) return <div className="dispatch-line dispatch-schedule">
+    <span>Balanced tasks can start while you’re away.</span>
+    <button type="button" className="link-btn" onClick={() => { change(undo.before); setUndo(null); }}>Undo</button>
+  </div>;
   if (!tasks.some((t) => !t.policy && t.target === "project" && t.projectId && !t.needsChoice && t.mode !== "existing_chat")) return null;
   function propose() {
     const active = Object.values(s.agents).filter((a) => a.status === "running" && !a.archived);
@@ -46,7 +52,9 @@ export function BalancePlan({tasks, change}: {tasks: PlanTask[]; change: (tasks:
         slots: !load || waitFor(p.id, s) ? 0 : threadLimit(s.prefs.dispatchCap, load) - used,
       };
     });
-    change(balancePlan(tasks, places));
+    const after = balancePlan(tasks, places);
+    setUndo({ before: tasks, after });
+    change(after);
   }
   return <div className="dispatch-line dispatch-schedule">
     <button type="button" className="btn btn-sm" onClick={propose}>Balance unscheduled tasks</button>

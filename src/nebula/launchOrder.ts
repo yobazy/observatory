@@ -64,7 +64,17 @@ export interface Wait {
   why: string;
   /** Its project's own limit, which Start anyway doesn't lift. */
   own: boolean;
+  /** The thread holding the machine for heavy work, once it has one. */
+  by?: string;
 }
+
+/** Whether a task needs its machine's one turn at heavy work. */
+const isHeavy = (t: BatchTask) => !!(t.policy?.heavy || t.policy?.gpuGB);
+/** One waiting on you isn't building anything, and could wait all night: the
+ *  next goes by what the machine reads. One that's only disconnected may
+ *  still be at work there, so it keeps its turn. */
+const waitsOnYou = (t: BatchTask, agents: Record<string, Agent>) =>
+  t.state === "launched" && !!t.agentId && agents[t.agentId]?.status === "needs_feedback";
 
 /** Everything on one machine, with nothing known of it but the cap. */
 const oneMachine = (cap: number): Room => ({
@@ -110,9 +120,10 @@ export function launchPlan(
     if (now - Math.max(t.launchingAt ?? 0, t.launchedAt ?? 0) < GROWING_MS) add(growing, machine);
   }
   const { ordered, blocked } = schedule(tasks, limits.conditions ?? { enabled: [], awayUntil: 0, report: null }, now);
-  const heavy = new Set<string | null>();
+  /** Who has each machine's turn at heavy work. */
+  const heavy = new Map<string | null, BatchTask>();
   for (const t of tasks) {
-    if ((t.policy?.heavy || t.policy?.gpuGB) && occupies(t, agents, now)) heavy.add(room.ofTask(t));
+    if (isHeavy(t) && occupies(t, agents, now) && !waitsOnYou(t, agents)) heavy.set(room.ofTask(t), t);
   }
   for (const t of ordered) {
     if (t.state !== "pending" || limits.held?.(t)) continue;
@@ -122,8 +133,9 @@ export function launchPlan(
       waits.set(t.id, { why: reason, own: true });
       continue;
     }
-    if ((t.policy?.heavy || t.policy?.gpuGB) && heavy.has(machine) && !t.loadOverride) {
-      waits.set(t.id, { why: "another heavy task holds this machine", own: false });
+    const holder = isHeavy(t) && !t.loadOverride ? heavy.get(machine) : undefined;
+    if (holder) {
+      waits.set(t.id, { why: `“${holder.text.slice(0, 60)}” has this machine’s turn for heavy work`, own: false, by: holder.agentId });
       continue;
     }
     const lane = t.lane ? (inLane.get(t.lane) ?? 0) : 0;
@@ -144,7 +156,7 @@ export function launchPlan(
         continue;
       }
     }
-    if (t.policy?.heavy || t.policy?.gpuGB) heavy.add(machine);
+    if (isHeavy(t)) heavy.set(machine, t);
     launch.push(t);
     add(running, machine);
     add(growing, machine);

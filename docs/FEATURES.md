@@ -1023,9 +1023,11 @@ free GPU memory on the single card with the most room. Missing data stays unknow
    placements before you dispatch. It compares available slots, processor load, build waits and RAM.
    Only new worktrees with matching known GitHub repositories can switch machines automatically in
    this proposal. Named skills, shared checkouts and existing chats stay put. You can also choose a
-   copy by hand. Check the path, since two projects can share a folder name.
+   copy by hand. Check the path, since two projects can share a folder name. Balanced tasks can
+   still start while you're away. **Undo** puts the plan back until you edit it.
 2. Open **Schedule** on a task. For a new local project thread, use the usual agent, wait for one
-   plan, or allow either enabled agent. Either compares remaining percentages at launch. Balance
+   plan, or allow either enabled agent. Either compares remaining percentages at launch, counting
+   each task it recently started as 5 points, so a batch is shared between two close plans. Balance
    proposes a 10% threshold. A plan must be above it to start. This is a start condition, not a
    spending guarantee. The limits can change while the task runs. With no fresh qualifying reading,
    it waits. A separate Fable allowance is excluded. Remote tasks use their normal settings.
@@ -1034,12 +1036,15 @@ free GPU memory on the single card with the most room. Missing data stays unknow
 3. Choose **First**, **Normal** or **Background**. Within a priority, work with more direct
    dependents goes first, then original order. **Wait for check-off** requires an explicit check on
    an earlier task. A stopped agent or a finished turn alone cannot release it. If the earlier task
-   fails, retry it or change the dependency. **Earliest start** uses local time.
+   fails, retry it or change the dependency. If it was cancelled, the row says so and offers
+   **Clear dependency**. **Earliest start** uses local time.
 4. A heavy task waits for builds and CPU below 90%. A GPU requirement waits for the chosen amount
-   of free memory. Only one such scheduled task occupies a machine at once. **Start anyway** can
-   override a machine wait. Budget and shared-project limits still apply.
+   of free memory. Only one such scheduled task occupies a machine at once, and the next one's row
+   names it and opens it. A task waiting on you gives up its turn, so two can overlap once you
+   answer. **Start anyway** can override a machine wait. Budget and shared-project limits still apply.
 5. **Dispatch** confirms the reviewed plan. A queued row lets you edit its schedule. The original
-   schedule remains active until **Apply schedule**. Keep the app running to start queued tasks.
+   schedule remains active until **Apply schedule**, which says so if the task has already
+   started. Keep the app running to start queued tasks.
    Closing the window does not transfer the scheduler to another computer.
 
 Set **Available now** to an away interval to hold scheduled tasks unless you marked **Can start
