@@ -2761,6 +2761,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .moment-actions select,
 .moment-agent select {
   min-width: 0;
+  color: var(--text);
   background: var(--night);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -9945,6 +9946,8 @@ button.attempt-status:hover span:nth-child(2) {
 }
 .fpv-stage .fpv-frame[style] {
   flex: none;
+  align-self: center;
+  max-height: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
 }
 .fpv-image {
@@ -15489,6 +15492,8 @@ button.status-row:focus-visible {
 }
 .browser-page.is-framed {
   flex: none;
+  align-self: center;
+  max-height: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
 }
 .browser-frozen,

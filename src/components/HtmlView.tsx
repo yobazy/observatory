@@ -15,13 +15,14 @@ import { clipRect, pickTarget, sanitizePick } from "../nebula/pickPayload";
 import { remotePage } from "../nebula/remotePage";
 import { useNativeView } from "./nativeView";
 import { useText } from "./PreviewText";
+import type { ScreenSize } from "./Browser";
 import type { Picking } from "./Preview";
 // The browser preview has no preview.rs to add comment mode's script, so
 // it puts it into the demo page itself.
 import PICK_JS from "../../src-tauri/src/pick.js?raw";
 import LINKS_JS from "../../src-tauri/src/links.js?raw";
 
-type Props = { file: PreviewFile; rev: number; width: number } & Picking;
+type Props = { file: PreviewFile; rev: number; size: ScreenSize } & Picking;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -72,7 +73,7 @@ function takePick(data: Record<string, unknown>, at: DOMRect, onPick: Picking["o
 }
 
 /** The mockup in its own webview. */
-function MockupView({ file, rev, width, commenting, onPick, onEscape }: Props) {
+function MockupView({ file, rev, size, commenting, onPick, onEscape }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const shown = useAppState().view === "sessions";
   const pins = usePins(file.path);
@@ -129,7 +130,7 @@ function MockupView({ file, rev, width, commenting, onPick, onEscape }: Props) {
       <div
         ref={stage}
         className="fpv-frame fpv-mockup"
-        style={width ? { width } : undefined}
+        style={size}
         title={baseName(file.path)}
       >
         {frozen && <img className="browser-frozen" src={frozen} alt="" draggable={false} />}
@@ -139,7 +140,7 @@ function MockupView({ file, rev, width, commenting, onPick, onEscape }: Props) {
 }
 
 /** The mockup in a sandboxed frame: `page`'s HTML, or the file's address. */
-function FramedView({ file, rev, width, commenting, onPick, onEscape, page: html }: Props & { page?: string }) {
+function FramedView({ file, rev, size, commenting, onPick, onEscape, page: html }: Props & { page?: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const pins = usePins(file.path);
   const post = useCallback(
@@ -171,7 +172,7 @@ function FramedView({ file, rev, width, commenting, onPick, onEscape, page: html
         ref={frame}
         key={`${rev}:${commenting}`}
         className="fpv-frame"
-        style={width ? { width } : undefined}
+        style={size}
         title={baseName(file.path)}
         // Scripts run, as a mockup's would in a browser, but in an
         // opaque origin: nothing of this app, its storage or its API.

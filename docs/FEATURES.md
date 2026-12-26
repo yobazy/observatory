@@ -531,7 +531,7 @@ search, ⌘K and the phone.
   absolute, `~/`, or relative to the task's checkout, and a long path the agent's CLI broke across
   lines still counts, spaces and all.
 - **The preview opens over the terminal, or beside it** (Settings › Reading & previews). HTML
-  mockups render with their own CSS, images and scripts, at phone, tablet or full width; Markdown
+  mockups render with their own CSS, images and scripts, at a phone's or tablet's screen size or filling the pane; Markdown
   renders Mermaid diagrams. When the agent edits the file, the preview updates on its own. **Open in its app**
   accepts files in projects, temporary folders or Observatory's own folder. Programs and
   installers are refused.
@@ -1225,7 +1225,7 @@ was on) and a picture of the window to a folder under `moments/` beside the log,
 folder's path. A card in the corner takes a line on what you saw, and the app stays yours to use
 meanwhile. Click its picture to fill the window with it and drag to box what you mean (⌘Z takes a
 box back, and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
-screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent and a model (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
+screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent, a model and an effort (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
 own worktree and open a PR for a second agent to review and merge. Those tasks wait in
 Dispatch's queue with the rest and run two at a time, so you can mark as many as you like. The
 minute is kept in memory whether or not the log is on, and only written when you press it. The
