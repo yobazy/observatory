@@ -5,6 +5,7 @@
 // (continuation.ts) and one click starts the pick in the same checkout
 // (continueThread.ts). The strip also links a thread to the one it was
 // continued from, and to the ones that continue it.
+import { nameIn } from "../nebula/copies";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cardOffers } from "../nebula/cardOffers";
 import { choicesFor, continueReason, continueThread } from "../nebula/continueThread";
@@ -61,7 +62,7 @@ export function ContinueDialog({ agent, why, reason, onClose }: ContinueAsk & { 
       setBusy(null);
     }
   };
-  const branch = state.worktrees[agent.worktree_id]?.branch;
+  const branch = nameIn(state.worktrees[agent.worktree_id]);
   return (
     <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div ref={dialog} className="dialog dialog-narrow continue-dialog" role="dialog" aria-modal="true" aria-labelledby="continue-title">

@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { byName } from "../nebula/byName";
 import { runRouter } from "../nebula/client";
@@ -41,6 +42,12 @@ const MODE_LABEL: Record<Mode, string> = {
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type Routing = { kind: "routing" } | { kind: "error"; error: string } | { kind: "ready" };
+
+/** A worktree the router was told of, by the name the lists have it under. */
+const nameOf = (id: string, branch: string) => {
+  const wt = getState().worktrees[id];
+  return wt ? treeName(wt) : branch;
+};
 
 /** What the router sees of the app: worktrees, open sessions and cards,
  *  as plain data for router.ts. */
@@ -260,7 +267,7 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
                       <option value="">Pick a worktree…</option>
                       {worktrees.map((w) => (
                         <option key={w.id} value={w.id}>
-                          {w.branch}
+                          {nameOf(w.id, w.branch)}
                           {w.isMain ? " (main checkout)" : ""}
                         </option>
                       ))}
@@ -276,7 +283,7 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
                       <option value="">{chats.length || pastChats.length ? "Pick a chat…" : "No open chats here"}</option>
                       {chats.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.name} · {s.branch} · {s.status}
+                          {s.name} · {nameOf(s.worktreeId, s.branch)} · {s.status}
                         </option>
                       ))}
                       {pastChats.length > 0 && (

@@ -65,10 +65,10 @@ test('a worktree nobody is on says what is in it, and what can be done', () => {
   assert.equal(row({ g: git({ untracked: 1 }), p: pr('merged') })[3], 'start');
 });
 
-test('a detached worktree goes by its folder, and is offered for removal only when main has everything in it', () => {
+test('a worktree on no branch goes by what it is a copy of, and is offered for removal only when main has everything in it', () => {
   const at = { branch: 'detached @ 2f082e8', path: '/shop-worktrees/review-12/' };
-  assert.deepEqual(row(at), ['left', 'review-12', 'On no branch, nothing in it that main doesn’t have', 'remove']);
-  assert.deepEqual(row({ ...at, g: git({ baseAhead: 3 }) }), ['left', 'review-12', 'On no branch, 3 commits not in main', 'ask']);
+  assert.deepEqual(row(at), ['left', 'Copy at 2f082e8', 'Nothing in it that main doesn’t have', 'remove']);
+  assert.deepEqual(row({ ...at, g: git({ baseAhead: 3 }) }), ['left', 'Copy at 2f082e8', '3 commits not in main', 'ask']);
 });
 
 test("what's in hand, only just left, or not known is not called left over", () => {

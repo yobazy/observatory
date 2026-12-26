@@ -1,6 +1,7 @@
 // A project's work for its lead's desk (S149), from the app's state: what's
 // in hand, what's stalled or left over (deskLeft.ts), and the line of facts.
 // DeskWork.tsx draws it.
+import { treeName } from "./copies";
 import { keptWhy } from "./autocleanNote";
 import { groupsNow, itemOf, itemsIn } from "./itemsNow";
 import { asOne } from "./workItems";
@@ -55,12 +56,12 @@ export function workOf(s: State, projectId: string, now: number): Work {
     if (ended && !item.threads.some((t) => t.status === "running" || t.status === "needs_feedback")) {
       const at = rows.findIndex((r) => r.card?.worktree === wt.id && r.agent?.id === a.id && r.lane !== "ready");
       if (at >= 0 && item.threads.length > 1) rows.splice(at, 1);
-      rows.push({ key: a.id, lane: "failed", title: a.name, branch: wt.branch, agent: { ...ended, name: item.lead.name }, card: null, at: ended.status_changed_at });
+      rows.push({ key: a.id, lane: "failed", title: a.name, branch: treeName(wt), agent: { ...ended, name: item.lead.name }, card: null, at: ended.status_changed_at });
       continue;
     }
     if (!wt.is_main) continue;
     const lane = a.status === "needs_feedback" ? "needs" : a.status === "running" ? "working" : null;
-    if (lane) rows.push({ key: a.id, lane, title: a.name, branch: wt.branch, agent: a, card: null, at: a.status_changed_at });
+    if (lane) rows.push({ key: a.id, lane, title: a.name, branch: treeName(wt), agent: a, card: null, at: a.status_changed_at });
   }
   // Counted before they give way: a ready PR, or one failing its checks, is
   // that whether or not its thread was cut off.
@@ -71,7 +72,7 @@ export function workOf(s: State, projectId: string, now: number): Work {
   // A merged one gives way to Left over once the app's own clean up has had
   // its turn, and a branch whose thread was cut off to Stalled.
   const inHand = rows.filter((r) => r.lane !== "merged").map((r) => (r.card ? r.card.worktree : r.agent!.worktree_id));
-  const left = leftRows({ worktrees: trees, threads: threadAgents(s), git: s.git, prs: s.prs, shown: new Set(inHand), reachable: (id) => reachable(s, id), kept: (id) => keptWhy(s, id), now, groups: groupsNow(s) });
+  const left = leftRows({ worktrees: trees, nameOf: (wt) => treeName(s.worktrees[wt.id]), threads: threadAgents(s), git: s.git, prs: s.prs, shown: new Set(inHand), reachable: (id) => reachable(s, id), kept: (id) => keptWhy(s, id), now, groups: groupsNow(s) });
   const taken = new Set(left.map((l) => l.worktree));
   const kept = rows.filter((r) => !r.card || !taken.has(r.card.worktree) || r.lane === "needs" || r.lane === "unread" || r.lane === "working");
   rows.splice(0, rows.length, ...kept);

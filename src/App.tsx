@@ -1,3 +1,4 @@
+import { useCopiesPolling } from "./nebula/copies";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
@@ -229,6 +230,7 @@ export default function App() {
   }, []);
   useGitPolling();
   usePrPolling();
+  useCopiesPolling();
   useDelight();
   useFileDrop();
   useFanOutPrune();

@@ -3,6 +3,7 @@
 //! checkout. `gh` missing, signed out or pointed at a repo with no GitHub
 //! remote is an ordinary "couldn't ask", not an error to flash.
 
+pub mod copies;
 pub mod issues;
 pub mod landed;
 pub mod lead;
