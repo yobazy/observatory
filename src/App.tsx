@@ -22,6 +22,7 @@ import { ViewStage } from "./components/ViewStage";
 import { AddProjectHost, openAddProject as openAdd, type AddWay } from "./components/AddProjectDialog";
 import { pickFolder, readCardSources, start } from "./nebula/client";
 import { startHubs } from "./nebula/hubs";
+import { watchPressure } from "./nebula/machineLoadWatch";
 import { startRepoIds } from "./nebula/repoIds";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
@@ -225,6 +226,7 @@ export default function App() {
   useEffect(() => {
     void start();
     startHubs();
+    watchPressure();
     startRepoIds();
     watchAway();
   }, []);
