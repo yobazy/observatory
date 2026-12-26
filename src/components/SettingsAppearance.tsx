@@ -4,6 +4,8 @@ import type { Settings } from "../nebula/settings";
 import { useAppState } from "../nebula/store";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { savePrefs } from "../nebula/theme";
+import { APP_SIZES, appSizeId } from "../nebula/appSize";
+import { IS_WEB } from "../web/platform";
 import { Group, More, Setting, Switch } from "./SettingsKit";
 import { SidebarLayoutSetting } from "./SettingsMore";
 import { ColorTheme, ModeSetting, ThemeSetting } from "./SettingsTheme";
@@ -29,7 +31,7 @@ function TerminalType() {
           <label className="setting-label" htmlFor="set-term-size">
             Size
           </label>
-          <span className="setting-hint">⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.</span>
+          <span className="setting-hint">On top of the app's size. ⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.</span>
         </div>
         <div className="stepper">
           <button
@@ -108,6 +110,35 @@ function TerminalType() {
   );
 }
 
+/** How big the whole app is; a browser has its own zoom for that. */
+function AppSizeSetting() {
+  const { prefs } = useAppState();
+  const current = appSizeId(prefs);
+  return (
+    <Setting id="app-size">
+      <div className="setting-text">
+        <span className="setting-label" id="app-size-label">
+          App size
+        </span>
+        <span className="setting-hint">How big everything is: text, icons and spacing.</span>
+      </div>
+      <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="app-size-label">
+        {APP_SIZES.map((s) => (
+          <button
+            key={s.label}
+            role="radio"
+            aria-checked={current === (s.id ?? "medium")}
+            className={current === (s.id ?? "medium") ? "is-on" : ""}
+            onClick={() => void savePrefs({ ...prefs, appSize: s.id })}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+    </Setting>
+  );
+}
+
 export function Appearance({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
   const { prefs } = useAppState();
   return (
@@ -115,6 +146,7 @@ export function Appearance({ settings, save }: { settings: Settings; save: (k: s
       <Group title="Desktop app">
         <ModeSetting />
         <ThemeSetting />
+        {!IS_WEB && <AppSizeSetting />}
         <ColorTheme settings={settings} save={save} />
         <Setting id="sidebar-cat">
           <div className="setting-text">

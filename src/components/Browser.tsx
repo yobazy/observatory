@@ -27,6 +27,9 @@ import type { Spot } from "./Comments";
 import { CameraGlyph, markUp } from "./Markup";
 import { useDesign } from "./Design";
 import { pickTarget, sanitizePick } from "../nebula/pickPayload";
+import { overScale, pickSpot, stageFor } from "../nebula/appSize";
+import { appZoom } from "../nebula/appZoom";
+import { useAppZoom } from "./useAppZoom";
 import { useNativeView } from "./nativeView";
 
 /** The screens a page can be seen at, an iPhone's and an iPad's. A pane
@@ -160,7 +163,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
       const at = stage.current.getBoundingClientRect();
       onPick(
         { ...pickTarget(e), pick: sanitizePick(e) },
-        { x: at.left + rect.x * zoom, y: at.top + rect.y * zoom, w: rect.width * zoom, h: rect.height * zoom },
+        pickSpot(rect, at, overScale(appZoom(), zoom)),
       );
     }
   }, commenting || design.open);
@@ -235,8 +238,9 @@ function BrowserViewport({
   size: ScreenSize;
 }) {
   const frozen = usePlacement(stageRef, label, page, shown);
+  const stage = stageFor(size, useAppZoom());
   return (
-    <div ref={stageRef} className={`browser-page${size ? " is-framed" : ""}`} style={size}>
+    <div ref={stageRef} className={`browser-page${size ? " is-framed" : ""}`} style={stage}>
       {isPreview() ? (
         // The browser preview has no second webview: a frame stands in.
         <iframe className="browser-demo" title={page.title || page.url} srcDoc={DEMO_HTML} sandbox="allow-scripts" />

@@ -13,6 +13,9 @@ import { flash, useAppState } from "../nebula/store";
 import { baseName, DEMO_HTML, previewUrl, type PreviewFile } from "../nebula/preview";
 import { clipRect, pickTarget, sanitizePick } from "../nebula/pickPayload";
 import { remotePage } from "../nebula/remotePage";
+import { FRAME_SCALE, overScale, pickSpot, stageFor, toPoints } from "../nebula/appSize";
+import { appZoom } from "../nebula/appZoom";
+import { useAppZoom } from "./useAppZoom";
 import { useNativeView } from "./nativeView";
 import { useText } from "./PreviewText";
 import type { ScreenSize } from "./Browser";
@@ -54,18 +57,18 @@ function usePins(path: string): string {
 }
 
 /** A pick from pick.js, checked again here (pickPayload.ts), with where it
- *  is in the window given the page's own place (`at`), and a screenshot of
- *  it for the agent before the comment box opens over it (at most 2 s). */
-function takePick(data: Record<string, unknown>, at: DOMRect, onPick: Picking["onPick"]) {
+ *  is in the window given the page's own place (`at`) and `scale`
+ *  (appSize.ts pickSpot), and a screenshot of it for the agent before the
+ *  comment box opens over it (at most 2 s). */
+function takePick(data: Record<string, unknown>, at: DOMRect, scale: number, onPick: Picking["onPick"]) {
   const pick = sanitizePick(data);
-  const box = pick.rect ?? { x: 0, y: 0, width: 0, height: 0 };
-  const spot = { x: at.left + box.x, y: at.top + box.y, w: box.width, h: box.height };
+  const spot = pickSpot(pick.rect ?? { x: 0, y: 0, width: 0, height: 0 }, at, scale);
   const done = (shot?: string) => onPick({ ...pickTarget(data), pick: shot ? { ...pick, shot } : pick }, spot);
   // Only what's inside the page's own area.
   const crop = clipRect(spot, at);
   if (isPreview() || !crop) return done();
   void Promise.race([
-    new Promise((r) => setTimeout(r, 60)).then(() => invoke<string>("pick_shot", crop)),
+    new Promise((r) => setTimeout(r, 60)).then(() => invoke<string>("pick_shot", { ...toPoints(crop, appZoom()) })),
     new Promise<undefined>((r) => setTimeout(() => r(undefined), 2_000)),
   ])
     .catch(() => undefined)
@@ -76,6 +79,7 @@ function takePick(data: Record<string, unknown>, at: DOMRect, onPick: Picking["o
 function MockupView({ file, rev, size, commenting, onPick, onEscape }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const shown = useAppState().view === "sessions";
+  const screen = stageFor(size, useAppZoom());
   const pins = usePins(file.path);
   const query = [rev ? `rev=${rev}` : "", commenting ? "pick=1" : ""].filter(Boolean).join("&");
   const frozen = useNativeView(stage, {
@@ -110,7 +114,7 @@ function MockupView({ file, rev, size, commenting, onPick, onEscape }: Props) {
           else if (e.type === "escape") handlers.current.onEscape();
           else if (e.type === "pick" && stage.current) {
             try {
-              takePick(e, stage.current.getBoundingClientRect(), handlers.current.onPick);
+              takePick(e, stage.current.getBoundingClientRect(), overScale(appZoom()), handlers.current.onPick);
             } catch {
               // One odd pick doesn't stop the rest.
             }
@@ -130,7 +134,7 @@ function MockupView({ file, rev, size, commenting, onPick, onEscape }: Props) {
       <div
         ref={stage}
         className="fpv-frame fpv-mockup"
-        style={size}
+        style={screen}
         title={baseName(file.path)}
       >
         {frozen && <img className="browser-frozen" src={frozen} alt="" draggable={false} />}
@@ -155,7 +159,7 @@ function FramedView({ file, rev, size, commenting, onPick, onEscape, page: html 
       if (e.source !== frame.current?.contentWindow || e.data?.observatory !== true) return;
       if (e.data.type === "ready") post();
       else if (e.data.type === "escape") onEscape();
-      else if (e.data.type === "pick") takePick(e.data, frame.current!.getBoundingClientRect(), onPick);
+      else if (e.data.type === "pick") takePick(e.data, frame.current!.getBoundingClientRect(), FRAME_SCALE, onPick);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);

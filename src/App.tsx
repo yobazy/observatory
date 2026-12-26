@@ -28,7 +28,7 @@ import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
 import { useListHidden } from "./components/useListHidden";
-import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
+import { fitColumns, LIGHTS_PAD, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
@@ -360,7 +360,7 @@ export default function App() {
   }[];
   // The threads beside the rail: clear of the traffic lights that reach past it.
   const atRail = hideProjects && (hideTasks || river) && !phone.on;
-  const revealLeft = atRail ? 40 : 10;
+  const revealLeft = atRail ? `calc(${LIGHTS_PAD} + 10px)` : "10px";
 
   // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘H Home, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one (⇧⌘[ and ⇧⌘] go between tabs, threadTabsStore.ts); ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
@@ -473,10 +473,10 @@ export default function App() {
           "--w-sessions": `${sessionsW}px`,
           "--w-sidebar-full": `${sidebarW}px`,
           "--w-sessions-full": `${sessionsPref}px`,
-          "--reveal-pad": reveal.length ? `${revealLeft + reveal.length * 30}px` : atRail ? "30px" : "0px",
+          "--reveal-pad": reveal.length ? `calc(${revealLeft} + ${reveal.length * 30}px)` : atRail ? LIGHTS_PAD : "0px",
           // The tasks column or an overlay beside the rail: clear of the
           // traffic lights, which reach past the rail's 40px.
-          "--lights-pad": hideProjects && !phone.on ? "30px" : "0px",
+          "--lights-pad": hideProjects && !phone.on ? LIGHTS_PAD : "0px",
         } as React.CSSProperties
       }
     >

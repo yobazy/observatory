@@ -3983,7 +3983,7 @@ td.task-last {
 /* Settings takes the list's place as well as the threads': its own sections
    are the only list on screen. What it covers stays mounted, as it was. */
 .settings {
-  --lights-pad: 30px;
+  --lights-pad: var(--lights-past-rail, 30px);
   grid-column-start: 2;
   display: flex;
   flex-direction: column;

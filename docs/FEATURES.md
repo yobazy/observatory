@@ -284,7 +284,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
   offers that as a task, and you pick the project. **Move to project…**, over an open chat or in its right-click
   menu, carries the whole chat on in a project: a new thread starts there with what you both said, the latest
-  16,000 characters of it. They live in `~/.local/share/observatory/chats` on your
+  16,000 characters of it. When it needs a project you don't have yet, the chat offers one, to make or to clone:
+  press the button, check the name, and the chat goes on there. Where New task lets you pick the project, its list
+  ends in **New project…** and **Clone from URL…** too. Chats live in `~/.local/share/observatory/chats` on your
   assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
   under the box.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
@@ -1145,8 +1147,10 @@ or install Claude Code status hooks for more precise wait detection. Session set
 idle timeouts and prewarming. **Remember the last
 agent**, under Terminal app, carries a session's agent and model to the next one there.
 
-Each Settings page starts with a summary. Reading settings include text size, width, chat
-bubbles and whether to preselect a recommended answer.
+Each Settings page starts with a summary. **App size**, under Appearance, makes the whole app
+smaller or larger in every window but Quick entry's: text, icons and spacing. Reading settings
+include text size, width, chat bubbles and whether to preselect a recommended answer; a short
+sample under Text size shows what you pick.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
 **↺** beside it (on hover, or when you're on it) puts it back. A section with one has the

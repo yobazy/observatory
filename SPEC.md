@@ -3254,6 +3254,29 @@ Acceptance criteria:
 
 Status: in review
 
+## A chat can start its own project (S202)
+
+From a marked moment, 2026-12-25: "the chat should be able to create the new project, either by passing to assistant or elsewise".
+
+### S202: A new project, offered by a chat or made from New task
+Type: feature · Risk: medium (untrusted text names a folder or an address) · Blocked by: S186, S196
+As a user, I want a chat to offer the project its work needs, so that I don't leave it to add one and then move the chat by hand.
+
+Notes:
+- One more action in `obs-do`, `Project:` (`blockDo.ts`): a folder name, or a repository on a git host. It only fills in Add a project (S88), on the chat's own machine; you press Create or Clone.
+- Then the chat moves there as "Move to project…" does, in New task for you to start. A thread that isn't a chat stays put.
+- New chats are told of it (`chatLine.ts`). One already going can still get there: New task's project list ends in New project… and Clone from URL….
+- Not through the assistant: it can only write to its own folder, and the button does it without a second thread.
+- On the phone the block is text, as S186's are.
+
+Acceptance criteria:
+- Given a name that's a path, a command or an option, or an address with a password, a port or a query, or on anything but https or ssh, then there's no button (unit tests).
+- Given Create pressed, then the chat moves to the project just made; given Esc, or a thread that isn't a chat, then nothing moves (browser tests).
+- Given New project… picked in New task, then it's the project picked, and what was typed is still there (sandbox).
+- Given the list filtered to one machine and the project made on another, then New task names that project and Start uses it, from the picker or a chat's button (browser tests).
+
+Status: in review
+
 ## A failed review reaches its builder (S203)
 
 Asked 2026-12-26: a reviewer that didn't merge only left a comment on GitHub, so #644, #664, #667 and #669 sat for hours before anyone noticed.
