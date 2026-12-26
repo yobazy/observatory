@@ -3,6 +3,7 @@
 // rationed is what runs out: memory, with the swap behind it, and disk. The
 // number of threads is only a backstop, and goes by the machine's size. Pure,
 // so the tests run under Node; machineLoadWatch.ts keeps the readings.
+import type { HubLink } from "./remote";
 
 /** load/mod.rs `Load`. */
 export interface MachineLoad {
@@ -44,11 +45,26 @@ export function memoryFloor(m: NonNullable<MachineLoad["memory"]>): number {
   return m.swap_total > 0 && m.swap_free < m.swap_total / 10 ? floor * 2 : floor;
 }
 
+/** Older than this, a reading says nothing about now. */
+export const STALE_MS = 2 * 60_000;
+
 /** Remember actual pressure across missed polls, never infer it from a timeout. */
 export function pressureAt(previous: number | undefined, load: MachineLoad | null, now: number): number | undefined {
   if (!load) return previous;
   const m = load.memory;
   return m && m.available < memoryFloor(m) ? now : undefined;
+}
+
+type Link = Pick<HubLink, "url" | "state">;
+
+/** Whether a machine out of reach was low on memory when it went. Decided
+ *  once, as its connection drops, by a low reading (`lowAt`) recent then; that
+ *  answer (`before`) holds however long it's gone and through each Retry,
+ *  until it's back. */
+export function lowWhenLost(was: Link | undefined, link: Link | undefined, before: boolean, lowAt: number | undefined, now: number): boolean {
+  if (!was || !link || link.state === "connected" || was.url !== link.url) return false;
+  if (was.state !== "connected") return before;
+  return lowAt !== undefined && now - lowAt < STALE_MS;
 }
 
 /** Under this much free, a disk is low. */

@@ -9,12 +9,12 @@
 // (docs/site/content/docs/model/worktrees.mdx), in this app's own look. The
 // tag's tooltip says when its machine was last checked (S135).
 import { useAppState } from "../nebula/store";
-import { useRecentPressure } from "../nebula/machineLoadWatch";
 import { offline, unreachableText } from "../nebula/remote";
 import { retryHub } from "../nebula/hubs";
 import { machineList, type Peer } from "../nebula/machines";
 import { useHealth, useWatch } from "../web/machineWatch";
 import { checkedLine } from "./MachineChecked";
+import { useLostWhy } from "./useLostWhy";
 import "./machineTag.css";
 
 /** The machine a thing is on (null: this Mac), and whether it's out of reach. */
@@ -56,11 +56,12 @@ function useChecked(machine: string | null): string {
 const NONE: Peer[] = [];
 
 function Unreachable({ machine, text }: { machine: string; text: string }) {
-  const pressure = useRecentPressure(machine);
-  const busy = useAppState().hubs[machine]?.state === "connecting";
+  const link = useAppState().hubs[machine];
+  const { lowMemory } = useLostWhy(machine, link?.url);
+  const busy = link?.state === "connecting";
   return (
     <span className="hub-lost">
-      <span className="hub-lost-text" title={text}>{pressure && navigator.onLine ? `${machine} was low on memory` : text}</span>
+      <span className="hub-lost-text" title={text}>{lowMemory ? `${machine} was low on memory` : text}</span>
       <button
         type="button"
         className="hub-retry"
