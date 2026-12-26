@@ -69,6 +69,9 @@ export function previewUrl(path: string, rev = 0, pick = false, machine?: string
  *  by its name and labeled with it. */
 function demoPicture(path: string): string {
   const name = baseName(path);
+  // Real ones, when a script serves them (localStorage["mock.pictures"], a base address).
+  const real = localStorage.getItem("mock.pictures");
+  if (real) return real + name;
   let hue = 0;
   for (const c of name) hue = (hue * 31 + c.charCodeAt(0)) % 360;
   const tall = /phone/.test(name);

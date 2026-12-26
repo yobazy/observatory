@@ -59,12 +59,16 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Unmounted outright | an inert copy plays the exit; a reopen comes back from it | `useExit.ts` |
 | List rows | FLIP on WAAPI, `composite: "add"`, ui, only when the keys change (join, leave, reorder); joining fades in from −4px (20ms apart, the 7th on with the 6th); leaving fades to 0.98 on exit; more than 8 at once, or another list (`scope`), cuts | `useFlip.ts`, `ListMotion.tsx` |
 | Selection | one fill under the rows slides on micro, starting on the press; it rides its row's glide; picks under 100ms apart move it at once | `ListMotion.tsx` |
+| Decisions' deck | the next card comes up 28px from its edge behind, on ui, and the edges behind step up with it; an answered one is thrown off the page whole on ui, over the next, which is there at once; going back returns one from the left; all fade alone under Reduce motion | `decisionDeck.css` |
+| Decisions' trail | an answer's mark lands in its project's color, once, bouncy on view; the option picked fills from its key on micro | `decisionDeck.css` |
+| A card's own questions | the next slides in 24px from the way you went, on view | `decisionsPage.css` |
 | Fold | body on `--t-layout`, first rows 15ms apart, chevron on micro | `Fold.tsx` |
 | Column hide/show | grid changes once; columns slide on transforms (reopened mid-slide, from where they are); the terminal keeps its width until the end, so no strip opens; refits once | `startSlide` in `Resizer.tsx` |
 | Hover card | grows from its row (0.96), fades out | `HoverPreview.tsx` |
 | Loading | nothing for 120ms, then a skeleton at size; spinner after 300ms, kept 300ms; content fades in once | `Loaded.tsx`, `loading.ts` |
 | Cards | a new one grows from its outer edge, a closed one shrinks toward it; neighbours slide over; only when the set of cards changes (not while dragging a divider or resizing) | `useCardMotion` in `Canvas.tsx` |
 | Matrix | a dot whose score changed glides to its place | `useDotGlide` in `MatrixChart.tsx` |
+| A lead's talk | your message flies from the box to its place, on `--t-chat`; the rest glides to make room, near the view only; the reply lands from 8px where the dots were; an answered question keeps your pick a beat, then lifts 10px and goes, and only then does the rest move and the next come in; the page changing shape (a question opening, the last one answered) glides the talk and the pane across; your scroll wheel stops all of it; Reduce motion crossfades | `talkMotion.ts` (what moves), `useTalkMotion.ts`, `TalkBody` in `TalkParts.tsx` |
 | Status | color moves on micro; done drops and bounces once; waiting wiggles once; working loops; never in the first second or for more than 3 at once | `StatusDot.tsx` |
 | Counts | the rail badge rolls its digits, up or down by sign; the status bar crossfades (one event, one motion) | `RollingNumber.tsx` |
 | Window behind | the rail's and title bands' text colors step 20% toward the night (`--text-dim` and kin): words and glyphs dim; pills, plates and badges keep their colors | `windowFocus.ts` |

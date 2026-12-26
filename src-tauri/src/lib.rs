@@ -21,6 +21,7 @@ mod codex_models;
 mod control;
 mod convo_search;
 mod daemon;
+mod daemon_env;
 mod decisions_away;
 mod dock;
 mod drafting;
@@ -214,6 +215,10 @@ pub fn run() {
     // And threads on this machine working together (team/).
     if args.first().map(String::as_str) == Some(team::TEAM) {
         std::process::exit(team::run_cli(&args[1..]));
+    }
+    // The assistant moving the app you wrote from (assistant/drive/).
+    if args.first().map(String::as_str) == Some(assistant::drive::cli::APP) {
+        std::process::exit(assistant::drive::cli::run(&args[1..]));
     }
     let builder = tauri::Builder::default();
     // After an update's relaunch made behind another app, the app starts

@@ -6,6 +6,7 @@
 // machines' order. Pure, so its tests run under Node; the phone's Projects
 // tab (S75) and New task's "Run on" (S70) list these.
 import type { Project } from "./types";
+import { isChats } from "./chats.ts";
 import { rank } from "./priority.ts";
 
 /** What's known about where a project was cloned from: the origin's URL as
@@ -114,12 +115,13 @@ const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensiti
 /** Every paired machine's projects, one entry per project however many
  *  machines have it: by priority (the most urgent any of its machines gives
  *  it), then where it is on the first machine that has it (the machines in
- *  their order, each in its own order), then by name. */
+ *  their order, each in its own order), then by name. The chats' folder
+ *  (chats.ts) isn't one. */
 export function groupProjects(machines: Machine[], origins: Record<string, Origin>): ProjectGroup[] {
   type Ranked = ProjectGroup & { prio: number; at: [number, number] };
   const groups = new Map<string, Ranked>();
   machines.forEach((m, mi) => {
-    const projects = Object.values(m.world.projects).sort((a, b) => a.sort_order - b.sort_order || byName(a.name, b.name));
+    const projects = Object.values(m.world.projects).filter((p) => !isChats(p)).sort((a, b) => a.sort_order - b.sort_order || byName(a.name, b.name));
     projects.forEach((p, i) => {
       const origin = origins[originKey(m.hostId, p.id)];
       const { key, detail } = identity(m.hostId, p.id, p.repo_path, origin);

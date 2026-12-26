@@ -4,7 +4,8 @@
 //! the threads are archived and nothing writes there any more.
 
 use super::checks::At;
-use super::reply::{open_question, unanswered};
+use super::named::Tie;
+use super::reply::{open_question, open_question_elsewhere, unanswered, unanswered_elsewhere};
 use super::rules::{self, Match, Rule, Thread, Tree, DAY_MS};
 use super::store::{self, Gone, Hold, Kept, Pending, Removed, Script, Store};
 use super::word::Word;
@@ -113,18 +114,20 @@ async fn wanted<M: Machine>(
 
 /// The thread elsewhere that may come back to a worktree made outside the
 /// project's own folder, and why: something ties it there, and it isn't done
-/// with itself.
+/// with itself. `by` is how its last reply is held against that, and
+/// `by_log` when nothing but its log ties it there.
 async fn used_by<M: Machine>(
     m: &M,
     tree: &Tree,
     holds: &[Hold],
     landed: &Landed,
     now: i64,
-    by: Judge,
+    (by, by_log): (Judge, Judge),
 ) -> Result<Option<String>, String> {
     for user in m.named_by(tree).await? {
         let mut at = user.busy(holds, now);
         if at.is_none() {
+            let by = if user.tie == Tie::Named { by_log } else { by };
             let wants = wanted(m, &user.home, &user.thread, landed, by).await;
             at = wants.map(|why| format!("it {why}"));
         }
@@ -206,13 +209,15 @@ async fn judge<M: Machine>(m: &M, tree: &Tree, s: &Store, now: i64) -> Result<Fo
     }
     let prs = landed.clone().unwrap_or_default();
     if tree.outside {
-        let who = used_by(m, tree, &holds, &prs, now, open_question).await;
+        let by: (Judge, Judge) = (open_question, open_question_elsewhere);
+        let who = used_by(m, tree, &holds, &prs, now, by).await;
         if let Some(who) = who.map_err(unsure)? {
             return Err(format!("{who} may be using it").into());
         }
     } else if old {
         // One a thread elsewhere made with git: nebula has no thread in it.
-        let who = used_by(m, tree, &holds, &prs, now, unanswered).await;
+        let by: (Judge, Judge) = (unanswered, unanswered_elsewhere);
+        let who = used_by(m, tree, &holds, &prs, now, by).await;
         if let Some(who) = who.map_err(unsure)? {
             if landed.is_none() {
                 return Err(format!("{who} may be using it").into());

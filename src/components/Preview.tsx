@@ -374,7 +374,7 @@ function MarkdownView({
   const wrap = useRef<HTMLDivElement>(null);
   const lit = useRef<Element | null>(null);
   const comments = useAppState().comments[path];
-  const [pins, setPins] = useState<{ n: number; top: number; left: number; sent: boolean }[]>([]);
+  const [pins, setPins] = useState<{ n: number; top: number; left: number }[]>([]);
   const html = text === null ? "" : renderMarkdown(text, path, machine);
 
   // Pins sit in the margin, at the top left of what each comment is on.
@@ -387,7 +387,7 @@ function MarkdownView({
           const el = findBlock(doc.current!, c.target);
           if (!el) return [];
           const r = el.getBoundingClientRect();
-          return [{ n: i + 1, top: r.top - base.top + 2, left: Math.max(4, r.left - base.left - 28), sent: c.sent }];
+          return [{ n: i + 1, top: r.top - base.top + 2, left: Math.max(4, r.left - base.left - 28) }];
         }),
       );
     };
@@ -455,7 +455,7 @@ function MarkdownView({
       }}
       />
       {pins.map((p) => (
-        <span key={p.n} className={`md-pin${p.sent ? " is-sent" : ""}`} style={{ top: p.top, left: p.left }}>
+        <span key={p.n} className="md-pin" style={{ top: p.top, left: p.left }}>
           {p.n}
         </span>
       ))}

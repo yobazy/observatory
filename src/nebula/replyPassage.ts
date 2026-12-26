@@ -1,6 +1,7 @@
 // A passage of a reply said something about, and the thread's turns for the
 // outline beside it. Pure, as replycard.ts is.
 import { withoutAdded } from "./addedLines.ts";
+import { yourWords } from "./leadDesk.ts";
 import { onlyAnswers, readCard, replyQuote, type Tone } from "./replycard.ts";
 
 /** What "Reply about this" sends: the passage you selected in a reply,
@@ -30,15 +31,16 @@ export function turnsOf(entries: { n: number; kind: string; text: string }[]): {
   return out;
 }
 
-/** What a thread stopped on to ask in its terminal: what you asked, and
- *  the last thing it said before the prompt came up. */
+/** What a thread stopped on to ask in its terminal: what you asked (not what
+ *  Observatory told a lead in between), and the last thing it said before
+ *  the prompt came up. */
 export function promptContext(entries: { n: number; kind: string; text: string }[]): { asked: string; said: string } {
-  const asked = [...entries].reverse().find((e) => e.kind === "you" && !onlyAnswers(e.text));
+  const asked = [...entries].reverse().find((e) => e.kind === "you" && !onlyAnswers(e.text) && yourWords(e.text));
   // Only what it said since you last spoke: the card you just answered
   // isn't where it stands now.
   const lastYou = [...entries].reverse().find((e) => e.kind === "you")?.n ?? -1;
   const said = [...entries].reverse().find((e) => e.kind === "claude" && e.n > lastYou);
-  return { asked: withoutAdded(asked?.text ?? ""), said: said?.text ?? "" };
+  return { asked: withoutAdded(yourWords(asked?.text ?? "")), said: said?.text ?? "" };
 }
 
 /** Each reply's answer: your next message after it, by the reply's number. */

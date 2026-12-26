@@ -141,9 +141,11 @@ export function promptAnswered(a: Agent) {
     const overrides = { ...s.overrides };
     delete overrides[a.id];
     const asks = { ...s.asks };
+    // One nebula has finished: no news would come to end a "working".
+    const status = asks[a.id] ?? "running";
     delete asks[a.id];
     const agent = s.agents[a.id];
-    return { live, overrides, asks, agents: agent ? { ...s.agents, [a.id]: { ...agent, status: "running" } } : s.agents };
+    return { live, overrides, asks, agents: agent ? { ...s.agents, [a.id]: { ...agent, status } } : s.agents };
   });
 }
 
@@ -184,8 +186,15 @@ function holds(a: Agent): Agent {
     if (w?.since !== a.status_changed_at) waits.set(a.id, (w = { since: a.status_changed_at, seen: false }));
     if (!w.seen) a = { ...a, status: "running" };
   } else waits.delete(a.id);
-  if (getState().asks[a.id]) {
-    if (a.alive && (a.status === "running" || a.status === "needs_feedback")) return { ...a, status: "needs_feedback" };
+  const ask = getState().asks[a.id];
+  if (ask) {
+    // Finished while it asked is a turn over; asking though nebula already had
+    // it finished, more of the same says nothing.
+    const has = a.status === "finished" && ask === "finished" ? "finished" : a.status === "running" || a.status === "needs_feedback" ? "running" : null;
+    if (a.alive && has) {
+      if (has !== ask) setState((s) => ({ asks: { ...s.asks, [a.id]: has } }));
+      return { ...a, status: "needs_feedback" };
+    }
     setState((s) => {
       const asks = { ...s.asks };
       delete asks[a.id];

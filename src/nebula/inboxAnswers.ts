@@ -3,8 +3,9 @@
 // would send. The queue beside the card reads it too.
 
 import { withoutFences } from "./replyBlocks.ts";
-import { DECLINE, ENDS_MARKED, MARKED, answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
+import { ENDS_MARKED, MARKED, answerText, suggested, typedAnswers, type Ask, type Card } from "./replycard.ts";
 import { optionText } from "./askOptions.ts";
+import { turnedDown, turnedDownWords } from "./turnDown.ts";
 import { askHash, seenOf, stalePicks, type Seen } from "./askVersions.ts";
 
 /** Your answer to one card so far. */
@@ -67,7 +68,7 @@ export function dropStale(a: Answer, stale: number[]): Answer {
 /** dropStale, with what you wrote as an answer kept: it moves to the box, as
  *  words for an earlier question. Only the picks go. */
 export function keepWritten(a: Answer, stale: number[]): Answer {
-  const words = stale.map((n) => a.picks[n]?.trim() ?? "").filter((t) => t && t !== DECLINE && !/^[A-Z]$/.test(t));
+  const words = stale.map((n) => a.picks[n]?.trim() ?? "").map((t) => turnedDown(t) ?? t).filter((t) => t && !/^[A-Z]$/.test(t));
   const left = dropStale(a, stale);
   if (!words.length) return left;
   return { ...left, draft: [a.draft.trim(), ...words].filter(Boolean).join("\n"), wrote: { on: "earlier", question: "" } };
@@ -198,6 +199,8 @@ export function pickedWords(card: Pick<Card, "asks"> | null, a: Pick<Answer, "pi
     .filter(([, l]) => l.trim())
     .sort(([x], [y]) => Number(x) - Number(y))
     .map(([n, l]) => {
+      const change = turnedDown(l);
+      if (change !== null) return turnedDownWords(change);
       const opt = card?.asks.find((q) => q.n === Number(n))?.options.find((o) => o.letter === l);
       return opt ? plain(opt.label) || l : /^[A-Z]$/.test(l) ? `${n}${l}` : plain(l);
     });

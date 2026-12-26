@@ -25,6 +25,7 @@ import { startRepoIds } from "./nebula/repoIds";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
+import { useListHidden } from "./components/useListHidden";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
@@ -61,6 +62,7 @@ import { useMainSyncWatch } from "./nebula/mainSyncRunner";
 import { useSchedulesWatch } from "./nebula/schedulesLoad";
 import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
 import { useTellAssistant } from "./nebula/assistantNote";
+import { useAppMove } from "./nebula/appMove";
 import { useQuickEntryBridge } from "./nebula/quickEntryBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
@@ -279,15 +281,8 @@ export default function App() {
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
-  const [hideProjects, setHideProjectsNow] = useHidden("projects");
+  const [hideProjects, setHideProjects] = useListHidden(app, view === "inbox" && !phone.on);
   const [hideTasks, setHideTasksNow] = useHidden("tasks");
-  const setHideProjects = useCallback(
-    (v: boolean | ((h: boolean) => boolean)) => {
-      startSlide(app.current);
-      setHideProjectsNow(v);
-    },
-    [setHideProjectsNow],
-  );
   const setHideTasks = useCallback(
     (v: boolean | ((h: boolean) => boolean)) => {
       startSlide(app.current);
@@ -352,6 +347,7 @@ export default function App() {
   // Quick entry's sends; its commands run as ⌘K's "Do:" rows do (S144).
   const quickApp = { deps: (say: typeof flash) => doDeps(paletteCtx.showMap, say), openPalette: setPalette };
   useQuickEntryBridge(quickApp);
+  useAppMove(() => quickApp.deps(flash));
 
   // The list comes back from the rail (or ⌘B); the tasks column from here.
   const reveal = [hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) }].filter(Boolean) as {

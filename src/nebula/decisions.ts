@@ -47,7 +47,7 @@ export function keepPutAway(agentId: string, entry: number) {
 }
 
 /** A thread's transcript as it reads now; null when it can't be read. */
-async function transcriptOf(agent: Agent): Promise<Transcript | null> {
+export async function transcriptOf(agent: Agent): Promise<Transcript | null> {
   // A replayed moment's thread (`scripts/drive replay`) reads as it did then.
   return (
     stoodIn(agent.id) ??

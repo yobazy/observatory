@@ -8,10 +8,13 @@ import { archiveItem } from "../nebula/itemActions";
 import { useState } from "react";
 import { getState, flash, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
+import { attempt } from "../nebula/attempt";
 import { RUNNING_LABEL, runningCommand } from "../nebula/shellruns";
 import { agentSpec, harnessLabel, relativeTime, statusLabel, usualHarness } from "../nebula/status";
 import { enqueue, isIdle } from "../nebula/queue";
 import { addIdea } from "../nebula/ideas";
+import { isChats } from "../nebula/chats";
+import { moveThread } from "../nebula/moveThread";
 import { afterClosing } from "../nebula/recentThreads";
 import { useVerdict } from "../nebula/verdicts";
 import { useLanded } from "../nebula/prwatch";
@@ -92,11 +95,12 @@ export function ThreadBand({
     : where;
   const browsing = state.preview?.files[state.preview.active]?.kind === "web";
   const live = agent && !agent.archived;
-  const restart = () => agent && void request("RestartAgent", { id: agent.id });
+  const restart = () => agent && void attempt(request("RestartAgent", { id: agent.id }));
   const archive = () => {
     if (!agent) return;
     void archiveItem(agent);
   };
+  const move = () => agent && void attempt(moveThread(agent));
   // How much of the work its Read view shows, for this thread only (S137).
   const detail = agent && canRead ? readDetailOf(state.prefs, agent.id) : null;
   // First, the thread's own mark and its place in the list, for one opened
@@ -106,6 +110,7 @@ export function ThreadBand({
   const more: MenuItem[] = [
     ...(live ? [{ label: isActive(state, agent) ? "Clear active mark" : "Mark active", keys: "⇧⌘A", run: () => void toggleActive(agent) }] : []),
     ...(live && project && !phone ? [{ label: "Show in the list", run: () => showInList(project.id, agent.id) }] : []),
+    ...(live && project && !lead ? [{ label: "Move to project…", run: move }] : []),
     ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), separated: !!live, run: () => setNoting(true) }] : []),
     ...(agent && detail
       ? READ_DETAILS.map((d, i) => ({
@@ -254,13 +259,18 @@ export function ThreadBand({
             >
               {isIdle(agent) ? "Follow up" : "Queue next"}
             </button>
+            {isChats(project) && (
+              <button className="btn btn-sm band-wide" onClick={move} title="Carry this chat on in one of your projects, with what was said">
+                Move to project…
+              </button>
+            )}
             <button className="btn btn-sm btn-rare band-wide" onClick={archive}>
               Archive
             </button>
           </>
         )}
         {agent?.archived && (
-          <button className="btn btn-sm" onClick={() => request("UnarchiveAgent", { id: agent.id })}>
+          <button className="btn btn-sm" onClick={() => void attempt(request("UnarchiveAgent", { id: agent.id }))}>
             Restore
           </button>
         )}
@@ -268,7 +278,7 @@ export function ThreadBand({
           <button
             className="btn btn-sm"
             onClick={() => {
-              void request("CloseTerminal", { id: tab.id });
+              void attempt(request("CloseTerminal", { id: tab.id }));
               setState(afterClosing);
             }}
           >

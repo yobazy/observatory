@@ -1,14 +1,18 @@
 // An app's errors jumped (S180): one card an alert at the top of Tasks, where
 // its notification opens. Start a fix opens New task filled in, when the
-// machine has Observatory's own project; × puts it away on every device. Read
+// machine has Observatory's own project; once a thread is on it, that thread
+// and how it's doing instead. × puts it away on every device. Read
 // from the machine the metrics go to when Tasks comes to the front.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { alertLine, alertTitle, fixTask, readAlerts, type ErrorAlert } from "@shared/nebula/errorAlerts";
+import { alertLine, alertTitle, fixOf, fixOver, fixTask, readAlerts, type ErrorAlert } from "@shared/nebula/errorAlerts";
 import { isObservatory } from "@shared/nebula/lead";
 import { isOnline } from "@shared/hub/fleet";
 import { conn } from "@/nebula/conns";
+import { useMachines } from "@/nebula/fleet";
+import { statusWord } from "@/nebula/home";
+import { threadHref } from "@/nebula/routes";
 import { useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { metricsHost } from "@/metrics/phone";
@@ -60,20 +64,50 @@ export function ErrorAlertCards({ on }: { on: boolean }) {
             </Pressable>
           </View>
           <Text style={styles.line}>{alertLine(a)}</Text>
-          {project ? (
-            <Pressable
-              onPress={() => {
-                haptic.tap();
-                router.push({ pathname: "/new", params: { task: fixTask(a), host: hostId, project } });
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.fix, pressed && { backgroundColor: C.press }]}
-            >
-              <Text style={styles.fixText}>Start a fix</Text>
-            </Pressable>
-          ) : null}
+          <Fix
+            alert={a}
+            onStart={
+              project
+                ? () => {
+                    haptic.tap();
+                    router.push({ pathname: "/new", params: { task: fixTask(a), host: hostId, project } });
+                  }
+                : undefined
+            }
+          />
         </View>
       ))}
+    </>
+  );
+}
+
+/** Start a fix, or the thread on it, on whichever machine, and how it's doing. */
+function Fix({ alert, onStart }: { alert: ErrorAlert; onStart?: () => void }) {
+  const machines = useMachines();
+  const found = useMemo(() => {
+    const host = new Map(machines.flatMap((m) => Object.values(m.world.agents).map((t) => [t, m.hostId] as const)));
+    const thread = fixOf(alert, host.keys());
+    return thread && { thread, hostId: host.get(thread)! };
+  }, [alert, machines]);
+  const link = (label: string, onPress: () => void) => (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.fix, pressed && { backgroundColor: C.press }]}>
+      <Text style={styles.fixText}>{label}</Text>
+    </Pressable>
+  );
+  if (!found) return onStart ? link("Start a fix", onStart) : null;
+  const { thread, hostId } = found;
+  return (
+    <>
+      <Text style={styles.line} numberOfLines={2}>
+        <Text style={{ color: C.text }}>{thread.name}</Text> · {thread.archived ? "Done" : statusWord(thread.status)}
+      </Text>
+      <View style={styles.acts}>
+        {link("Open fix", () => {
+          haptic.tap();
+          router.push(threadHref(hostId, thread.id));
+        })}
+        {onStart && fixOver(thread) ? link("Start another", onStart) : null}
+      </View>
     </>
   );
 }
@@ -85,6 +119,7 @@ const styles = StyleSheet.create({
   close: { minWidth: TAP, minHeight: TAP, alignItems: "flex-end", justifyContent: "center", marginVertical: -10 },
   closeText: { color: C.faint, fontSize: 22 },
   line: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  acts: { flexDirection: "row", gap: 20 },
   fix: { minHeight: TAP, justifyContent: "center", borderRadius: R.row },
   fixText: { color: C.accent, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
 });

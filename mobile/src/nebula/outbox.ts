@@ -38,6 +38,7 @@ import type { Agent } from "@shared/nebula/types";
 import { heldAtPrompt, type Entry } from "@shared/nebula/transcript";
 import { BOOTING_MS } from "@shared/nebula/queuegate";
 import { promptKeys } from "@shared/nebula/typed";
+import { tellSaid } from "./appSaid";
 import { conn } from "./conns";
 import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
@@ -825,6 +826,14 @@ async function run(id: string, token: number) {
       }
       it = patch(id, { step: "type" })!;
       if (!upNow(hostId)) return void patch(id, { step: "offline" });
+      // Yours to the assistant: its serve hears so before it reads it (S175).
+      const telling = tellSaid(hostId, agentId, it.text, it.at);
+      if (telling) {
+        await telling;
+        if (!mine()) return;
+        // Or it stopped to ask meanwhile, and these words would go into that.
+        if (liveAgent(hostId, agentId)?.status === "needs_feedback") return void patch(id, { step: "prompt" });
+      }
       typedAt.set(key, timing.now());
       try {
         await within(KEY_MS, c.sendInput(session, promptKeys(liveAgent(hostId, agentId)?.kind, it.text)));

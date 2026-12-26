@@ -13,6 +13,7 @@ import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
 import { NoRunCommand, runTerminal, startRun, stopRun } from "../nebula/runs";
 import { flash, flashSetting, getState, setState } from "../nebula/store";
+import { attempt } from "../nebula/attempt";
 import { archiveItem, busyIn, wholeOf, wholeOfAll } from "../nebula/itemActions";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
@@ -50,15 +51,6 @@ type Dialog =
   | { kind: "note"; worktree: Worktree };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** Do `what`, and say so in the notice line if it fails. */
-async function attempt(what: Promise<unknown>) {
-  try {
-    await what;
-  } catch (e) {
-    flash(errText(e));
-  }
-}
 
 const tasks = (n: number) => `${n} ${n === 1 ? "task" : "tasks"}`;
 

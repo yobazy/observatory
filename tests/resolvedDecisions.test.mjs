@@ -78,7 +78,7 @@ test('an earlier decision answered from the tray over the box says what it asked
   assert.deepEqual(answer.back, { 2: { 1: 'B' } });
   const r = resolvedOf(inRead, answer, NOW);
   assert.deepEqual([r.question, r.said], ['Which accent?', 'green']);
-  assert.equal(resolvedOf(inRead, readerAnswer(card, {}, `About your reply that starts "${earlier[0].quote}": 1: decline`, earlier), NOW).said, 'decline');
+  assert.equal(resolvedOf(inRead, readerAnswer(card, {}, `About your reply that starts "${earlier[0].quote}": 1: decline`, earlier), NOW).said, 'None of these');
 });
 
 test('a Read view message that picks nothing is not a decision answered', () => {
