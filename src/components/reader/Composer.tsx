@@ -8,6 +8,7 @@
 // ↑ in an empty box brings back what you sent before (promptHistory.ts).
 // Esc shuts a picker, then a pasted text's preview, then drops what you
 // quoted, pointed at or tapped, and only then stops the turn, as ⌃C does.
+import { ReplyContext } from "./ReplyContext";
 import type { Along } from "../blocks/useAlong";
 import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { withoutToken } from "../../nebula/drafts";
@@ -207,14 +208,7 @@ export function Composer(p: {
       ) : (
         <>
           {p.pointed && (
-            <span className="rd-picked rd-pointed" title={p.pointed.shot ?? "No screenshot"}>
-              <span className="rd-quote">
-                {p.pointed.passage ? "On" : "About"} “{p.pointed.quote}”
-              </span>
-              <button className="link-btn" onClick={p.unpoint} aria-label="Stop pointing at that reply">
-                ×
-              </button>
-            </span>
+            <ReplyContext key={p.pointed.entry} pointed={p.pointed} remove={p.unpoint} resume={() => box.current?.focus({ preventScroll: true })} />
           )}
           {p.tappedText && (
             <span className="rd-picked" title={p.tappedText}>
