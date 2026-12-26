@@ -740,6 +740,7 @@ search, ⌘K and the phone.
 - **Dispatch** (`⇧⌘N`): paste a to-do list, and one headless call to your agent CLI routes each
   item to a project. Edit the plan, then dispatch it a few tasks at a time, and follow them on one
   board. Save an item for later in Ideas or tick **Stop for my OK on its plan**.
+  Tasks that couldn't start are listed under the box with why, to **Retry** or dismiss.
   On the board, approve the plan, redirect the task or cancel it.
 - **Dispatch board** tracks the queue and work in progress. Set a session limit and choose
   isolated worktrees or a shared checkout per project. Route personal items to yourself or
