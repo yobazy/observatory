@@ -22,11 +22,11 @@ const {
   withMode,
   handOffPlan,
   loadRoutedPlan,
-  previewReply,
   CONFIDENCE_THRESHOLD,
   cardlessProjects,
   MAX_PROJECTS,
 } = await import('../src/nebula/router.ts');
+const { previewReply } = await import('../src/nebula/mockRouter.ts');
 
 const items = [
   { id: 'i1', text: 'go to the gym', context: [] },
@@ -310,6 +310,13 @@ test('a confirmed plan is handed off and read back, nothing launched', () => {
   assert.ok(r.ok, r.error);
   handOffPlan(r.plan);
   assert.deepEqual(loadRoutedPlan().tasks.map((t) => t.text), r.plan.tasks.map((t) => t.text));
+});
+
+test('the preview sorts a list that names its projects, and leaves you the rest', () => {
+  const named = ['Alpha shop', 'beta-site'].map((name, n) => ({ ...cards[0], projectId: `n${n}`, name }));
+  const list = ['fix the badge in alpha shop', 'dark mode for the beta site', 'book the dentist'].map((text, n) => ({ id: `i${n}`, text, context: [] }));
+  const { tasks } = JSON.parse(previewReply(list, named, []).replace(/```(json)?/g, ''));
+  assert.deepEqual(tasks.map((t) => t.projectId ?? t.target), ['n0', 'n1', 'you']);
 });
 
 test("the preview's made-up reply parses, and its error case doesn't", () => {

@@ -69,6 +69,9 @@ export function previewUrl(path: string, rev = 0, pick = false, machine?: string
  *  by its name and labeled with it. */
 function demoPicture(path: string): string {
   const name = baseName(path);
+  // The film brings its own (scripts/demo/pictures.mjs).
+  const own = (window as { demoPictures?: Record<string, string> }).demoPictures?.[name];
+  if (own) return own;
   // Real ones, when a script serves them (localStorage["mock.pictures"], a base address).
   const real = localStorage.getItem("mock.pictures");
   if (real) return real + name;

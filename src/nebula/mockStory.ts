@@ -1,16 +1,19 @@
-// The browser preview's story, for the demo video and the README's pictures
-// (scripts/showcase): a thread stops with a question, you answer it, it goes
+// The browser preview's story, for the README's film (scripts/demo) and the
+// release cover (scripts/screenshots.mjs): a thread stops with a question, you answer it, it goes
 // back to work, its PR's checks pass and you merge it. On with
 // `localStorage["mock.scene"]="story"`; the recorder starts the question with
 // a "story:ask" event, so it isn't asked before the recording is ready.
 // "story-decisions" has two finished threads ask something too, for the
-// Decisions page's picture.
+// Decisions page's picture. In "story-film" those two are still working, and
+// "story:ask" with a thread's id as its detail has that one stop.
 // Nothing here runs in the app.
 import { getState, setState } from "./store";
 import type { Agent, AgentStatus, Project, SessionRef, Worktree } from "./types";
 import type { Entry, TStep, Transcript } from "./transcript";
 import type { GitStatus } from "./git";
 import { reloadBatches } from "./batch";
+import { draftCard, saveCard } from "./cards";
+import { film, filmAsks, filmFirst, filmHead, filmName, filmPr, filmRead, filmSent } from "./mockFilm";
 
 const HOME = "/Users/dev/code";
 const THREAD = "story";
@@ -21,6 +24,9 @@ const t0 = Date.now();
 
 const scene = (): string | null => (typeof localStorage === "undefined" ? null : localStorage.getItem("mock.scene"));
 export const storyOn = (): boolean => scene()?.startsWith("story") ?? false;
+const filming = scene() === "story-film";
+/** The film's threads that have stopped with a question. */
+const stopped = new Set<string>();
 
 /** When each part shows, in ms after your answer. Quicker than the Read
  *  view's 2.5s poll, which shows a few at a time: nobody wants to watch it. */
@@ -123,9 +129,17 @@ const THREADS: Agent[] = [
   thread("a1", "s0", "Search Synonyms", "running", 2, "why does search ignore synonyms like tee and t-shirt?"),
   thread(THREAD, TREE, "Cart Sync Retries", "running", 6, "cart sync drops items when the API times out. make it retry, and open a PR"),
   thread("a4", "s2", "Invoice Webhooks", "running", 4, "handle invoice.paid webhooks idempotently", { kind: "codex", model: "gpt-5.5" }),
-  thread("a7", "s3", "Lighthouse Fixes", "finished", 60 * 5, "get lighthouse perf above 95"),
-  thread("menu", "s4", "Orders Command Menu", "finished", 60 * 3, "add a cmd+k menu for orders"),
+  thread("a7", "s3", "Lighthouse Fixes", filming ? "running" : "finished", filming ? 11 : 60 * 5, "get lighthouse perf above 95"),
+  thread("menu", "s4", "Orders Command Menu", filming ? "running" : "finished", filming ? 8 : 60 * 3, "add a cmd+k menu for orders"),
 ];
+
+/** The film's scene, when it's about a thread of its own (mockFilm.ts). */
+const shown = filming ? film(tree, thread) : null;
+if (shown) {
+  const gone = <T extends { id: string }>(x: T) => !shown.instead.includes(x.id);
+  TREES.splice(0, TREES.length, ...TREES.filter(gone), ...shown.trees);
+  THREADS.splice(0, THREADS.length, ...shown.threads, ...THREADS.filter(gone));
+}
 
 const DIFF = `- await this.send(update);
 + for (const wait of [1, 2, 4, 8, 16]) {
@@ -146,8 +160,16 @@ const REPLY = `**Failed cart syncs now retry five times, then tell the shopper.*
 
 It waits 1, 2, 4, 8 and 16 seconds between tries. If the last one fails, the items stay in the cart and the page says it isn't saved.`;
 
-/** What the finished threads ask, in the "story-decisions" scene. */
+/** What the finished threads ask, in the "story-decisions" scene; the film has a Codex one ask too. */
 const ASKS: Record<string, string> = {
+  a4: `**Each invoice.paid event is handled once now.**
+
+✅ Tests pass · ✅ Pushed
+
+**Needs you**
+1. How long should it remember an event?  A 30 days: as long as Stripe can resend it · B Always: the table keeps growing
+
+I'd pick **1A**.`,
   a7: `**Lighthouse scores the home page 97, up from 81.**
 
 ✅ Build passes · 🟠 Not committed
@@ -165,6 +187,13 @@ I'd pick **1A, 2A**.`,
 1. Should it search archived orders too?  A Yes: results take about 200 ms longer · B No: only open orders show
 
 I'd pick **1B**.`,
+};
+
+/** What they say in the film while they're still at it. */
+const WORKING: Record<string, string> = {
+  a4: "Stripe can send the same event twice, so I'll record each event id before handling it.",
+  a7: "The images are fetched again on every visit. I'll let the browser cache them for a year.",
+  menu: "I'll cache the last 50 orders, so the menu opens at once.",
 };
 
 /** The other threads' conversations: what was asked, and how far it's got. */
@@ -188,13 +217,25 @@ function other(id: string): Transcript | null {
       entry(2, "steps", "", [step("Edit", `${root}/src/webhooks/seen.ts`), step("Bash", "npm test -- webhooks", null)]),
     ],
   };
-  const done = (scene() === "story-decisions" && ASKS[id]) || "Done, and the tests pass.";
+  if (stopped.has(id)) delete said[id];
+  if (filming && (filmAsks(id) ?? ASKS[id]) && !stopped.has(id)) said[id] = [entry(1, "claude", WORKING[id] ?? filmFirst(asked) ?? ""), entry(2, "steps", "", [step("Bash", "npm test", null)])];
+  // The film has time for one question from each, and a new one on the phone.
+  const asks = filmAsks(id) ?? (filming ? ASKS[id]?.replace(/\n2\. .*/, "").replace("1A, 2A", "1A") : ASKS[id]);
+  const done = ((scene() === "story-decisions" || filming) && asks) || "Done, and the tests pass.";
   return { entries: [entry(0, "you", asked), ...(said[id] ?? [entry(1, "claude", done)])], dropped: 0 };
 }
+
+/** The first thing a thread started in the preview says. */
+export const storyFirst = (prompt: string): string => (filming && filmFirst(prompt)) || "I'll read the code around this first.";
+
+/** One of the story's projects, for the usage page's sample costs. */
+export const storyPath = (i: number) => (storyOn() ? PROJECTS[i % PROJECTS.length].repo_path : null);
 
 /** What the thread's log holds now. */
 export function storyRead(id: string): Transcript | null {
   if (!storyOn()) return null;
+  const played = filmRead(getState().agents[id], Date.now());
+  if (played) return played;
   if (id !== THREAD) return other(id);
   const entries: Entry[] = [];
   const add = (kind: Entry["kind"], text: string, at: number, steps: TStep[] = []) =>
@@ -224,6 +265,8 @@ export function storyRead(id: string): Transcript | null {
 
 /** Its pull request, as gh would describe it: checks running, then green. */
 export function storyPr(worktreeId: string) {
+  const played = storyOn() && filmPr(worktreeId);
+  if (played) return played;
   if (!storyOn() || worktreeId !== TREE || since() < AT.done) return null;
   const check = (name: string) =>
     since() < AT.checks ? { name, status: "IN_PROGRESS" } : { name, status: "COMPLETED", conclusion: "SUCCESS" };
@@ -247,6 +290,8 @@ export function storyPr(worktreeId: string) {
 
 /** Its checkout: edits while it works, nothing left once pushed. */
 export function storyGit(worktreeId: string, base: GitStatus): GitStatus | null {
+  const head = storyOn() && filmHead(worktreeId);
+  if (head) return { ...base, upstream: "origin/stock-badge", head, baseAhead: 1 };
   if (!storyOn() || worktreeId !== TREE) return null;
   const ms = since();
   if (ms < AT.edit) return { ...base, upstream: null };
@@ -268,12 +313,14 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
     worktrees: by(TREES),
     agents: by(THREADS),
     selectedProject: "p0",
-    selectedSession: { Agent: "a1" },
+    selectedSession: { Agent: shown?.open ?? "a1" },
   }));
   const session: SessionRef = { Agent: THREAD };
   const draw = () => handlers.get(`a:${THREAD}`)?.({ session, replay: true, seq: 0, data: "" }, new TextEncoder().encode(`\x1b[2J\x1b[H${screen()}`));
+  const move = (id: string, status: AgentStatus) =>
+    setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents[id], status, unseen: status === "finished", status_changed_at: Date.now() } } }));
   const become = (status: AgentStatus) => {
-    setState((s) => ({ agents: { ...s.agents, [THREAD]: { ...s.agents[THREAD], status, status_changed_at: Date.now() } } }));
+    move(THREAD, status);
     draw();
   };
   const look = async () => {
@@ -281,10 +328,18 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
     if (getState().prs[TREE]?.kind !== "found" || since() < AT.checks + 1_000) void refreshPrs([TREE]);
     void refreshGit([TREE]);
   };
-  window.addEventListener("story:ask", () => {
+  // The films' Dispatch knows what each project is.
+  if (filming) for (const p of PROJECTS) saveCard(p.id, draftCard({ files: [], isGitRepo: true }));
+  window.addEventListener("story:ask", (e) => {
+    const id = (e as CustomEvent<string | null>).detail;
+    if (id) {
+      stopped.add(id);
+      return move(id, "finished");
+    }
     asked = true;
     become("needs_feedback");
   });
+  let typed = "";
   return ((variant, body) => {
     const mine = (body?.session as { Agent?: string } | undefined)?.Agent === THREAD;
     if (mine && variant === "TailOutput") {
@@ -305,6 +360,23 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
       }
       return null;
     }
-    return send(variant, body);
+    const to = (body?.session as { Agent?: string } | undefined)?.Agent;
+    if (shown?.turn && variant === "SendInput" && to === shown.open) {
+      const said = String(body!.data).replace(/\x1b\[20[01]~/g, "").replace(/\r$/, "");
+      if (said) typed += said;
+      if (!String(body!.data).endsWith("\r")) return null;
+      filmSent(typed);
+      move(to, "running");
+      for (const ms of shown.looks) setTimeout(() => void import("./prs").then((m) => m.refreshPrs(shown.trees.map((t) => t.id))), ms);
+      setTimeout(() => move(to, "finished"), shown.turn);
+      return null;
+    }
+    if (filming && variant === "SendInput" && to && stopped.has(to)) {
+      if (String(body!.data).includes("\r")) move(to, "running");
+      return null;
+    }
+    // A new thread names itself, as agents do.
+    const called = filming && variant === "CreateAgent" ? filmName(String(body?.starting_prompt ?? "")) : null;
+    return send(variant, called ? { ...body, name: called } : body);
   }) as S;
 }

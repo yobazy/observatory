@@ -143,23 +143,28 @@ one, `run <command>` makes a Bash call through the hooks, which is how its start
 `npm run dev` on its own serves a browser preview with demo data and a canned terminal. It's
 handy for styling, and needs no daemon.
 
-## The README's pictures and the demo
+## The README's film and pictures
 
 Both come from the browser preview and its made-up data, so no real session is ever in shot. They
 need ffmpeg, and Playwright's Chromium (`npx playwright install chromium`), on a Mac or Linux.
 
 ```sh
-node scripts/screenshots.mjs stills    # docs/screenshots and docs/release/cover.jpg
-node scripts/demo/make.mjs             # docs/demo.mp4, and docs/demo.webp for the README
-node scripts/demo/make.mjs render      # render the last recording again, after changing index.html
+node scripts/screenshots.mjs             # docs/screenshots and docs/release/cover.jpg
+node scripts/demo/film.mjs try review    # play one scene quickly: a sheet of stills to look over
+node scripts/demo/film.mjs all           # the whole film in 4K, then docs/film (about 80 minutes)
+DRAFT=1 node scripts/demo/film.mjs all   # the same at 1080p, in a third of the time; docs/film is left alone
 ```
 
-`src/nebula/mockStory.ts` is the demo's story: what each thread says and when. To watch it in
-`npm run dev`, set `localStorage["mock.scene"] = "story"`, reload, and run
-`dispatchEvent(new Event("story:ask"))` in the console. `scripts/demo/make.mjs` clicks through it
-and logs the cursor, the camera and the captions, and `scripts/demo/index.html` draws those over
-the recording. [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0) renders that
-page to video. It's pinned in `scripts/demo/package.json`, apart from the app's dependencies.
+- `scripts/demo/scenes.mjs` is the script: what each scene clicks, says and looks at, and the order
+  they go in. `src/nebula/mockStory.ts` and `mockFilm.ts` are what the threads in them do, and
+  `pictures.mjs` draws the mockups they show.
+- `film.mjs shoot` plays a scene on a stopped clock and takes every frame at full size, four browsers
+  at a time, so it's smooth however slowly the page draws. `film.mjs cut` draws the window, the camera,
+  the pointer and the caption over those frames (`film.html`). `film.mjs join` puts the scenes together
+  over the music.
+- `music.mjs` makes the music and the clicks from nothing, so there's no licence to keep track of.
+- Frames go in `$FILM_DIR` (`scripts/demo/take` unless you set it). A 4K scene needs about 5 GB while
+  it's being made.
 
 ## Building in several worktrees
 
@@ -309,10 +314,32 @@ one, which a PR may have gone without ([testing.md](testing.md#what-ci-runs)).
 
 Each release page leads with a download button, `docs/release/cover.jpg`, and
 `docs/release/whats-new.md`, which is rewritten for every release (the script won't build while
-it's unchanged since the last tag). Before each release, run `node scripts/screenshots.mjs` so
-the cover, the README's screenshots and its demo show the app as it ships, then look at them. The commit
-subjects since the previous tag (version bumps left out) go underneath, and into `latest.json`,
-where **What's new** reads them.
+it's unchanged since the last tag). The commit subjects since the previous tag (version bumps left
+out) go underneath, and into `latest.json`, where **What's new** reads them.
+
+### The film and README, every release
+
+The README's film and pictures should show the app as it ships, and get a little better each time.
+Before each release:
+
+1. Read [docs/release/film-notes.md](release/film-notes.md): what earlier rounds taught, and what was
+   left for this one.
+2. Merge main. Run `node scripts/screenshots.mjs`, then `film.mjs try` on each scene but `end`, a
+   still card, and look at the sheets. A scene that can't find what it clicks, or doesn't end as it
+   should, stops and says so: fix it. If this release has something better to show than the weakest
+   scene, swap it in. The film stays at about a minute.
+3. Run `DRAFT=1 node scripts/demo/film.mjs all`. Give the draft and the README to a fresh, read-only
+   subagent that hasn't seen the notes or an earlier verdict, with the brief in film-notes.md.
+4. Fix what it found, or write down why not. While there's something it would hold the release for,
+   fix that and ask a different fresh subagent. Stop after three rounds and leave the rest for next
+   time.
+5. Run `node scripts/demo/film.mjs all` for the 4K film and the README's clips. GitHub plays a video
+   in a README only once it's attached: open the PR with `gh pr edit <number> --attach
+   docs/film/film.mp4` (`gh` 2.108 has `--attach`, 2.45 doesn't; 10 MB at most on a free plan) and
+   put the link it makes on a line of its own in the README.
+6. Add this release to film-notes.md: the scores, what changed, what's left, and one change to these
+   steps or the brief that would have caught something sooner.
+7. Merge it once the release is out: the README's download is the last published one.
 
 Each release also carries `Observatory.app.tar.gz`, signed with the updater key, and `latest.json`,
 which installed copies check (`plugins.updater` in `tauri.conf.json`). The key is

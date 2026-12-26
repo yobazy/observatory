@@ -19,7 +19,7 @@ import { longThread } from "./mockThread";
 import { mockTyped, withArrival } from "./mockArrival";
 import { withMockReview } from "./mockReview";
 import { mockGitStatus } from "./mockGit";
-import { storyOn, storyRead } from "./mockStory";
+import { storyOn, storyPath, storyRead, storyFirst } from "./mockStory";
 import { INBOX_AGENTS, inboxTurn, seedInboxFlags } from "./mockInbox";
 
 const now = Date.now();
@@ -398,12 +398,11 @@ function screenFor(session: SessionRef): string {
   const prompt = agent.recent_prompts[agent.recent_prompts.length - 1]?.text ?? "";
   const box = [
     c(111, "╭──────────────────────────────────────────────╮"),
-    `${c(111, "│")} ${bold("✻ Claude Code")}                                 ${c(111, "│")}`,
+    `${c(111, "│")} ${bold(agent.kind === "codex" ? ">_ OpenAI Codex" : "✻ Claude Code  ")}                               ${c(111, "│")}`,
     `${c(111, "│")}   cwd: ${cwd.padEnd(38).slice(0, 38)} ${c(111, "│")}`,
     c(111, "╰──────────────────────────────────────────────╯"),
     "",
   ];
-  const topic = prompt.split(" ").slice(0, 4).join(" ");
   const body =
     agent.status === "needs_feedback"
       ? [
@@ -423,7 +422,7 @@ function screenFor(session: SessionRef): string {
         ]
       : agent.status === "running"
         ? [
-            `${c(215, "●")} Looking at how ${topic} fits in first.`,
+            `${c(215, "●")} ${storyFirst(prompt)}`,
             "",
             `  ${bold("Search")}(pattern: "export", path: "src")`,
             `  ${c(244, "⎿  Found 14 files")}`,
@@ -434,7 +433,7 @@ function screenFor(session: SessionRef): string {
           ]
         : agent.status === "finished"
           ? [
-              `${c(215, "●")} Done: ${topic}.`,
+              `${c(215, "●")} Done: ${prompt.split(" ").slice(0, 4).join(" ")}.`,
               "",
               `  ${c(114, "✓")} Changes made and tests pass.`,
               `  ${c(114, "✓")} Ready to commit.`,
@@ -641,16 +640,16 @@ export function startMock(handlers: Map<string, PtyHandler>) {
  *  from outside nebula, and a burst in the last couple of hours. */
 export function mockUsage(): UsageReport {
   const hourNow = Math.floor(now / 3_600_000) * 3600;
-  const cwdOf = (a: Agent) => worktrees.find((w) => w.id === a.worktree_id)?.path ?? "/tmp";
+  const cwdOf = (a: Agent, i: number) => storyPath(i) ?? worktrees.find((w) => w.id === a.worktree_id)?.path ?? "/tmp";
   const sessions: { session: string; cwd: string; model: string; source: Agent["kind"]; weight: number }[] = [
     ...agents.map((a, i) => ({
       session: `s-${a.id}`,
-      cwd: cwdOf(a),
+      cwd: cwdOf(a, i),
       source: a.kind,
       model: a.kind === "codex" ? "gpt-6-astra" : i % 3 === 0 ? "claude-fable-5-1" : "claude-opus-5-5",
       weight: [5, 9, 3, 6, 2, 7, 1, 4, 0.5, 1.5, 0.8][i] ?? 1,
     })),
-    { source: "claude", session: "0f3a9c12-outside", cwd: "/Users/dev/scratch/notes", model: "claude-haiku-4-5", weight: 1 },
+    ...(storyOn() ? [] : [{ source: "claude" as const, session: "0f3a9c12-outside", cwd: "/Users/dev/scratch/notes", model: "claude-haiku-4-5", weight: 1 }]),
   ];
   // A deterministic wobble instead of Math.random, so the preview is stable.
   const wobble = (n: number) => ((Math.sin(n * 12.9898) * 43758.5453) % 1 + 1) % 1;

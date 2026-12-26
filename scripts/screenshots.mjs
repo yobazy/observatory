@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-// Retakes the README's and docs/FEATURES.md's pictures, and the cover every
-// release page leads with, from the browser preview's made-up data (never
-// real sessions):
+// Retakes docs/FEATURES.md's pictures, and the cover every release page leads
+// with, from the browser preview's made-up data (never real sessions). The
+// README's film is scripts/demo/film.mjs.
 //
-//   node scripts/screenshots.mjs          the pictures, then the demo video
-//   node scripts/screenshots.mjs stills   just the pictures
-//   node scripts/screenshots.mjs demo     just the demo (scripts/demo/make.mjs)
+//   node scripts/screenshots.mjs
 //
 // Pictures are 2x JPEGs, through ffmpeg, so this runs on a Mac or Linux. A
 // step that can't find what it's looking for stops the run: fix the step
@@ -16,11 +14,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { button, root, run, startPreview } from "./lib/preview.mjs";
 
-const only = process.argv[2];
-if (only && only !== "stills" && only !== "demo") {
-  console.error(`unknown option: ${only} (stills or demo)`);
-  process.exit(2);
-}
 const VIEW = { width: 1280, height: 800 };
 /** The rail and sidebar's width, and the status bar's height. */
 const SIDE = 361;
@@ -102,5 +95,4 @@ async function stills() {
   }
 }
 
-if (only !== "demo") await stills();
-if (only !== "stills") run(process.execPath, ["scripts/demo/make.mjs"]);
+await stills();

@@ -3,6 +3,7 @@
 // them, and a few replies that name mockups. Nothing here runs in the app.
 import { getState, subscribe } from "./store";
 import { mockTranscript } from "./mock";
+import { storyOn } from "./mockStory";
 import type { MadeEntry } from "./madeIndex";
 import type { Agent } from "./types";
 
@@ -22,7 +23,8 @@ export function seedMade(note: (agent: Agent, entries: MadeEntry[]) => void) {
     if (!s.loaded || !Object.keys(s.agents).length) return false;
     for (const a of Object.values(s.agents)) {
       const entries: MadeEntry[] = [...(mockTranscript(s, a.id)?.entries ?? [])];
-      const more = MORE[a.id];
+      // The story's threads share a few ids with these, and made none of it.
+      const more = storyOn() ? undefined : MORE[a.id];
       // Said a minute before the thread last changed.
       if (more) entries.push({ kind: "claude", text: more, at: Math.floor(a.status_changed_at / 1000) - 60 });
       if (entries.length) note(a, entries);
