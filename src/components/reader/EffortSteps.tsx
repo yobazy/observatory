@@ -1,6 +1,6 @@
-// The model menu's efforts (StripMenus.tsx) as one slider: a stop a level,
-// weakest first, filled up to the one in use, and under them the line of the
-// level pointed at (else the one in use). Click a stop or drag to one: it's
+// The model menu's efforts (StripMenus.tsx) as one row of steps, weakest
+// first, a plate under the one in use, and beside the heading the line of the
+// level pointed at (else the one in use). Click a step or drag to one: it's
 // picked when you let go. `from` is the first row's place among all the
 // menu's rows, which the arrow keys move through.
 //
@@ -10,18 +10,17 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { OWN_EFFORT } from "../../nebula/stripMenus";
 import type { Pickable } from "./StripMenus";
 
-export function EffortSlider(p: { rows: Pickable[]; from: number; hover: number; onHover: (i: number) => void; onPick: (r: Pickable) => void }) {
-  const stops = useRef<HTMLDivElement>(null);
-  // The stop a drag is over; null when nothing is held.
+export function EffortSteps(p: { head: string | null; rows: Pickable[]; from: number; hover: number; onHover: (i: number) => void; onPick: (r: Pickable) => void }) {
+  const steps = useRef<HTMLDivElement>(null);
+  // The step a drag is over; null when nothing is held.
   const [held, setHeld] = useState<number | null>(null);
   const now = p.rows.findIndex((r) => r.current);
   const at = held ?? now;
   const shown = p.rows[held ?? p.hover - p.from] ?? p.rows[now];
   const n = p.rows.length;
-  const along = at < 0 ? 0 : ((at + 0.5) / n) * 100;
 
   const under = (e: PointerEvent) => {
-    const r = stops.current!.getBoundingClientRect();
+    const r = steps.current!.getBoundingClientRect();
     return Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * n)));
   };
   const hold = (i: number) => {
@@ -38,12 +37,13 @@ export function EffortSlider(p: { rows: Pickable[]; from: number; hover: number;
 
   return (
     <div className="strip-effort">
-      <div className="strip-rail" aria-hidden>
-        <div className="strip-fill" style={{ transform: `translateX(${along - 100}%)` }} />
+      <div className="strip-menu-group">
+        <span>{p.head}</span>
+        <span className="strip-aside">{shown ? shown.line : OWN_EFFORT}</span>
       </div>
       <div
-        ref={stops}
-        className="strip-stops"
+        ref={steps}
+        className="strip-steps"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();
@@ -58,6 +58,7 @@ export function EffortSlider(p: { rows: Pickable[]; from: number; hover: number;
           if (!r.current) p.onPick(r);
         }}
       >
+        {at >= 0 && <div className="strip-plate" style={{ width: `calc((100% - 4px) / ${n})`, transform: `translateX(${at * 100}%)` }} aria-hidden />}
         {p.rows.map((r, i) => (
           <button
             key={r.id}
@@ -66,7 +67,7 @@ export function EffortSlider(p: { rows: Pickable[]; from: number; hover: number;
             aria-checked={r.current}
             aria-label={`${r.label}: ${r.line}`}
             tabIndex={-1}
-            className={`strip-stop${p.from + i === p.hover ? " is-hover" : ""}${i <= at ? " is-on" : ""}${i === at ? " is-current" : ""}`}
+            className={`strip-step${p.from + i === p.hover ? " is-hover" : ""}${i === at ? " is-current" : ""}`}
             onMouseMove={() => p.from + i !== p.hover && p.onHover(p.from + i)}
             // A pointer's click was handled as it let go; this is a click
             // made by a screen reader or a script.
@@ -76,8 +77,6 @@ export function EffortSlider(p: { rows: Pickable[]; from: number; hover: number;
           </button>
         ))}
       </div>
-      {at >= 0 && <div className="strip-thumb" style={{ transform: `translateX(${along}%)` }} aria-hidden />}
-      <div className="strip-effort-line">{shown ? shown.line : OWN_EFFORT}</div>
     </div>
   );
 }
