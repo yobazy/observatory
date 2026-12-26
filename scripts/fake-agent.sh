@@ -384,6 +384,13 @@ t=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
 name,args=sys.argv[1],sys.argv[2]
 for c in (f"<command-name>{name}</command-name>\n<command-message>{name[1:]}</command-message>\n<command-args>{args}</command-args>", "<local-command-stdout>Set "+name[1:]+" to "+args+"</local-command-stdout>"):
     print(json.dumps({"type":"user","isMeta":c.startswith("<local"),"timestamp":t,"message":{"role":"user","content":c}}))' "$name" "$args" >>"$(logdir)/fake-$$.jsonl" ;;
+    # A reply that offers a project (S202): "project garden-planner".
+    project\ *)
+      hook UserPromptSubmit "$line"
+      name="${line%%$'\n'*}"
+      echo "It needs a project of its own."
+      log_said "$line" "$(printf 'It needs a project of its own, so the plan and the code have a home.\n\n```obs-do\nProject: %s\n```' "${name#project }")"
+      hook Stop ;;
     # A reply ending on a close verdict, logged where the app reads it.
     safe*) verdict "$line" "✅ Safe to close" ;;
     keep*) verdict "$line" "🟠 Keep open: waiting on you" ;;
