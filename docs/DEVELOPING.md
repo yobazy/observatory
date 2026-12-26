@@ -164,7 +164,21 @@ page to video. It's pinned in `scripts/demo/package.json`, apart from the app's 
 ## Building in several worktrees
 
 `scripts/sandbox.sh` and the threads' own `cargo` take turns at full builds (`observatory heavy`),
-so worktrees can be built in side by side without more than two compiling at once.
+as does the Linux server updater. Linux gives one build turn per user. Builds default to two
+Cargo jobs. The Linux Cargo shim queues the build part of `cargo run` (including Tauri rebuilds).
+Cargo then starts its program through a runner that releases the turn. This needs util-linux
+`flock`. The Mac keeps its usual one or two turns.
+
+For Linux shells outside a thread, put the generated `~/.config/observatory/bin` first on PATH
+or use `observatory heavy -- <command>`. A direct call to a toolchain binary or another user's
+CI runs outside this queue. A Linux sandbox without an installed Observatory or a thread's
+command exits 75. Update the installed server first when upgrading the shim.
+
+On pc, `~/.config/observatory/turns/systemd-limits` is an empty opt-in file. With a user systemd
+manager (tested with 255), it puts each guarded build in a scope with 6 GiB MemoryHigh, 8 GiB
+MemoryMax and 1 GiB MemorySwapMax. This also bounds programs started by `cargo run`. If a scope
+cannot start the build fails. Remove the file to disable scopes while keeping the queue.
+The systemd updater has its own limits. These limits leave the daemon and other threads alone.
 
 Each worktree's `src-tauri/target` is a full build of its own unless you share cargo's build folder:
 

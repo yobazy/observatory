@@ -1,40 +1,14 @@
-//! The `cargo` each thread finds first on its PATH (S153), beside its
-//! `observatory` (spawn_on/): a full build or test run goes through
-//! `observatory heavy`, everything else straight to the real one, and so
-//! does everything when the app isn't where it was, or is an older one that
-//! has no `heavy` (the `observatory` beside it, which each build writes, then
-//! doesn't name it). It takes its own folder off PATH, so cargo, and whatever
-//! it runs, finds the real one.
+//! The cargo on a thread's PATH. The Linux sandbox uses the same file.
+//! A Linux run compiles in a turn, then Cargo execs our runner to release it
+//! before starting the application (Tauri watches and restarts that PID).
 
 use crate::scope_guard::quote;
 use std::path::Path;
 
-/// Cargo's commands that compile a lot. `run` isn't one: what it starts may
-/// go on for hours, and would keep its turn.
-const HEAVY: &str = "build|b|test|t|clippy|check|c|bench|doc|d|install|nextest";
+const SCRIPT: &str = include_str!("cargo-shim.sh");
 
 pub fn script(exe: &str) -> String {
-    format!(
-        r#"#!/bin/sh
-# Observatory's cargo for its threads: full builds and test runs take turns on
-# this machine (observatory heavy). OBSERVATORY_HEAVY=off skips that.
-here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-rest=
-IFS=:
-for d in $PATH; do [ "$d" -ef "$here" ] || rest="${{rest:+$rest:}}$d"; done
-unset IFS
-PATH=$rest
-export PATH
-sub=
-for a in "$@"; do case $a in +*|-*) ;; *) sub=$a; break ;; esac; done
-app={exe}
-case $sub in
-  {HEAVY}) [ -x "$app" ] && grep -q "observatory heavy" "$here/observatory" 2>/dev/null && exec "$app" heavy -- cargo "$@" ;;
-esac
-exec cargo "$@"
-"#,
-        exe = quote(exe)
-    )
+    SCRIPT.replace("@APP@", &quote(exe))
 }
 
 /// Whether a `cargo` other than the one in `dir` is on `path`, or where it's
@@ -66,4 +40,175 @@ pub fn install_for(dir: &Path, exe: &Path, has: bool) -> Result<(), String> {
         };
     }
     crate::spawn_on::put_script(&file, &script(&exe.to_string_lossy()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+
+    /// A folder with the shim in `my bin`, and stand-ins for the app, the
+    /// real cargo and `uname`, which all write what they do to `log`.
+    struct Fake(PathBuf);
+    impl Drop for Fake {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The app: runs what's after `--` with a build's turn, to its end.
+    const APP: &str = r#"#!/bin/sh
+# observatory heavy
+echo "app $*" >>"$LOG"
+while [ "$1" != -- ]; do shift; done
+shift
+OBSERVATORY_BUILD_FD=7 OBSERVATORY_HEAVY=build CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2} exec "$@"
+"#;
+    /// Cargo: a `run` with a runner in its options gives that the program.
+    const CARGO: &str = r#"#!/bin/sh
+echo "cargo $*" >>"$LOG"
+case "$*" in *--observatory-ran*) ;; *) exit 0 ;; esac
+[ -z "$FAIL" ] || exit 101
+export FROM_CARGO="it's
+set"
+exec "$SHIM" --observatory-ran ./program 'a  b' "it's" '' 'c\d$e'
+"#;
+    const PROGRAM: &str = r#"#!/bin/sh
+echo program >>"$LOG"
+printf '%s|' "$$" "$FROM_CARGO" "${OBSERVATORY_HEAVY-none}" "${CARGO_BUILD_JOBS-none}" "$@"
+exit 7
+"#;
+
+    impl Fake {
+        fn new(name: &str, system: &str, app: &str) -> Fake {
+            let dir = std::env::temp_dir().join(format!("obs-shim-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let put = |file: &str, text: &str| {
+                crate::spawn_on::put_script(&dir.join(file), text).unwrap();
+            };
+            put("app", app);
+            put("real/cargo", CARGO);
+            put(
+                "real/flock",
+                r#"#!/bin/sh
+[ "$*" = "-u 7" ] || exit 1
+echo "turn over" >>"$LOG"
+"#,
+            );
+            put("real/uname", &format!("#!/bin/sh\necho {system}\n"));
+            put("program", PROGRAM);
+            put("my bin/observatory", "#!/bin/sh\n# observatory heavy\n");
+            install_for(&dir.join("my bin"), &dir.join("app"), true).unwrap();
+            Fake(dir)
+        }
+
+        fn command(&self, args: &[&str]) -> Command {
+            let shim = self.0.join("my bin/cargo");
+            let mut c = Command::new(&shim);
+            c.args(args)
+                .current_dir(&self.0)
+                .env(
+                    "PATH",
+                    format!("{}:/usr/bin:/bin", self.0.join("real").display()),
+                )
+                .env("OBSERVATORY_SERVE_DIR", &self.0)
+                .env("LOG", self.0.join("log"))
+                .env("SHIM", &shim)
+                .env_remove("FAIL")
+                // This test may itself be run in a turn.
+                .env_remove("OBSERVATORY_HEAVY")
+                .env_remove("CARGO_BUILD_JOBS")
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            c
+        }
+
+        fn log(&self) -> Vec<String> {
+            let text = std::fs::read_to_string(self.0.join("log")).unwrap_or_default();
+            text.lines().map(String::from).collect()
+        }
+
+        /// Its pid, exit code, output and log. A script just written is
+        /// "busy" while another test, starting a process, has it open.
+        fn run(&self, vars: &[(&str, &str)], args: &[&str]) -> (u32, i32, String, Vec<String>) {
+            for _ in 0..100 {
+                let _ = std::fs::remove_file(self.0.join("log"));
+                if let Ok(child) = self.command(args).envs(vars.iter().copied()).spawn() {
+                    let pid = child.id();
+                    let out = child.wait_with_output().unwrap();
+                    let code = out.status.code().unwrap();
+                    if !matches!(code, 2 | 126) {
+                        let text = String::from_utf8(out.stdout).unwrap();
+                        return (pid, code, text, self.log());
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            panic!("cargo {args:?} never ran");
+        }
+    }
+
+    #[test]
+    fn an_options_value_isnt_the_command() {
+        let f = Fake::new("values", "Darwin", APP);
+        for args in [
+            &["--color", "always", "test"][..],
+            &["--config", "build.jobs=2", "build"],
+            &["+1.98.1", "-Z", "unstable-options", "-C", "sub", "check"],
+            &["--color=always", "-q", "clippy"],
+        ] {
+            let said = format!("app heavy -- cargo {}", args.join(" "));
+            assert_eq!(f.run(&[], args).3[0], said);
+        }
+        let log = f.run(&[], &["--config", "build", "fmt"]).3;
+        assert_eq!(log, ["cargo --config build fmt"]);
+    }
+
+    #[test]
+    fn a_linux_run_builds_in_a_turn_and_starts_its_program_after_it() {
+        let f = Fake::new("run", "Linux", APP);
+        let (pid, code, out, log) = f.run(&[], &["+1.98.1", "run", "--color", "always", "--"]);
+        // The program, in the process that was started, with cargo's
+        // environment and none of the turn's.
+        assert_eq!(out, format!("{pid}|it's\nset|none|none|a  b|it's||c\\d$e|"));
+        assert_eq!(code, 7);
+        let config = format!(
+            "--config=target.'cfg(all())'.runner=['{}','--observatory-ran']",
+            f.0.join("my bin/cargo").display()
+        );
+        let command = format!("cargo +1.98.1 {config} run --color always --");
+        assert_eq!(
+            log,
+            [
+                format!("app heavy -- {command}"),
+                command,
+                "turn over".into(),
+                "program".into()
+            ]
+        );
+        // What was set before the turn is set again: the sandbox app's own.
+        let vars = [("OBSERVATORY_HEAVY", "app"), ("CARGO_BUILD_JOBS", "8")];
+        assert!(f.run(&vars, &["r"]).2.contains("|app|8|"));
+    }
+
+    #[test]
+    fn a_run_that_doesnt_build_starts_nothing() {
+        let f = Fake::new("fails", "Linux", APP);
+        let (_, code, out, log) = f.run(&[("FAIL", "1")], &["run"]);
+        assert_eq!((code, out.as_str()), (101, ""));
+        assert!(!log.contains(&"program".to_string()));
+    }
+
+    #[test]
+    fn a_run_is_cargos_own_on_a_mac_and_inside_a_builds_turn() {
+        let mac = Fake::new("mac", "Darwin", APP);
+        assert_eq!(mac.run(&[], &["run", "--x"]).3, ["cargo run --x"]);
+        let linux = Fake::new("inside", "Linux", APP);
+        for has in ["build", "app,build", "off"] {
+            let log = linux.run(&[("OBSERVATORY_HEAVY", has)], &["run"]).3;
+            assert_eq!(log, ["cargo run"], "{has}");
+        }
+    }
 }

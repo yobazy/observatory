@@ -2,16 +2,16 @@
 // and this card over it says since when, why and Check again. It goes by
 // itself once the machine's connection is back. The words are
 // offlineThread.ts's; the look is the limit card's (LimitCard.tsx).
-import { useMemo, useRef, useSyncExternalStore } from "react";
+import { useRef } from "react";
 import { sameFields, useStore } from "../../nebula/store";
-import { useRecentPressure } from "../../nebula/machineLoadWatch";
 import { isIdle } from "../../nebula/queue";
 import { retryHub } from "../../nebula/hubs";
 import { offlineTitle, offlineWhy, sendGate, type Gate } from "../../nebula/offlineThread";
 import type { HubLink } from "../../nebula/remote";
 import type { Agent } from "../../nebula/types";
-import { checkNow, useHealth, useWatch } from "../../web/machineWatch";
+import { checkNow } from "../../web/machineWatch";
 import { POP_EXIT, useExit } from "../useExit";
+import { useLostWhy } from "../useLostWhy";
 import "./context.css";
 
 /** The machine a thread is on, while it's out of reach. */
@@ -28,22 +28,9 @@ export function useSendGate(agent: Agent, atPrompt: boolean, queued: number): Ga
   return { ...gate, lost: gate.blocked && machine ? { machine, link } : null };
 }
 
-const onLine = (l: () => void) => {
-  window.addEventListener("online", l);
-  window.addEventListener("offline", l);
-  return () => {
-    window.removeEventListener("online", l);
-    window.removeEventListener("offline", l);
-  };
-};
-
 export function OfflineCard({ machine, link }: Lost) {
   const url = link?.url;
-  // The machine's own look (asleep, server off) says why.
-  useWatch(useMemo(() => (url ? [{ name: machine, url }] : []), [machine, url]));
-  const h = useHealth()[url ?? ""];
-  const pressure = useRecentPressure(machine);
-  const online = useSyncExternalStore(onLine, () => navigator.onLine);
+  const { health: h, online, lowMemory } = useLostWhy(machine, url);
   const box = useRef<HTMLDivElement>(null);
   useExit(box, `offline-${machine}`, POP_EXIT);
   const checking = link?.state === "connecting" || !!h?.busy;
@@ -51,7 +38,7 @@ export function OfflineCard({ machine, link }: Lost) {
     <div ref={box} className="rd-limit rd-offline" role="status">
       <span className="rd-offline-words">
         <span className="rd-limit-title">{offlineTitle(machine, link?.since ?? null, Date.now())}</span>
-        <span className="rd-offline-why">{online && pressure && h?.state !== "server_off" ? `${machine} was low on memory at the last check. Retrying…` : offlineWhy(h?.state, online)}</span>
+        <span className="rd-offline-why">{lowMemory ? `${machine} was low on memory at the last check. Retrying…` : offlineWhy(h?.state, online)}</span>
       </span>
       <span className="rd-limit-acts">
         <button
