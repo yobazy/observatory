@@ -12,6 +12,7 @@ import { writeSetting } from "../../nebula/settings";
 import { KIND_LABEL, settingsStem } from "../../nebula/status";
 import { flash } from "../../nebula/store";
 import type { AgentKind, AgentPreset, Worktree } from "../../nebula/types";
+import { AttachMenu } from "../AttachMenu";
 import { ContextMenu, type MenuItem } from "../Menu";
 import { retryMachine, useMachineWord } from "../RunOnField";
 import { LimitSuggestion } from "./LimitSuggestion";
@@ -148,6 +149,7 @@ export function RunLine(p: {
   return (
     <>
       <div className="task-run" role="group" aria-label="Where and how it runs">
+        <AttachMenu agent={null} disabled={p.busy} />
         {/* A word stays with its part when the line wraps. */}
         {p.choices.length > 1 && (
           <span className="task-run-pair">

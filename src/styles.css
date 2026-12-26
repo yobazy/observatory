@@ -8573,6 +8573,17 @@ button.rd-sub:focus-visible .rd-sub-open {
   max-width: 260px;
   font-family: var(--ui);
 }
+.rd-attached-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.rd-attached-open:hover {
+  text-decoration: underline;
+}
 .rd-attached-going {
   max-width: 100%;
   background: color-mix(in srgb, var(--text) 8%, transparent);

@@ -17,7 +17,6 @@ import { readSettings } from "../nebula/client";
 import { petLine, type CodexModel } from "../nebula/cornerPet";
 import { codexModels, petSend } from "../nebula/cornerPetSend";
 import { pasteList } from "../nebula/dispatch";
-import { TASK_DROP } from "../nebula/dropfiles";
 import { settingsThere } from "../nebula/harnesses";
 import { chatMachine, setChatting, startChat, useChatting } from "../nebula/chatsStart";
 import { MOST_HELD } from "../nebula/heldAsks";
@@ -37,11 +36,12 @@ import { KIND_LABEL } from "../nebula/status";
 import { useWaiting } from "../nebula/decisions";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
-import { withDropped } from "../nebula/taskExtras";
 import { useThreadIndex } from "../nebula/threadIndex";
 import type { Agent, AgentKind } from "../nebula/types";
 import { ErrorAlerts } from "./ErrorAlerts";
+import { AttachMenu } from "./AttachMenu";
 import { useGrow } from "./launch/useGrow";
+import { useTaskDrop } from "./launch/useTaskDrop";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { HomeHeld } from "./PetHeld";
@@ -132,17 +132,13 @@ export function Home<C>({
     let live = true;
     void readSettings().then((s) => live && setSettings(s), () => {});
     void codexModels().then((m) => live && setCodex(m));
-    const onDrop = (e: Event) => {
-      // New task is open over it: they were dropped there.
-      if (!modalOpen(".scrim") && box.current) setHomeDraft(withDropped(box.current.value, (e as CustomEvent<string[]>).detail));
-    };
-    window.addEventListener(TASK_DROP, onDrop);
     return () => {
       live = false;
-      window.removeEventListener(TASK_DROP, onDrop);
       homeLeft();
     };
   }, []);
+  // Not with New task open over it: they're for that.
+  useTaskDrop((next) => !modalOpen(".scrim") && box.current && setHomeDraft(next(box.current.value)));
 
   // Emptied, here or by New task starting it: the next words are guessed afresh.
   const had = useRef(false);
@@ -332,6 +328,7 @@ export function Home<C>({
               onKeyDown={onKey}
             />
             <div className="home-foot">
+              <AttachMenu agent={null} />
               <div className="home-line" id="home-line" role="status">
                 {chatting ? (
                   <span className="task-run home-run">{agentParts}</span>

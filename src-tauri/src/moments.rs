@@ -100,6 +100,12 @@ fn can_capture() -> bool {
     true
 }
 
+/// can_capture, and when it isn't allowed, macOS asks (the first time).
+#[cfg(target_os = "macos")]
+pub(crate) fn may_capture() -> bool {
+    can_capture() || unsafe { CGRequestScreenCaptureAccess() }
+}
+
 /// What a moment's picture leaves out when WebKit took it.
 const PAGE_ONLY: &str = "Taken by WebKit, as Screen Recording isn't allowed for Observatory: the app's own page only, without a page open in its browser tab.";
 
