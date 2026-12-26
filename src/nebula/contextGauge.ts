@@ -13,6 +13,8 @@ export interface TContext {
   /** Its input: fresh, read from the prompt cache and written to it. */
   tokens: number;
   model?: string | null;
+  /** The effort it ran at; "default" is a Codex model's own. */
+  effort?: string | null;
   /** The window, when the log names it (Codex). */
   window?: number | null;
   /** Unix ms. */

@@ -14,8 +14,12 @@
 //   hooks, which read the project's level at every tool call, and Claude
 //   Code picks up hooks added to its settings while it runs. Run free starts
 //   a thread in bypass mode, which only a new start gives it.
-// Other CLIs aren't installed where this was built, so their model and
-// effort change Settings › Agents (nebula's launch settings) instead.
+// - Codex (0.180) takes both on one line, `/model <id> --reasoning=<level>`,
+//   or either alone, "for this session only". A model picked without a level
+//   goes to that model's own, so the thread's is sent along. A Codex that
+//   won't switch says why, and so does the app.
+// - The rest have no command here that takes a value, so theirs change
+//   Settings › Agents (nebula's launch settings) instead.
 // - Another CLI's models can't reach a thread at all. Under the rest, the
 //   menu lists the agents it can continue in: a new thread in the same
 //   checkout that's handed this one's conversation (continueThread.ts).
@@ -33,6 +37,8 @@ export const NEW_THREADS = "Applies to new threads in this project";
 /** The model menu's footer. */
 export const REREAD = "A new model re-reads the thread.";
 export const SAVED_DEFAULT = "Picks set your default.";
+/** The same for Codex, which keeps a pick to the session. */
+export const THREAD_ONLY = "Picks change this thread only.";
 /** Said when the footer is pointed at. */
 export const KEEP_DEFAULT = "A re-read uses more of your plan. Claude Code saves a pick as its default for new threads: to keep yours, start a new thread on this model instead.";
 
@@ -116,7 +122,7 @@ export interface ModelMenu {
  *  thread's model takes. */
 export function modelMenu(i: { kind: AgentKind; model: string | null; effort: string | null; ran?: string | null; offered?: readonly ModelOption[] }): ModelMenu | null {
   const spec = LAUNCH[i.kind];
-  const live = i.kind === "claude";
+  const live = i.kind === "claude" || i.kind === "codex";
   const settable = live || HARNESSES.includes(i.kind);
   const note = live ? null : `Applies to new ${KIND_LABEL[i.kind]} threads`;
   const offered = settable ? (i.offered ?? fallbackModels(i.kind)) : [];
@@ -126,7 +132,7 @@ export function modelMenu(i: { kind: AgentKind; model: string | null; effort: st
   const levels = (i.ran || i.model ? on : offered[0])?.efforts ?? spec.efforts;
   const efforts: MenuRow[] =
     settable && spec.nebula.effort
-      ? levels.map((e) => ({ id: e, key: "", label: effortLabel(e), line: effortLine(i.kind, e), current: e === i.effort, note }))
+      ? levels.map((e) => ({ id: e, key: "", label: effortLabel(e), line: `${on?.defaultEffort === e ? "Its default. " : ""}${effortLine(i.kind, e)}`, current: e === i.effort, note }))
       : [];
   if (!models.length && !efforts.length) return null;
   // Said once under the menu, not on every row.
@@ -135,8 +141,8 @@ export function modelMenu(i: { kind: AgentKind; model: string | null; effort: st
     models,
     efforts,
     noEffort: on && !levels.length ? `${on.name} has no effort levels.` : null,
-    footer: live ? [REREAD, SAVED_DEFAULT] : note ? [note] : [],
-    hint: live ? KEEP_DEFAULT : null,
+    footer: live ? [REREAD, i.kind === "codex" ? THREAD_ONLY : SAVED_DEFAULT] : note ? [note] : [],
+    hint: i.kind === "claude" ? KEEP_DEFAULT : null,
   };
 }
 
@@ -204,23 +210,38 @@ export function moveHover(groups: { rows: number; scale?: boolean; current?: num
 export interface Change {
   what: "model" | "effort";
   value: string;
+  /** With a Codex model: the effort to keep, which it would drop. */
+  effort?: string;
 }
 
 /** A model id with nothing in it a terminal would act on. */
 const SAFE_ID = /^[a-z0-9][\w./:-]*(\[1m\])?$/i;
+/** A Codex level: each model names its own, so there's no one list of them. */
+const SAFE_LEVEL = /^[a-z]+$/;
 
 /** What to type into a running thread of `kind` for `c`, or null when its
  *  CLI has no command for it here (then settingFor() is what changes).
  *  Only an id or a level: nothing else is typed into a terminal. */
 export function switchCommand(kind: AgentKind, c: Change): string | null {
+  if (kind === "codex") {
+    const effort = c.what === "effort" ? c.value : c.effort;
+    if (effort !== undefined && !SAFE_LEVEL.test(effort)) return null;
+    if (c.what === "effort") return `/model --reasoning=${effort}`;
+    return SAFE_ID.test(c.value) ? `/model ${c.value}${effort ? ` --reasoning=${effort}` : ""}` : null;
+  }
   if (kind !== "claude") return null;
   if (c.what === "model") return SAFE_ID.test(c.value) ? `/model ${c.value}` : null;
   return LAUNCH.claude.efforts.includes(c.value) ? `/effort ${c.value}` : null;
 }
 
-/** The switch a prompt is, for one of the menu's own on its way to a Claude
- *  thread ("/model opus"); null for anything else. */
+const CODEX_SWITCH = /^\/model(?: ([a-z0-9]\S*))? --reasoning=([a-z]+)$/i;
+
+/** The switch a prompt is, for one of the menu's own on its way to a thread
+ *  ("/model opus", "/model gpt-6-luna --reasoning=low"); null for anything
+ *  else. */
 export function changeIn(text: string): Change | null {
+  const x = CODEX_SWITCH.exec(text);
+  if (x) return x[1] === undefined ? { what: "effort", value: x[2] } : { what: "model", value: x[1], effort: x[2] };
   const m = /^\/(model|effort) (\S+)$/.exec(text);
   const c: Change | null = m && { what: m[1] as Change["what"], value: m[2] };
   return c && switchCommand("claude", c) === text ? c : null;
@@ -233,6 +254,7 @@ export function waitingSwitch(queue: readonly { text: string }[]): { model?: str
   for (const q of queue) {
     const c = changeIn(q.text);
     if (c) out[c.what] = c.value;
+    if (c?.effort) out.effort = c.effort;
   }
   return out;
 }
@@ -254,6 +276,21 @@ export function goAhead<C extends { label: string }>(screen: readonly string[], 
 export function switchAnswered(screen: readonly string[], command: string): boolean {
   const at = screen.map((l) => l.replace(/^[\s❯>]+/, "").trimEnd()).lastIndexOf(command);
   return at >= 0 && screen.slice(at + 1).some((l) => /^\s*⎿/.test(l));
+}
+
+/** What Codex said to the `/model` for `c`: that it switched, or why it
+ *  won't. Null while its screen says neither. A refusal may be an older one
+ *  until Codex has had time to answer. */
+export function codexAnswer(screen: readonly string[], c: Change): { ok: boolean; why: string } | null {
+  const at = screen.reduce((last, l, i) => (/^\s*(■|• Model changed to )/.test(l) ? i : last), -1);
+  if (at < 0) return null;
+  // Its wrapped lines are indented; whatever comes next isn't.
+  const end = screen.findIndex((l, i) => i > at && !/^\s+\S/.test(l));
+  const said = screen.slice(at, end < 0 ? undefined : end).map((l) => l.trim()).join(" ");
+  if (said.startsWith("■")) return { ok: false, why: said.slice(1).trim() };
+  const [model, effort] = said.replace("• Model changed to ", "").split(" ");
+  const want = c.what === "effort" ? c.value : c.effort;
+  return (c.what === "effort" || model === c.value) && (!want || effort === want) ? { ok: true, why: "" } : null;
 }
 
 /** nebula's launch setting that `c` changes instead, for new threads of `kind`. */
@@ -282,15 +319,15 @@ export interface Switched {
   at: number;
 }
 
-/** The model and effort the strip says after a switch. nebula keeps what the
- *  thread was started with, so the switch's stand in for those; the log's
- *  model wins once it shows a request made since (`ranAt`), as it names the
- *  version that really ran. */
+/** The model and effort the strip says. nebula keeps what the thread was
+ *  started with; the log says what its newest request really ran on (`ran`,
+ *  `ranEffort`), so that wins, except over a switch made since (`ranAt`). */
 export function afterSwitch(
-  i: { model: string | null; effort: string | null; ran: string | null; ranAt: number | null },
+  i: { model: string | null; effort: string | null; ran: string | null; ranAt: number | null; ranEffort?: string | null },
   s: Switched | undefined,
 ): { model: string | null; effort: string | null; ran: string | null } {
-  if (!s) return { model: i.model, effort: i.effort, ran: i.ran };
-  const before = s.model !== undefined && (i.ranAt === null || i.ranAt < s.at);
-  return { model: s.model ?? i.model, effort: s.effort ?? i.effort, ran: before ? null : i.ran };
+  if (!s) return { model: i.model, effort: i.ranEffort ?? i.effort, ran: i.ran };
+  const before = i.ranAt === null || i.ranAt < s.at;
+  const effort = before ? (s.effort ?? i.ranEffort) : (i.ranEffort ?? s.effort);
+  return { model: s.model ?? i.model, effort: effort ?? i.effort, ran: before && s.model !== undefined ? null : i.ran };
 }
