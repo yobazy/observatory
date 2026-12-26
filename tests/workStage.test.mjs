@@ -76,6 +76,12 @@ test('a verdict is a comment that opens with one, by someone who can write to th
   assert.deepEqual(of('**Review verdict: FAIL**, two blocking problems'), [false, 2]);
   assert.deepEqual(of("**Don't merge yet.** 1 bug below."), [false, 1]);
   assert.deepEqual(of('**Fails: the socket stays open.**'), [false, null]);
+  // As reviewers here have put it (#644, #664, #667, #586, #458).
+  for (const b of ['**Review: not merging yet.** The button holds up, but', '**Not merging yet: New task can name the wrong project.**', '**Review: one fix needed, not merged** (at bfe64321)', '**One fix is needed before merge: × can dismiss tasks.**', 'Fresh review of c13075d6: **not merged, one more thing.** The rest holds up.', 'Review: FAIL\n\nThe total is wrong.']) assert.deepEqual(of(b), [false, null], b);
+  // Told to end on it, it does, however it opens.
+  assert.deepEqual(of('**Blocking: the comment still applies.**\n\nVERDICT: FAIL'), [false, null]);
+  assert.deepEqual(of('**No blocking problems.**\n\n**VERDICT: PASS**\n'), [true, null]);
+  assert.equal(of('What it asked for is done.\n\nVERDICT: FAIL\n\nwas about 1c527c3.'), null);
   for (const b of ['The first CI run failed on two tests this PR does not touch', 'From #481, which this replaces: one test passes', 'Passing this on to the lead', '']) assert.equal(of(b), null, b);
   const c = (body, minute, authorAssociation = 'OWNER') => ({ body, authorAssociation, createdAt: `2026-12-21T10:0${minute}:00Z` });
   assert.equal(latestVerdict([c('FAIL: x', 1), c('PASS', 2), c('thanks', 3)]).pass, true);

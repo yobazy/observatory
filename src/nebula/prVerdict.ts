@@ -16,7 +16,10 @@ export interface PrVerdict {
 /** "Review verdict: ", "## Break-in review: ". */
 const LEAD = /^(?:[\w-]+ ){0,4}(?:review|verdict)\b(?: verdict)?(?: (?:of|for|on) #?\w+)?\s*[:—–-]\s*/i;
 const PASS = /^(?:pass(?:es|ed)?\b|(?:safe|good|ready|ok|okay) to merge\b|looks good\b|lgtm\b|approved?\b)/i;
-const FAIL = /^(?:fail(?:s|ed)?\b|(?:do not|don['’]t) merge\b|not (?:yet|safe|ready)\b|changes (?:needed|requested)\b|blocked\b)/i;
+const FAIL =
+  /^(?:fail(?:s|ed)?\b|(?:do not|don['’]t) merge\b|not (?:yet|safe|ready|merging|merged)\b|changes (?:needed|requested)\b|(?:[\w-]+ ){1,3}(?:is |are )?needed(?: before (?:the )?merg\w+|, not merged)\b|blocked\b)/i;
+/** A reviewer told to end on its verdict does: "VERDICT: FAIL", the last line. */
+const LAST = /(?:^|\n)[*_`]*VERDICT:\s*(PASS|FAIL)[*_`.]*\s*$/;
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const COUNT = new RegExp(`\\b(\\d{1,2}|${WORDS.join("|")}) (?:[a-z-]+ ){0,2}(?:problem|bug|issue|finding|blocker)s?\\b`, "i");
 
@@ -30,24 +33,40 @@ export function verdictIn(body: string, at: number): PrVerdict | null {
     .replace(/^[✅❌🟢🔴]️?\s*/u, "")
     .trim();
   const said = line.replace(LEAD, "");
-  if (FAIL.test(said)) {
+  const last = LAST.exec(body)?.[1];
+  if (last ? last === "FAIL" : FAIL.test(said)) {
     const n = COUNT.exec(body.slice(0, 600))?.[1].toLowerCase();
     const problems = n === undefined ? null : /^\d/.test(n) ? Number(n) : WORDS.indexOf(n);
     return { pass: false, problems: problems || null, at };
   }
-  return PASS.test(said) ? { pass: true, problems: null, at } : null;
+  return last || PASS.test(said) ? { pass: true, problems: null, at } : null;
 }
 
 const CAN_WRITE = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
-/** The latest verdict among a pull request's comments, as GitHub gives them. */
-export function latestVerdict(comments: { authorAssociation?: unknown; body?: unknown; createdAt?: unknown }[]): PrVerdict | null {
-  let got: PrVerdict | null = null;
-  for (const c of comments) {
-    const at = Date.parse(String(c.createdAt));
-    if (!CAN_WRITE.has(String(c.authorAssociation)) || typeof c.body !== "string" || !Number.isFinite(at)) continue;
-    const v = verdictIn(c.body, at);
-    if (v && (!got || v.at >= got.at)) got = v;
-  }
-  return got;
+/** A verdict with the comment that gave it. */
+export interface SaidVerdict extends PrVerdict {
+  body: string;
+  url: string;
+}
+
+type Comment = { authorAssociation?: unknown; body?: unknown; createdAt?: unknown; url?: unknown };
+
+/** Every verdict among a pull request's comments, as GitHub gives them, the
+ *  oldest first. */
+export function verdictsOf(comments: readonly Comment[]): SaidVerdict[] {
+  return comments
+    .flatMap((c) => {
+      const at = Date.parse(String(c.createdAt));
+      if (!CAN_WRITE.has(String(c.authorAssociation)) || typeof c.body !== "string" || !Number.isFinite(at)) return [];
+      const v = verdictIn(c.body, at);
+      return v ? [{ ...v, body: c.body, url: typeof c.url === "string" ? c.url : "" }] : [];
+    })
+    .sort((a, b) => a.at - b.at);
+}
+
+/** The latest verdict among a pull request's comments. */
+export function latestVerdict(comments: readonly Comment[]): PrVerdict | null {
+  const v = verdictsOf(comments).at(-1);
+  return v ? { pass: v.pass, problems: v.problems, at: v.at } : null;
 }

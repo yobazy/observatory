@@ -5,7 +5,7 @@
 //! (review_record.rs).
 
 use super::commands::{arg, res, Reply};
-use crate::{review, review_record};
+use crate::{gh, review, review_record};
 use serde_json::Value;
 
 /// A review command's answer, or None for a command that isn't one.
@@ -13,6 +13,10 @@ pub async fn call(cmd: &str, a: &Value) -> Option<Reply> {
     Some(match cmd {
         "review_state" | "run_checks" | "review_task" => run(cmd, a).await,
         "review_record_read" | "review_record_write" | "review_records" => record(cmd, a).await,
+        // What a review by a thread here said on GitHub (reviewFailed.ts).
+        "gh_pr_comments" => {
+            res(gh::review::gh_pr_comments(arg(a, "path")?, arg(a, "number")?).await)
+        }
         _ => return None,
     })
 }
