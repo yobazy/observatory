@@ -9945,6 +9945,8 @@ button.attempt-status:hover span:nth-child(2) {
 }
 .fpv-stage .fpv-frame[style] {
   flex: none;
+  align-self: center;
+  max-height: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
 }
 .fpv-image {
@@ -15489,6 +15491,8 @@ button.status-row:focus-visible {
 }
 .browser-page.is-framed {
   flex: none;
+  align-self: center;
+  max-height: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
 }
 .browser-frozen,
