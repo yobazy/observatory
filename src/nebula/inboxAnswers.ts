@@ -81,12 +81,13 @@ export interface Earlier {
   asks: Ask[];
 }
 
-/** Each earlier reply's answers said against it, as the Read view does. */
+/** Each earlier reply's answers said against it, as the Read view does. Each
+ *  line names its reply: one without a name isn't read as an answer to it. */
 export function backLines(earlier: Earlier[], a: Answer): string[] {
   return earlier
     .map((d) => [d.quote, answerText(a.back[d.entry] ?? {}, "")] as const)
     .filter(([, said]) => said)
-    .map(([quote, said]) => `About your reply that starts "${quote}": ${said}`);
+    .flatMap(([quote, said]) => said.split("\n").map((line) => `About your reply that starts "${quote}": ${line}`));
 }
 
 /** What Send would send: the latest reply's answers and anything typed, then
@@ -156,7 +157,7 @@ export function unansweredLine(ns: number[]): string {
 /** The card as Decisions shows it: "(recommended)" comes off the option's
  *  words, which say it beside them, and the option stays the one recommended. */
 export function unmarked(card: Card): Card {
-  const clean = (s: string) => s.replace(MARKED, "").replace(ENDS_MARKED, "").replace(/\s{2,}/g, " ").trim();
+  const clean = (s: string) => s.replace(MARKED, "\0").replace(/\s*\0(?=[.,;:])|\0/, "").replace(ENDS_MARKED, "").replace(/\s{2,}/g, " ").trim();
   const asks = card.asks.map((q) => {
     const marked = q.options.find((o) => MARKED.test(optionText(o)) || ENDS_MARKED.test(optionText(o)));
     if (!marked || suggested(card)[q.n] !== marked.letter) return q;
