@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { carriedAnswer, carriedAsks, carriedCard, carriedPicks, withCarried } from '../src/nebula/carriedAsks.ts';
-import { NO_ANSWER, outgoing } from '../src/nebula/inboxAnswers.ts';
+import { NO_ANSWER, outgoing, unmarked } from '../src/nebula/inboxAnswers.ts';
 import { answersGiven, openDecisions } from '../src/nebula/openDecisions.ts';
 import { readCard } from '../src/nebula/replycard.ts';
 import { suggested } from '../src/nebula/replyPicks.ts';
@@ -30,6 +30,11 @@ test('a reply that asks something itself keeps its own questions', () => {
 
 test('only what each question recommends counts, not what the latest reply says', () => {
   assert.deepEqual(suggested(carriedCard(latest, all)), { 1: 'A' });
+});
+
+test('"(my pick)" comes off an option without leaving a gap before its full stop', () => {
+  const [label] = unmarked(readCard('**Needs you**\n1. Tonight?  A resend both (my pick). I check first. · B drop both')).asks[0].options.map((o) => o.label);
+  assert.equal(label, 'resend both. I check first.');
 });
 
 test('a pick goes to the reply that asked, and comes back by its number here', () => {

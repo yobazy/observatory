@@ -157,7 +157,7 @@ export function unansweredLine(ns: number[]): string {
 /** The card as Decisions shows it: "(recommended)" comes off the option's
  *  words, which say it beside them, and the option stays the one recommended. */
 export function unmarked(card: Card): Card {
-  const clean = (s: string) => s.replace(MARKED, "").replace(ENDS_MARKED, "").replace(/\s{2,}/g, " ").trim();
+  const clean = (s: string) => s.replace(MARKED, "\0").replace(/\s*\0(?=[.,;:])|\0/, "").replace(ENDS_MARKED, "").replace(/\s{2,}/g, " ").trim();
   const asks = card.asks.map((q) => {
     const marked = q.options.find((o) => MARKED.test(optionText(o)) || ENDS_MARKED.test(optionText(o)));
     if (!marked || suggested(card)[q.n] !== marked.letter) return q;
