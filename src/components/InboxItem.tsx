@@ -11,12 +11,13 @@ import { DECLINE } from "../nebula/replyAnswers";
 import { keepPutAway, type Waiting } from "../nebula/decisions";
 import { answerText, asksYou, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { backLines, draftStale, dropStale, outgoing, outgoingLate, recommendedFor, staleIn, unanswered, unansweredLine, unmarked, withDraft, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { carriedAnswer, carriedAsks, carriedCard, carriedId, carriedPicks, withCarried } from "../nebula/carriedAsks";
 import { withPreselect } from "../nebula/confirmPick";
 import type { Agent } from "../nebula/types";
 import { Where } from "./reader";
 import { BlockHomeContext } from "./blocks/context";
 import { AskStage, Report } from "./AskStage";
-import { Asked, EarlierDecisions } from "./InboxCard";
+import { Asked, CarriedFrom, EarlierDecisions, StillMatter } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { SETTLE_MS } from "../nebula/decisionStep";
 import { useGrow } from "./useGrow";
@@ -44,6 +45,8 @@ const AGAIN_MS = 450;
 /** How long a question's number waits for its letter. */
 const CHORD_MS = 1_500;
 
+/** With questions still to go. */
+const sendNow = (n: number) => (n > 1 ? `Send ${n} answers` : "Send 1 answer");
 const sendLabel = (n: number) => (n > 1 ? `Send ${n} answers` : "Send");
 
 /** Its thread moved on while you were typing: the card stays for your words. */
@@ -118,12 +121,16 @@ export function InboxItem({
   // Picks made on a version of a decision that isn't up now don't count,
   // and their decisions are marked to pick again.
   const stale = staleIn(card, waiting.n, answer);
-  const recommended = useMemo(() => suggested(card), [card]);
-  const plain = useMemo(() => unmarked(card), [card]);
+  const [away, setAway] = useState<Set<number>>(new Set());
+  const earlier = useMemo(() => waiting.earlier.filter((d) => !away.has(d.entry)), [waiting.earlier, away]);
+  // Its latest reply asks nothing: what earlier ones left open is the card's questions.
+  const carried = useMemo(() => carriedAsks(card, earlier), [card, earlier]);
+  const plain = useMemo(() => (carried ? carriedCard(card, carried) : unmarked(card)), [card, carried]);
+  const recommended = useMemo(() => suggested(carried ? plain : card), [card, carried, plain]);
   // With "Preselect the recommended option" on, the reply's pick is picked
   // on each decision you haven't touched.
   const preselect = useAppState().prefs.preselectRecommended === true;
-  const picks = withPreselect(stale.length ? dropStale(answer, stale).picks : answer.picks, recommended, preselect);
+  const picks = withPreselect(stale.length ? dropStale(answer, stale).picks : answer.picks, carried ? {} : recommended, preselect);
   const changed = [...new Set([...answer.changed, ...stale])];
   const [flashKey, setFlashKey] = useState(0);
   const setDraft = (draft: string) => onAnswer((a) => withDraft(a, card, waiting.n, draft));
@@ -132,14 +139,14 @@ export function InboxItem({
   const oldWords = draftStale(card, waiting.n, answer);
   const setPicks = (picks: Record<number, string>) => onAnswer((a) => withPicks(a, card, waiting.n, picks));
   const setBack = (f: (b: Answer["back"]) => Answer["back"]) => onAnswer((a) => ({ ...a, back: f(a.back) }));
-  const [away, setAway] = useState<Set<number>>(new Set());
-  const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
   // A lead's questions are answered by letters only.
-  const typed = oldWords ? { picks: {}, rest: draft } : typedAnswers(card, draft, !waiting.lead);
-  const shown: Record<number, string> = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
-  const backSaid = backLines(earlier, answer);
+  const typed = oldWords ? { picks: {}, rest: draft } : typedAnswers(carried ? plain : card, draft, !waiting.lead);
+  const shown: Record<number, string> = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)), ...(carried && carriedPicks(carried, back)) };
+  // What goes: picks typed for carried questions are said against their replies.
+  const given = carriedAnswer(card, waiting.n, earlier, answer);
+  const backSaid = backLines(earlier, given);
   // Answers to earlier replies keep a paragraph of their own, as in the Read view.
-  const text = outgoing(earlier, { ...answer, picks });
+  const text = outgoing(earlier, { ...given, picks });
   // Answering only earlier replies sends the thread off with its latest
   // decisions unsaid, and it won't wait here for them again.
   const latestLeft = backSaid.length > 0 && card.asks.some((a) => a.options.length) && !answerText(picks, draft);
@@ -170,7 +177,7 @@ export function InboxItem({
     if (!text || leaving || (out && (underWay(out.phase) || out.phase === "queued")) || Date.now() - told.current.at < SETTLE_MS) return;
     if (oldWords && told.current.on !== waiting.n && told.current.on !== "next") return askFirst("You wrote this for an earlier question. Send again to answer this one with it.", waiting.n);
     if (!claim()) return;
-    const mine = oldWords ? withDraft({ ...answer, picks }, card, waiting.n, draft, true) : { ...answer, picks };
+    const mine = oldWords ? withDraft({ ...answer, picks }, card, waiting.n, draft, true) : { ...given, picks };
     let gone = false;
     try {
       const changedNow = await checkFresh(mine);
@@ -185,7 +192,7 @@ export function InboxItem({
         return askFirst("The question changed before your answer went. Read the new one, then send again.", "next");
       } else if (changedNow.length) return holdBack(changedNow);
       gone = true;
-      const all = { ...answer, picks };
+      const all = { ...given, picks };
       onDeliver(keys.held ? all : mine, text, keys.held ? outgoingLate(card, earlier, all) : undefined);
     } finally {
       if (!gone) release();
@@ -194,9 +201,22 @@ export function InboxItem({
   // One question at a time (askSteps.ts); another card of its thread's starts over.
   const asks = useMemo(() => answerable(plain), [plain]);
   const several = asks.length > 1;
-  const [spot, setSpot] = useState<{ n: number; at: Place; way: "" | "fwd" | "back" }>(() => ({ n: waiting.n, at: firstPlace(asks, shown), way: "" }));
-  const here = spot.n === waiting.n && placeHolds(asks, spot.at) ? spot : { n: waiting.n, at: firstPlace(asks, shown), way: "fwd" as const };
-  if (here !== spot) setSpot(here);
+  // Carried ones are numbered again as replies are put away, so the one up is
+  // held by which it is: a key mustn't answer another that took its number.
+  const idAt = (at: Place) => (carried && at !== "review" ? carriedId(carried[at - 1]) : null);
+  const spotOn = (at: Place, way: "" | "fwd" | "back") => ({ n: waiting.n, at, way, id: idAt(at) });
+  const [spot, setSpot] = useState(() => spotOn(firstPlace(asks, shown), ""));
+  const holds = spot.n === waiting.n && placeHolds(asks, spot.at) && spot.id === idAt(spot.at);
+  const moved = !holds && spot.n === waiting.n && spot.id ? carried?.find((c) => carriedId(c) === spot.id)?.ask.n : undefined;
+  const here = holds ? spot : spotOn(moved ?? firstPlace(asks, shown), moved ? "" : "fwd");
+  // A number goes to its question, and the letter after it is that one's even
+  // when alone it would be an action: "2" "l".
+  const chord = useRef<{ n: number; at: number } | null>(null);
+  if (here !== spot) {
+    setSpot(here);
+    // Numbered again: a number pressed before was another's.
+    chord.current = null;
+  }
   const heading = useRef<HTMLHeadingElement>(null);
   const showEarlier = () => {
     const fold = self.current?.querySelector<HTMLDetailsElement>(".inbox-earlier");
@@ -205,11 +225,15 @@ export function InboxItem({
     fold.scrollIntoView({ block: "start" });
     fold.querySelector("summary")?.focus({ preventScroll: true });
   };
+  const putAway = (entry: number) => {
+    keepPutAway(agent.id, entry);
+    setAway((x) => new Set(x).add(entry));
+    // That was all it waited on: nothing left to answer here.
+    if (earlier.length === 1 && !asksYou(card)) leave();
+    setBack(({ [entry]: _, ...rest }) => rest);
+  };
   const came = useRef(0);
   const picked = useRef(0);
-  // A number goes to its question, and the letter after it is that one's even
-  // when alone it would be an action: "2" "l".
-  const chord = useRef<{ n: number; at: number } | null>(null);
   const soon = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(soon.current), []);
   const order = (p: Place) => (p === "review" ? Infinity : asks.findIndex((x) => x.n === p));
@@ -222,7 +246,7 @@ export function InboxItem({
     const on = document.activeElement;
     const had = !!heading.current?.parentElement?.contains(on) || (on instanceof HTMLButtonElement && !!on.closest(".inbox-compose") && !!self.current?.contains(on));
     came.current = Date.now();
-    flushSync(() => setSpot({ n: waiting.n, at, way: order(at) > order(here.at) ? "fwd" : "back" }));
+    flushSync(() => setSpot(spotOn(at, order(at) > order(here.at) ? "fwd" : "back")));
     if (had) heading.current?.focus({ preventScroll: true });
   };
   /** On from a question once it has an answer, after a moment to see it. */
@@ -238,7 +262,8 @@ export function InboxItem({
   const inOwnWords = !!up && !draft && (!!up.own || (!!shown[up.n] && !up.options.some((o) => o.letter === shown[up.n])));
   const forward = () => (goesOn && here.at !== "review" ? goPlace(nextPlace(asks, shown, here.at)) : void send());
   const takeAll = (all: Record<number, string>) => {
-    setPicks({ ...picks, ...all });
+    if (carried) setBack((b) => withCarried(b, carried, all));
+    else setPicks({ ...picks, ...all });
     if (several) goPlace(firstPlace(asks, { ...shown, ...all }));
   };
   const pick = (n: number, letter: string) => {
@@ -247,8 +272,13 @@ export function InboxItem({
     chord.current = null;
     picked.current = Date.now();
     const fromBox = Object.keys(typed.picks).length > 0;
-    const base = fromBox ? { ...typed.picks, ...picks } : picks;
-    onAnswer((a) => withPicks(fromBox ? withDraft(a, card, waiting.n, typed.rest) : a, card, waiting.n, { ...base, [n]: base[n] === letter ? "" : letter }));
+    const base = carried ? shown : fromBox ? { ...typed.picks, ...picks } : picks;
+    if (carried)
+      onAnswer((a) => {
+        const now = carriedAnswer(card, waiting.n, earlier, a);
+        return { ...now, back: withCarried(now.back, carried, { [n]: base[n] === letter ? "" : letter }) };
+      });
+    else onAnswer((a) => withPicks(fromBox ? withDraft(a, card, waiting.n, typed.rest) : a, card, waiting.n, { ...base, [n]: base[n] === letter ? "" : letter }));
     if (base[n] !== letter && asks.find((x) => x.n === n)?.options.some((o) => o.letter === letter)) goOn(n, { ...shown, [n]: letter });
   };
   const box = useRef<HTMLTextAreaElement>(null);
@@ -264,9 +294,9 @@ export function InboxItem({
         // on a card not started yet, every default. Else it goes on, or sends.
         const ask = after !== null ? asks.find((a) => a.n === after) : undefined;
         chord.current = null;
-        const all = recommendedFor(card, { ...answer, picks });
+        const all = carried ? (backSaid.length ? {} : recommended) : recommendedFor(card, { ...answer, picks });
         if (ask) {
-          if (recommended[ask.n] && picks[ask.n] !== recommended[ask.n]) pick(ask.n, recommended[ask.n]);
+          if (recommended[ask.n] && shown[ask.n] !== recommended[ask.n]) pick(ask.n, recommended[ask.n]);
         } else if (!text && Object.keys(all).length) takeAll(all);
         else forward();
         return true;
@@ -288,7 +318,7 @@ export function InboxItem({
       chord.current = null;
       if (ask?.options.some((o) => o.letter === k.toUpperCase())) {
         // Pressed twice, it isn't taken back.
-        if (picks[ask.n] !== k.toUpperCase() || now - picked.current > AGAIN_MS) pick(ask.n, k.toUpperCase());
+        if (shown[ask.n] !== k.toUpperCase() || now - picked.current > AGAIN_MS) pick(ask.n, k.toUpperCase());
         return true;
       }
       if (ask?.own && k === "n") {
@@ -298,7 +328,7 @@ export function InboxItem({
       if (ask?.options.length && k === "n") {
         window.clearTimeout(soon.current);
         // Not over words already there.
-        focusChange(self.current, ask.n, () => (!picks[ask.n] || ask.options.some((o) => o.letter === picks[ask.n])) && pick(ask.n, DECLINE));
+        focusChange(self.current, ask.n, () => (!shown[ask.n] || ask.options.some((o) => o.letter === shown[ask.n])) && pick(ask.n, DECLINE));
         return true;
       }
       if (k === "r" && Object.keys(recommended).length) {
@@ -334,7 +364,7 @@ export function InboxItem({
       {out && <NotThere out={out} onOpen={() => openWaiting(waiting)} />}
       <Where.Provider value={{ from: agent.id, thread: `${agent.id}:${agent.session_id}`, root, prUrl: null, turnEndedAt: null }}>
         <BlockHomeContext.Provider value={{ id: `${agent.id}:${agent.session_id}:${waiting.n}`, from: agent.id, live: true, asks: card.asks, picks: shown, pick, said: null, box: draft, put: (b) => onAnswer((a) => withDraft(a, card, waiting.n, withSaid(a.draft, b))) }}>
-          <AskStage key={`${waiting.n}:${here.at}`} card={plain} from={agent.id} asks={asks} at={here.at} way={here.way} picks={shown} onPick={pick} onConfirm={forward} onKept={(n) => goOn(n, shown)} onPlace={goPlace} changed={changed} flashKey={flashKey} heading={heading} />
+          <AskStage key={`${waiting.n}:${here.id ?? here.at}`} card={plain} from={agent.id} asks={asks} at={here.at} way={here.way} picks={shown} onPick={pick} onConfirm={forward} onKept={(n) => goOn(n, shown)} onPlace={goPlace} changed={changed} flashKey={flashKey} heading={heading} about={up && carried && <CarriedFrom on={carried[up.n - 1]} onPutAway={putAway} />} />
           {latestLeft && (
             <p className="inbox-hint" role="status">
               This answers the earlier replies only. Its latest decisions above go unanswered.
@@ -376,6 +406,12 @@ export function InboxItem({
                 Skip
               </button>
             )}
+            {/* Each is a question of its own, so one answer can go without the rest. */}
+            {goesOn && carried && text && (
+              <button className="link-btn" onClick={() => void send()} title="Send what you've answered. The rest stay open">
+                {sendNow(asks.filter((x) => shown[x.n]).length)}
+              </button>
+            )}
             {goesOn ? (
               <button key="next" className="btn btn-primary" disabled={!shown[here.at as number]} onClick={forward} title="On to the next question (↵)">
                 Next
@@ -386,26 +422,20 @@ export function InboxItem({
               </button>
             )}
           </div>
-          {earlier.length > 0 && (
+          {carried && <StillMatter agent={agent} disabled={leaving} leave={leave} />}
+          {!carried && earlier.length > 0 && (
             <EarlierDecisions
               agent={agent}
               earlier={earlier}
-              open={!asksYou(card)}
-              answering={backSaid.length}
+              answering={earlier.filter((d) => Object.values(back[d.entry] ?? {}).some(Boolean)).length}
               back={back}
               setBack={setBack}
               leaving={leaving}
               leave={leave}
-              onPutAway={(entry) => {
-                keepPutAway(agent.id, entry);
-                setAway((x) => new Set(x).add(entry));
-                // That was all it waited on: nothing left to answer here.
-                if (earlier.length === 1 && !asksYou(card)) leave();
-                setBack(({ [entry]: _, ...rest }) => rest);
-              }}
+              onPutAway={putAway}
             />
           )}
-          <Report card={plain} from={agent.id}>
+          <Report card={carried ? unmarked(card) : plain} from={agent.id} beside={!!carried}>
             {asked && <Asked text={asked} />}
           </Report>
         </BlockHomeContext.Provider>
