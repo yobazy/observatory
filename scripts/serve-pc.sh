@@ -45,6 +45,7 @@ main() {
     install) install ;;
     now) update force ;;
     tick) update ;;
+    compile) compile ;;
     status) status ;;
     rollback) rollback ;;
     stop)
@@ -143,7 +144,14 @@ update() {
   fi
   on_main || return 1
   log "building main at $sha"
-  if ! compile >"$BUILD_LOG" 2>&1; then
+  local result=0
+  queued_compile >"$BUILD_LOG" 2>&1 || result=$?
+  if [[ $result == 75 ]]; then
+    tail -n 5 "$BUILD_LOG"
+    log "build deferred; the next tick will retry"
+    return 0
+  fi
+  if [[ $result != 0 ]]; then
     echo "$sha" >"$STATE/failed"
     tail -n 30 "$BUILD_LOG"
     log "couldn't build $sha; the server keeps running $(cat "$STATE/installed" 2>/dev/null || echo "what it had"). Full output: $BUILD_LOG"
@@ -168,6 +176,15 @@ update() {
   echo "$sha" >"$STATE/installed"
   rm -f "$STATE/failed"
   log "installed $sha, and $UNIT is up"
+}
+
+# Reserve the same turn as thread builds for the entire build, including npm.
+# A first install has no Observatory to ask yet. Never hold a turn for restart.
+queued_compile() {
+  if [[ ! -x "$DIR/observatory" ]]; then compile; return; fi
+  local script="$0"
+  [[ $script == /* ]] || script="$PWD/$script"
+  (cd "$CLONE" && "$DIR/observatory" heavy --wait 0 -- bash "$script" compile)
 }
 
 # Every step says if it failed: `set -e` is off inside `if`.

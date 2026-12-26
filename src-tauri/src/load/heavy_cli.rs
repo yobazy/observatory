@@ -78,11 +78,11 @@ pub fn covered(has: Option<&str>, kind: Kind) -> bool {
 }
 
 /// How many builds go at once on a machine with this much memory.
-pub fn turns_for(kind: Kind, memory: Option<&Memory>) -> usize {
+pub fn turns_for(kind: Kind, memory: Option<&Memory>, linux: bool) -> usize {
     match kind {
         Kind::App => 1,
         Kind::Build => {
-            if memory.is_some_and(|m| m.total >= 24 * GB) {
+            if !linux && memory.is_some_and(|m| m.total >= 24 * GB) {
                 2
             } else {
                 1
@@ -166,12 +166,20 @@ pub fn short(
     memory: Option<&Memory>,
     others: usize,
     waited: Duration,
+    linux_build: bool,
     machine: &str,
 ) -> Option<String> {
     let m = memory?;
-    let need = memory_floor(m) + if others > 0 { 2 * GB } else { 0 };
+    // On Linux a single build can thrash the machine indefinitely. Keep
+    // the reserve even after ALONE_WAIT, scaled down for small hosts.
+    let reserve = if linux_build {
+        (6 * GB).min(m.total / 4)
+    } else {
+        0
+    };
+    let need = memory_floor(m).max(reserve) + if others > 0 { 2 * GB } else { 0 };
     // With no other step to finish, waiting may free nothing.
-    if m.available >= need || (others == 0 && waited >= ALONE_WAIT) {
+    if m.available >= need || (!linux_build && others == 0 && waited >= ALONE_WAIT) {
         return None;
     }
     Some(format!(
@@ -382,7 +390,8 @@ fn run(args: &[String]) -> i32 {
         since: turns::now_ms(),
     };
     let machine = crate::serve::machines::here();
-    let turns = turns_for(ask.kind, super::memory().as_ref());
+    let linux = cfg!(target_os = "linux");
+    let turns = turns_for(ask.kind, super::memory().as_ref(), linux);
     let out = output_folders(&cwd, &ask.command, |v| std::env::var(v).ok());
     let no_disk = || {
         let free = |d: &PathBuf| super::disk(&d.to_string_lossy()).map(|d| d.free);
@@ -404,7 +413,15 @@ fn run(args: &[String]) -> i32 {
             ask.wait,
             &machine,
             turns,
-            |others, waited| short(super::memory().as_ref(), others, waited, &machine),
+            |others, waited| {
+                short(
+                    super::memory().as_ref(),
+                    others,
+                    waited,
+                    linux && ask.kind == Kind::Build,
+                    &machine,
+                )
+            },
             |line| eprintln!("observatory: {line}"),
         )
     });
@@ -417,6 +434,10 @@ fn run(args: &[String]) -> i32 {
                 ask.wait.as_secs() / 60,
                 ask.command.join(" ")
             );
+            return GAVE_UP;
+        }
+        Err(e) if linux && ask.kind == Kind::Build => {
+            eprintln!("observatory: could not reserve a build turn: {e}. Try again later.");
             return GAVE_UP;
         }
         // The turns can't be kept (a read-only home, say): no reason not to build.

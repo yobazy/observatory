@@ -993,8 +993,10 @@ each machine, and says so when something waits.
 - **Settings › Dispatch & automations › Sessions at once** is the most that work at once on each
   machine. **Automatic**, the default, goes by its cores and memory, between 4 and 12.
 - **Full builds take turns.** In a Claude Code thread, `cargo build`, `test`, `clippy`, `check`,
-  `bench`, `doc`, `install` and `nextest` wait for a turn: one at a time on a machine, two with 24 GB
-  of memory or more. The thread sees why it waits ("waiting: 2 heavy steps are running on pc (cargo
+  `bench`, `doc`, `install` and `nextest` wait for a turn: one at a time on Linux, also shared by the PC sandbox prebuild and
+  server updater. A Linux build waits for at least 6 GiB available (a quarter of RAM on smaller
+  hosts), or more if swap is nearly full. Other systems allow two builds with 24 GB of memory
+  or more. The thread sees why it waits ("waiting: 2 heavy steps are running on pc (cargo
   test in fix-login, …)"). A turn is let go when its command ends, even if it's killed. A wait gives
   up after 20 minutes with exit code 75, having run nothing, and so does a build at once when its
   disk has under 5 GB free. Any other heavy command can join with
