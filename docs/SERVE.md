@@ -66,6 +66,7 @@ After=network-online.target
 WorkingDirectory=%h/Programming/nebula-desktop
 ExecStart=%h/Programming/nebula-desktop/src-tauri/target/release/observatory serve --port 7420 --updates /data/observatory/updates
 Restart=on-failure
+RestartSec=15s
 Nice=5
 
 [Install]
@@ -108,9 +109,15 @@ installed:
 3. Copies the binary and `dist-web/` in beside the running ones as `.new`, keeps the current ones
    as `observatory.prev` and `web.prev`, and renames the new ones in (the running binary is
    busy, so it's never written to).
-4. Restarts `observatory-serve` and waits up to 30 s for it to be active and answering on
+4. Restarts `observatory-serve` and waits up to 90 s for it to be active and answering on
    127.0.0.1:7420 (any HTTP answer counts: without `tailscale serve`'s headers it's a 403).
 
+The updater queues before npm, waiting up to 20 minutes for a turn. A first build takes the
+same lock with `flock`. If deferred, `status` shows why. The next tick retries even a forced
+`now` that was deferred (exit 75). `OBSERVATORY_SERVE_QUEUE_WAIT` sets the minutes to wait and
+`OBSERVATORY_SERVE_WAIT` the seconds to allow on restart. The 90-second window accommodates
+15-second retries while Tailscale comes online. The updater unit limits its build to 8 GiB
+of RAM and 1 GiB of swap, throttling from 6 GiB, with two Cargo jobs.
 A build that fails leaves the running server alone. A server that doesn't come back gets the
 previous build again and is restarted on it. Either way that commit is noted and not tried again;
 the next merge is. `rollback` does the same by hand when a build runs but misbehaves. One update

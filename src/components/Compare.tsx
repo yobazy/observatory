@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { flash, getState, setState, useAppState, worktreeAgents } from "../nebula/store";
@@ -104,7 +105,7 @@ export function CompareView() {
             return (
               <article key={wt.id} className="attempt">
                 <header className="attempt-head">
-                  <h2 title={wt.branch}>{wt.branch}</h2>
+                  <h2 title={wt.branch}>{treeName(wt)}</h2>
                   {agent && <span className="attempt-spec">{agentSpec(agent)}</span>}
                 </header>
                 {agent ? (

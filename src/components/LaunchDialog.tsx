@@ -477,7 +477,7 @@ export function LaunchDialog({
           placeholder={
             chosenPreset?.skip_task
               ? `“${chosenPreset.name}” needs no task. Add one if you like.`
-              : "What should the agent do?\n\nType # or paste a link to start from a GitHub issue or pull request. Drop files here to add their paths. Leave it empty to start the agent idle."
+              : "What should the agent do?\n\nType # or paste a link to start from a GitHub issue or pull request. Drop or paste files to add them. Leave it empty to start the agent idle."
           }
           rows={6}
           readOnly={busy}
@@ -555,7 +555,7 @@ export function LaunchDialog({
           />
         )}
 
-        <TaskMore extras={extras} onChange={setExtras} noteFor={newTree ? effectiveBranch.trim() || null : (worktrees.find((w) => w.id === where)?.branch ?? null)} setup={newTree && hasSetup(runProject ?? projectId!)} />
+        <TaskMore extras={extras} onChange={setExtras} noteFor={newTree ? effectiveBranch.trim() || null : (worktrees.find((w) => w.id === where) ?? null)} setup={newTree && hasSetup(runProject ?? projectId!)} />
 
         {/* Keyed by project: "Not now" for one mustn't hide the offer for the next one picked. */}
         {choices.length > 1 && <PushHint key={project.id} project={project} projectIds={choices.map((c) => c.projectId)} />}

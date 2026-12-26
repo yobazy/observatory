@@ -83,15 +83,52 @@ export OBSERVATORY_HTTPS_PORT="${OBSERVATORY_HTTPS_PORT:-$HTTPS_PORT}"
 # Builds and the sandbox app take turns on a machine (S153), where this has
 # Observatory's `heavy` on its PATH, as its threads do. The text is looked for
 # first: an older `observatory` would open the app instead.
-heavy() {
-  local o
-  if o=$(command -v observatory) && grep -q "observatory heavy" "$o"; then
-    "$o" heavy "$@"
+with_heavy() {
+  local o installed="${OBSERVATORY_SERVE_DIR:-$HOME/.local/share/observatory-serve}/observatory"
+  # scripts/pc starts a login shell without a thread's PATH.
+  if [ "$(uname)" = Linux ] && [ -x "$installed" ] && grep -q "observatory heavy" "$installed"; then
+    echo "$installed"
   else
+    o=$(command -v observatory) && grep -q "observatory heavy" "$o" && echo "$o"
+  fi
+}
+
+# Whether to do without turns where there are none to take: always on a Mac,
+# on Linux, where a second build can take the machine down, only when told to.
+no_turns() {
+  [ "$(uname)" = Linux ] || return 0
+  case ",${OBSERVATORY_HEAVY:-}," in *,off,* | *,0,*) return 0 ;; esac
+  echo "sandbox: no Observatory with turns at builds here (looked in ~/.local/share/observatory-serve and on PATH), so nothing was built. Install or update it, or set OBSERVATORY_HEAVY=off to build without a turn." >&2
+  return 75
+}
+
+heavy() {
+  local app
+  if app=$(with_heavy); then
+    "$app" heavy "$@"
+  else
+    no_turns || return
     while [ "$1" != -- ]; do shift; done
     shift
     "$@"
   fi
+}
+
+# `tauri dev` compiles this crate itself, and again at each change, with no
+# more than the app's turn. On Linux it finds that cargo first, whatever PATH
+# this was started with: it takes a build's turn to compile, and starts the app
+# outside it.
+queue_cargo() {
+  [ "$(uname)" = Linux ] || return 0
+  local app bin="$ROOT/bin"
+  app=$(with_heavy) || { no_turns; return; }
+  mkdir -p "$bin" && ln -sfn "$app" "$bin/observatory" &&
+    sed 's|@APP@|"$here/observatory"|' src-tauri/src/load/cargo-shim.sh >"$bin/cargo.tmp" && chmod +x "$bin/cargo.tmp" && mv -f "$bin/cargo.tmp" "$bin/cargo" || return
+  if ! grep -q '^exec cargo' "$bin/cargo"; then
+    echo "sandbox: couldn't read the cargo that takes turns from src-tauri/src/load/cargo-shim.sh" >&2
+    return 1
+  fi
+  export PATH="$bin:$PATH"
 }
 
 start() {
@@ -168,8 +205,8 @@ automations_clean() {
   echo "removed $JOB"
 }
 
-# Compile what the app needs in a build's turn, which ends with it: the app
-# itself then builds only this crate, and can stay up for hours.
+# Compile what the app needs in a build's turn, which ends with it: `tauri dev`
+# then builds only this crate, and the app can stay up for hours.
 prebuild() { (cd src-tauri && heavy -- cargo build -q --no-default-features); }
 
 # Run in the app's turn, with the command to start it: every sandbox app keeps
@@ -196,6 +233,7 @@ up() {
   local pid
   pid=$(cat "$ROOT/app.pid" 2>/dev/null || true)
   if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && scripts/drive state >/dev/null 2>&1; then echo "app already up"; return; fi
+  queue_cargo
   prebuild
   # Vite's port, past any dev build already running (the usual one is 1420).
   local port=1430
@@ -271,12 +309,12 @@ case "${1:-}" in
   app)
     # Gone with the app, or a later `down` might stop whatever has its PID.
     trap 'kill -0 "$(cat "$ROOT/app.pid" 2>/dev/null)" 2>/dev/null || rm -f "$ROOT/app.pid"' EXIT
-    start && prebuild && heavy --kind app -- scripts/sandbox.sh run-app npm run tauri dev
+    start && queue_cargo && prebuild && heavy --kind app -- scripts/sandbox.sh run-app npm run tauri dev
     ;;
   run-app) shift; run_app "$@" ;;
   up) up ;;
   down) down ;;
-  e2e) start && (cd src-tauri && heavy -- cargo build -q --example e2e && cargo run -q --example e2e) ;;
+  e2e) start && queue_cargo && (cd src-tauri && heavy -- cargo build -q --example e2e && cargo run -q --example e2e) ;;
   shop) shop ;;
   automations) automations ;;
   automations-clean) automations_clean ;;

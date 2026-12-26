@@ -1,4 +1,5 @@
 import { DispatchRoom } from "./DispatchRoom";
+import { treeName } from "../nebula/copies";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { QuickAnswer } from "./QuickAnswer";
@@ -85,9 +86,8 @@ function targetText(t: BatchTask, agent: Agent | undefined, s: State, title?: st
   if (t.target === "you") return agent ? "You, booked via Home" : "You";
   if (t.target === "home") return "Home";
   const project = t.projectId ? s.projects[t.projectId]?.name ?? "Project" : "Project";
-  const wtId = agent?.worktree_id ?? t.createdWorktreeId ?? t.worktreeId;
-  const wt = wtId ? s.worktrees[wtId] : undefined;
-  const branch = wt?.branch ?? (t.mode === "new_worktree" ? "new worktree" : "main checkout");
+  const wt = s.worktrees[agent?.worktree_id ?? t.createdWorktreeId ?? t.worktreeId ?? ""];
+  const branch = (wt && treeName(wt)) ?? (t.mode === "new_worktree" ? "new worktree" : "main checkout");
   const parts = [project, branch];
   // The chat's name, unless it's the row's title already.
   if (t.mode === "existing_chat" && (agent?.name ?? "chat") !== title) parts.push(agent?.name ?? "chat");
@@ -548,7 +548,7 @@ function Changes({ agent, state, compact }: { agent: Agent; state: State; compac
         <span className="git-add">+{git.insertions}</span> <span className="git-del">−{git.deletions}</span>
       </span>,
     );
-  if (commits > 0 && !compact) parts.push(<span>{commits} {commits === 1 ? "commit" : "commits"} on {wt.branch}</span>);
+  if (commits > 0 && !compact) parts.push(<span>{commits} {commits === 1 ? "commit" : "commits"} on {treeName(wt)}</span>);
   if (files > 0 || commits > 0)
     parts.push(
       <button className="link-btn" onClick={() => openReview(wt.id)}>

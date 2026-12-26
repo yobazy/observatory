@@ -1,6 +1,7 @@
 // The pull request on each worktree's branch, from the GitHub CLI (gh.rs),
 // polled like git state but slower: it's a network call. What gh says is
 // folded in prFold.ts (shared with the phone).
+import { treeName } from "./copies";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, onAgentStatus, request } from "./client";
@@ -237,7 +238,7 @@ export async function cleanUp(
   wt: Worktree,
   force: boolean,
   landed: boolean,
-  done = `Cleaned up ${wt.branch}`,
+  done = `Cleaned up ${treeName(wt)}`,
   o: { at?: string; last?: () => Promise<string | null> } = {},
 ) {
   const project = getState().projects[wt.project_id];

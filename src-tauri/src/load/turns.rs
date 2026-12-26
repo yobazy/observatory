@@ -2,7 +2,8 @@
 //! machine, shared by every build of the app. A step holds a turn's file
 //! with `flock`, and a waiter holds a ticket the same way, so when either
 //! process ends, killed or not, the kernel lets go and whoever looks next
-//! sees it. Looking and taking happen under one more lock (`mutex`), held
+//! sees it. A Linux build holds its turn along with the step (`Turn::lend`),
+//! so it's kept until the build ends too. Looking and taking happen under one more lock (`mutex`), held
 //! for a moment at a time.
 //!
 //! The files: `<kind>.<n>.turn` (who has it, as JSON; it's theirs only while
@@ -12,7 +13,10 @@ use crate::health::lease::try_lock;
 use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -187,22 +191,56 @@ pub fn state(dir: &Path) -> State {
     out
 }
 
-/// A turn, until it's dropped or the process ends.
-#[derive(Debug)]
-pub struct Turn(File);
+extern "C" {
+    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+}
+const F_SETFD: i32 = 2;
 
-impl Drop for Turn {
-    fn drop(&mut self) {
-        // A concurrent fork can keep a copy open until exec. Release the
-        // slot now instead of waiting for the last descriptor to close.
-        let _ = self.0.unlock();
+/// A turn, until it's dropped or the process ends, and those it was lent to.
+#[derive(Debug)]
+pub struct Turn {
+    file: File,
+    /// Whether dropping it ends it for everyone who has the file.
+    ends: bool,
+}
+
+impl Turn {
+    /// Have `command` hold the turn too once it's started, along with what it
+    /// starts: the kernel keeps the lock until the last of them ends. Start it
+    /// while this turn is still there.
+    pub fn lend(&self, command: &mut Command) {
+        let fd = self.file.as_raw_fd();
+        command.env("OBSERVATORY_BUILD_FD", fd.to_string());
+        // Rust opens files to close on exec. That's undone in the new process
+        // alone, so nothing else started meanwhile gets the lock.
+        // SAFETY: fcntl(2) may be called between fork and exec.
+        unsafe {
+            command.pre_exec(move || match fcntl(fd, F_SETFD, 0) {
+                -1 => Err(std::io::Error::last_os_error()),
+                _ => Ok(()),
+            });
+        }
+    }
+
+    /// Let go of it, but leave it to whoever it was lent to and still runs.
+    pub fn leave(mut self) {
+        self.ends = false;
+    }
+
+    #[cfg(test)]
+    pub(super) fn duplicate_file(&self) -> File {
+        self.file.try_clone().unwrap()
     }
 }
 
-#[cfg(test)]
-impl Turn {
-    pub(super) fn duplicate_file(&self) -> File {
-        self.0.try_clone().unwrap()
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // A concurrent fork can keep a copy open until exec, and a daemon the
+        // command left behind for good. Release the slot now instead of
+        // waiting for the last descriptor to close.
+        if self.ends {
+            let _ = self.file.unlock();
+        }
     }
 }
 
@@ -290,7 +328,7 @@ impl Ticket {
                     ..self.step.clone()
                 };
                 write(&file, &step)?;
-                return Ok(Look::Yours(Turn(file)));
+                return Ok(Look::Yours(Turn { file, ends: true }));
             }
         }
         Ok(Look::Taken { by, ahead })

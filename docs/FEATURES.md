@@ -186,6 +186,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
   `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
   marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
+  A chat is marked the same way on the Chats page and Home; Active lists those after the projects.
   From a search, the Active chip or All threads, **Show in the list** in a thread's right-click
   menu goes to its row under its project; the open thread's **⋯** has it too, with **Mark active**.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
@@ -231,8 +232,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   named from the task's telling words, past any branch already there, or for the time when the
   task is empty; type over it to name it yourself. `⌘↵` starts from anywhere in the box, the foot
   says which step a start is on, and a notice says where it went when that's a new worktree or
-  another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
-  unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
+  another machine. Leave the task empty to start idle. Attach files with **+**, a drop
+  or a paste; a task starting on another machine takes them along. The box keeps an unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
   keep the dialog open for another task.
   When the box opens on Claude or Codex and its plan on this Mac is nearly full with room on the
   other's, or full with the other's not, a line under the run line says what each has left and when
@@ -382,10 +383,13 @@ search, ⌘K and the phone.
   Run free needs a new start for bypass mode. Pick a model and effort where available.
   The model menu lists the versions Claude Code or Codex has on that machine: type to find one
   ("opus 5.5"), or open **More models** for the older ones. Effort is one row with the levels that
-  model takes. The menu stays open, so you can set both.
-  Claude Code gets the command when idle and can remember it for later sessions. For CLIs
-  without a live switch, the choice changes launch settings for new threads. The model menu also
-  lists your other agents: pick one and a new thread carries on there (**Continue with…**, above).
+  model takes, on the one the thread's last request ran at (a Codex thread that was never given
+  one is on its model's default, and it says so). The menu stays open, so you can set both.
+  Claude Code and Codex get the command when idle. Claude Code can remember it for later
+  sessions; Codex keeps it to that thread. For CLIs without a live switch, the choice changes
+  launch settings for new threads. The model menu also lists the other agents on that machine:
+  pick one, choose its model and effort, and a new thread carries on there (**Continue with…**,
+  above).
 - **It follows the thread's end** as replies come in, and stops only when you scroll up yourself
   (a picture loading or a fold opening never moves you). Past a short way up, **Jump to latest**
   takes you back. Switch to another thread and back, and it opens where you were reading, unless
@@ -467,6 +471,12 @@ search, ⌘K and the phone.
   grip, or focus the grip and press `↑` or `↓`, to change the order; one being sent can't move. Two
   or more get a header that folds them, with **Send all** to send them as one message. A long one
   shows its first lines until **Show full message**.
+- **Attach files** with the **+** beside the box: files or photos (`⇧⌘U`), a folder, or a screenshot
+  of the part of the screen you drag over. Or drop them, or paste them: a screenshot or a picture on
+  the clipboard is saved as a file, and files copied in Finder go in as themselves. Pictures and
+  videos show as thumbnails over the box and anything else as a chip with its name. For a thread on
+  another machine they're copied there first. The + also opens the `@` and `/` pickers. New task's
+  and Home's boxes and the lead chats have it too.
 - **Long pastes become a file**: a paste over 2,000 characters or 40 lines (or 256 KB) is saved
   on the machine the thread runs on and shows in the box as a "Pasted text · 500 lines" chip;
   click it to read the text. The reply carries it as `@<path>`, which Claude Code reads in. A paste
@@ -996,10 +1006,15 @@ each machine, and says so when something waits.
   and a lead hears it.
 - **Settings › Dispatch & automations › Sessions at once** is the most that work at once on each
   machine. **Automatic**, the default, goes by its cores and memory, between 4 and 12.
+- **When a machine disconnects,** the list and the thread remember if it was low on memory
+  in the two minutes before the drop. That note lasts through retries until the connection
+  returns. A known server shutdown or this Mac going offline takes precedence.
 - **Full builds take turns.** In a Claude Code thread, `cargo build`, `test`, `clippy`, `check`,
-  `bench`, `doc`, `install` and `nextest` wait for a turn: one at a time on a machine, two with 24 GB
-  of memory or more. The thread sees why it waits ("waiting: 2 heavy steps are running on pc (cargo
-  test in fix-login, …)"). A turn is let go when its command ends, even if it's killed. A wait gives
+  `bench`, `doc`, `install` and `nextest` wait for a turn: one at a time on Linux, also shared by the PC sandbox prebuild and
+  server updater. Linux also queues the compilation part of `cargo run`. A Linux build waits for at least 6 GiB available (a quarter of RAM on smaller
+  hosts), or more if swap is nearly full. Other systems allow two builds with 24 GB of memory
+  or more. The thread sees why it waits ("waiting: 2 heavy steps are running on pc (cargo
+  test in fix-login, …)"). On Linux a build keeps its turn if its supervisor is killed while the command still runs. A wait gives
   up after 20 minutes with exit code 75, having run nothing, and so does a build at once when its
   disk has under 5 GB free. Any other heavy command can join with
   `observatory heavy -- <command>`; `observatory heavy` alone lists the turns; and

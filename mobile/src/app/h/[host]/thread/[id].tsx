@@ -10,6 +10,7 @@
 // S105: your messages in the project's tint, its replies in grey bubbles,
 // and the time only where time has passed. S106: a reply arrives in steps
 // (ThreadChat): Seen, the pill's word, then the reply landing with a tap.
+import { useTreeNames } from "@/nebula/copies";
 import { notePr, useThreadWork } from "@/nebula/items";
 import { Reaching } from "@/components/Reaching";
 import { WorkBar } from "@/components/WorkBar";
@@ -93,6 +94,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const { world, socket } = useLive(hostId);
   const agent = world.agents[id];
   const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
+  const nameOf = useTreeNames();
   const project = wt ? world.projects[wt.project_id] : undefined;
   const loaded = world.loaded;
   const up = socket === "up";
@@ -198,7 +200,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
     );
 
   // Which machine, when there's more than one to tell apart.
-  const where = [project?.name, wt && !wt.is_main ? wt.branch : null, many ? host?.name : null].filter(Boolean).join(" · ");
+  const where = [project?.name, wt && !wt.is_main ? nameOf(hostId, wt) : null, many ? host?.name : null].filter(Boolean).join(" · ");
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>

@@ -53,9 +53,11 @@ export interface StageProps {
   changed: number[];
   flashKey: number;
   heading: Ref<HTMLHeadingElement>;
+  /** Where the question on screen is from, under it, when that isn't this reply. */
+  about?: ReactNode;
 }
 
-export function AskStage({ card, from, asks, at, way, picks, onPick, onConfirm, onKept, onPlace, changed, flashKey, heading }: StageProps) {
+export function AskStage({ card, from, asks, at, way, picks, onPick, onConfirm, onKept, onPlace, changed, flashKey, heading, about }: StageProps) {
   const defaults = useMemo(() => suggested(card), [card]);
   const byOption = useMemo(() => new Map(asks.map((a) => [a.n, optionPictures(card, a)])), [card, asks]);
   const compares = useMemo(() => partsOf(card.body).flatMap((p) => ("block" in p && p.block.kind === "compare" ? [p] : [])), [card]);
@@ -111,6 +113,7 @@ export function AskStage({ card, from, asks, at, way, picks, onPick, onConfirm, 
       <h2 className={`stage-q${plain(lead || says).length > 90 ? " is-long" : ""}`} ref={heading} tabIndex={-1} dangerouslySetInnerHTML={{ __html: toHtml(says, true) }} />
       {code && <ReplyMd className="stage-code" text={code} />}
       {under && <Md className="stage-why" text={under} />}
+      {about}
       <Pictures paths={loose} from={from} small={!!ask} />
       {ask && compares.filter((p) => p.block.kind === "compare" && p.block.ask === ask.n).map((p) => <BlockView key={`${home.id} ${p.raw}`} block={p.block} raw={p.raw} />)}
       {ask && (
@@ -186,20 +189,23 @@ function Steps({ asks, at, picks, onPlace }: { asks: Ask[]; at: Place; picks: Re
 
 /** What the thread reported, folded until it's asked for, and open when the
  *  question says too little without it. */
-export function Report({ card, from, prompt = false, children }: { card: Card; from: string; /** Under a terminal's prompt, which says what it asks. */ prompt?: boolean; children?: ReactNode }) {
+export function Report({ card, from, prompt = false, beside = false, children }: { card: Card; from: string; /** Under a terminal's prompt, which says what it asks. */ prompt?: boolean; /** Under questions of other replies, so its headline is said here. */ beside?: boolean; children?: ReactNode }) {
   const said = card.headline ?? opening(card.body);
   const old = card.asks.filter((a) => a.superseded);
   // A form in it is part of the answer.
   const asksThere = useMemo(() => askingIn(card).some((p) => p.block.kind === "form"), [card]);
-  const [open, setOpen] = useState(!prompt && (asksThere || (!said && !!card.body.trim())));
-  if (!(prompt && card.headline) && !card.body.trim() && !card.details && !card.chips.length && !card.videos.length && !old.length && !children) return null;
+  const [open, setOpen] = useState(!prompt && !beside && (asksThere || (!said && !!card.body.trim())));
+  if (!((prompt || beside) && card.headline) && !card.body.trim() && !card.details && !card.chips.length && !card.videos.length && !old.length && !children) return null;
   return (
     <details className="rd-fold stage-report" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{prompt ? "What it said before" : "What it reported"}</summary>
+      <summary>
+        <span>{prompt ? "What it said before" : beside ? "Its latest reply" : "What it reported"}</span>
+        {beside && !open && said && <span className="inbox-earlier-first">{plain(said)}</span>}
+      </summary>
       {open && (
         <div className="stage-report-body">
           {children}
-          {prompt && card.headline && <ReplyMd text={`**${card.headline}**`} />}
+          {(prompt || beside) && card.headline && <ReplyMd text={`**${card.headline}**`} />}
           {card.chips.length > 0 && (
             <div className="rd-chips">
               {card.chips.map((c, i) => (

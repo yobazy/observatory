@@ -2,14 +2,16 @@
 //! (S153): wait for a turn (turns.rs), run the command, and end with its exit
 //! code. Why it waits goes to stderr. With no command it lists the turns.
 
+mod child;
+
 use super::turns::{self, Kind, Look, Step, Ticket, Turn};
 use super::{Memory, GB};
+use child::run_command;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 
 const NAME: &str = "heavy";
+const JOBS_VAR: &str = "CARGO_BUILD_JOBS";
 /// The kinds of turn a step has, for what it runs; `off` takes none.
 pub const VAR: &str = "OBSERVATORY_HEAVY";
 const WAIT_VAR: &str = "OBSERVATORY_HEAVY_WAIT";
@@ -78,11 +80,11 @@ pub fn covered(has: Option<&str>, kind: Kind) -> bool {
 }
 
 /// How many builds go at once on a machine with this much memory.
-pub fn turns_for(kind: Kind, memory: Option<&Memory>) -> usize {
+pub fn turns_for(kind: Kind, memory: Option<&Memory>, linux: bool) -> usize {
     match kind {
         Kind::App => 1,
         Kind::Build => {
-            if memory.is_some_and(|m| m.total >= 24 * GB) {
+            if !linux && memory.is_some_and(|m| m.total >= 24 * GB) {
                 2
             } else {
                 1
@@ -166,12 +168,22 @@ pub fn short(
     memory: Option<&Memory>,
     others: usize,
     waited: Duration,
+    linux_build: bool,
     machine: &str,
 ) -> Option<String> {
-    let m = memory?;
-    let need = memory_floor(m) + if others > 0 { 2 * GB } else { 0 };
+    let Some(m) = memory else {
+        return linux_build.then(|| format!("memory can't be read on {machine}"));
+    };
+    // On Linux a single build can thrash the machine indefinitely. Keep
+    // the reserve even after ALONE_WAIT, scaled down for small hosts.
+    let reserve = if linux_build {
+        (6 * GB).min(m.total / 4)
+    } else {
+        0
+    };
+    let need = memory_floor(m).max(reserve) + if others > 0 { 2 * GB } else { 0 };
     // With no other step to finish, waiting may free nothing.
-    if m.available >= need || (others == 0 && waited >= ALONE_WAIT) {
+    if m.available >= need || (!linux_build && others == 0 && waited >= ALONE_WAIT) {
         return None;
     }
     Some(format!(
@@ -248,54 +260,11 @@ pub fn wait_for_turn(
     }
 }
 
-extern "C" {
-    fn kill(pid: i32, sig: i32) -> i32;
-    fn signal(sig: i32, handler: usize) -> usize;
-}
-const SIGHUP: i32 = 1;
-const SIGINT: i32 = 2;
-const SIGTERM: i32 = 15;
-
-/// The command under way, for the signals this is sent to go on to.
-static CHILD: AtomicI32 = AtomicI32::new(0);
-
-extern "C" fn pass_on(sig: i32) {
-    let pid = CHILD.load(Ordering::Relaxed);
-    if pid > 0 {
-        // SAFETY: kill(2) may be called from a signal handler.
-        unsafe { kill(pid, sig) };
-    }
-}
-
-/// Run `command` to its end; its exit code, or 128 and the signal's number.
-fn run_command(command: &[String], has: &str) -> i32 {
-    let mut child = match Command::new(&command[0])
-        .args(&command[1..])
-        .env(VAR, has)
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("observatory: couldn't run {}: {e}", command[0]);
-            return 127;
-        }
-    };
-    CHILD.store(child.id() as i32, Ordering::Relaxed);
-    let handler: extern "C" fn(i32) = pass_on;
-    for sig in [SIGHUP, SIGINT, SIGTERM] {
-        // SAFETY: the handler only reads an atomic and calls kill.
-        unsafe { signal(sig, handler as usize) };
-    }
-    let status = child.wait();
-    CHILD.store(0, Ordering::Relaxed);
-    use std::os::unix::process::ExitStatusExt;
-    match status {
-        Ok(s) => s.code().unwrap_or_else(|| 128 + s.signal().unwrap_or(0)),
-        Err(e) => {
-            eprintln!("observatory: {e}");
-            1
-        }
-    }
+/// How many jobs cargo gets in a guarded build that doesn't say (`-j` still
+/// wins). Its own default is one per core, and that many compilers can outgrow
+/// the memory there was when the build got its turn.
+pub fn cargo_jobs(guarded: bool, set: Option<&str>) -> Option<&'static str> {
+    (guarded && set.is_none_or(|v| v.trim().is_empty())).then_some("2")
 }
 
 /// "cargo test" of `/usr/bin/cargo +1.98 test --locked`.
@@ -365,7 +334,8 @@ fn run(args: &[String]) -> i32 {
     }
     let has = std::env::var(VAR).ok().filter(|v| !v.is_empty());
     if covered(has.as_deref(), ask.kind) {
-        return run_command(&ask.command, has.as_deref().unwrap_or_default());
+        let has = has.as_deref().unwrap_or_default();
+        return run_command(&ask.command, &[(VAR, has)], None, false);
     }
     let now_has = has.map_or_else(
         || ask.kind.name().to_string(),
@@ -382,7 +352,9 @@ fn run(args: &[String]) -> i32 {
         since: turns::now_ms(),
     };
     let machine = crate::serve::machines::here();
-    let turns = turns_for(ask.kind, super::memory().as_ref());
+    let linux = cfg!(target_os = "linux");
+    let guarded = linux && ask.kind == Kind::Build;
+    let turns = turns_for(ask.kind, super::memory().as_ref(), linux);
     let out = output_folders(&cwd, &ask.command, |v| std::env::var(v).ok());
     let no_disk = || {
         let free = |d: &PathBuf| super::disk(&d.to_string_lossy()).map(|d| d.free);
@@ -404,12 +376,14 @@ fn run(args: &[String]) -> i32 {
             ask.wait,
             &machine,
             turns,
-            |others, waited| short(super::memory().as_ref(), others, waited, &machine),
+            |others, waited| {
+                let memory = super::memory();
+                short(memory.as_ref(), others, waited, guarded, &machine)
+            },
             |line| eprintln!("observatory: {line}"),
         )
     });
-    // Held until the command ends.
-    let _turn = match got {
+    let turn = match got {
         Ok(Ok(turn)) => Some(turn),
         Ok(Err(why)) => {
             eprintln!(
@@ -417,6 +391,10 @@ fn run(args: &[String]) -> i32 {
                 ask.wait.as_secs() / 60,
                 ask.command.join(" ")
             );
+            return GAVE_UP;
+        }
+        Err(e) if guarded => {
+            eprintln!("observatory: could not reserve a build turn: {e}. Try again later.");
             return GAVE_UP;
         }
         // The turns can't be kept (a read-only home, say): no reason not to build.
@@ -429,7 +407,12 @@ fn run(args: &[String]) -> i32 {
     if let Some(why) = no_disk() {
         return refuse(&why);
     }
-    run_command(&ask.command, &now_has)
+    let mut vars = vec![(VAR, now_has.as_str())];
+    let set = std::env::var(JOBS_VAR).ok();
+    vars.extend(cargo_jobs(guarded, set.as_deref()).map(|n| (JOBS_VAR, n)));
+    // Only a build lends its turn: the sandbox app can start a daemon that
+    // outlives it, which would keep the app's.
+    run_command(&ask.command, &vars, turn, guarded)
 }
 
 /// Where the command starts in `words`, whose first is `observatory`, when

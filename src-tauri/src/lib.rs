@@ -2,6 +2,7 @@ mod activity;
 mod agent_cli;
 mod app_dirs;
 mod assistant;
+mod attach;
 mod autoclean;
 mod automations;
 mod awake;
@@ -391,6 +392,7 @@ pub fn run() {
             gh::gh_pr_merge,
             gh::gh_pr_ready,
             gh::gh_pr_states,
+            gh::copies::gh_copies,
             gh::landed::gh_worktree_landed,
             gh::lead::gh_repo_pr,
             gh::lead::gh_repo_pr_merge,
@@ -449,6 +451,9 @@ pub fn run() {
             moments::moments_dir,
             moments::moment_bundle,
             moments::receive_moment,
+            attach::attach_save,
+            attach::attach_screenshot,
+            attach::pasted_paths,
             pastes::paste_save,
             pastes::paste_read,
             control::control_reply,

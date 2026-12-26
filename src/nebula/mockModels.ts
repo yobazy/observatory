@@ -24,10 +24,10 @@ export function mockModels(kind: AgentKind): ModelOption[] {
       older("claude-opus-4-6", "Opus 4.6", ["low", "medium", "high", "max"]),
     ]);
   return codexOptions([
-    { slug: "gpt-6.3-astra", name: "GPT-6.3-Astra", line: "Our most capable and intuitive model.", efforts: [...CODEX, "persistent"] },
+    { slug: "gpt-6.3-astra", name: "GPT-6.3-Astra", line: "Our most capable and intuitive model.", efforts: [...CODEX, "persistent"], defaultEffort: "low" },
     { slug: "gpt-6.2-astra", name: "GPT-6.2-Astra", efforts: CODEX },
-    { slug: "gpt-6.2-sol", name: "GPT-6.2-Sol", line: "Fast, go-to model for coding and everyday work.", efforts: CODEX },
+    { slug: "gpt-6.2-sol", name: "GPT-6.2-Sol", line: "Fast, go-to model for coding and everyday work.", efforts: CODEX, defaultEffort: "low" },
     { slug: "gpt-6.1-sol", name: "GPT-6.1-Sol", efforts: CODEX },
-    { slug: "gpt-6-luna", name: "GPT-6-Luna", line: "Fast and affordable model for easier tasks.", efforts: CODEX.slice(0, 5) },
+    { slug: "gpt-6-luna", name: "GPT-6-Luna", line: "Fast and affordable model for easier tasks.", efforts: CODEX.slice(0, 5), defaultEffort: "medium" },
   ]);
 }

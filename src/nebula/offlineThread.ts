@@ -6,7 +6,7 @@
 // The pure part, kept free of the app so its tests run under plain Node.
 import { clock } from "./limitCard.ts";
 import type { HubLink } from "./remote";
-import type { MachineState } from "./machineHealth";
+import type { Health, MachineState } from "./machineHealth";
 
 export interface Gate {
   /** A reply goes now, rather than queueing for the turn's end. */
@@ -30,6 +30,12 @@ export function offlineTitle(machine: string, since: number | null, now: number)
   const day = at.toDateString() === new Date(now).toDateString() ? "" : `${at.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, `;
   return `${machine} is unreachable · since ${day}${clock(since)}`;
 }
+
+/** Whether a lost machine's low memory (`low`, machineLoadWatch.ts) is the
+ *  reason to give. This Mac's own network comes first, and so does a last look
+ *  that found its server off, also while the next look runs. */
+export const blameMemory = (low: boolean, health: Pick<Health, "probe"> | undefined, online: boolean): boolean =>
+  low && online && health?.probe?.state !== "server_off";
 
 /** Why, and what to do, in one line: this Mac's own network first, then
  *  what the last look at the machine found. */

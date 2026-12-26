@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 const data = new Map();
 globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) };
 
-const { GB, diskFolder, gb, healthParts, heavyLine, memoryFloor, meters, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
+const { GB, STALE_MS, diskFolder, gb, healthParts, heavyLine, lowWhenLost, memoryFloor, meters, pressureAt, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
+const { blameMemory } = await import('../src/nebula/offlineThread.ts');
 const { launchPlan, waitingWords } = await import('../src/nebula/launchOrder.ts');
 const { cancelPendingTask, loadBatches, updateTask, newTaskBatch, startAnyway, queueNewTask, allBatches } = await import('../src/nebula/batch.ts');
 
@@ -190,4 +191,54 @@ test('a meter says how full it is, and is over only when the machine is', () => 
 test("an older server's load has no CPU meter, and one that can't be read has none", () => {
   assert.deepEqual(meters(PC).map((m) => m.id), ['memory']);
   assert.deepEqual(meters({ ...load(null), cpu: null }), []);
+});
+
+/** pc's connection through `steps` ([state, when]), last read as low at
+ *  `lowAt`: whether it's said to have been low, after each. */
+const outage = (lowAt, steps) => {
+  let was = { url: 'https://pc', state: 'connected' };
+  let low = false;
+  return steps.map(([state, at]) => {
+    const link = { url: 'https://pc', state };
+    low = lowWhenLost(was, link, low, lowAt, at);
+    was = link;
+    return low;
+  });
+};
+
+test('a machine that was low as it dropped is said to have been for the whole outage, retries and all, until it is back', () => {
+  const hour = 3_600_000;
+  assert.deepEqual(
+    outage(NOW, [['unreachable', NOW + 70_000], ['connecting', NOW + hour], ['unreachable', NOW + hour + 5000], ['unreachable', NOW + 9 * hour]]),
+    [true, true, true, true],
+  );
+  // Back, then lost again much later: the old reading says nothing about that.
+  assert.deepEqual(outage(NOW, [['unreachable', NOW + 1000], ['connected', NOW + 5000], ['unreachable', NOW + hour]]), [true, false, false]);
+});
+
+test("low memory isn't blamed without a low reading that was recent as the machine dropped", () => {
+  assert.deepEqual(outage(NOW, [['unreachable', NOW + STALE_MS]]), [false]);
+  assert.deepEqual(outage(undefined, [['unreachable', NOW], ['connecting', NOW + 1000]]), [false, false]);
+  const [here, gone] = ['connected', 'unreachable'].map((state) => ({ url: 'https://pc', state }));
+  // Never connected this run, taken out of Settings, or another machine by the same name.
+  assert.equal(lowWhenLost(undefined, gone, false, NOW, NOW), false);
+  assert.equal(lowWhenLost(gone, undefined, true, NOW, NOW), false);
+  assert.equal(lowWhenLost({ ...here, url: 'https://old-pc' }, gone, true, NOW, NOW), false);
+});
+
+test("a server found off, and this Mac's own network, come before low memory", () => {
+  const found = (state) => ({ probe: { state, detail: '' } });
+  assert.equal(blameMemory(true, found('asleep'), true), true);
+  assert.equal(blameMemory(true, undefined, true), true);
+  assert.equal(blameMemory(true, found('server_off'), true), false);
+  assert.equal(blameMemory(true, found('asleep'), false), false);
+  assert.equal(blameMemory(false, found('asleep'), true), false);
+});
+
+test('only recent evidence of low memory survives a missed poll', () => {
+  const at = pressureAt(undefined, { memory: mem(31, 2, 23, 0) }, NOW);
+  assert.equal(at, NOW);
+  assert.equal(pressureAt(at, null, NOW + 1000), NOW);
+  assert.equal(pressureAt(undefined, null, NOW), undefined);
+  assert.equal(pressureAt(at, { memory: mem(31, 12) }, NOW + 2000), undefined);
 });

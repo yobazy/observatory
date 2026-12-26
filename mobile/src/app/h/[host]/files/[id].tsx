@@ -6,6 +6,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DirEntry, QuickMatch } from "@shared/nebula/fileText";
 import { hitSegments } from "@shared/nebula/fileText";
+import { useTreeNames } from "@/nebula/copies";
 import { useLive } from "@/nebula/store";
 import { fileHref, filesHref, previewHref, useHostId } from "@/nebula/routes";
 import { kindOf } from "@/nebula/previewFiles";
@@ -25,6 +26,7 @@ export default function FilesScreen() {
   const { world, socket } = useLive(hostId);
   const agent = world.agents[id];
   const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
+  const nameOf = useTreeNames();
   const up = socket === "up";
   const insets = useSafeAreaInsets();
   const [entries, setEntries] = useState<DirEntry[] | null>(null);
@@ -70,7 +72,7 @@ export default function FilesScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: dir ? dir.split("/").pop()! : wt.branch }} />
+      <Stack.Screen options={{ title: dir ? dir.split("/").pop()! : nameOf(hostId, wt) }} />
       <OfflineBar hosts={[hostId]} />
       <View style={styles.searchWrap}>
         <TextInput

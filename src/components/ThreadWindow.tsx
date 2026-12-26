@@ -18,6 +18,7 @@ import { allLanded } from "../nebula/landed";
 import { useChatLead } from "../nebula/leadCalls";
 import { hasRecord } from "../nebula/leadTell";
 import { refreshRecord } from "../nebula/leadBook";
+import { watchPressure } from "../nebula/machineLoadWatch";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { besideThread, usePreviewEvents } from "../nebula/preview";
 import { refreshPrs } from "../nebula/prs";
@@ -96,6 +97,7 @@ export function ThreadWindow() {
     followMainWindow();
     void start();
     startHubs();
+    watchPressure();
   }, []);
   useTheme();
   useMainWindow();
