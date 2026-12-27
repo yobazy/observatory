@@ -1,0 +1,317 @@
+# What Observatory's killer feature should be
+
+Researched 2026-12-27. Nothing here is built or decided. It builds on
+[future-ux.md](future-ux.md), which has the wider trends. Story numbers (S92) are in
+[SPEC.md](../../SPEC.md).
+
+## In short
+
+| Tool | People choose it because | How sure |
+| --- | --- | --- |
+| Orca | The same agents are reachable from any of their machines and their phone | Fairly: about ten independent comments |
+| Pi | It's small, and you change it by asking it to change itself | Well supported |
+| Pi Roam | It's a ready-made workspace on your own server that agents can extend | Weak: three users, six days in |
+
+**Recommendation: Decisions.** *Run ten agents. Answer them all in one sitting.*
+
+Every agent's question, from every project and machine, becomes a card with lettered options and the
+agent's own pick. You go through them and send all the answers together. Observatory has this today, on
+the Mac and the phone. I found no other tool that does all of it, though two small ones do part.
+
+It has a hole that matters more than any new feature: **for a new user, most questions wouldn't reach it.**
+Agents have to be told to write their questions as cards, and the app doesn't tell them.
+[Fix that first](#what-to-do-first). It's small.
+
+## Orca
+
+**The one feature: your agents, from any machine or your phone.** Orca's own headline is different:
+"Run Claude Code, Codex, and any other coding agent in parallel, each in its own worktree"
+([orca.dev](https://orca.dev)). Since 21 November its README has led with
+[bots](https://github.com/stablyai/orca/commit/0aacd8a36). I found nobody who said they chose it for bots.
+
+What people say:
+
+- "I switched from conductor to orca because conductor didn't support mobile app working with local
+  instances and didn't have a good cli/mcp at the time."
+  ([mchusma, Hacker News, November](https://news.ycombinator.com/item?id=50372452))
+- "I only migrated to Orca when I needed better multi-machine control, and remote control." The same person
+  isn't sure they'd pick it today.
+  ([phildenhoff, Hacker News, November](https://news.ycombinator.com/item?id=50369888))
+- "being able to spawn everything from your device remotely is the biggest reason I moved to using Orca"
+  ([App Store review, October](https://apps.apple.com/us/app/orca-ide/id6766130217?see-all=reviews))
+- The other view: one blogger would keep
+  [a worktree per session](https://angelo-lima.fr/en/orca-ide-agentic-development-en/) if they could keep
+  one thing. Rivals have worktrees too, so that explains using Orca more than choosing it.
+
+App Store reviewers naturally talk about the phone, so this leans that way.
+
+**Also good at**
+
+- [Commenting on an element of a running page](https://news.ycombinator.com/item?id=49235682) and
+  [on lines of a diff](https://news.ycombinator.com/item?id=49103047).
+- Breadth: Mac, Windows, Linux, iOS and Android, plugins, bots in Slack and Linear, and about a release a day.
+- It's free, MIT licensed, and has about 216,000 stars.
+
+**Weak at**
+
+- **Size and speed.** "a lot of UI bugs, buttons that don't work"
+  ([sbarre](https://news.ycombinator.com/item?id=50371064)). "too heavy and, ultimately, too slow"
+  ([sligbad](https://news.ycombinator.com/item?id=50303232)).
+- **Focus.** "too maximalist" ([square_usual](https://news.ycombinator.com/item?id=49980309)).
+- **Answering in bulk.** Its docs describe bot questions you can answer from an inbox, and ordinary chats
+  answered one at a time. A single inbox for all bots is an
+  [open request](https://github.com/stablyai/orca/issues/48900) with 7 reactions.
+
+**Observatory already matches:** worktrees, several agents, remote machines, a phone app, leads that start
+other agents, page and diff comments, scheduled tasks, and carrying on in another agent. The phone app is
+the weak match: Orca's is in both stores, and ours has to be built from source.
+
+**Worth borrowing**
+
+- A phone app people can install. It's the reason people give for switching.
+- A Claude account per project. [67 reactions](https://github.com/stablyai/orca/issues/23227), still open in
+  Orca.
+
+**Not worth chasing:** its breadth. That's also what people complain about.
+
+## Pi
+
+**The one feature: it's small, and you shape it by asking it to change itself.** The site says it plainly:
+"There are many agent harnesses, but this one is yours" ([pi.dev](https://pi.dev)).
+
+What people say:
+
+- "The advantage with Pi is that you can vibe code any kind of extension you want."
+  ([trefoiled, Hacker News, October](https://news.ycombinator.com/item?id=49926854))
+- "Asking pi to self modify itself (with a smart enough model) is a one time cost for a fully vetted feature
+  that I personally approve." ([orsorna, Hacker News, October](https://news.ycombinator.com/item?id=49928427))
+- "I wanted a harness I could shape myself."
+  ([Johan Schuijt, blog, July](https://dev.to/johanschuijt/pi-is-a-really-nice-agent-2b14))
+
+**Also good at:** using few tokens ("very token efficient",
+[darklinear](https://news.ycombinator.com/item?id=49927667)), showing context and cost, working with any
+model company, and a catalogue of about [5,300 packages](https://pi.dev/packages).
+
+**Weak at**
+
+- **Safety.** It [doesn't ask before each tool call](https://docs.earendil.com/pi/latest/security). A request
+  for permissions was [closed](https://github.com/earendil-works/pi/issues/8802).
+- **Relying on add-ons.** "You need a lot of plugins… security nightmare"
+  ([v3ss0n](https://news.ycombinator.com/item?id=51032399)). Sub-agents and plan mode are left out on purpose.
+  MCP was too, until it [was added](https://earendil.com/posts/you-said-no-mcp/).
+- **Knowing when it needs you.** I found no built-in alert for that.
+
+**Observatory already matches:** little, and it doesn't need to. Pi is an agent and Observatory runs agents,
+Pi included. Pi threads show in a terminal and count towards usage, but can't be read as a conversation
+([README](../../README.md#supported-agents)), so questions in their replies don't reach Decisions.
+
+**Worth borrowing**
+
+- The clarity. One sentence says what it is and who it's for, and what's left out is deliberate.
+- Reading Pi threads as conversations, so Pi users get Decisions too.
+- Small changes to the app by asking for them. That's a big project, and Orca already has plugins.
+
+## Pi Roam
+
+**The one feature, for now: a workspace on your own server that agents can extend.** The marketing leads with
+working together: "Craft anything, with anyone, anywhere" ([pi.dev/roam](https://pi.dev/roam)). I found no
+independent account of a team doing that. It has been out for six days.
+
+What people say:
+
+- One developer stopped building their own tool for it, because it "removes all the maintenance overhead"
+  ([Rui Carmo, 26 December](https://taoofmac.com/space/blog/2026/12/26/1905)). On the multiplayer features:
+  "I personally have no real need for" them
+  ([21 December](https://taoofmac.com/space/links/2026/12/21/1757)).
+- "not perfect but better than anything I've seen or written."
+  ([bketelsen, Hacker News, 27 December](https://news.ycombinator.com/item?id=51069376))
+
+**Also good at:** live shared sessions with roles for people and agents, guests who join without an account,
+and data that stays on your server ([launch post](https://earendil.com/posts/pi-roam/)).
+
+**Weak at**
+
+- **No sandbox yet.** "Roles decide what agents can do with things in Roam, not what they can do in a shell."
+  ([launch post](https://earendil.com/posts/pi-roam/))
+- **Hard to explain.** "I still have no idea what Roam is", from someone who uses Pi
+  ([ivanjermakov](https://news.ycombinator.com/item?id=50993744)).
+- **One kind of agent.** It runs on Pi. I found no way to run Claude Code or Codex inside it.
+- No scheduled tasks yet, and no iPhone app.
+
+**Observatory already matches:** running on your own always-on machine, the browser and phone views, search,
+and an inbox of what's waiting. It has nothing for several people.
+
+**Worth borrowing**
+
+- A link that lets one other person see or answer one thread. Wait until someone asks: the evidence for
+  working together is all from the makers.
+- The warning. Roam has lots of attention (913 points on
+  [Hacker News](https://news.ycombinator.com/item?id=50993391)) and people still can't say what it's for.
+
+## The candidates
+
+**S** is one small pull request, **M** a story, **L** several stories.
+
+| | 1. Decisions ★ | 2. Asleep to merged | 3. Never stopped by a limit |
+| --- | --- | --- | --- |
+| In a sentence | Answer all your agents in one sitting | Leave a list at night, wake to merged work | When one agent runs out, another carries on |
+| Built today | Most of it | Most of it, but hard to set up | Nearly all |
+| Who else has it | Parts, in small tools | Parts, in several tools | Most rivals |
+| Signs people want it | Moderate for the problem, thin for this answer | Mixed | Strongest |
+| Shows in ten seconds | Yes | No | Yes |
+| Left to do | S to be usable, M to go further | L | S |
+
+### 1. Decisions: answer all your agents in one sitting
+
+**What it does today.** One page lists every open question across projects and machines. You pick a letter
+for each, take the agents' own recommendations with one key, see what each will be told, and send them
+together. It checks that each answer arrived. A lead's questions are there too (S195, S197 to S199). The
+phone has the same list.
+
+**Why someone would switch.** Once three or more agents are running, the wait is for you.
+[future-ux.md](future-ux.md#6-attention-is-the-limit-so-interfaces-get-calmer) has the study. In users' words:
+
+- "I have to manually dig through different project folders to find the specific chats that require my
+  attention." ([Google's forum, June](https://discuss.ai.google.dev/t/feature-request-cross-project-action-required-inbox-quick-access-list/169962))
+- "wait until all the easy ones need input, then do a round of those"
+  ([maebert, Hacker News, April](https://news.ycombinator.com/item?id=47798938)). That's Decisions, done by hand.
+
+**Who else has it**
+
+| Tool | What it has | What it lacks |
+| --- | --- | --- |
+| [Gate Inbox](https://github.com/usestring/gate-inbox) (14 stars) | One queue over four agents. Approves several simple prompts at once | Questions with several choices in the batch, other machines in the queue |
+| [Asks for Herdr](https://github.com/sachin-philip/herdr-agent-ask) (49 stars) | Cards with options and the recommendation marked | Sending several threads' answers together |
+| [Claude Code's agent view](https://code.claude.com/docs/en/agent-view) | A "Needs input" group you can answer from | Other companies' agents, and permission prompts without opening the session |
+| [Nightshift](https://github.com/orwa-mahmoud/nightshift) (362 stars) | Agents pick a default and log it. You review them later, and can approve in bulk | Only covers work started as one of its "shifts", on one machine |
+
+So "nobody has this" would be untrue. "Nobody has all of it, across agents and machines" is what I found.
+
+**What's missing**
+
+1. **Agents aren't told how to ask (S).** Permission prompts and question menus reach Decisions. A question at
+   the end of a reply does only when it's written as a card, with a **Needs you** list. I ran the app's own
+   reply reader (`replycard.ts`) on five made-up replies: the card was picked up, and four ordinary ones were
+   not, "Should I delete the old branch, or keep it for a week?" among them. The app adds other instructions
+   to the prompts it sends, such as Codex's closing verdict (`closeLine.ts`), but I found none for this. The
+   maintainer's agents do it because of a personal `CLAUDE.md`.
+2. **It isn't what the app leads with (S).** The [README](../../README.md) mentions Decisions in one paragraph
+   and one picture, well below the start.
+3. **Agents still stop to ask (M, then L).** The next step would be *calls*: on something easy to undo, the
+   agent takes its best guess, carries on, and logs what it chose, the other options and why. Calls sit in
+   Decisions, apart from questions that block. Logging and reviewing them is M. Having the agent redo only
+   what a changed answer affects is L.
+
+**The case against**
+
+- Few people ask for exactly this. The direct requests I found have 4 to 7 reactions each.
+- Guessing without permission makes people angry. Claude Code once carried on by itself after 60 seconds
+  without an answer. That drew [413 reactions](https://github.com/anthropics/claude-code/issues/73125) and
+  was switched off by default. Calls would have to be opt-in, visible and only for things you can undo.
+- A marked pick can sway you. [59 reactions](https://github.com/anthropics/claude-code/issues/102273) went to a
+  complaint about recommended answers in Claude Code.
+- Anthropic or Orca could build the page quickly. Covering every company's agents is safer ground against
+  Anthropic than against Orca.
+
+### 2. Asleep to merged: leave a list, wake up to finished work
+
+**What it does today.** Dispatch takes a pasted list. A lead starts the agents, passes failed reviews back to
+whoever built the change (S203), merges what's green at the commit GitHub checked, and clears the finished
+worktrees. An always-on machine does it with every app closed (S165). This repo is the example: it was created
+on 26 September and has about 655 merged pull requests.
+
+**Why someone would switch.** It's the largest promise of the three: work gets done while you're away.
+
+**Who else has it.** [Gas Town](https://github.com/gastownhall/gastown) runs checks and merges to main.
+Nightshift does overnight work with a reviewer and a morning report, but I found no merge to main.
+[Conductor](https://www.conductor.build/changelog/0.107.0-introducing-conductors),
+[GitHub Copilot](https://github.blog/changelog/2026-10-28-agent-merge-watches-and-fixes-pull-requests-in-the-cloud)
+and [Devin](https://docs.devin.ai/work-with-devin/devin-review) each have parts. I found no single tool that
+runs on your own machine, mixes agents, reviews every change, merges, and cleans up.
+
+**What's missing (L)**
+
+- **A review isn't required.** A lead's merge needs green checks. It doesn't look for a passing review of that
+  commit (`leadMerge.ts`). Closing that gap comes before promoting this.
+- **The reviewer isn't in the box.** The agent that reviews this repo's pull requests is the maintainer's own
+  setup. The app has Check before done, which is off by default and isn't a pull request review.
+- **No receipt.** Nothing shows afterwards what was merged and why
+  ([idea 1 in future-ux.md](future-ux.md#1-a-receipt-for-every-merge)).
+- **Setup.** It needs a second machine, Tailscale and a lead at its highest level.
+
+**The case against.** People who do this tend to stop short of merging. One developer's nightly loop opened 82
+pull requests in two weeks, and "The loop merged none: it isn't allowed to"
+([pvhee](https://dev.to/pvhee/the-nightly-ralph-loop-14f8)). In one study, agents judging whether code was
+correct were right [53% of the time](https://arxiv.org/abs/2611.02207). And nobody can see it work in ten
+seconds.
+
+### 3. Never stopped by a limit
+
+**What it does today.** At a usage limit, one click carries the task on in another company's agent, in the
+same worktree with the last turns and a path to the whole transcript. Or it waits and continues at the reset.
+New task also suggests whichever plan has more room.
+
+**Why someone would switch.** This has the clearest demand. Continuing at the reset drew
+[221 reactions](https://github.com/anthropics/claude-code/issues/13354) for Claude Code and
+[98](https://github.com/openai/codex/issues/21073) for Codex, where it's still open. Most of that is about the
+reset. Requests to switch companies have about 8 to 13.
+
+**Who else has it.** Most of them. Claude Code now
+[continues at the reset](https://code.claude.com/docs/en/interactive-mode) by itself, with some limits. Orca
+continues at the reset and can
+[hand off to another agent](https://github.com/stablyai/orca/pull/54208).
+[Noyce](https://github.com/NoyceDev/noyce) is built around the switch.
+
+**What's missing (S).** Switching without a click. Orca has an
+[open request](https://github.com/stablyai/orca/issues/49828) for the same.
+
+**The case against.** Rivals already do it, and the companies can end the need by raising limits or adding a
+feature. It's a good reason to stay and a poor name to be known by.
+
+## The recommendation
+
+**Decisions.** The reasons, in order:
+
+1. **It's the least taken.** Orca is known for reach and Pi for shaping it yourself. I found nobody known for
+   answering.
+2. **It gets better with more agents.** Every other feature adds work that waits for you. This one clears it.
+3. **It works on the first day,** on one Mac with two agents, once agents know how to ask. Asleep to merged
+   needs a second machine and a lot of trust.
+4. **You can see it at once:** ten questions, a few keys, ten agents moving again.
+5. **The other two feed it.** Overnight work ends in a short list of decisions, and hitting a limit can become
+   one more card.
+
+The weak point is demand. People describe the problem often, but few ask for this solution. So test it on
+people before building the larger half.
+
+### What to do first
+
+1. **Teach agents to ask in cards (S).** Add the instruction to threads Observatory starts, as it does for
+   Codex's verdict, with a switch in Settings.
+2. **Lead with it (S).** Make it the README's first line and picture: "Run ten agents. Answer them all in one
+   sitting."
+3. **Watch three to five people use it (no code).** Each should already run two or more agents. Do they open
+   Decisions again the next day without being told? If not, stop here and look again at candidate 2.
+4. **Try calls on paper (no code).** Take ten merged pull requests and list the choices the agent made alone.
+   Build calls only if several are ones you'd have wanted to see.
+
+### What this means leaving alone
+
+- Matching Orca feature by feature.
+- Working with other people, until someone asks.
+- An add-on system.
+
+## How far to trust this
+
+- Read-only agents did the web reading. A second one re-opened about 20 of the sources this leans on most and
+  corrected several details, which are in the text. Other links were opened once.
+- **No app was installed or run,** neither the rivals nor Observatory. What a tool "has" is what its docs or
+  code say. The one exception is the reply reader above, tried by itself.
+- **"I found none" isn't proof.** Reddit refused the readers, so it's missing altogether. So are Discord and X.
+- **I couldn't establish** how Conductor, Superset (now Paradev), Cursor and the Copilot app handle questions
+  from several agents, or how many people use Orca. Its download badge counts update checks.
+- Hacker News commenters aren't typical users. Reaction counts show interest, not that someone would switch.
+- Whether anyone would switch to Observatory for any of these is a judgement. It has no stars yet, and nobody
+  outside the project was asked.
+- The effort sizes are estimates from reading the code and docs.
+- One rival's README had text telling coding agents to read a file and install something. It was ignored.
