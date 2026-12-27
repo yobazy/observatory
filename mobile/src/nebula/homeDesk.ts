@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import type { AgentKind } from "@shared/nebula/types";
+import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { withChatLine } from "@shared/nebula/chatLine";
 import type { Picked } from "@shared/nebula/startModel";
 import { HomeOut, putBack, readKept, type Out } from "@shared/nebula/homeOut";
@@ -145,6 +146,7 @@ export const homeOut = new HomeOut<HomeHow>({
     if (!("thread" in started)) throw new Error("It opened a terminal instead.");
     haptic.ok();
     usedHost(at.hostId);
+    if (kind && started.run !== kind) toast(`${KIND_LABEL[kind]} isn't on ${at.hostName}, so it started on ${KIND_LABEL[started.run]}`, 6_000);
     void updateTaskMemory((m) => afterStart(m, { hostId: at.hostId, projectId: at.projectId }, { where: inMain ? "main" : "new", run: started.run }, Date.now()));
     if (!showing) toast(`Started ${started.name} in ${where}`, 6_000, false, { label: "Open", run: () => router.push(threadHref(at.hostId, started.thread)) });
     return { thread: started.thread, note: "" };

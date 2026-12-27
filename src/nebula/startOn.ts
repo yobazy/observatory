@@ -49,10 +49,15 @@ export function startOn(i: { hand: Hand; said: SaidStart | null; kinds: readonly
   return { kind, picked, launch: { ...launch, effort: fits }, missing };
 }
 
+/** Whether an agent, a model or an effort was asked for, by hand or in words. */
+export const asksFor = (hand: Hand, said: SaidStart | null) => !!(hand.kind || hand.model || said);
+
 /** "Opus 5.6 · High", or the agent's name when it starts on its own model. */
 export function onWords(on: Pick<StartOn, "kind" | "launch">, models: readonly ModelOption[]): string {
   if (!on.kind) return "Your default agent";
   const offered = currentModel(models, null, on.launch.model);
   const model = on.launch.model ? (offered?.name ?? startWords({ model: on.launch.model, effort: null }, models)) : KIND_LABEL[on.kind];
-  return on.launch.effort ? `${model} · ${effortLabel(on.launch.effort)}` : model;
+  // One with no levels runs as it does, whatever Settings has.
+  const levels = offered ? offered.efforts.length > 0 : true;
+  return on.launch.effort && levels ? `${model} · ${effortLabel(on.launch.effort)}` : model;
 }

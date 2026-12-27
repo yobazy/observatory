@@ -144,8 +144,10 @@ export function listed(text: string): number | null {
  *  PR", "don't touch storefront tonight". "Don't show the badge" is a task. */
 const MINDS = /^(?:please\s+)?(?:(?:go ahead and\s+)?(?:merge|approve)\s+(?:[\w-]+\s+){0,4}(?:prs?|pull requests?|branch(?:es)?|#?\d+)\b|(?:don['’]?t|do not)\s+(?:merge|touch)\b|(?:make a |take a )?note\s+(?:that|down|to)\b|remember\s+(?:that|to|i|we)\b|(?:ask|tell|message)\s+(?:(?!for\b)[\w-]+\s+){0,3}lead\s+(?:to|that|about|if|whether|what|how|why|not)\b)/i;
 
-/** Words to think with, not work to start: "let's brainstorm names", "brain dump: …". */
-const TALK = /^(?:(?:ok|okay|so|hey|hi)[\s,]+)*(?:(?:let['’]?s|let me|can we|i (?:just )?(?:want|need) to|i['’]d like to|help me)\s+(?:just\s+)?(?:chat|talk (?:about|through)|brainstorm|brain[\s-]?dump|think (?:out loud|about|through|this through|it through))\b|(?:brainstorm(?:ing)?|brain[\s-]?dump|(?:just )?thinking out loud|new chat|start a chat|just chat(?:ting)?)\b)/i;
+/** Words to think with, not work to start: "let's brainstorm names", "brain
+ *  dump: …". One that opens with no "let's" has to stand alone or go on to
+ *  what it's about: "new chat button is misaligned" is a task. */
+const TALK = /^(?:(?:ok|okay|so|hey|hi)[\s,]+)*(?:(?:let['’]?s|let me|can we|i (?:just )?(?:want|need) to|i['’]d like to|help me)\s+(?:just\s+)?(?:(?:chat|talk)(?=\s*(?:$|[.,:!?\n]|(?:about|through|over)\b))|(?:brainstorm|brain[\s-]?dump)\b|think (?:out loud|about|through|this through|it through)\b)|(?:brainstorm(?:ing)?|brain[\s-]?dump|(?:just )?thinking out loud|new chat|start a (?:new )?chat|just chat(?:ting)?)(?=\s*(?:$|[.,:!?\n–—]|- |(?:about|on|with me)\b))|brainstorm\s+(?:some|a few|names?|ideas?|ways|how|what|why|whether)\b)/i;
 
 /** Whether `text` asks to talk something over, naming no project. About a
  *  project, it's a thread there, which can read the code. */

@@ -43,6 +43,9 @@ function ask<T>(hostId: string, cmd: string, keep: (v: T) => boolean, fresh = FR
     );
 }
 
+/** While it's on screen, Settings may change on the Mac. */
+const LOOK_MS = 30_000;
+
 const some = (v: unknown) => Array.isArray(v) && v.length > 0;
 
 export interface Agents {
@@ -64,9 +67,12 @@ export function useAgents(hostId: string | undefined, on: boolean): Agents {
   const codex = !!kinds?.includes("codex");
   useEffect(() => {
     if (!hostId || !on) return;
-    ask<Settings | null>(hostId, "read_settings", (s) => !!s, SETTINGS_MS);
+    const look = () => ask<Settings | null>(hostId, "read_settings", (s) => !!s, SETTINGS_MS);
+    look();
     if (claude) ask(hostId, "claude_models", some);
     if (codex) ask(hostId, "codex_models", some);
+    const t = setInterval(look, LOOK_MS);
+    return () => clearInterval(t);
   }, [hostId, on, claude, codex]);
   return useMemo(() => {
     const rows = <T,>(cmd: string) => (known.get(`${hostId}/${cmd}`) as T[] | undefined) ?? [];

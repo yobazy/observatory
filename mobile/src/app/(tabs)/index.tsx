@@ -15,6 +15,7 @@ import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { petLine } from "@shared/nebula/cornerPet";
 import { homeRoute, type HomePick } from "@shared/nebula/homeRoute";
 import { saidStart } from "@shared/nebula/saidStart";
+import type { AgentKind } from "@shared/nebula/types";
 import { useAssistant } from "@/nebula/assistant";
 import { defaultHost, useMachines, useProjectGroups } from "@/nebula/fleet";
 import { chatHost } from "@/nebula/chatPlace";
@@ -24,7 +25,7 @@ import { leadDeliver } from "@/nebula/leadOutbox";
 import { useAgents } from "@/nebula/models";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { leadChatHref } from "@/nebula/routes";
-import { onWords, startOn, type Hand } from "@shared/nebula/startOn";
+import { asksFor, onWords, startOn, type Hand } from "@shared/nebula/startOn";
 import { getApp, useApp, useSockets } from "@/nebula/store";
 import { habitOf, placeFor } from "@/nebula/taskMemory";
 import { useTaskMemory } from "@/nebula/useTaskMemory";
@@ -142,8 +143,13 @@ export default function Home() {
     const at = mine || usualPlace(g);
     haptic.press();
     layoutNext();
-    // Another project's own agent and place; what was asked for still goes along.
-    const start = mine ? { fresh, kind: on.kind, picked: on.picked, on: on.kind ? words : undefined } : { fresh: h?.where !== "main", kind: hand.kind ?? said?.kind ?? null, picked: hand.model ?? (hand.kind ? undefined : said ?? undefined) };
+    // Another project than was shown: its own agent and place, unless you
+    // asked for one. Then it's all that was shown, whatever its Settings say.
+    const asked = asksFor(hand, said);
+    const usual = h?.run && h.run !== "terminal" ? (h.run as AgentKind) : null;
+    const start = mine
+      ? { fresh, kind: on.kind, picked: on.picked, on: on.kind ? words : undefined }
+      : { fresh: h?.where !== "main", ...(!asked ? { kind: usual } : on.missing ? { kind: on.missing, picked: { model: said?.model, effort: said?.effort } } : { kind: on.kind, picked: on.launch, on: on.kind ? words : undefined }) };
     homeOut.send({ text, where: g.name, how: { at, text: task, ...start } });
     track("action", "home.send", { kind: "task" }, at.hostId);
     Keyboard.dismiss();

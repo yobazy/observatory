@@ -34,7 +34,7 @@ import { repoKey } from "../nebula/remote";
 import { modelsNow, useModels } from "../nebula/models";
 import { saidStart } from "../nebula/saidStart";
 import { isPicked } from "../nebula/startModel";
-import { startOn, type Hand } from "../nebula/startOn";
+import { asksFor, startOn, type Hand } from "../nebula/startOn";
 import { KIND_LABEL } from "../nebula/status";
 import { useWaitingNow } from "../nebula/laterStore";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
@@ -193,10 +193,9 @@ export function Home<C>({
     const p = state.projects[id];
     const used = p ? lastUsed(repoKey(p.repo_path)) : null;
     const has = enabledKinds(settings);
-    // What was asked for goes along, on an agent that's on.
-    const wanted = byHand.kind ?? asks?.kind;
-    const its = wanted && has.includes(wanted) ? wanted : openingKind(used, has, defaultKind(settings));
-    return { launch: { ...(its === kind ? model : {}), kind: its }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
+    // What was asked for goes along, as it was shown, on an agent that's on.
+    const asked = asksFor(byHand, asks) && has.includes(kind);
+    return { launch: asked ? { ...on.launch, kind } : { kind: openingKind(used, has, defaultKind(settings)) }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
   }
 
   async function talk() {

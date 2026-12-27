@@ -1,7 +1,7 @@
 // The assistant (S97): one Claude thread on the machine set as its home,
 // kept by that machine's `observatory serve` (src-tauri/src/assistant/) in
 // a folder of its own, `~/.local/share/observatory/assistant/`, and texted
-// from the phone's Chat tab. This file is the pure part the phone and the
+// from the phone's Home. This file is the pure part the phone and the
 // root tests share: which thread is the assistant, the tasks its replies
 // name ("Started fix-login in garden.", as its CLAUDE.md asks), the system
 // rows for those tasks finishing or needing you, and each machine's
@@ -47,7 +47,7 @@ export function assistantIn(w: AssistantWorld): { agent: Agent; project: Project
 
 const rank = (a: Agent) => (a.role === "orchestrator" ? 2 : 0) + (a.name === "Assistant" ? 1 : 0);
 
-/** Which machine's assistant the Chat tab shows: the one whose serve has
+/** Which machine's assistant the phone shows: the one whose serve has
  *  it on, else any that has one. */
 export function findAssistant(machines: { hostId: string; world: AssistantWorld; on?: boolean }[]): AssistantAt | null {
   const found = machines.flatMap((m) => {

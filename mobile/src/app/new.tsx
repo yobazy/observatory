@@ -310,10 +310,12 @@ export default function NewTask() {
           what: (settingsNow, localNow): StartWhat => {
             const has = kindsOffered(settingsNow);
             const runNow: Run = run ?? has.find((k) => k === spoken?.kind) ?? runFor(habit, has);
+            // Worked out again: Settings may not have been in when it was shown.
+            const now = startOn({ hand: { ...hand, kind: runNow === "terminal" ? undefined : runNow }, said: spoken, kinds: has, usual: undefined, settings: settingsNow, models: agents.models });
             return {
               project: at.projectId,
               where: checkout ? { worktree: checkout.id } : { branch: freeBranch(wantedBranch(task, typed), allTrees, at.projectId, localNow), base: baseFor(settingsNow, base) },
-              run: runNow === "terminal" ? "terminal" : { kind: runNow, picked: runNow === on.kind ? on.picked : undefined },
+              run: runNow === "terminal" ? "terminal" : { kind: runNow, picked: now.picked },
               prompt: said,
             };
           },
@@ -551,6 +553,11 @@ export default function NewTask() {
         {chosen !== "terminal" && agentKnown && (agents.models(chosen).length || on.launch.model) ? <PickRow label="Model" value={onWords(on, agents.models(chosen))} open={false} onPress={busy ? undefined : () => setPicking(true)} /> : null}
       </PickGroup>
 
+      {agents.settings && !run && spoken?.kind && !saidKind ? (
+        <Text style={styles.muted}>
+          {KIND_LABEL[spoken.kind]} isn't on {at.hostName}, so it starts on {agentLabel}.
+        </Text>
+      ) : null}
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
     </ScrollView>
     <StartOnSheet open={picking} onClose={() => setPicking(false)} on={on} models={agents.models} hand={hand} onHand={setHand} />
