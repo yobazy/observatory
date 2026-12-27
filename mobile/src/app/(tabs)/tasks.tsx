@@ -25,7 +25,6 @@ import { useTasks, useLiveLines } from "@/nebula/useTasks";
 import { ideaHref, type LineParts } from "@/nebula/taskView";
 import { lastReplyOf, recheck, useLastReply } from "@/nebula/decisions";
 import { facetsFor, filtered, NO_FILTER, type Filter } from "@/nebula/decisionView";
-import { rowSwipes } from "@/nebula/rowSwipes";
 import { threadActions } from "@/nebula/threadActions";
 import { threadHref } from "@/nebula/routes";
 import { track } from "@/metrics/track";
@@ -49,7 +48,6 @@ import { usePipelineRows } from "@/nebula/pipelines";
 import { GoToButton } from "@/components/GoTo";
 import { TaskGlyph } from "@/components/icons";
 import { RowCard } from "@/components/RowCard";
-import { SwipeRow } from "@/components/SwipeRow";
 import { sameProps } from "@/lib/same";
 import { layoutNext } from "@/lib/motion";
 import { useSteady } from "@/lib/steady";
@@ -277,7 +275,6 @@ export default function TasksTab() {
               waiting={tasks.decisions.get(t.key)?.w ?? null}
               onOpen={openTask}
               onHold={holdTask}
-              yours={yours}
             />
           );
         }}
@@ -324,9 +321,8 @@ const TaskLine = memo(function TaskLine({
   waiting,
   onOpen,
   onHold,
-  yours,
 }: {
-  task: Task & { item?: OfItem };
+  task: Task;
   first: boolean;
   last: boolean;
   now: number;
@@ -336,14 +332,10 @@ const TaskLine = memo(function TaskLine({
   machine?: string;
   onOpen(t: Task): void;
   onHold(t: Task): void;
-  /** Told as a swipe takes it from the list. */
-  yours(): void;
 } & Omit<LineParts, "limit" | "now" | "reply">) {
   const reply = useLastReply(task.key);
-  const swipes = rowSwipes(task.hostId, task.item?.lead ?? task.agent, task.item?.members, yours);
   return (
     <RowCard first={first} last={last} inset={46}>
-      <SwipeRow swipes={swipes}>
       <TaskRow
         task={task}
         now={now}
@@ -352,9 +344,7 @@ const TaskLine = memo(function TaskLine({
         parts={{ live, waiting, reply }}
         onPress={() => onOpen(task)}
         onLongPress={() => onHold(task)}
-        swipes={swipes}
       />
-      </SwipeRow>
     </RowCard>
   );
 }, sameProps);

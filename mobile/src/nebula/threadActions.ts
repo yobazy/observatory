@@ -42,8 +42,8 @@ function busyReview(hostId: string, agent: Agent, whole: Agent[] = []): string |
 
 /** Archive a thread, with the rest of its row when it stands for `whole`; one
  *  whose review is busy stays, and says why, with Archive anyway. `going` runs
- *  as it's archived. False when it stays. */
-export function archiveRow(hostId: string, agent: Agent, whole?: Agent[], going?: () => void): boolean {
+ *  as it's archived. */
+export function archiveRow(hostId: string, agent: Agent, whole?: Agent[], going?: () => void) {
   const go = () => {
     going?.();
     void archiveThread(hostId, agent, whole).then((ok) => ok && haptic.ok());
@@ -51,7 +51,6 @@ export function archiveRow(hostId: string, agent: Agent, whole?: Agent[], going?
   const busy = busyReview(hostId, agent, whole);
   if (busy) toast(`${agent.name} stays: ${busy}`, 8_000, undefined, { label: "Archive anyway", run: go });
   else go();
-  return !busy;
 }
 
 export function threadActions(

@@ -37,17 +37,11 @@ export const releaseVelocity = (v: number) => v * 1000;
 
 /** Where a sheet sits for a finger that has put it `at` points below its
  *  place: down it follows; up it gives a little and no more. */
-export function sheetAt(at: number): number {
-  "worklet";
-  return at > 0 ? at : at * 0.2;
-}
+export const sheetAt = (at: number) => (at > 0 ? at : at * 0.2);
 
 /** Whether letting go of a sheet `at` points down, at `vy` points per ms,
  *  closes it: a third of the way, or flung. Pushed back up, it stays. */
-export function sheetGoes(at: number, vy: number, tall: number): boolean {
-  "worklet";
-  return at > 0 && (vy > 0.6 || (at > tall * 0.3 && vy > -0.2));
-}
+export const sheetGoes = (at: number, vy: number, tall: number) => at > 0 && (vy > 0.6 || (at > tall * 0.3 && vy > -0.2));
 
 /** How far a pressed button shrinks, and a picked option grows. */
 export const PRESS_SCALE = 0.97;
