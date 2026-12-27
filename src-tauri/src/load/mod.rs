@@ -11,7 +11,6 @@
 //!   running or built, once its PR merged or its worktree went.
 
 mod cpu;
-mod gpu;
 mod heavy_cli;
 pub mod leftover;
 pub(crate) mod procs;
@@ -54,7 +53,6 @@ pub struct Disk {
 #[derive(Serialize, Clone, Debug)]
 pub struct Load {
     pub cpus: usize,
-    pub gpu_free: Option<u64>,
     /// None when it couldn't be read.
     pub cpu: Option<cpu::Cpu>,
     /// None when it couldn't be read.
@@ -153,7 +151,6 @@ pub fn cpus() -> usize {
 fn read(paths: &[String]) -> Load {
     Load {
         cpus: cpus(),
-        gpu_free: gpu::free(),
         cpu: cpu::cpu(),
         memory: memory(),
         disks: paths.iter().filter_map(|p| disk(p)).collect(),
