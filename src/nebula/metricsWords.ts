@@ -24,6 +24,7 @@ const NAMES: Record<string, string> = {
   "decisions.chip_send": "Sent an answer in Decisions",
   "decisions.take_recommended": "Took what a thread recommends",
   "decisions.swipe": "Swiped a decision",
+  "row.swipe": "Swiped a thread's row",
   "decisions.filter": "Filtered Decisions",
   "decisions.put_away_older": "Put older decisions away",
   "decisions.undo": "Undid something in Decisions",
