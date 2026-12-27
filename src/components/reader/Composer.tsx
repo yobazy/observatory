@@ -26,7 +26,7 @@ import type { Gate } from "../../nebula/offlineThread";
 import { AskDetail, AskSteps } from "../AskDetail";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
-import { QuickButton } from "../QuickMenu";
+import { ChatTools, chatHint } from "../ChatTools";
 import { StripMenus } from "./StripMenus";
 import { ReplyBox } from "./ReplyBox";
 import { AskWithWords } from "./Answered";
@@ -236,7 +236,7 @@ export function Composer(p: {
               box.current?.focus();
             }}
           />
-          <QuickButton session={{ Agent: agent.id }} reading className="rd-quick" />
+          <ChatTools text={d.words} box={box} agentId={agent.id} disabled={!!blocked} />
           <ReplyBox
             box={box}
             root={p.root}
@@ -264,8 +264,8 @@ export function Composer(p: {
                       ? "Say what it's for, or just send"
                       : isIdle(agent)
                         ? p.messageTo
-                          ? `Message ${p.messageTo}`
-                          : `Reply to ${agent.name}`
+                          ? chatHint(`Message ${p.messageTo}`)
+                          : chatHint(`Reply to ${agent.name}`)
                         : canSend
                           ? `Reply to ${agent.name}. Its agents keep working`
                           : agent.status === "needs_feedback"

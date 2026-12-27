@@ -111,19 +111,41 @@ export function useDispatchItems(): DispatchItem[] {
 export function pasteList(text: string, from: (items: ParsedItem[]) => Pick<DispatchItem, "ideaId" | "project">[] = () => []): number {
   const parsed = parseList(text);
   if (!parsed.length) return 0;
+  const added = makeItems(parsed, from(parsed));
+  appendItems(added);
+  return added.length;
+}
+
+/** Only suggest planning for a clear list. A paragraph, diff, code fence
+ *  or checked-off list should leave the ordinary Tools button alone. */
+export function listSuggestion(text: string): number {
+  if (!text.includes("\n") || text.length > 12000) return 0;
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  const marked = /^(?:[-*•]\s+|\d+[.)]\s+|\[ ?\]\s+)\S/;
+  const done = /^(?:(?:[-*•]|\d+[.)])\s+)?\[x\]/i;
+  const action = /^(?:add|build|check|deploy|design|fix|implement|investigate|prepare|refactor|review|run|test|update|write)\s+\S/i;
+  if (lines.length < 2 || lines.some(line => done.test(line))) return 0;
+  if (!lines.every(line => marked.test(line)) && !lines.every(line => action.test(line))) return 0;
+  return parseList(text).length === lines.length ? lines.length : 0;
+}
+
+/** Preparing an in-chat review must not change the day's list. */
+export function makeItems(parsed: ParsedItem[], of: Pick<DispatchItem, "ideaId" | "project">[] = []): DispatchItem[] {
   const at = Date.now();
   const stamp = at.toString(36);
-  const of = from(parsed);
-  const added = parsed.map((p, i) => ({
+  return parsed.map((p, i) => ({
     id: `${stamp}-${i}-${Math.random().toString(36).slice(2, 7)}`,
     ...p,
     ...of[i],
     checked: false,
     at,
   }));
+}
+
+/** Only commit the preview's rows after confirmation. */
+export function appendItems(added: DispatchItem[]) {
   const again = new Set(added.flatMap((i) => i.ideaId ?? []));
   write([...dispatchItems().filter((i) => i.checked || !i.ideaId || !again.has(i.ideaId)), ...added]);
-  return added.length;
 }
 
 export function toggleItem(id: string) {

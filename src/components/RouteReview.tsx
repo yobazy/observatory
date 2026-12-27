@@ -8,7 +8,7 @@ import { runRouter } from "../nebula/client";
 import { useCards } from "../nebula/cards";
 import { dispatchPlan } from "../nebula/batch";
 import { kickBatches } from "../nebula/batchRunner";
-import type { DispatchItem } from "../nebula/dispatch";
+import { appendItems, type DispatchItem } from "../nebula/dispatch";
 import {
   MODES,
   TARGETS,
@@ -102,7 +102,16 @@ function useRouteContext(items: DispatchItem[]): RouteContext {
 /** The router's plan for the list, every task editable, before anything
  *  runs. Dispatch turns the confirmed plan into a batch (batch.ts), which
  *  batchRunner.ts launches within the caps. */
-export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[]; onBack: () => void; onClose: () => void }) {
+export function RouteReview({ items, onBack, onClose, onChatDispatch, explain }: {
+  items: DispatchItem[];
+  onBack: () => void;
+  onClose: () => void;
+  /** Chat items are drafts until dispatch. Return the batch to the chat instead of leaving for the board. */
+  onChatDispatch?: (batchId: string) => void;
+  explain?: boolean;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const state = useAppState();
   const allCards = useCards();
   const ctx = useRouteContext(items);
@@ -167,17 +176,22 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
 
   function dispatch() {
     if (!check.canDispatch || missing) return;
+    if (onChatDispatch) {
+      const used = new Set(tasks.flatMap(task => task.sourceItemIds));
+      appendItems(items.filter(item => used.has(item.id)));
+    }
     const batch = dispatchPlan(handOffPlan({ tasks }), items, allCards);
     // Started only now: closing this any sooner leaves the ideas as they were.
     const ideas = batch.tasks.flatMap((t) => t.ideaIds ?? []);
     if (ideas.length) void markStarted(ideas, "dispatch");
     const listed = batch.tasks.filter((t) => t.state === "listed").length;
     const n = batch.tasks.length - listed;
-    flash(
+    if (!onChatDispatch) flash(
       `Dispatching ${n} ${n === 1 ? "task" : "tasks"}${listed ? `; ${listed} stay${listed === 1 ? "s" : ""} on your list` : ""}`,
     );
     kickBatches();
-    setState({ view: "dispatch" });
+    if (onChatDispatch) onChatDispatch(batch.id);
+    else setState({ view: "dispatch" });
     onClose();
   }
 
@@ -186,7 +200,10 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
 
   return (
     <div className="dialog dispatch route-review" role="dialog" aria-modal="true" aria-labelledby="route-title">
-      <h2 id="route-title">Route {items.length === 1 ? "1 item" : `${items.length} items`}</h2>
+      <h2 ref={heading} tabIndex={-1} id="route-title">Route {items.length === 1 ? "1 item" : `${items.length} items`}</h2>
+      {explain && routing.kind === "ready" && (
+        <p className="dialog-note">Check the destinations below. Balance suggests machines and plans. Use Schedule to change timing or reserve capacity. Dispatch adds only these items to your list.</p>
+      )}
       {routing.kind === "ready" && <BalancePlan tasks={tasks} change={setTasks} />}
 
       {routing.kind === "routing" ? (

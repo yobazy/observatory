@@ -522,8 +522,15 @@ search, ⌘K and the phone.
 - **Settings › Agents › Sessions** can compact eligible idle Claude threads before their prompt
   cache expires and continue threads after a usage limit resets. A thread reporting work
   still running can get automatic status requests every half hour.
+- **Tools** beside the message box in the main desktop window works in Home’s Chat mode,
+  project and assistant chats, and Read. Try the example or paste a list. For clear lists the
+  same button offers **Plan 3 tasks** (or the matching count). Send and Enter still send a message.
+  Tools opens an editable copy of the text. Files, quotes and saved pastes stay in the chat.
+  Check Claude and Codex headroom and machine load here. **Review** asks the router about this
+  list alone. **Back** returns to your copy. Only **Dispatch** adds items and queues work.
+  Its status appears beside the draft. **View board** opens the detailed queue.
 - **Quick commands**: prompts and terminal text you send often, saved once and sent to the thread
-  you're on in one click. **Quick** beside the reply box and in the terminal's top corner lists
+  you're on in one click. **Tools → Quick** in Read and **Quick** in the terminal’s top corner list
   them, the project's own first, then the ones for every project (`1`–`9` or `↵` sends one), and
   `⌘K` has each as "Quick: <name>". A prompt sent mid-turn is queued until the turn ends; one
   starting with `!` runs as a shell command in a Claude Code thread. Terminal text is typed in,
