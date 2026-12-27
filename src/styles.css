@@ -1801,7 +1801,11 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--shade-hover);
   color: var(--text);
 }
-/* Its status and tags show whole; the name gives way for them. */
+/* Its status and tags show whole or not at all: the title's own width, not
+   the band's, says which there's room for beside the name (below). */
+.app:not(.is-phone) .thread-band .pane-title {
+  container: thread-title / inline-size;
+}
 .app:not(.is-phone) .thread-band .pane-meta {
   flex: none;
 }
@@ -1936,7 +1940,6 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 /* Short of room, the band drops what's said elsewhere; its rare actions
    are in its "…" either way. */
 @container band (max-width: 860px) {
-  .band-project,
   .band-where,
   .band-wide {
     display: none;
@@ -1946,11 +1949,39 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
     flex: none;
   }
 }
-/* Narrower still, the thread's name outlasts its status chip (the plate's
-   mark says the same), then the live plates. The phone's band keeps the
-   chip: its name has a row of its own. */
-@container band (max-width: 640px) {
-  .app:not(.is-phone) .thread-band .pane-meta > .pill {
+/* What the title drops as it narrows, first what's said elsewhere: the
+   stage's words, the context in figures and its rules, its project, its
+   status (the plate's mark says the same), and its machine. The name and the
+   stage's track stay. */
+@container thread-title (max-width: 580px) {
+  .stage-chip .stage-words {
+    display: none;
+  }
+}
+@container thread-title (max-width: 520px) {
+  .ctx-meter-text,
+  .care-mark,
+  .band-wide {
+    display: none;
+  }
+}
+@container thread-title (max-width: 460px) {
+  .band-project {
+    display: none;
+  }
+}
+@container thread-title (max-width: 330px) {
+  .pane-meta > .pill {
+    display: none;
+  }
+}
+@container thread-title (max-width: 270px) {
+  .pane-meta > :is(.machine-tag, .ctx-meter) {
+    display: none;
+  }
+}
+@container thread-title (max-width: 200px) {
+  .stage-chip .stage-name {
     display: none;
   }
 }
@@ -10398,52 +10429,6 @@ th:last-child > .col-grip {
   vertical-align: 2px;
 }
 
-/* The files a task has shown (shelf.ts), above its terminal. */
-.shelf-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 16px 4px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--night);
-  font-size: 12px;
-}
-.shelf-strip ul {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.shelf-strip li {
-  display: flex;
-  align-items: center;
-  flex: none;
-  border-radius: var(--r-sm);
-}
-.shelf-strip li:is(:hover, :focus-within) {
-  background: var(--raised);
-}
-.shelf-chip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 200px;
-  padding: 2px 4px 2px 10px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: 500 12px var(--ui);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shelf-strip li:is(:hover, :focus-within) .shelf-chip {
-  color: var(--text);
-}
 .shelf-mark {
   color: var(--accent);
   font-size: 11px;
@@ -10451,43 +10436,8 @@ th:last-child > .col-grip {
 .shelf-mark.is-pin {
   display: inline-grid;
 }
-/* A file's × waits for the pointer or the keyboard; on touch it's there. */
-@media (hover: hover) {
-  .shelf-strip li:not(:hover, :focus-within) .shelf-x {
-    opacity: 0;
-  }
-}
-.shelf-x {
-  padding: 2px 9px 2px 4px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1;
-}
-.shelf-x:hover {
-  color: var(--text);
-}
-.shelf-strip ul {
-  flex: 1;
-}
-.shelf-all {
-  flex: none;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  white-space: nowrap;
-}
-.shelf-all:hover,
-.shelf-all[aria-expanded="true"] {
-  color: var(--text);
-  background: var(--raised);
-}
 
-/* Every file a task has shown, under the Files row's "All" (Files.tsx). */
+/* Every file a task has shown, from its band's "…" (Files.tsx). */
 .files-panel {
   position: fixed;
   z-index: 35;
