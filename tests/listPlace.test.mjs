@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { createElement as h, useState } from "react";
 import { flushSync } from "react-dom";
 import { ListPlace, useListQuery } from "${src}components/ListPlace.tsx";
-import { setState } from "${src}nebula/store.ts";
+import { getState, setState } from "${src}nebula/store.ts";
 const tall = { threads: 3000, inbox: 900, chats: 100 };
 function Column({ page }) {
   const [query, setQuery] = useListQuery();
@@ -20,6 +20,9 @@ function Column({ page }) {
 function App() {
   const [at, setAt] = useState({ page: "threads", shown: true });
   window.show = (page) => flushSync(() => setAt({ page, shown: true }));
+  // As ⌘K does: the list shows and the tag is set in one go.
+  window.pickTag = (tagFilter) => flushSync(() => (setAt({ page: "threads", shown: true }), setState({ view: "sessions", tagFilter })));
+  window.tag = () => getState().tagFilter;
   window.away = (view) => (setState({ view }), flushSync(() => setAt((a) => ({ ...a, shown: false }))));
   return at.shown && h(Column, { page: at.page });
 }
@@ -56,4 +59,34 @@ test('each list keeps its own scroll, and Decisions gives the list and its filte
   await page.evaluate(() => window.away('sessions'));
   await show('threads');
   assert.equal(await page.evaluate(() => window.query), '');
+});
+
+test('a tag picked in ⌘K while on Decisions replaces the filter kept from before', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE);
+  await ready(page.locator('#box'));
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const settled = async (tag) => {
+    await page.waitForTimeout(300);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(await page.evaluate(() => [window.query, window.tag()]), [`#${tag}`, tag]);
+  };
+  await page.evaluate(() => window.type('#a'));
+  await settled('a');
+  // The two used to take turns until the whole window gave up.
+  await page.evaluate(() => window.away('inbox'));
+  await page.evaluate(() => window.pickTag('b')).catch((e) => errors.push(e.message));
+  await settled('b');
+
+  await page.evaluate(() => window.away('inbox'));
+  await page.evaluate(() => window.pickTag('b'));
+  await settled('b');
+  // Plain words give way too. With nothing picked, what was there comes back.
+  await page.evaluate(() => window.type('billing'));
+  await page.evaluate(() => window.away('inbox'));
+  await page.evaluate(() => window.pickTag('c'));
+  await settled('c');
+  await page.evaluate(() => window.away('inbox'));
+  await page.evaluate(() => window.show('threads'));
+  await settled('c');
 });

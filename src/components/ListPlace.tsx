@@ -3,8 +3,9 @@
 // page to itself, takes the whole column down. Dropped in as a child of the
 // scroller, like ListMotion: it notes where the list showing is scrolled, and
 // puts a list coming back where you left it.
-import { useLayoutEffect, useRef, useState } from "react";
-import { getState } from "../nebula/store";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { getState, setState, useAppState } from "../nebula/store";
+import { cleanTag } from "../nebula/folders";
 import type { ListPage } from "../nebula/sidebarLayout";
 
 /** How long a list just shown takes to fill in. */
@@ -41,13 +42,29 @@ export function ListPlace({ page }: { page: ListPage }) {
  *  yourself still drops them. */
 let kept = "";
 
+/** The filter over the projects. A "#tag" is a tag looked for across them: a
+ *  project opened meanwhile turns its chip on, and ⌘K can set it. */
 export function useListQuery() {
-  const [query, setQuery] = useState(kept);
+  const { tagFilter } = useAppState();
+  // A tag picked while the list was away (⌘K sets it and shows the list in one
+  // go) wins over the words kept: starting from those, the two effects below
+  // would each undo the other.
+  const [query, setQuery] = useState(() => (getState().tagFilter ? `#${getState().tagFilter}` : kept));
   const now = useRef(query);
   now.current = query;
   useLayoutEffect(() => {
     kept = "";
     return () => void (kept = getState().view === "inbox" ? now.current : "");
   }, []);
+  const queryTag = query.trim().startsWith("#") ? cleanTag(query) || null : null;
+  useEffect(() => {
+    if (getState().tagFilter !== queryTag) setState({ tagFilter: queryTag });
+  }, [queryTag]);
+  useEffect(() => {
+    if (tagFilter && tagFilter !== queryTag) setQuery(`#${tagFilter}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tagFilter]);
+  // Hiding the list drops its filter, so no chip comes on out of sight.
+  useEffect(() => () => setState({ tagFilter: null }), []);
   return [query, setQuery] as const;
 }

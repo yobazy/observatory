@@ -16,7 +16,7 @@ import { ParkNotice } from "./Park";
 import { InboxFeed } from "./InboxFeed";
 import { ChatsList } from "./ChatsList";
 import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shiftFolder } from "../nebula/organize";
-import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
+import { allTags, matches, type ProjectFolder } from "../nebula/folders";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { LastThreads } from "./LastThreads";
 import { FoundRest, FoundUnder, openFound, useSidebarSearch } from "./SidebarFound";
@@ -94,18 +94,6 @@ export function Sidebar({
     [projects, state.prefs, state.agents, state.worktrees],
   );
   const tags = useMemo(() => allTags(state.prefs, projects.map((p) => p.repo_path), threadTags), [projects, state.prefs, threadTags]);
-  // A "#tag" filter is a tag looked for across projects: a project opened
-  // meanwhile turns its chip on, and ⌘K can set it.
-  const queryTag = query.trim().startsWith("#") ? cleanTag(query) || null : null;
-  useEffect(() => {
-    if (getState().tagFilter !== queryTag) setState({ tagFilter: queryTag });
-  }, [queryTag]);
-  useEffect(() => {
-    if (state.tagFilter && state.tagFilter !== queryTag) setQuery(`#${state.tagFilter}`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.tagFilter]);
-  // Hiding the sidebar drops its filter, so no chip comes on out of sight.
-  useEffect(() => () => setState({ tagFilter: null }), []);
   const shown = useMemo(() => {
     // The filter looks through every project; a chip and Needs you wait for it to clear.
     // Hidden ones too, last.
