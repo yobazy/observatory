@@ -223,7 +223,3 @@ The long frame in opening was the conversation being drawn as the screen slid, n
 Before, Home as it was; then with where a task goes on its own row, the same with a long name at a large text size, and Newest over a chat you're reading back in. [Dark](ui-rounds/review-dark.webp)
 
 Still for an iPhone: how a drag and the buzzes feel, frame rate, VoiceOver.
-
-## Drags on the UI thread, 2026-12-27
-
-Same simulator, with real touches this time (an XCUITest that taps and drags). With the app's JavaScript blocked for 5 seconds, a sheet dragged slowly by its rows still follows the finger and springs back when it's let go; before, it stood still until the app was free. Filmed as well: a sheet flung shut, a tall sheet that scrolls to its top and then comes along, a decision swiped both ways, a row archived and marked read, and a toast pulled away.

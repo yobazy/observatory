@@ -53,11 +53,8 @@ export async function renameThread(hostId: string, agent: Agent, name: string): 
     });
 }
 
-/** You've read it (MarkAgentSeen), without opening it. */
-export const markRead = (hostId: string, agent: Agent) =>
-  optimistic(hostId, agent.id, { unseen: false }, () => conn(hostId).request("MarkAgentSeen", { id: agent.id }), `Couldn't mark ${agent.name} read`);
-
-/** Archive it, with Undo (UnarchiveAgent). `whole`: every thread of the piece of work it stands for (S161), put away
+/** Archive it, with Undo (UnarchiveAgent). */
+/** `whole`: every thread of the piece of work it stands for (S161), put away
  *  together and brought back together. */
 export async function archiveThread(hostId: string, agent: Agent, whole: Agent[] = [agent]): Promise<boolean> {
   const all = whole.some((t) => t.id === agent.id) ? whole : [agent];

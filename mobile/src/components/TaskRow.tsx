@@ -14,7 +14,6 @@ import { statusWord } from "@/nebula/home";
 import { taskLine, WHY_WORD, type LineParts } from "@/nebula/taskView";
 import { useThreadHealth } from "@/nebula/health";
 import { useSendMark } from "@/nebula/outbox";
-import { swipeActions, type RowSwipes } from "@/nebula/rowSwipes";
 import { TaskGlyph } from "./icons";
 import { RowMeter } from "./Health";
 import { Press } from "./Motion";
@@ -28,7 +27,6 @@ export const TaskRow = memo(function TaskRow({
   now,
   onPress,
   onLongPress,
-  swipes,
 }: {
   task: Task;
   /** What its line is told from, but the usage limit's card, read here. */
@@ -40,8 +38,6 @@ export const TaskRow = memo(function TaskRow({
   now: number;
   onPress(): void;
   onLongPress?(): void;
-  /** For VoiceOver, which can't swipe it. */
-  swipes?: RowSwipes;
 }) {
   const { agent } = task;
   const sending = useSendMark(task.hostId, agent.id);
@@ -63,7 +59,6 @@ export const TaskRow = memo(function TaskRow({
       delayLongPress={350}
       accessibilityRole="button"
       accessibilityLabel={`${agent.name}${project ? `, ${project}` : ""}${machine ? ` on ${machine}` : ""}, ${word ?? statusWord(agent.status)}: ${line}. ${relativeTime(task.since, now)}`}
-      {...(swipes && swipeActions(swipes))}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.lead}>{mark ?? glyph}</View>

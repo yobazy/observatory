@@ -16,11 +16,8 @@
 // doing, muted, then the prompt, with no "In its terminal" word.
 import { useWorkName } from "@/nebula/items";
 import { useMachines } from "@/nebula/fleet";
-import { memo, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
-import Animated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Decision } from "@/nebula/decisions";
 import { relativeTime } from "@shared/nebula/age";
@@ -29,7 +26,7 @@ import { tapsOf, useTaps } from "@/nebula/cardPicks";
 import { useLater } from "@/nebula/laterSend";
 import { useOutbox } from "@/nebula/outbox";
 import { onLeave, swipeSend } from "@/nebula/decisionSend";
-import { SWIPE } from "@/nebula/decisionView";
+import { SWIPE, swipeAct, swipeSide, type Side } from "@/nebula/decisionView";
 import { readAsk, screenEvery, WAITING_EVERY_MS } from "@/nebula/terminalAsk";
 import { useScreen } from "@/nebula/useScreen";
 import { threadHref } from "@/nebula/routes";
@@ -41,9 +38,8 @@ import { MoreButton } from "./MoreButton";
 import { ProjectMark, type MarkPlace } from "./ProjectMark";
 import { sameProps } from "@/lib/same";
 import { haptic } from "@/lib/haptics";
-import { DUR } from "@/lib/joy";
-import { useReduceMotion } from "@/lib/motion";
-import { useSwipe } from "@/lib/swipe";
+import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
+import { native, useAt, stillNow, useReduceMotion } from "@/lib/motion";
 import { C, LH, R, T } from "@/theme";
 
 export const DecisionCard = memo(function DecisionCard({
@@ -75,71 +71,136 @@ export const DecisionCard = memo(function DecisionCard({
   const taps = useTaps(d.key);
   useLater(d.id);
   useOutbox(d.hostId, d.agent.id);
-  const out = useSharedValue(0);
+  const x = useRef(new Animated.Value(0)).current;
+  const out = useRef(new Animated.Value(0)).current;
   const going = useRef(false);
   const [open, setOpen] = useState(false);
 
-  // VoiceOver can't swipe: the same two as actions on the card's head.
-  const sendAct = swipeSend(d, taps?.n === d.w.n ? taps.picks : {});
-  const swipe = useSwipe({
-    left: true,
-    right: !!sendAct,
-    onAct: (side) => {
-      track("action", "decisions.swipe", { kind: side }, d.hostId);
-      if (side === "left") {
-        going.current = true;
-        return haptic.tap();
-      }
-      // What it sends now, read at the moment it's let go.
-      const t = tapsOf(d.key);
-      swipeSend(d, t?.n === d.w.n ? t.picks : {})?.go();
-    },
-    onGone: () => onPutAway(d),
-  });
-
-  /** Up and out (answered) or off to the left (put away), then gone. */
-  const leave = (how: "answered" | "away") => {
+  /** Up and out (answered) or off to the left (put away), then gone. A
+   *  swipe hands over its finger's speed (`vx`, points per ms). */
+  const leave = (how: "answered" | "away", vx = 0) => {
     if (going.current) return;
     going.current = true;
-    if (how === "away") return swipe.leave();
-    const done = () => onAnswered(d);
+    const done = () => (how === "answered" ? onAnswered(d) : onPutAway(d));
     if (still) return done();
-    out.set(
-      withTiming(1, { duration: DUR.base, easing: Easing.in(Easing.quad) }, () => {
-        "worklet";
-        scheduleOnRN(done);
-      }),
-    );
+    const run =
+      how === "answered"
+        ? Animated.timing(out, { toValue: 1, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native })
+        : Animated.spring(x, {
+            toValue: -480,
+            velocity: releaseVelocity(vx),
+            ...SPRING.gesture,
+            overshootClamping: true,
+            restDisplacementThreshold: 24,
+            // Off the screen is gone: the rest close up at once.
+            restSpeedThreshold: 1000,
+            useNativeDriver: native,
+          });
+    run.start(() => done());
   };
+  // The swipe, made once, reaches this render's.
   const leaving = useRef(leave);
   leaving.current = leave;
   useEffect(() => onLeave(d.id, () => leaving.current("answered")), [d.id]);
 
-  const { x } = swipe;
-  const card = useAnimatedStyle(() => ({ opacity: 1 - out.value, transform: [{ translateX: x.value }, { translateY: -18 * out.value }] }));
-  const showLeft = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [-SWIPE, -20, 0], [1, 0, 0], "clamp") }));
-  const showRight = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [0, 20, SWIPE], [0, 0, 1], "clamp") }));
+  // What a right swipe sends now, read at the moment it's let go.
+  const right = () => {
+    const t = tapsOf(d.key);
+    return swipeSend(d, t?.n === d.w.n ? t.picks : {});
+  };
+  const rightRef = useRef(right);
+  rightRef.current = right;
+  const [rightLabel, setRightLabel] = useState<string | null>(null);
+  /** When a swipe last let go: the tap that ends it isn't one. */
+  const swiped = useRef(0);
+
+  const at = useAt(x, 0);
+  const swipe = useMemo(() => {
+    /** What letting go would do; the buzz says it as it changes. */
+    let side: Side | null = null;
+    // Where the card was when it was caught, and how far the finger had gone
+    // by then: it moves from there.
+    let from = 0;
+    let slack = 0;
+    let gone = 0;
+    const back = (vx: number) => {
+      if (stillNow()) x.setValue(0);
+      else Animated.spring(x, { toValue: 0, velocity: releaseVelocity(vx), ...SPRING.gesture, useNativeDriver: native }).start();
+    };
+    const place = () => from + gone;
+    const move = () => {
+      const canRight = !!rightRef.current();
+      const to = place();
+      // Right only when there's an answer to send: else it gives a little and comes back.
+      x.setValue(to < 0 || canRight ? to : Math.min(to * 0.15, 18));
+      const next = swipeSide(side, to, canRight);
+      if (next && next !== side) haptic.press();
+      side = next;
+    };
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => !going.current && Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+      // Its own from here on: the list doesn't take it half way.
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (_, g) => {
+        side = null;
+        x.stopAnimation();
+        from = at();
+        gone = 0;
+        slack = g.dx;
+        setRightLabel(rightRef.current()?.label ?? null);
+      },
+      onPanResponderMove: (_, g) => {
+        gone = g.dx - slack;
+        move();
+      },
+      onPanResponderRelease: (_, g) => {
+        swiped.current = Date.now();
+        const send = rightRef.current();
+        const act = swipeAct(side, place(), g.vx, !!send);
+        if (act === "left") {
+          haptic.tap();
+          track("action", "decisions.swipe", { kind: "left" }, d.hostId);
+          leaving.current("away", g.vx);
+          return;
+        }
+        if (act === "right" && send) {
+          track("action", "decisions.swipe", { kind: "right" }, d.hostId);
+          send.go();
+        }
+        // Back to its place, from the finger's speed; at once under Reduce Motion.
+        back(g.vx);
+      },
+      onPanResponderTerminate: () => back(0),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const { agent } = d;
   const where = [work.review ? `${work.name}, its review` : work.name, d.project?.name, machine ? `on ${machine}` : null].filter(Boolean).join(", ");
   const age = relativeTime(since(d.w), now);
+  // VoiceOver can't swipe: the same two as actions on the card's head.
+  const sendAct = swipeSend(d, taps?.n === d.w.n ? taps.picks : {});
   const actions = [...(sendAct ? [{ name: "send", label: sendAct.label.replace("★ ", "its picks: ").replace(/ · /g, ", ") }] : []), { name: "putAway", label: "Put away" }];
+  const lift = out.interpolate({ inputRange: [0, 1], outputRange: [0, -18] });
+  const fade = out.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  const showLeft = x.interpolate({ inputRange: [-SWIPE, -20, 0], outputRange: [1, 0, 0], extrapolate: "clamp" });
+  const showRight = x.interpolate({ inputRange: [0, 20, SWIPE], outputRange: [0, 0, 1], extrapolate: "clamp" });
   return (
     <View style={styles.slot}>
-      <Animated.View style={[styles.under, styles.underLeft, showLeft]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View style={[styles.under, styles.underLeft, { opacity: showLeft }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Text style={styles.underText}>Put away</Text>
       </Animated.View>
-      {sendAct ? (
-        <Animated.View style={[styles.under, styles.underRight, showRight]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Text style={[styles.underText, { color: C.accentInk }]}>{sendAct.label}</Text>
+      {rightLabel ? (
+        <Animated.View style={[styles.under, styles.underRight, { opacity: showRight }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.underText, { color: C.accentInk }]}>{rightLabel}</Text>
         </Animated.View>
       ) : null}
-      <GestureDetector gesture={swipe.gesture}>
-      <Animated.View style={[styles.card, card]}>
+      <Animated.View {...swipe.panHandlers} style={[styles.card, { opacity: fade, transform: [{ translateX: x }, { translateY: lift }] }]}>
         <View style={styles.head}>
           <Pressable
             style={({ pressed }) => [styles.headMain, pressed && { opacity: 0.6 }]}
             onPress={() => {
+              if (Date.now() - swiped.current < 400) return;
               haptic.tap();
               router.push(threadHref(d.hostId, agent.id));
             }}
@@ -171,7 +232,6 @@ export const DecisionCard = memo(function DecisionCard({
         </View>
         {d.w.prompt ? <PromptBody d={d} onAnswered={() => leave("answered")} /> : <DecisionReply d={d} open={open} onOpen={setOpen} onAnswered={() => leave("answered")} />}
       </Animated.View>
-      </GestureDetector>
     </View>
   );
 }, sameProps);
@@ -213,7 +273,7 @@ function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
 const styles = StyleSheet.create({
   // 12 between cards: more than the gaps inside one, so each reads as one.
   slot: { marginHorizontal: 16, marginBottom: 12 },
-  under: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: R.card, paddingTop: 22 },
+  under: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: R.card, justifyContent: "center" },
   underLeft: { backgroundColor: C.raised, alignItems: "flex-end", paddingRight: 22 },
   underRight: { backgroundColor: C.accent, alignItems: "flex-start", paddingLeft: 22 },
   underText: { color: C.muted, fontSize: T.label, fontWeight: "700" },

@@ -35,7 +35,6 @@ import { answerLeadAsk, useAnsweredHere } from "@/nebula/leadAsks";
 import { threadActions } from "@/nebula/threadActions";
 import { toast } from "@/nebula/toast";
 import { clearShownThread, setShownThread } from "@/push/push";
-import { stillNow } from "@/lib/motion";
 import { keep, keepEach } from "@/lib/same";
 import { mix } from "@/lib/colors";
 import { AskPanel } from "./AskPanel";
@@ -218,14 +217,7 @@ export function LeadChat({
 
   // Reading back, a reply leaves your place alone.
   const newest = rows.find((r) => r.kind !== "typing");
-  const { reading, news, list: place } = useReadBack(newest?.kind === "said" ? `${newest.key}:${newest.e.text.length}` : newest?.key);
-
-  // What you send yourself is at the foot, and you're there for it.
-  const mineCount = useRef(mine.length);
-  useEffect(() => {
-    if (mine.length > mineCount.current && reading.current) rowsAt.current?.scrollToOffset({ offset: 0, animated: !stillNow() });
-    mineCount.current = mine.length;
-  }, [mine.length, reading]);
+  const { news, list: place } = useReadBack(newest?.kind === "said" ? `${newest.key}:${newest.e.text.length}` : newest?.key);
 
   // Drawn again only when what it shows changed: a box being typed in, or
   // another thread's news, leaves it be.

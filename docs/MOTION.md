@@ -85,9 +85,7 @@ section): rows move on the ui spring, and nothing under Reduce Motion. Tabs cros
 once per event as it happens: a pick is selection, a swipe's detent is light, a thread starting to
 wait on you is a warning, a turn finishing is a success (`useStatusHaptics`, one for a batch).
 
-- What's dragged follows the finger on the phone's UI thread (react-native-gesture-handler and
-  -reanimated: `lib/swipe.ts`, `lib/sheetDrag.ts`), so it keeps up while the app is busy. It's caught where
-  it is on screen, on its way or not, and what's behind it
+- What's dragged is caught where it is on screen (`useAt`), on its way or not, and what's behind it
   (a sheet's dim) follows its place, not a timer. Letting go does what the last buzz said, and a
   finger wavering at the line doesn't buzz again (`swipeSide`).
 - The agents' news never moves a list under your finger: it waits for the list to stop, then springs
