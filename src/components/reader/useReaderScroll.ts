@@ -21,14 +21,19 @@ const HOLD_MS = 1500;
 
 /** The rows a place is kept by: each entry's own element in the column. */
 const rowsOf = (el: HTMLElement) => el.querySelectorAll<HTMLElement>(".rd-col > [data-n]");
-/** How far down the page an element is laid out: not its box on screen, which
- *  is still on its way while an opening reply glides in. */
-const laidOut = (el: HTMLElement) => {
-  let top = 0;
-  for (let at: Element | null = el; at instanceof HTMLElement; at = at.offsetParent) top += at.offsetTop;
+/** How far down the thread an element belongs, in the scroller's pixels. Off
+ *  its box on screen, which counts the column's text size (its zoom), less any
+ *  glide it's still on: an opening reply starts a little out of place. */
+const contentTop = (el: HTMLElement, row: HTMLElement) => {
+  let top = row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+  for (let at: HTMLElement | null = row; at && at !== el; at = at.parentElement) {
+    const { transform } = getComputedStyle(at);
+    if (transform === "none") continue;
+    // A glide is in the element's own pixels: the zoom makes them the scroller's.
+    top -= new DOMMatrixReadOnly(transform).m42 * (at.offsetWidth ? at.getBoundingClientRect().width / at.offsetWidth : 1);
+  }
   return top;
 };
-const contentTop = (el: HTMLElement, row: HTMLElement) => laidOut(row) - laidOut(el);
 
 /** The first row reaching below the view's top, and how far into it. The
  *  rows go down the page in order, so it halves its way there: a long
@@ -44,7 +49,7 @@ function placeOf(el: HTMLElement): ReadingAt | null {
     else lo = mid + 1;
   }
   const row = rows[lo];
-  return row ? { n: Number(row.dataset.n), offset: top - row.getBoundingClientRect().top } : null;
+  return row ? { n: Number(row.dataset.n), offset: el.scrollTop - contentTop(el, row) } : null;
 }
 
 /** Nested scroll areas (a long code block, a picker) keep a gesture until
@@ -253,7 +258,11 @@ export function useReaderScroll(o: {
       cancelAnimationFrame(keeping.current);
       const el = scroller.current;
       if (lastN.current === null) return;
-      setReadingAt(thread, stick.current ? null : ((el?.isConnected && placeOf(el)) || place.current));
+      const at = (el?.isConnected && placeOf(el)) || place.current;
+      // Not moved since it opened: the same place again. WebKit cuts a scroll
+      // to whole pixels, so one read back would slip a little each visit.
+      const same = at && o.place && at.n === o.place.n && Math.abs(at.offset - o.place.offset) < 2;
+      setReadingAt(thread, stick.current ? null : same ? o.place! : at);
     },
     [],
   );
