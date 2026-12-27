@@ -1,4 +1,5 @@
-//! Your note folders, which a task thread reads and writes without asking:
+//! Your note folders, which a task thread reads and writes without asking,
+//! and a lead only reads (`lead_reads.rs`):
 //! Claude's memory folders (`~/.claude/projects/<project>/memory`), the
 //! leads' notes (`~/.config/observatory/leads`) and any Obsidian vault under
 //! your home (a folder with `.obsidian` in it). Threads save notes there all
