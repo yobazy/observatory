@@ -220,3 +220,6 @@
 - Look at S185 again (parts that appear as the reply is written) if an agent's log starts recording partial messages. On 2026-12-24 none of the 196 messages in a Claude Code log was written in pieces, and a Codex log had only finished ones. OpenCode wasn't checked.
 - Next steps (S186) as buttons on the phone, where they're text.
 - The view a thread is on (S187) offered on the phone too, and in the Mac app for a thread shown only as its terminal by its steps, which only Read has now.
+- Wanted (2026-12-27, from docs/research/killer-feature.md): software that changes while you use it. Mark what's wrong in a running project and an agent's fix turns up in it, with each open change switched on or off. Moments and the `live` branch do this for Observatory alone. Start with web apps; check GitButler and other rivals first. Open: changes that clash.
+- Wanted (2026-12-27, same study): walled projects. Each project gets its own files, keys and agent accounts; agents can't reach across, leads ask each other, and every request is logged. Needs the operating system's sandbox (see S113), since reading commands only catches mistakes.
+- Wanted (2026-12-27, same study): leads learn from your answers and handle more of them, always showing what they answered and why, with a way to overrule. Has to be opt-in.
