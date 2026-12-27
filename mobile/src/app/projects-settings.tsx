@@ -19,7 +19,7 @@ export default function ProjectsSettings() {
   if (!groups.length) return <Empty glyph="stack" title="No projects yet" body="Your machines' projects show here." />;
   return (
     <ScrollView contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}>
-      <PageNote title="How each project's tasks run" text="How each project's tasks run. What a project doesn't set follows Settings › Every thread." />
+      <PageNote title="How each project's tasks run" text="How each project's tasks run. What a project doesn't set follows Settings › Thread defaults." />
       <RowGroup>
         {groups.map((g, i) => (
           <View key={g.key}>

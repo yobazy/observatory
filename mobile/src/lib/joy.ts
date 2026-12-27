@@ -35,6 +35,14 @@ export const SPRING = {
  *  vx and vy are points per ms; the spring wants points per second. */
 export const releaseVelocity = (v: number) => v * 1000;
 
+/** Where a sheet sits for a finger that has put it `at` points below its
+ *  place: down it follows; up it gives a little and no more. */
+export const sheetAt = (at: number) => (at > 0 ? at : at * 0.2);
+
+/** Whether letting go of a sheet `at` points down, at `vy` points per ms,
+ *  closes it: a third of the way, or flung. Pushed back up, it stays. */
+export const sheetGoes = (at: number, vy: number, tall: number) => at > 0 && (vy > 0.6 || (at > tall * 0.3 && vy > -0.2));
+
 /** How far a pressed button shrinks, and a picked option grows. */
 export const PRESS_SCALE = 0.97;
 export const POP_SCALE = 1.07;
@@ -176,16 +184,6 @@ export const isStarted = (key: string) => started.has(key);
 export const takeStarted = (key: string) => started.delete(key);
 
 // ---- Tweens --------------------------------------------------------------
-
-/** Ease out: fast at first, settling. */
-export const easeOut = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
-
-/** A number on its way from `from` to `to`, `t` ms into `ms`. */
-export function tweenAt(from: number, to: number, t: number, ms: number): number {
-  if (ms <= 0 || t >= ms) return to;
-  if (t <= 0) return from;
-  return from + (to - from) * easeOut(t / ms);
-}
 
 /** How long a number's tween takes: quick for a small change, never past
  *  DUR.slow, none when it isn't moving or motion is reduced. */

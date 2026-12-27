@@ -17,7 +17,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { byState, type NextIdea, type Task, type TaskState } from "@shared/nebula/taskStates";
+import { byState, readyWords, type NextIdea, type Task, type TaskState } from "@shared/nebula/taskStates";
 import { useApp } from "@/nebula/store";
 import { refreshHost } from "@/nebula/client";
 import { useProjectGroups } from "@/nebula/fleet";
@@ -49,7 +49,8 @@ import { GoToButton } from "@/components/GoTo";
 import { TaskGlyph } from "@/components/icons";
 import { RowCard } from "@/components/RowCard";
 import { sameProps } from "@/lib/same";
-import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { layoutNext } from "@/lib/motion";
+import { useSteady } from "@/lib/steady";
 import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
@@ -59,7 +60,7 @@ import { C, LH, SECTION, T, TAP } from "@/theme";
 const RESOLVED_SHOWN = 40;
 
 type Item = { kind: "task"; t: Task } | { kind: "idea"; n: NextIdea };
-type Section = { key: TaskState; title: string; count: number; data: Item[] };
+type Section = { key: TaskState; title: string; count: number; note?: string; data: Item[] };
 
 const TITLE: Record<TaskState, string> = { ready: "Ready for you", working: "Working", stopped: "Stopped", next: "Up next", resolved: "Resolved" };
 const COLOR: Record<TaskState, string> = { ready: C.waiting, working: C.running, stopped: C.amber, next: C.idle, resolved: C.done };
@@ -151,7 +152,7 @@ export default function TasksTab() {
   const pipes = usePipelineRows();
   const calm = !counts.ready && !counts.working && !counts.stopped && !pipes.length;
 
-  const sections = useMemo<Section[]>(() => {
+  const made = useMemo<Section[]>(() => {
     const out: Section[] = [];
     for (const key of ORDER) {
       if (only && key !== only) continue;
@@ -162,11 +163,12 @@ export default function TasksTab() {
       const rows = by[key];
       if (!rows.length) continue;
       const shown = key === "resolved" ? (resolvedOpen || only === "resolved" ? rows.slice(0, RESOLVED_SHOWN) : []) : rows;
-      out.push({ key, title: TITLE[key], count: rows.length, data: shown.map((t) => ({ kind: "task", t })) });
+      out.push({ key, title: TITLE[key], count: rows.length, note: key === "ready" ? readyWords(rows) : undefined, data: shown.map((t) => ({ kind: "task", t })) });
     }
     return out;
   }, [by, next, tasks.ideas, resolvedOpen, only]);
-  useLayoutOnChange(sections.map((s) => `${s.key}:${s.data.map((d) => (d.kind === "task" ? d.t.key : d.n.key)).join(",")}`).join("\n"));
+  // Not moved by the agents' news while you scroll or touch it (steady.ts).
+  const { rows: sections, yours, list: steady } = useSteady(made, made.map((s) => `${s.key}:${s.data.map((d) => (d.kind === "task" ? d.t.key : d.n.key)).join(",")}`).join("\n"));
 
   const onRefresh = useCallback(async () => {
     setPulling(true);
@@ -179,6 +181,7 @@ export default function TasksTab() {
   const choose = (kind: "project" | "machine", key: string | null) => {
     haptic.tap();
     layoutNext();
+    yours();
     if (key === null) setFilter(NO_FILTER);
     else setFilter((x) => (kind === "project" ? { ...x, project: x.project === key ? null : key } : { ...x, hostId: x.hostId === key ? null : key }));
     track("action", "tasks.filter", { kind: key ? kind : "all" });
@@ -188,6 +191,7 @@ export default function TasksTab() {
   const pick = (key: TaskState | null) => {
     haptic.tap();
     layoutNext();
+    yours();
     setOnly(key);
     track("action", "tasks.only", { kind: key ?? "all" });
   };
@@ -198,8 +202,10 @@ export default function TasksTab() {
     () => (
       <SectionList
         ref={list}
+        {...steady}
         sections={sections}
-        keyExtractor={(it) => (it.kind === "task" ? it.t.key : `idea:${it.n.key}`)}
+        // Where it stands too: one that goes to another part isn't followed there.
+        keyExtractor={(it) => (it.kind === "task" ? `${it.t.state}:${it.t.key}` : `idea:${it.n.key}`)}
         initialNumToRender={Platform.OS === "web" ? 1000 : 12}
         stickySectionHeadersEnabled={false}
         onScrollToIndexFailed={() => {}}
@@ -245,6 +251,7 @@ export default function TasksTab() {
               onToggle={() => {
                 haptic.tap();
                 layoutNext();
+                yours();
                 if (only === "resolved") setOnly(null);
                 setResolvedOpen((o) => !(o || only === "resolved"));
               }}
@@ -275,7 +282,7 @@ export default function TasksTab() {
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sections, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, pipes, only, resolvedOpen, placeOf, machineOf],
+    [sections, steady.maintainVisibleContentPosition, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, pipes, only, resolvedOpen, placeOf, machineOf],
   );
 
   if (!hosts.length)
@@ -372,8 +379,9 @@ function SectionHead({ section, open, onToggle }: { section: Section; open: bool
       </Pressable>
     );
   return (
-    <View style={styles.sectionHead} accessibilityRole="header" accessible accessibilityLabel={`${section.title}, ${section.count}`}>
+    <View style={styles.sectionHead} accessibilityRole="header" accessible accessibilityLabel={`${section.title}, ${section.note || section.count}`}>
       {title}
+      {section.key === "ready" ? <Text style={styles.headNote}>{section.note}</Text> : null}
       {section.key === "next" && !section.count ? <Text style={styles.headNote}>No scored ideas</Text> : null}
     </View>
   );

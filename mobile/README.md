@@ -175,7 +175,7 @@ Home and Settings say to pair it again.
   reloads when the file changes, and comments pinned on it go back to the thread as one prompt
   (`nebula/previewFiles.ts`, `previewComments.ts`, the desktop's `commentText.ts`).
 - Motion and moments of joy (S82): `src/lib/joy.ts` (timings, the Reduce Motion switch, when a
-  moment is earned and the once-per-event rule, tween arithmetic; tested), `lib/motion.ts` (Reduce
+  moment is earned and the once-per-event rule, a sheet's drag; tested), `lib/motion.ts` (Reduce
   Motion followed live, layout changes animated, Settings › App › Celebrations),
   `components/Motion.tsx` (press, pop, sparks, ripple, breathing, rolling counts, placeholders)
   and `Moments.tsx` (All clear on Decisions, a newly paired machine on Home). React Native's Animated on

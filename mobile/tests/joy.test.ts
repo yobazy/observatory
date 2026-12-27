@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLEAR_START, Once, isStarted, ReduceMotion, justMerged, markStarted, motionMs, newlyPaired, stepClear, takeStarted, tweenAt, tweenMs, type ClearState, type MotionSource } from "../src/lib/joy";
+import { CLEAR_START, Once, isStarted, ReduceMotion, justMerged, markStarted, motionMs, newlyPaired, stepClear, takeStarted, tweenMs, type ClearState, type MotionSource } from "../src/lib/joy";
 
 /** A Reduce Motion switch the test flips. */
 function fakeSource(initial: boolean | "fails") {
@@ -154,14 +154,6 @@ describe("the other moments' triggers", () => {
 });
 
 describe("tweens", () => {
-  it("eases a number from where it was to where it's going", () => {
-    expect(tweenAt(20, 80, 0, 200)).toBe(20);
-    expect(tweenAt(20, 80, 100, 200)).toBe(72.5);
-    expect(tweenAt(20, 80, 200, 200)).toBe(80);
-    expect(tweenAt(20, 80, 500, 200)).toBe(80);
-    expect(tweenAt(80, 20, 100, 200)).toBe(27.5);
-  });
-
   it("takes longer for a bigger change, never past 300 ms, and none for no change", () => {
     expect(tweenMs(40, 41, false)).toBe(153);
     expect(tweenMs(0, 100, false)).toBe(300);

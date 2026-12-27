@@ -4,8 +4,8 @@
 // each with a block
 // per provider (most used first) and Orca's meters: the window, how much is
 // used and left, a bar in the desktop's colours and when it resets. Pull to
-// read them again. S82: a meter that changes while you look eases to its new
-// number and length rather than jumping.
+// read them again. S82: a meter that changes while you look says its new
+// numbers and eases to its new length rather than jumping.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -32,7 +32,6 @@ import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
 import { tweenMs } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
-import { useTween } from "@/components/Motion";
 import { ReadNotice } from "@/components/ReadNotice";
 import { Reaching } from "@/components/Reaching";
 import { useAway } from "@/nebula/useAway";
@@ -111,9 +110,9 @@ function Meter({ s, now }: { s: Section; now: number }) {
   const color = LEVEL_COLOR[level(used)];
   const when = resetsIn(s.window, now);
   const still = useReduceMotion();
-  const shown = useTween(used, still);
-  // The fill is the track's width, slid left by what isn't used: a transform,
-  // so it moves on the native side.
+  // Used and left are the new numbers at once, so they always add up; only the
+  // fill eases to them. It's the track's width, slid left by what isn't used: a
+  // transform, so it moves on the native side.
   const [w, setW] = useState(0);
   const x = useRef(new Animated.Value(clampPercent(used))).current;
   const last = useRef(clampPercent(used));
@@ -129,7 +128,7 @@ function Meter({ s, now }: { s: Section; now: number }) {
     <View style={styles.meter} accessibilityLabel={`${s.title}: ${percentText(used)} used${when ? `, ${when}` : ""}`}>
       <View style={styles.row}>
         <Text style={styles.what}>{s.title}</Text>
-        <Text style={styles.pct}>{percentText(shown)}</Text>
+        <Text style={styles.pct}>{percentText(used)}</Text>
       </View>
       <View style={styles.track} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
         {w > 0 ? <Animated.View style={[styles.fill, { width: w, backgroundColor: color, transform: [{ translateX: slide }] }]} /> : null}

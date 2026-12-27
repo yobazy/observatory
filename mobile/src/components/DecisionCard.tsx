@@ -26,7 +26,7 @@ import { tapsOf, useTaps } from "@/nebula/cardPicks";
 import { useLater } from "@/nebula/laterSend";
 import { useOutbox } from "@/nebula/outbox";
 import { onLeave, swipeSend } from "@/nebula/decisionSend";
-import { SWIPE, swipeAct } from "@/nebula/decisionView";
+import { SWIPE, swipeAct, swipeSide, type Side } from "@/nebula/decisionView";
 import { readAsk, screenEvery, WAITING_EVERY_MS } from "@/nebula/terminalAsk";
 import { useScreen } from "@/nebula/useScreen";
 import { threadHref } from "@/nebula/routes";
@@ -39,7 +39,7 @@ import { ProjectMark, type MarkPlace } from "./ProjectMark";
 import { sameProps } from "@/lib/same";
 import { haptic } from "@/lib/haptics";
 import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
-import { native, stillNow, useReduceMotion } from "@/lib/motion";
+import { native, useAt, stillNow, useReduceMotion } from "@/lib/motion";
 import { C, LH, R, T } from "@/theme";
 
 export const DecisionCard = memo(function DecisionCard({
@@ -92,6 +92,8 @@ export const DecisionCard = memo(function DecisionCard({
             ...SPRING.gesture,
             overshootClamping: true,
             restDisplacementThreshold: 24,
+            // Off the screen is gone: the rest close up at once.
+            restSpeedThreshold: 1000,
             useNativeDriver: native,
           });
     run.start(() => done());
@@ -109,52 +111,69 @@ export const DecisionCard = memo(function DecisionCard({
   const rightRef = useRef(right);
   rightRef.current = right;
   const [rightLabel, setRightLabel] = useState<string | null>(null);
-  const past = useRef(false);
   /** When a swipe last let go: the tap that ends it isn't one. */
   const swiped = useRef(0);
 
-  const swipe = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
-        onPanResponderGrant: () => {
-          past.current = false;
-          setRightLabel(rightRef.current()?.label ?? null);
-        },
-        onPanResponderMove: (_, g) => {
-          const canRight = !!rightRef.current();
-          // Right only when there's an answer to send: else it gives a little and comes back.
-          x.setValue(g.dx < 0 ? g.dx : canRight ? g.dx : Math.min(g.dx * 0.15, 18));
-          const over = Math.abs(g.dx) > SWIPE && (g.dx < 0 || canRight);
-          if (over !== past.current) {
-            past.current = over;
-            // The detent: past it, letting go acts.
-            if (over) haptic.press();
-          }
-        },
-        onPanResponderRelease: (_, g) => {
-          swiped.current = Date.now();
-          const send = rightRef.current();
-          const act = swipeAct(g.dx, g.vx, !!send);
-          if (act === "left") {
-            haptic.tap();
-            track("action", "decisions.swipe", { kind: "left" }, d.hostId);
-            leaving.current("away", g.vx);
-            return;
-          }
-          if (act === "right" && send) {
-            track("action", "decisions.swipe", { kind: "right" }, d.hostId);
-            send.go();
-          }
-          // Back to its place, from the finger's speed; at once under Reduce Motion.
-          if (stillNow()) x.setValue(0);
-          else Animated.spring(x, { toValue: 0, velocity: releaseVelocity(g.vx), ...SPRING.gesture, useNativeDriver: native }).start();
-        },
-        onPanResponderTerminate: () => (stillNow() ? x.setValue(0) : Animated.spring(x, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start()),
-      }),
+  const at = useAt(x, 0);
+  const swipe = useMemo(() => {
+    /** What letting go would do; the buzz says it as it changes. */
+    let side: Side | null = null;
+    // Where the card was when it was caught, and how far the finger had gone
+    // by then: it moves from there.
+    let from = 0;
+    let slack = 0;
+    let gone = 0;
+    const back = (vx: number) => {
+      if (stillNow()) x.setValue(0);
+      else Animated.spring(x, { toValue: 0, velocity: releaseVelocity(vx), ...SPRING.gesture, useNativeDriver: native }).start();
+    };
+    const place = () => from + gone;
+    const move = () => {
+      const canRight = !!rightRef.current();
+      const to = place();
+      // Right only when there's an answer to send: else it gives a little and comes back.
+      x.setValue(to < 0 || canRight ? to : Math.min(to * 0.15, 18));
+      const next = swipeSide(side, to, canRight);
+      if (next && next !== side) haptic.press();
+      side = next;
+    };
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => !going.current && Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+      // Its own from here on: the list doesn't take it half way.
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (_, g) => {
+        side = null;
+        x.stopAnimation();
+        from = at();
+        gone = 0;
+        slack = g.dx;
+        setRightLabel(rightRef.current()?.label ?? null);
+      },
+      onPanResponderMove: (_, g) => {
+        gone = g.dx - slack;
+        move();
+      },
+      onPanResponderRelease: (_, g) => {
+        swiped.current = Date.now();
+        const send = rightRef.current();
+        const act = swipeAct(side, place(), g.vx, !!send);
+        if (act === "left") {
+          haptic.tap();
+          track("action", "decisions.swipe", { kind: "left" }, d.hostId);
+          leaving.current("away", g.vx);
+          return;
+        }
+        if (act === "right" && send) {
+          track("action", "decisions.swipe", { kind: "right" }, d.hostId);
+          send.go();
+        }
+        // Back to its place, from the finger's speed; at once under Reduce Motion.
+        back(g.vx);
+      },
+      onPanResponderTerminate: () => back(0),
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  }, []);
 
   const { agent } = d;
   const where = [work.review ? `${work.name}, its review` : work.name, d.project?.name, machine ? `on ${machine}` : null].filter(Boolean).join(", ");

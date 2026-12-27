@@ -14,7 +14,7 @@ import { previewable } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { baseBranch, gitStatus, loadChanges, type Changes, type GitStatus, type Scope } from "@/nebula/changes";
 import { Segmented } from "@/components/Segmented";
-import { DiffLines } from "@/components/DiffLines";
+import { DiffLines, Scrolls } from "@/components/DiffLines";
 import { Chevron } from "@/components/icons/Chevron";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Reaching } from "@/components/Reaching";
@@ -51,6 +51,8 @@ export default function ChangesScreen() {
 
   // Only the newest ask is shown: the other tab's answer may come in late.
   const asked = useRef(0);
+  // Its long diffs draw the lines near the screen as it scrolls.
+  const scrolls = useRef(new Scrolls()).current;
   const load = useCallback(async () => {
     if (!wt || !up) return;
     const mine = ++asked.current;
@@ -98,6 +100,9 @@ export default function ChangesScreen() {
       <OfflineBar hosts={[hostId]} />
       <FlatList
         data={changes?.files ?? []}
+        onScroll={scrolls.tell}
+        onContentSizeChange={scrolls.tell}
+        scrollEventThrottle={32}
         keyExtractor={(f) => f.path}
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}
         refreshControl={<RefreshControl refreshing={loading && !!changes} onRefresh={() => void load()} tintColor={C.muted} />}
@@ -185,7 +190,7 @@ export default function ChangesScreen() {
                   {f.binary || f.tooBig ? (
                     <Text style={styles.none}>{f.binary ? "A binary file." : "Too big to show."}</Text>
                   ) : (
-                    <DiffLines path={f.path} hunks={f.hunks} />
+                    <DiffLines path={f.path} hunks={f.hunks} scrolls={scrolls} />
                   )}
                 </View>
               )}
