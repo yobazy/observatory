@@ -829,6 +829,8 @@ search, ⌘K and the phone.
   running, for up to 12 hours after its turn, while the app or the machine's server is on. If its
   session closes on them all the same, its lead is told (besides that it finished or stalled), and
   once it's started again the Read view shows them as stopped.
+- **A lead reads your notes without asking.** Your Obsidian vault and Claude's memory notes are open to
+  it, as they are to threads. It never changes them, and anything else outside its project still asks.
 - **A lead hears when a thread didn't take its message.** A NUDGE or REPLY to a thread that's asleep
   with messages already waiting starts the thread, and says it's waiting rather than sent. A thread
   that doesn't start in 20 seconds, or starts no turn within a minute, is said once, with why; one
