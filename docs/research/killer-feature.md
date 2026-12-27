@@ -4,6 +4,26 @@ Researched 2026-12-27. Nothing here is built or decided. It builds on
 [future-ux.md](future-ux.md), which has the wider trends. Story numbers (S92) are in
 [SPEC.md](../../SPEC.md).
 
+## Where this stands
+
+Updated 2026-12-27, after the maintainer read it. **The killer feature is still open.** Decisions, recommended
+below, was turned down as too small: it improves a chore, and doesn't let anyone do something new. A
+project that runs itself (candidate 2, taken further) didn't convince either.
+
+Three other ideas are wanted in the app, though none is the answer yet. They're in
+[LATER.md](../../LATER.md) and nobody has checked rivals for them:
+
+- **Software that changes while you use it.** Mark what's wrong in the running app, and the fix turns up in
+  it, with a switch for each change.
+- **Walled projects.** Each has its own files, keys and accounts, and only leads can ask across.
+- **It learns how you decide.** Leads answer more of what you would have answered the same way.
+
+One finding is worth holding on to: **makers and users name different features.** Orca leads with bots, and people
+say they came for the phone and other machines. Roam leads with working together, and its first users like
+the workspace.
+
+The rest is the study as first written.
+
 ## In short
 
 | Tool | People choose it because | How sure |
