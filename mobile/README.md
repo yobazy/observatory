@@ -179,7 +179,11 @@ Home and Settings say to pair it again.
   Motion followed live, layout changes animated, Settings › App › Celebrations),
   `components/Motion.tsx` (press, pop, sparks, ripple, breathing, rolling counts, placeholders)
   and `Moments.tsx` (All clear on Decisions, a newly paired machine on Home). React Native's Animated on
-  the native driver only, so no native module and the runtime version stays as it is.
+  the native driver, and for what a finger drags react-native-reanimated with -gesture-handler
+  (`lib/swipe.ts`, `lib/sheetDrag.ts`). Both came in with expo-router, so they're in the builds out
+  there: package.json pins the exact versions those have, and another version is a native change.
+- Swiping a thread's row (Home, Tasks, Projects): left archives it with Undo, right marks it read
+  (`nebula/rowSwipes.ts`, `components/SwipeRow.tsx`); VoiceOver has both as actions.
 - What you send a thread (S84): `src/nebula/outbox.ts` takes it at the tap and shows it at once
   (Sending…, Sent, Goes when its turn ends, Not sent with Retry and Edit;
   `components/Outgoing.tsx`), goes on if you leave the thread or the connection drops, never
