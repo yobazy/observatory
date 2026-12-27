@@ -47,6 +47,7 @@ mod transcribe;
 mod updates;
 pub(crate) mod uploads;
 mod webpush;
+mod window_only;
 
 pub use auth::owner_from_status;
 pub(crate) use commands::call;

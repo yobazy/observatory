@@ -5,7 +5,9 @@
 //!
 //! Only an Attach gives it, so this makes one on a connection of its own, at
 //! the size the terminal already has, and lets go. When nebula no longer has
-//! all of it, that attach also makes the CLI draw its screen again.
+//! all of it, that attach also makes the CLI draw its screen again: a phone,
+//! maybe on a slow link, asks for only the `end` of such a one, since what it
+//! reads the screen from is that drawing.
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
@@ -28,10 +30,13 @@ pub struct History {
 
 /// None for a session with no live terminal: attaching would start it.
 #[tauri::command]
-pub async fn screen_history(session: SessionRef) -> Result<Option<History>, String> {
+pub async fn screen_history(
+    session: SessionRef,
+    end: Option<usize>,
+) -> Result<Option<History>, String> {
     let read = async {
         let (mut stream, _) = crate::daemon::dial().await?;
-        history(&mut stream, session).await
+        history(&mut stream, session, end).await
     };
     tokio::time::timeout(WAIT, read)
         .await
@@ -66,6 +71,7 @@ async fn next<S: AsyncRead + Unpin>(stream: &mut S) -> Result<ServerEvent, Strin
 async fn history<S: AsyncRead + AsyncWrite + Unpin>(
     stream: &mut S,
     session: SessionRef,
+    end: Option<usize>,
 ) -> Result<Option<History>, String> {
     let Some(OutputTail { cols, rows, .. }) = tail(stream, &session).await? else {
         return Ok(None);
@@ -82,12 +88,17 @@ async fn history<S: AsyncRead + AsyncWrite + Unpin>(
     let got = loop {
         match next(stream).await? {
             ServerEvent::Scrollback { base_seq, data, .. } => {
+                // From the start, it's all needed: nothing is drawn again.
+                let from = match end {
+                    Some(end) if base_seq > 0 => data.len().saturating_sub(end),
+                    _ => 0,
+                };
                 break History {
                     cols,
                     rows,
                     end_seq: base_seq + data.len() as u64,
-                    data: B64.encode(data),
-                }
+                    data: B64.encode(&data[from..]),
+                };
             }
             ServerEvent::AttachRefused { message, .. } => return Err(message),
             _ => {}
@@ -154,17 +165,38 @@ mod tests {
             write_frame(&mut daemon, &all).await.unwrap();
             answer_tail(&mut daemon, true).await;
         };
-        let (got, ()) = tokio::join!(history(&mut app, session()), serve);
+        let (got, ()) = tokio::join!(history(&mut app, session(), None), serve);
         let got = got.unwrap().unwrap();
         assert_eq!((got.cols, got.rows, got.end_seq), (114, 37, 10));
         assert_eq!(got.data, B64.encode("hello"));
     }
 
     #[tokio::test]
+    async fn only_the_end_is_sent_of_output_whose_start_is_gone() {
+        for (base_seq, sent) in [(5, "llo"), (0, "hello")] {
+            let (mut app, mut daemon) = tokio::io::duplex(4096);
+            let serve = async {
+                answer_tail(&mut daemon, true).await;
+                asked(&mut daemon).await;
+                let all = ServerEvent::Scrollback {
+                    session: session(),
+                    base_seq,
+                    data: b"hello".to_vec(),
+                };
+                write_frame(&mut daemon, &all).await.unwrap();
+                answer_tail(&mut daemon, true).await;
+            };
+            let (got, ()) = tokio::join!(history(&mut app, session(), Some(3)), serve);
+            let got = got.unwrap().unwrap();
+            assert_eq!((got.end_seq, got.data), (base_seq + 5, B64.encode(sent)));
+        }
+    }
+
+    #[tokio::test]
     async fn a_sleeping_session_is_left_asleep() {
         let (mut app, mut daemon) = tokio::io::duplex(4096);
         let (got, ()) = tokio::join!(
-            history(&mut app, session()),
+            history(&mut app, session(), None),
             answer_tail(&mut daemon, false)
         );
         assert!(got.unwrap().is_none());
