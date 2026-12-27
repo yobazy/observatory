@@ -2,7 +2,7 @@ import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { POP_EXIT, useExit } from "./useExit";
-import { baseName, dirName, hideCard, hoverPath, leavePath, openPreview, showPreviewFile } from "../nebula/preview";
+import { baseName, dirName, hideCard, openPreview, showPreviewFile } from "../nebula/preview";
 import { clearShelf, pinOnShelf, removeFromShelf, type ShelfItem } from "../nebula/shelf";
 import { byRecent, bySource, lastTouched, pickRange, togglePick } from "../nebula/shelfList";
 import { flash, getState, useAppState } from "../nebula/store";
@@ -126,71 +126,16 @@ const pinItem = (agentId: string, path: string, pinned: boolean | undefined): Me
   run: () => pinOnShelf(agentId, path, !pinned),
 });
 
-/** The files this task has shown: a chip each for a quick click, and the
- *  whole list, with more to do, behind "All". */
-export function ShelfStrip({ agent, worktree, items: shelved }: { agent: Agent; worktree: Worktree | undefined; items: ShelfItem[] | undefined }) {
-  const [at, setAt] = useState<DOMRect | null>(null);
-  const [menu, setMenu] = useState<{ path: string; x: number; y: number } | null>(null);
+/** The files panel, most recent first: shown again with `nebula open`, or
+ *  opened by you. Closes with the last file taken off the shelf. */
+export function ShelfPanel(p: { agent: Agent; worktree: Worktree | undefined; items: ShelfItem[]; anchor: DOMRect; onClose: () => void }) {
   const opened = useAppState().fileOpened;
-  // Most recent first: shown again with `nebula open`, or opened by you.
-  const items = useMemo(() => byRecent(shelved ?? [], opened), [shelved, opened]);
-  if (!items.length) return null;
-  const chipActions = (path: string): MenuItem[] => [
-    {
-      label: "Open here",
-      run: () => void openPreview([path], agent.id),
-    },
-    { label: `Send to ${agent.name}`, run: () => void sendFile(agent, path) },
-    pinItem(agent.id, path, items.find((i) => i.path === path)?.pinned),
-    { label: "Remove from the shelf", destructive: true, separated: true, run: () => removeFromShelf(agent.id, path) },
-  ];
-  return (
-    <div className="shelf-strip" aria-label="Files this task has shown">
-      <ul>
-        {items.map((item) => (
-          <li key={item.path} className={item.pinned ? "is-pinned" : undefined}>
-            <button
-              className="shelf-chip"
-              title={`${dirName(item.path)}/${baseName(item.path)}${item.pinned ? "\nPinned: stays first" : ""}\nRight-click to send it to ${agent.name}, or to ${item.pinned ? "unpin" : "pin"} it`}
-              onClick={() => {
-                hideCard();
-                void openPreview([item.path], agent.id);
-              }}
-              onMouseEnter={(e) => hoverPath(item.path, e.clientX, e.clientY + 12, agent.id)}
-              onMouseLeave={() => leavePath()}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                hideCard();
-                setMenu({ path: item.path, x: e.clientX, y: e.clientY });
-              }}
-            >
-              <FileMark path={item.path} pinned={item.pinned} />
-              {baseName(item.path)}
-            </button>
-            <button
-              className="shelf-x"
-              aria-label={`Remove ${baseName(item.path)} from the shelf`}
-              title="Remove from the shelf"
-              onClick={() => removeFromShelf(agent.id, item.path)}
-            >
-              ×
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button
-        className="shelf-all"
-        aria-haspopup="dialog"
-        aria-expanded={!!at}
-        onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}
-        title="Every file, with where it is and what to do with it"
-      >
-        All {items.length} <span aria-hidden>▾</span>
-      </button>
-      {at && <FilesPanel agent={agent} worktree={worktree} items={items} anchor={at} onClose={() => setAt(null)} />}
-      {menu && <ContextMenu items={chipActions(menu.path)} x={menu.x} y={menu.y} label={baseName(menu.path)} onClose={() => setMenu(null)} />}
-    </div>
-  );
+  const items = useMemo(() => byRecent(p.items, opened), [p.items, opened]);
+  const { onClose } = p;
+  useEffect(() => {
+    if (!items.length) onClose();
+  }, [items.length, onClose]);
+  return items.length ? <FilesPanel {...p} items={items} /> : null;
 }
 
 /** Every file the task has shown, the ones its branch's other sessions
