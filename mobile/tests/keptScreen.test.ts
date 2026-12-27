@@ -32,7 +32,8 @@ vi.mock("@/nebula/client", () => ({
       const data = btoa(Array.from(out.slice(base), (b) => String.fromCharCode(b)).join(""));
       const got = { cols: 114, rows: 37, end_seq: out.length, data };
       // nebula makes the CLI draw again when its start is gone.
-      if (redraw) setTimeout(() => (out = join(out, redraw!)), 100);
+      const again = redraw;
+      if (again) setTimeout(() => (out = join(out, again)), 100);
       return got;
     },
   }),
