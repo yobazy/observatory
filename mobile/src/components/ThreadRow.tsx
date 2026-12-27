@@ -14,6 +14,7 @@ import type { ThreadRow as Row } from "@/nebula/home";
 import { statusWord } from "@/nebula/home";
 import { ThreadMark } from "./ThreadMark";
 import { useSendMark } from "@/nebula/outbox";
+import { swipeActions, type RowSwipes } from "@/nebula/rowSwipes";
 import { RowMeter } from "./Health";
 import { C, LH, T } from "@/theme";
 
@@ -28,6 +29,7 @@ export const ThreadRow = memo(function ThreadRow({
   now,
   onPress,
   onLongPress,
+  swipes,
 }: {
   /** Its machine, for a message on its way to it (S84). */
   hostId?: string;
@@ -44,6 +46,8 @@ export const ThreadRow = memo(function ThreadRow({
   machine?: string;
   onPress(): void;
   onLongPress?(): void;
+  /** For VoiceOver, which can't swipe it. */
+  swipes?: RowSwipes;
 }) {
   const { agent, project, worktree } = row;
   const stage = of?.fromReview && agent.status === "needs_feedback" ? "Its review is waiting on you" : of?.stage ? stageLine(of.stage) : null;
@@ -59,6 +63,7 @@ export const ThreadRow = memo(function ThreadRow({
       delayLongPress={350}
       accessibilityRole="button"
       accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
+      {...(swipes && swipeActions(swipes))}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>

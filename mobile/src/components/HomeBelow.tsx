@@ -1,10 +1,11 @@
 // Home's list (S172): the assistant with the last thing it said, what needs
 // you with what each asks, then the tasks and chats that moved last, in one
-// list. On its own: a letter typed in the box draws none of it.
+// list, each swiped as on Tasks. On its own: a letter typed in the box draws none of it.
 import { memo, type ComponentProps, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { isChats } from "@shared/nebula/chats";
+import type { OfItem } from "@shared/nebula/hostItems";
 import { firstLine, threadsToAnswer, type Task } from "@shared/nebula/taskStates";
 import type { Brief } from "@/nebula/briefView";
 import type { Agent } from "@shared/nebula/types";
@@ -13,9 +14,11 @@ import { useBrief } from "@/nebula/brief";
 import { useLastReply } from "@/nebula/decisions";
 import type { ProjectGroup } from "@/nebula/projectGroups";
 import { threadHref } from "@/nebula/routes";
+import { rowSwipes } from "@/nebula/rowSwipes";
 import { useTasks } from "@/nebula/useTasks";
 import { useTranscript } from "@/nebula/useTranscript";
 import { haptic } from "@/lib/haptics";
+import { layoutNext } from "@/lib/motion";
 import { sameProps } from "@/lib/same";
 import { useMinute } from "@/lib/useMinute";
 import { C, LH, SECTION, SLOP, T, TAP } from "@/theme";
@@ -26,13 +29,14 @@ import { LeadFace } from "./LeadFace";
 import { ProjectMark } from "./ProjectMark";
 import { Reaching } from "./Reaching";
 import { RowCard } from "./RowCard";
+import { SwipeRow } from "./SwipeRow";
 import { TaskRow } from "./TaskRow";
 
 const NEEDS = 3;
 const RECENT = 6;
 
 interface HomeRowProps {
-  task: Task;
+  task: Task & { item?: OfItem };
   now: number;
   /** Its project's, for the icon. */
   name?: string;
@@ -46,6 +50,7 @@ interface HomeRowProps {
 
 const HomeRow = memo(function HomeRow({ task, now, name, places, chat, machine, waiting, first, last }: HomeRowProps) {
   const reply = useLastReply(task.key);
+  const swipes = rowSwipes(task.hostId, task.item?.lead ?? task.agent, task.item?.members, layoutNext);
   const mark = chat ? (
     <View style={styles.chat}>
       <Glyph id="bubble" color={C.muted} size={18} />
@@ -55,6 +60,7 @@ const HomeRow = memo(function HomeRow({ task, now, name, places, chat, machine, 
   ) : undefined;
   return (
     <RowCard first={first} last={last} inset={46}>
+      <SwipeRow swipes={swipes}>
       <TaskRow
         task={task}
         now={now}
@@ -65,7 +71,9 @@ const HomeRow = memo(function HomeRow({ task, now, name, places, chat, machine, 
           haptic.tap();
           router.push(threadHref(task.hostId, task.agent.id));
         }}
+        swipes={swipes}
       />
+      </SwipeRow>
     </RowCard>
   );
 }, sameProps);
@@ -139,9 +147,11 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
   const tasks = useTasks(now);
   if (!tasks.loaded) return <Reaching rows={4} label="Connecting" />;
   const asks = tasks.by.ready.filter((t) => t.why !== "unread");
+  // Decisions doesn't list the ones put away there, nor a prompt it can't answer: Tasks has them all.
+  const all = asks.every((t) => t.why === "decide") ? "/decisions" : "/tasks";
   const needs = asks.slice(0, NEEDS);
   const recent = [...tasks.all]
-    .filter((t) => !needs.includes(t))
+    .filter((t) => !needs.includes(t) && !t.agent.archived)
     .sort((a, b) => b.since - a.since)
     .slice(0, RECENT);
   const chats = tasks.all.some((t) => isChats(t.project));
@@ -168,7 +178,7 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
       <AssistantRow />
       {needs.length ? (
         <View>
-          <Head title="Needs you" right={asks.length === 1 ? "1 thread" : `${asks.length} threads`} onPress={() => router.navigate("/decisions")} a11y={`${threadsToAnswer(asks.length)}. Open Decisions`} />
+          <Head title="Needs you" right={asks.length === 1 ? "1 thread" : `${asks.length} threads`} onPress={() => router.navigate(all)} a11y={`${threadsToAnswer(asks.length)}. Open ${all === "/tasks" ? "Tasks" : "Decisions"}`} />
           {rows(needs)}
         </View>
       ) : null}

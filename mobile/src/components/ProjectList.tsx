@@ -36,6 +36,7 @@ import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { matches, needsYou } from "@/nebula/home";
 import { projectSettingsHref, threadHref } from "@/nebula/routes";
 import { isAssistant } from "@shared/nebula/assistant";
+import { rowSwipes } from "@/nebula/rowSwipes";
 import { threadActions } from "@/nebula/threadActions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
@@ -43,6 +44,7 @@ import { ThreadRow } from "./ThreadRow";
 import { ProjectHead } from "./ProjectHead";
 import { MoreButton } from "./MoreButton";
 import { RowCard } from "./RowCard";
+import { SwipeRow } from "./SwipeRow";
 import { keepEach, sameProps } from "@/lib/same";
 import { ToTop } from "@/lib/toTop";
 import { useMinute } from "@/lib/useMinute";
@@ -293,7 +295,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
           </View>
         }
         renderSectionHeader={({ section }) => <Head section={section} fixed={searching} note={section.first && section.group.key === focusKey ? focusNote : null} onFold={onFold} onMenu={onMenu} />}
-        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} onHold={onHold} />}
+        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} onHold={onHold} yours={yours} />}
         renderSectionFooter={({ section }) => <Foot section={section} searching={searching} onMore={onMore} onStart={startIn} />}
         ListEmptyComponent={
           query ? (
@@ -403,10 +405,13 @@ const Foot = memo(function Foot({ section, searching, onMore, onStart }: { secti
 
 /** A thread's row in its project's card. Compared by value: every event
  *  works the rows out afresh, and most say what they said. */
-const Line = memo(function Line({ row, now, first, last, onOpen, onHold }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; onHold(r: Row): void }) {
+const Line = memo(function Line({ row, now, first, last, onOpen, onHold, yours }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; onHold(r: Row): void; /** Told as a swipe takes it from the list. */ yours(): void }) {
+  const swipes = rowSwipes(row.hostId, row.item.lead, row.item.members, yours);
   return (
     <RowCard first={first} last={last}>
-      <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={() => onHold(row)} />
+      <SwipeRow swipes={swipes}>
+        <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={() => onHold(row)} swipes={swipes} />
+      </SwipeRow>
     </RowCard>
   );
 }, sameProps);
