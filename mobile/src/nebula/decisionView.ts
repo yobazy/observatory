@@ -206,6 +206,7 @@ export type Side = "left" | "right";
  *  move. It buzzes as this turns to a side, and only then, and letting go
  *  does what it last said. Right only when the card has an answer to send. */
 export function swipeSide(was: Side | null, dx: number, canRight: boolean): Side | null {
+  "worklet";
   const side = dx < 0 ? "left" : "right";
   if (side === "right" && !canRight) return null;
   return Math.abs(dx) > (was === side ? SWIPE - SWIPE_BACK : SWIPE) ? side : null;
@@ -215,6 +216,7 @@ export function swipeSide(was: Side | null, dx: number, canRight: boolean): Side
  *  flick that has gone half of SWIPE (a flick alone, as a scroll can start,
  *  does nothing). */
 export function swipeAct(side: Side | null, dx: number, vx: number, canRight: boolean): Side | null {
+  "worklet";
   if (side) return side;
   if (vx < -0.9 && dx < -SWIPE / 2) return "left";
   if (canRight && vx > 0.9 && dx > SWIPE / 2) return "right";

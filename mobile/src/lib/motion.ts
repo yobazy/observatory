@@ -3,7 +3,7 @@
 // section folding), and Settings › App › Celebrations, which a moment of
 // joy asks before it shows. The rules themselves are lib/joy.ts.
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { AccessibilityInfo, type Animated, AppState, LayoutAnimation, Platform } from "react-native";
+import { AccessibilityInfo, AppState, LayoutAnimation, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DUR, Once, ReduceMotion, statusHaptic, threadStatuses } from "./joy";
 import { isOnline } from "@shared/hub/fleet";
@@ -120,16 +120,4 @@ export function useStatusHaptics() {
       app.remove();
     };
   }, []);
-}
-
-/** Where `value` is now, on screen, as it's driven natively: what a finger
- *  that catches it goes on from. Asking for it (stopAnimation's answer) takes
- *  a tenth of a second, which a quick drag hasn't got. */
-export function useAt(value: Animated.Value, first: number): () => number {
-  const now = useRef(first);
-  useEffect(() => {
-    const id = value.addListener((e) => (now.current = e.value));
-    return () => value.removeListener(id);
-  }, [value]);
-  return useRef(() => now.current).current;
 }

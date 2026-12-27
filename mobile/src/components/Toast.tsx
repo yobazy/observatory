@@ -5,9 +5,12 @@
 // the tab bar and its ＋ (and of a thread's reply box, lower than those).
 // iOS doesn't read out a live region, so VoiceOver is told each toast as
 // it comes, its action named (round 3 review), queued after what it's
-// saying so it doesn't cut it off (final review).
+// saying so it doesn't cut it off (final review). Pulled down, it goes.
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { dismissToast, queuedSpeaker, setScreenReader, setSpeaker, spoken, useToast, type ToastAction } from "@/nebula/toast";
 import { DUR, SPRING } from "@/lib/joy";
@@ -29,6 +32,21 @@ export function Toast() {
   const [text, setText] = useState<string | null>(t?.text ?? null);
   const [ok, setOk] = useState(false);
   const [action, setAction] = useState<ToastAction | undefined>(undefined);
+  /** How far down a finger has it. */
+  const pull = useSharedValue(0);
+  const drag = usePanGesture({
+    activeOffsetY: [-8, 8],
+    onUpdate: (e) => {
+      "worklet";
+      pull.value = e.translationY > 0 ? e.translationY : e.translationY * 0.2;
+    },
+    onDeactivate: (e) => {
+      "worklet";
+      if (!e.canceled && (pull.value > 24 || e.velocityY > 400)) scheduleOnRN(dismissToast);
+      else pull.value = withSpring(0, SPRING.gesture);
+    },
+  });
+  const pulled = useAnimatedStyle(() => ({ transform: [{ translateY: pull.value }] }));
   const v = useRef(new Animated.Value(t ? 1 : 0)).current;
   // An action toast stays longer with a screen reader on (toast.ts).
   useEffect(() => {
@@ -46,6 +64,7 @@ export function Toast() {
   }, [t]);
   useEffect(() => {
     if (t) {
+      pull.set(0);
       setText(t.text);
       setOk(!!t.ok);
       setAction(t.action);
@@ -58,7 +77,7 @@ export function Toast() {
     } else {
       Animated.timing(v, { toValue: 0, duration: DUR.quick, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setText(null));
     }
-  }, [t, still, v]);
+  }, [t, still, v, pull]);
   if (!text) return null;
   return (
     <Animated.View
@@ -67,6 +86,8 @@ export function Toast() {
       accessibilityLiveRegion="polite"
     >
       {action ? (
+        <GestureDetector gesture={drag}>
+        <Reanimated.View style={pulled}>
         <Pressable
           onPress={() => {
             haptic.tap();
@@ -80,6 +101,8 @@ export function Toast() {
           <Text style={[styles.text, styles.grow]}>{text}</Text>
           <Text style={styles.action}>{action.label}</Text>
         </Pressable>
+        </Reanimated.View>
+        </GestureDetector>
       ) : (
         <View style={[styles.pill, ok && styles.ok]}>
           <Text style={[styles.text, ok && styles.okText]}>{text}</Text>

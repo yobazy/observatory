@@ -7,7 +7,7 @@
 // list, goes to the assistant and opens Chat. Under it, what needs you and
 // the threads that moved last, a few of each. Its other half is Chat: words
 // for no project, started at once and opened, with your chats under the box.
-import { memo, type ComponentProps, type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -17,10 +17,8 @@ import { petLine } from "@shared/nebula/cornerPet";
 import { homeRoute, type HomePick } from "@shared/nebula/homeRoute";
 import type { Out } from "@shared/nebula/homeOut";
 import type { AgentKind } from "@shared/nebula/types";
-import { threadsToAnswer, type Task } from "@shared/nebula/taskStates";
 import { useAssistant } from "@/nebula/assistant";
 import { conn } from "@/nebula/client";
-import { useLastReply } from "@/nebula/decisions";
 import { defaultHost, useMachines, useProjectGroups } from "@/nebula/fleet";
 import { chatHost } from "@/nebula/chatPlace";
 import { homeLeads, homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
@@ -33,7 +31,6 @@ import { getApp, useApp, useSockets } from "@/nebula/store";
 import { habitOf, placeFor } from "@/nebula/taskMemory";
 import { useTaskMemory } from "@/nebula/useTaskMemory";
 import { useLeadsAcross } from "@/nebula/useLeads";
-import { useTasks } from "@/nebula/useTasks";
 import { track } from "@/metrics/track";
 import { Button } from "@/components/Button";
 import { Empty, Unpaired } from "@/components/Empty";
@@ -44,24 +41,18 @@ import { Mic, useDictation } from "@/components/Mic";
 import { Press } from "@/components/Motion";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
-import { Reaching } from "@/components/Reaching";
-import { RowCard } from "@/components/RowCard";
 import { Segmented } from "@/components/Segmented";
 import { ProjectMark } from "@/components/ProjectMark";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { TabHeader } from "@/components/TabHeader";
-import { TaskRow } from "@/components/TaskRow";
+import { HomeBelow, marks } from "@/components/HomeBelow";
 import { WeekLine } from "@/components/WeekLine";
 import { withHeard } from "@/lib/dictation";
-import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
-import { sameProps } from "@/lib/same";
-import { C, LH, R, SECTION, SLOP, T, TAP } from "@/theme";
+import { C, LH, R, SLOP, T, TAP } from "@/theme";
 
-const NEEDS = 3;
-const RECENT = 4;
 type Row = "project" | "machine" | "where" | "agent";
 
 /** What's been picked by hand for the words in the box. */
@@ -72,8 +63,6 @@ interface ByHand {
   fresh?: boolean;
   kind?: AgentKind;
 }
-
-const marks = (g: ProjectGroup) => g.locations.map((l) => ({ hostId: l.hostId, path: l.path }));
 
 export default function Home() {
   const hosts = useApp((s) => s.hosts);
@@ -402,7 +391,7 @@ export default function Home() {
         ) : (
           <>
             <WeekLine on={focused} />
-            <Below hosts={hosts.length} groups={groups} />
+            <HomeBelow hosts={hosts.length} groups={groups} />
           </>
         )}
       </ScrollView>
@@ -482,95 +471,6 @@ function SentRow({ o }: { o: Out<HomeHow> }) {
   );
 }
 
-interface HomeRowProps {
-  task: Task;
-  now: number;
-  /** Its project's, for the icon. */
-  name?: string;
-  places?: ReturnType<typeof marks>;
-  machine?: string;
-  waiting: ComponentProps<typeof TaskRow>["parts"]["waiting"];
-  first: boolean;
-  last: boolean;
-}
-
-const HomeRow = memo(function HomeRow({ task, now, name, places, machine, waiting, first, last }: HomeRowProps) {
-  const reply = useLastReply(task.key);
-  return (
-    <RowCard first={first} last={last} inset={46}>
-      <TaskRow
-        task={task}
-        now={now}
-        mark={name && places ? <ProjectMark name={name} places={places} size={22} /> : undefined}
-        machine={machine}
-        parts={{ live: null, waiting, reply }}
-        onPress={() => {
-          haptic.tap();
-          router.push(threadHref(task.hostId, task.agent.id));
-        }}
-      />
-    </RowCard>
-  );
-}, sameProps);
-
-/** What needs you, and the threads that moved last. On its own: a letter
- *  typed in the box above draws none of it. */
-const Below = memo(function Below({ hosts, groups }: { hosts: number; groups: ProjectGroup[] }) {
-  const focused = useIsFocused();
-  const now = useMinute(focused);
-  const tasks = useTasks(now);
-  const asks = tasks.by.ready.filter((t) => t.why !== "unread");
-  const needs = asks.slice(0, NEEDS);
-  const recent = [...tasks.all]
-    .filter((t) => !needs.includes(t))
-    .sort((a, b) => b.since - a.since)
-    .slice(0, RECENT);
-  const list = (title: string, rows: Task[], count?: number) =>
-    rows.length ? (
-      <View>
-        <Pressable
-          disabled={!count}
-          onPress={() => (haptic.tap(), router.navigate("/decisions"))}
-          hitSlop={SLOP}
-          style={({ pressed }) => [styles.headRow, pressed && { opacity: 0.6 }]}
-          accessibilityRole={count ? "button" : "header"}
-          accessibilityLabel={count ? `${threadsToAnswer(count)}. Open Decisions` : title}
-        >
-          <Text style={styles.head}>{title}</Text>
-          {count ? (
-            <>
-              <Text style={styles.headCount}>{count === 1 ? "1 thread" : `${count} threads`}</Text>
-              <Chevron />
-            </>
-          ) : null}
-        </Pressable>
-        {rows.map((t, i) => {
-          const g = groups.find((x) => x.locations.some((l) => l.hostId === t.hostId && l.projectId === t.project?.id));
-          return (
-            <HomeRow
-              key={t.key}
-              task={t}
-              now={now}
-              name={g?.name}
-              places={g && marks(g)}
-              machine={(g ? g.locations.length : hosts) > 1 ? t.hostName : undefined}
-              waiting={tasks.decisions.get(t.key)?.w ?? null}
-              first={i === 0}
-              last={i === rows.length - 1}
-            />
-          );
-        })}
-      </View>
-    ) : null;
-  if (!tasks.loaded) return <Reaching rows={4} label="Connecting" />;
-  return (
-    <View style={styles.below}>
-      {list("To answer", needs, asks.length)}
-      {list("Recent", recent)}
-    </View>
-  );
-});
-
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 16, gap: 12 },
   box: { backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
@@ -591,8 +491,4 @@ const styles = StyleSheet.create({
   outNote: { color: C.muted, fontSize: T.note, lineHeight: LH.note },
   act: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 10 },
   actText: { color: C.accent, fontSize: T.label, fontWeight: "600" },
-  below: { gap: 20, marginTop: 8, marginHorizontal: -16 },
-  headRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingBottom: 8 },
-  head: { ...SECTION, flex: 1 },
-  headCount: { color: C.muted, fontSize: T.note },
 });
