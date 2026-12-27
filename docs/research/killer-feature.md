@@ -22,7 +22,7 @@ One finding is worth holding on to: **makers and users name different features.*
 say they came for the phone and other machines. Roam leads with working together, and its first users like
 the workspace.
 
-Two more rounds of research follow. After them is the study as first written.
+Three more rounds of research follow. After them is the study as first written.
 
 ## Second round: what are we not considering?
 
@@ -110,6 +110,49 @@ a word means.
 ([Orveli](https://juanitavanreenen.github.io/orveli/) shows it without the server side); an editor made for the
 problem in front of you ([Cursor's canvases](https://cursor.com/blog/canvas) are close); and trying your app as
 if you'd used it for a year.
+
+## Fourth round: what people already long for
+
+Added 2026-12-27. **Still open.** None of round three was it. This round had two phases, with GPT-6.3-Astra in Codex. Four agents
+gathered evidence (switching stories, homemade workarounds, how other killer features came about, and people who
+don't code). Four more each dug into one lead. A ninth checked nine of the sources, which all held, and argued
+against the best idea. Everything else was opened once.
+
+**The finding: people want to stay the author of what they build.** Three of the first four agents reached this
+separately.
+
+- One developer [left Codex, though he preferred its code](https://inselnova.com/chronicle/2026-06-18-claude-code-vs-codex/),
+  because it made more than he could review. Another [went back to Cursor](https://www.reddit.com/r/cursor/comments/1oew917/)
+  after feeling cut off from their own code.
+- People install [quizzes that block their own pushes](https://github.com/guilyx/grip) until they can explain the change.
+- [Mitchell Hashimoto](https://mitchellh.com/writing/my-ai-adoption-journey) runs one agent in the background, with
+  notifications off. Running more agents isn't what everyone wants.
+- Against it: plenty of people are happy not to read the code, and nobody was found asking for the feature below.
+
+**1. Use it before it's built (the pick).** *"When my app can't do something yet, I tell it what should happen and
+keep using it. The code catches up behind me."* The main thing on screen is the app you're making, not a list of
+agents. A new behaviour is faked at once on throwaway data and marked as pretend. You use it, notice what's wrong
+and change your mind. Agents write the real code behind you, checked against what you did, and then the mark goes. You can keep
+the part you enjoy and write it by hand.
+
+- For it: two of the four digs met here, one from "stay the author" and one from "I find out what I want by using it".
+- Against it: the sceptic gave it 10/10 as a demo, 5/10 as a reason to switch and 4/10 for being hard to copy, and
+  wouldn't switch today. Faking can lie, everything is made twice, and faster models shrink the wait it removes.
+- Near it: [Cursor's Design Mode](https://cursor.com/blog/design-mode),
+  [Google Stitch](https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/), and
+  [A-JIT](https://arxiv.org/pdf/2609.10248), a research system that runs unfinished programs. No product was found doing
+  the whole of it.
+- Test: one small web app, with the fake parts prepared by hand. Drop it if a plain fast preview feels as good.
+
+**2. Tear off.** Select part of an app you made and give someone a working copy of just that part, with only the data
+you chose. 10/10 as a demo and 4/10 for people switching, both by the agent that proposed it.
+
+**3. Soundcheck.** Hear what your app does while you walk, such as twelve emails going out when there should be two.
+Lights and sounds that show what agents are doing are a real wish: a
+[USB light](https://www.reddit.com/r/ClaudeAI/comments/1xcdwdx/) got 2,864 votes. That makes a nice small feature.
+
+**What this method can't do.** The agent that studied 13 products called desk research alone the wrong way to find a
+killer feature. It finds where to look. The proof is what someone refuses to give back after using it.
 
 ## In short
 

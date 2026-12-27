@@ -203,3 +203,23 @@ What stands between this and a 9:
 One reviewer saw a thread go blank for a moment before Back, once in two tries. It didn't happen again in 11 recordings, so it's unexplained.
 
 [Dark](ui-rounds/smooth-4-dark.webp) · [Light](ui-rounds/smooth-4-light.webp) · [Sending on iOS, frame by frame](ui-rounds/smooth-4-send.webp)
+
+## A review's 13 findings, 2026-12-27
+
+Same simulator and made-up data as above, main before against this.
+
+|What|Before|Now|
+|---|---|---|
+|Opening a thread: longest frame while it slides|151 to 289 ms|45 to 73 ms|
+|Opening a thread: its newest reply is there after|506 to 681 ms|724 to 807 ms|
+|Reading back as an 8-line reply comes in: what you read moves|464 points|0|
+|A 1,000-line diff: opening the file|394 ms|267 ms|
+|Its "Show more", first to fifth tap|410 to 496 ms|29 to 37 ms|
+|Its lines drawn after five taps|all 960|those near the screen|
+|Going back|90 to 138 ms|92 to 123 ms|
+
+The long frame in opening was the conversation being drawn as the screen slid, not the navigator. It's still 150 to 200 ms, but comes once the screen is there, and the reply shows about 0.2 s later for it. Going back is the navigator: it costs the same from an almost empty page. No blank frame before Back in 7 more recordings.
+
+Before, Home as it was; then with where a task goes on its own row, the same with a long name at a large text size, and Newest over a chat you're reading back in. [Dark](ui-rounds/review-dark.webp)
+
+Still for an iPhone: how a drag and the buzzes feel, frame rate, VoiceOver.
