@@ -122,7 +122,7 @@ export type HomeRoute =
   | { to: "list"; count: number }
   /** `because`: what the guess went by; none when named or picked. */
   | { to: "project"; id: string; name: string; text: string; because: string[] }
-  /** A chat of its own, in no project (chats.ts): only when picked. */
+  /** A chat of its own, in no project (chats.ts): picked, or said so. */
   | { to: "chat" }
   /** Not clear: pick one of these. */
   | { to: "pick"; options: { id: string; name: string }[] }
@@ -144,6 +144,13 @@ export function listed(text: string): number | null {
  *  PR", "don't touch storefront tonight". "Don't show the badge" is a task. */
 const MINDS = /^(?:please\s+)?(?:(?:go ahead and\s+)?(?:merge|approve)\s+(?:[\w-]+\s+){0,4}(?:prs?|pull requests?|branch(?:es)?|#?\d+)\b|(?:don['’]?t|do not)\s+(?:merge|touch)\b|(?:make a |take a )?note\s+(?:that|down|to)\b|remember\s+(?:that|to|i|we)\b|(?:ask|tell|message)\s+(?:(?!for\b)[\w-]+\s+){0,3}lead\s+(?:to|that|about|if|whether|what|how|why|not)\b)/i;
 
+/** Words to think with, not work to start: "let's brainstorm names", "brain dump: …". */
+const TALK = /^(?:(?:ok|okay|so|hey|hi)[\s,]+)*(?:(?:let['’]?s|let me|can we|i (?:just )?(?:want|need) to|i['’]d like to|help me)\s+(?:just\s+)?(?:chat|talk (?:about|through)|brainstorm|brain[\s-]?dump|think (?:out loud|about|through|this through|it through))\b|(?:brainstorm(?:ing)?|brain[\s-]?dump|(?:just )?thinking out loud|new chat|start a chat|just chat(?:ting)?)\b)/i;
+
+/** Whether `text` asks to talk something over, naming no project. About a
+ *  project, it's a thread there, which can read the code. */
+export const isTalk = (text: string, projects: readonly { id: string; name: string }[]) => TALK.test(text.trim()) && !inProjects(text, projects).length;
+
 /** Where `text` goes. One picked by hand wins. */
 export function homeRoute(text: string, t: QuickTargets, projects: readonly HomeProject[], picked: HomePick | null = null, codex: readonly CodexModel[] = [], now = Date.now(), whole = true): HomeRoute {
   const said = text.trim();
@@ -155,6 +162,7 @@ export function homeRoute(text: string, t: QuickTargets, projects: readonly Home
     const r = petRoute(said, t, picked, codex);
     if (r.to === "assistant" || r.to === "away") return r;
   }
+  if (isTalk(said, projects)) return { to: "chat" };
   const count = listed(text);
   if (count) return { to: "list", count };
   const r = petRoute(said, t, null, codex);

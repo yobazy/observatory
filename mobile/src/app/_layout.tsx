@@ -54,6 +54,9 @@ export default function Layout() {
             <Stack.Screen name="h/[host]/file" options={{ title: "" }} />
             <Stack.Screen name="h/[host]/preview" options={{ title: "" }} />
             <Stack.Screen name="usage" options={{ title: "Usage" }} />
+            {/* S205: opened from Home. One of it at most: a note, or the assistant itself, can ask for it again. */}
+            <Stack.Screen name="chat" dangerouslySingular options={{ title: "Assistant" }} />
+            <Stack.Screen name="chats" options={{ title: "Chats" }} />
             <Stack.Screen name="week" options={{ title: "Your week" }} />
             {/* S95: the settings for every thread, a project's, and the list of projects. */}
             <Stack.Screen name="every" options={{ title: "Thread defaults" }} />

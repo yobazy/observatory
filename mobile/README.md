@@ -117,7 +117,7 @@ Home and Settings say to pair it again.
 
 - `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's six (S75, S83): Home (S172: one
   box that works out which project a task is for, `nebula/homeGuess.ts` and `homeDesk.ts` over the
-  desktop's `homeRoute.ts` and `homeOut.ts`, then what needs you and Recent), Chat (the assistant),
+  desktop's `homeRoute.ts` and `homeOut.ts`, then what needs you and Recent), the assistant's chat a tap away on it (`app/chat.tsx`),
   Tasks,
   Decisions (every open decision on every machine, answered in place card after card: a reply's
   card with its buttons and Send, or a prompt in its terminal; swipe or ⋯ to put one away;

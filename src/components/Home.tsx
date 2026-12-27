@@ -2,8 +2,9 @@
 // The line under it says where the words will go before you send them, each
 // part a menu to change it (homeRoute.ts guesses the project). ↵ starts it
 // after a few seconds with Undo (homeOut.ts); ⌘↵ starts it now and opens it.
-// It greets each launch of the app; picking a thread anywhere leaves it. Its
-// switch makes the box a chat instead, in no project (HomeChat.tsx).
+// It greets each launch of the app; picking a thread anywhere leaves it.
+// Words to think out loud with start a chat, in no project; a model or an
+// effort in the words is what it starts on (startOn.ts).
 import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -21,8 +22,7 @@ import { settingsThere } from "../nebula/harnesses";
 import { chatMachine, setChatting, startChat, useChatting } from "../nebula/chatsStart";
 import { MOST_HELD } from "../nebula/heldAsks";
 import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
-import { homeLeft, homeOut, homeProjects, setHomeDraft, undoHome, useHomeDraft, useHomeOut } from "../nebula/homeDesk";
-import type { Out } from "../nebula/homeOut";
+import { homeLeft, homeOut, homeProjects, setHomeDraft, undoHome, useHomeDraft } from "../nebula/homeDesk";
 import { homeRoute, type HomePick, type HomeRoute } from "../nebula/homeRoute";
 import { itemsHolding, oneEach, useItemFacts } from "../nebula/itemsNow";
 import { retryHub } from "../nebula/hubs";
@@ -31,13 +31,16 @@ import { assistantAgent, openAssistant, quickTargets, topLeadAgent, type QuickAp
 import { recentThreads } from "../nebula/recentThreads";
 import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
-import type { Picked } from "../nebula/startModel";
+import { modelsNow, useModels } from "../nebula/models";
+import { saidStart } from "../nebula/saidStart";
+import { isPicked } from "../nebula/startModel";
+import { startOn, type Hand } from "../nebula/startOn";
 import { KIND_LABEL } from "../nebula/status";
 import { useWaitingNow } from "../nebula/laterStore";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { useThreadIndex } from "../nebula/threadIndex";
-import type { Agent, AgentKind } from "../nebula/types";
+import type { Agent } from "../nebula/types";
 import { ErrorAlerts } from "./ErrorAlerts";
 import { AttachMenu } from "./AttachMenu";
 import { useGrow } from "./launch/useGrow";
@@ -46,7 +49,7 @@ import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { HomeHeld } from "./PetHeld";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
-import { HomeChats, HomeSwitch } from "./HomeChat";
+import { HomeSent } from "./HomeSent";
 import { HomeSky, useHour } from "./HomeSky";
 import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
 import { SideThreadRow } from "./SideThreadRow";
@@ -61,11 +64,9 @@ const LEADS = 2;
 const RECENT = 5;
 
 /** What's been picked by hand for the words in the box. */
-interface ByHand {
+interface ByHand extends Hand {
   where?: HomePick;
-  kind?: AgentKind;
   fresh?: boolean;
-  model?: Picked & { kind: AgentKind };
 }
 
 export function Home<C>({
@@ -107,6 +108,7 @@ export function Home<C>({
   const later = route.to === "away" && !!route.keep && waiting < MOST_HELD;
   const cant = cantSend(route) && !later;
 
+  const chat = route.to === "chat";
   // The project it goes to, or the one picked before there are words.
   const at = route.to === "project" ? route.id : route.to === "nothing" && !chatting && byHand.where?.to === "project" ? byHand.where.id : null;
   const project = at ? state.projects[at] : undefined;
@@ -114,16 +116,19 @@ export function Home<C>({
   const { pick: pickMachine } = runOn;
   // A machine picked for one project says nothing about another.
   useEffect(() => pickMachine(undefined), [at]);
-  const runsOn = chatting ? chatMachine(state) : runOn.machine;
+  const runsOn = chat ? chatMachine(state) : runOn.machine;
   const there = useSettingsOn(runsOn);
   const runs = useMemo(() => settingsThere(settings, there), [settings, there]);
   const enabled = enabledKinds(runs);
   const last = useMemo(() => (project ? lastUsed(repoKey(project.repo_path)) : null), [project?.repo_path, text === ""]);
   const usual = openingKind(last, enabled, defaultKind(settings));
-  const kind = byHand.kind && enabled.includes(byHand.kind) ? byHand.kind : usual;
   const usualFresh = opensFresh(last, settings.quick_prompt_new_worktree);
   const fresh = byHand.fresh ?? usualFresh;
-  const model = byHand.model?.kind === kind ? byHand.model : undefined;
+  const claude = useModels("claude", runsOn, true);
+  const asks = useMemo(() => saidStart(text, codex, claude), [text, codex, claude]);
+  const on = startOn({ hand: byHand, said: asks, kinds: enabled, usual, settings: runs, models: (k) => modelsNow(k, runsOn) });
+  const kind = on.kind ?? usual;
+  const model = on.picked;
 
   useEffect(() => {
     const el = box.current;
@@ -143,7 +148,10 @@ export function Home<C>({
   // Emptied, here or by New task starting it: the next words are guessed afresh.
   const had = useRef(false);
   useEffect(() => {
-    if (had.current && !text) setByHand({});
+    if (had.current && !text) {
+      setByHand({});
+      setChatting(false);
+    }
     had.current = !!text;
   }, [!text]);
 
@@ -156,6 +164,7 @@ export function Home<C>({
   const clear = () => {
     type("");
     setByHand({});
+    setChatting(false);
     box.current?.focus();
   };
 
@@ -183,7 +192,11 @@ export function Home<C>({
   function startsOn(id: string) {
     const p = state.projects[id];
     const used = p ? lastUsed(repoKey(p.repo_path)) : null;
-    return { launch: { kind: openingKind(used, enabledKinds(settings), defaultKind(settings)) }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
+    const has = enabledKinds(settings);
+    // What was asked for goes along, on an agent that's on.
+    const wanted = byHand.kind ?? asks?.kind;
+    const its = wanted && has.includes(wanted) ? wanted : openingKind(used, has, defaultKind(settings));
+    return { launch: { ...(its === kind ? model : {}), kind: its }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
   }
 
   async function talk() {
@@ -191,7 +204,6 @@ export function Home<C>({
     try {
       await startChat(text, { machine: runsOn, kind, model, settings: runs });
       clear();
-      setChatting(false);
     } catch (e) {
       setSaid({ note: `Couldn't start the chat: ${e instanceof Error ? e.message : String(e)}`, ok: false });
     }
@@ -261,17 +273,26 @@ export function Home<C>({
     return () => window.removeEventListener("keydown", onPageKey);
   }, []);
 
+  const goTo = (to: HomePick | "chat" | undefined) => {
+    setChatting(to === "chat");
+    setByHand((b) => ({ ...b, where: to === "chat" ? undefined : to }));
+  };
+  const justChat = () => {
+    if (asked) return void talk();
+    goTo("chat");
+    box.current?.focus();
+  };
   const whereItems: MenuItem[] = [
-    { label: "A new chat, in no project", run: () => setChatting(true) },
-    { label: "Guess from what I write", separated: true, checked: !byHand.where, run: () => setByHand((b) => ({ ...b, where: undefined })) },
+    { label: "Go by what I write", checked: !byHand.where && !chatting, run: () => goTo(undefined) },
+    { label: "A chat, in no project", checked: chatting, run: () => goTo("chat") },
     ...(targets.assistant || targets.away
-      ? [{ label: "Ask the assistant", checked: byHand.where?.to === "assistant", run: () => setByHand((b) => ({ ...b, where: { to: "assistant" as const } })) }]
+      ? [{ label: "Ask the assistant", checked: byHand.where?.to === "assistant", run: () => goTo({ to: "assistant" }) }]
       : []),
     ...byName(targets.projects).map((p, i) => ({
       label: p.name,
       separated: i === 0,
       checked: byHand.where?.to === "project" && byHand.where.id === p.id,
-      run: () => setByHand((b) => ({ ...b, where: { to: "project" as const, id: p.id } })),
+      run: () => goTo({ to: "project", id: p.id }),
     })),
   ];
   const agentParts = (
@@ -280,16 +301,16 @@ export function Home<C>({
         <Part
           name="Agent"
           words={KIND_LABEL[kind]}
-          changed={!!byHand.kind}
+          changed={!!byHand.kind || asks?.kind === kind}
           items={enabled.map((k) => ({ label: KIND_LABEL[k], checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
         />
       ) : (
         <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
       )}
-      <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind } }))} machine={runsOn} />
+      <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !isPicked(p) } }))} machine={runsOn} />
     </>
   );
-  const label = chatting ? "Send" : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
+  const label = chat ? "Start chat" : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
     <section className="usage home" aria-labelledby="home-title">
@@ -306,7 +327,6 @@ export function Home<C>({
           <h2 key={chatting ? "chat" : "task"} className="home-ask" id="home-ask">
             {chatting ? "What's on your mind?" : ask}
           </h2>
-          <HomeSwitch onPicked={() => box.current?.focus()} />
           <form
             className="home-form"
             onSubmit={(e) => {
@@ -320,7 +340,7 @@ export function Home<C>({
               rows={3}
               value={text}
               readOnly={busy}
-              placeholder={chatting ? "Think out loud" : "A task, a question, or a list"}
+              placeholder={chatting ? "Think out loud" : "A task, a question, a list, or a thought"}
               aria-labelledby="home-ask"
               aria-describedby="home-line"
               data-drop-task
@@ -330,8 +350,11 @@ export function Home<C>({
             <div className="home-foot">
               <AttachMenu agent={null} />
               <div className="home-line" id="home-line" role="status">
-                {chatting ? (
-                  <span className="task-run home-run">{agentParts}</span>
+                {chat ? (
+                  <span className="task-run home-run">
+                    <Part name="Where it goes" words="A chat, in no project" items={whereItems} changed={chatting} />
+                    {agentParts}
+                  </span>
                 ) : project ? (
                   <span className="task-run home-run">
                     <Part
@@ -348,7 +371,7 @@ export function Home<C>({
                   <span className="home-says">
                     {route.to !== "empty" && <Part name="Where it goes" words={byHand.where?.to === "assistant" ? "The assistant" : "Any project"} items={whereItems} changed={!!byHand.where} />}
                     <span>{route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : lineOf(route, targets)}</span>
-                    <Fix route={route} />
+                    <Fix route={route} onChat={justChat} />
                   </span>
                 )}
               </div>
@@ -375,8 +398,16 @@ export function Home<C>({
                   {o.name}
                 </button>
               ))}
+              <button type="button" className="btn btn-sm" onClick={justChat} title="Think it through, in no project">
+                Just chat
+              </button>
               {asked && <span className="home-hint">Pick one to start it</span>}
             </div>
+          )}
+          {on.missing && (project || chat) && (
+            <p className="home-note is-bad" role="status">
+              {KIND_LABEL[on.missing]} isn't on there, so it starts on {KIND_LABEL[kind]}.
+            </p>
           )}
           {said && (
             <p className={`home-note${said.ok ? "" : " is-bad"}`} role="status">
@@ -384,17 +415,11 @@ export function Home<C>({
             </p>
           )}
           <HomeHeld onTakeBack={(words) => (type([text.trim(), words].filter(Boolean).join("\n")), box.current?.focus())} />
-          <Sent onUndo={(id) => (undoHome(id), box.current?.focus())} />
-          {chatting ? (
-            <HomeChats />
-          ) : (
-            <>
-              <ErrorAlerts onFix={onMore} />
-              <WeekNote />
-              <Continuity />
-              <Below />
-            </>
-          )}
+          <HomeSent onUndo={(id) => (undoHome(id), box.current?.focus())} />
+          <ErrorAlerts onFix={onMore} />
+          <WeekNote />
+          <Continuity />
+          <Below />
         </div>
       </div>
     </section>
@@ -425,7 +450,7 @@ function lineOf(r: HomeRoute, targets: ReturnType<typeof quickTargets>): string 
 }
 
 /** What puts right a question nobody can take. */
-function Fix({ route }: { route: HomeRoute }) {
+function Fix({ route, onChat }: { route: HomeRoute; onChat: () => void }) {
   if (route.to === "away")
     return (
       <button type="button" className="link-btn" onClick={() => retryHub(route.machine)}>
@@ -434,9 +459,14 @@ function Fix({ route }: { route: HomeRoute }) {
     );
   if (route.to === "nobody" && !route.quiet)
     return (
-      <button type="button" className="link-btn" onClick={() => openSettings({ tab: "Assistant", row: "assistant-home" })}>
-        Its settings
-      </button>
+      <>
+        <button type="button" className="link-btn" onClick={onChat}>
+          Just chat
+        </button>
+        <button type="button" className="link-btn" onClick={() => openSettings({ tab: "Assistant", row: "assistant-home" })}>
+          Its settings
+        </button>
+      </>
     );
   return null;
 }
@@ -465,63 +495,6 @@ function RunOnParts({ runOn, fresh, freshPicked, onFresh }: { runOn: ReturnType<
         ]}
       />
     </>
-  );
-}
-
-/** What's been sent from here, newest first, until you put it away. */
-function Sent({ onUndo }: { onUndo: (id: string) => void }) {
-  const out = useHomeOut();
-  if (!out.length) return null;
-  return (
-    <ul className="home-sent" aria-label="Sent from here" aria-live="polite">
-      {out.map((o) => (
-        <SentRow key={o.id} o={o} onUndo={() => onUndo(o.id)} />
-      ))}
-    </ul>
-  );
-}
-
-const FIRST_LINE = /^.*$/m;
-
-function SentRow({ o, onUndo }: { o: Out<unknown>; onUndo: () => void }) {
-  const words = {
-    held: `Starting in ${o.where}…`,
-    starting: `Starting in ${o.where}…`,
-    started: o.thread ? `Started in ${o.where}` : (o.note ?? ""),
-    failed: `Couldn't start it in ${o.where}: ${o.note}`,
-  }[o.state];
-  return (
-    <li className={`home-out is-${o.state}`}>
-      <span className="home-out-text">
-        <span>{FIRST_LINE.exec(o.text.trim())?.[0]}</span>
-        <small>{words}</small>
-      </span>
-      {o.state === "held" && (
-        <>
-          <button type="button" className="btn btn-sm" onClick={onUndo}>
-            Undo
-          </button>
-          <button type="button" className="link-btn" onClick={() => void homeOut.go(o.id)}>
-            Start now
-          </button>
-        </>
-      )}
-      {o.state === "failed" && (
-        <button type="button" className="btn btn-sm" onClick={onUndo}>
-          Edit
-        </button>
-      )}
-      {o.state === "started" && o.thread && (
-        <button type="button" className="btn btn-sm" onClick={() => openThread(o.thread!)}>
-          Open
-        </button>
-      )}
-      {o.state === "started" && (
-        <button type="button" className="icon-btn" onClick={() => homeOut.dismiss(o.id)} aria-label="Put away" title="Put away">
-          ×
-        </button>
-      )}
-    </li>
   );
 }
 

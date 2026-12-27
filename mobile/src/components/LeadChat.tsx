@@ -7,8 +7,7 @@
 // started and its asks with Yes and No, and a reply box. A message sent
 // while it's busy waits on the phone and goes when its turn ends. Terminal,
 // in the top bar, is its raw session. S82: its face breathes while it works.
-// S97: the assistant's chat too (the Chat tab, `bare` there: its own header
-// row in place of the top bar's), with the tasks its replies name under
+// S97: the assistant's chat too (opened from Home), with the tasks its replies name under
 // them and a compact row when one finishes or needs you. Under a reply, a
 // chip for each other thread it names, which opens it.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -76,9 +75,9 @@ export function LeadChat({
   lead: LeadEntry;
   agent: Agent;
   assistant?: boolean;
-  bare?: "tab" | "embedded";
-  /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode;
-  /** First in the header's right: Go to on Chat (S107). */ tools?: ReactNode;
+  bare?: boolean;
+  /** Above the conversation: the assistant's morning brief (S98). */ above?: ReactNode;
+  /** First in the header's right. */ tools?: ReactNode;
 }) {
   // The same lead while it says the same: its rows go by it.
   const leadWas = useRef(leadNow);
@@ -89,9 +88,9 @@ export function LeadChat({
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
-  // Read at once, shown once the screen has slid in (settled.ts); a tab doesn't slide.
+  // Read at once, shown once the screen has slid in (settled.ts).
   const { transcript: got, error: unread, again } = useTranscriptRead(hostId, agent);
-  const t = useSettled(bare !== "tab") ? got : undefined;
+  const t = useSettled(true) ? got : undefined;
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
   const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
@@ -263,19 +262,17 @@ export function LeadChat({
   const asking = !!ask;
   const placeholder =
     answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
-  const role = assistant ? `Assistant${hostName ? ` · on ${hostName}` : ""}` : top ? "Top lead" : "Lead";
+  const role = assistant ? (hostName ? `On ${hostName}` : "Yours") : top ? "Top lead" : "Lead";
   const label = assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`;
-  const headerTitle = () => <LeadTitle pet={lead.pet} name={assistant ? "Chat" : lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
+  const headerTitle = () => <LeadTitle pet={lead.pet} name={lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
   const headerRight = () => <LeadTools hostId={hostId} agentId={agent.id} title={lead.title} tools={tools} onMenu={() => setMenu(true)} />;
-  // On a tab, the tab bar holds the foot's safe area.
-  const foot = bare === "tab" ? 0 : insets.bottom;
+  const foot = insets.bottom;
 
   return (
     <MediaHost.Provider value={media}>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} // The header above it, which a tab hasn't.
-      keyboardVerticalOffset={bare === "tab" ? 0 : headerOffset}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       {bare ? (
-        <View style={[styles.bareHead, { paddingTop: bare === "tab" ? insets.top + 6 : 4 }]}>
+        <View style={styles.bareHead}>
           {headerTitle()}
           {headerRight()}
         </View>
@@ -350,6 +347,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
     paddingHorizontal: 16,
+    paddingTop: 4,
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: C.line,

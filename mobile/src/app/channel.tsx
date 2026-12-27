@@ -101,7 +101,7 @@ export default function Channel() {
       </View>
       {view === "chat" ? (
         lead ? (
-          <LeadChat key={`${lead.hostId}/${lead.agent.id}`} hostId={lead.hostId} lead={lead.lead} agent={lead.agent} bare="embedded" />
+          <LeadChat key={`${lead.hostId}/${lead.agent.id}`} hostId={lead.hostId} lead={lead.lead} agent={lead.agent} bare />
         ) : (
           <Threads locations={group.locations} />
         )

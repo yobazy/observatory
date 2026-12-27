@@ -3327,3 +3327,27 @@ Acceptance criteria:
 - Given the builder archived, or several on the branch, then the lead hears it once (tests).
 
 Status: in review
+
+## One box, and the model said or picked (S205)
+
+Asked for 2026-12-27: "there's no way for me to choose the model or the effort in the task start. i think we should just combine chat and task. ideally you just specify it using your voice or the text … or it's an option but we don't need two separate ones", and a phone Home that shows it, after a study of Claude Duet.
+
+### S205: Home is one box, and a task starts on the model you say or pick
+Type: feature · Risk: medium (the phone's first screen; the assistant's tab goes) · Blocked by: S172, S196, S200
+As a user, I want one box that takes a task, a question or a thought, and to say or pick its model and effort, so that I never choose a mode first and each task gets the model it's worth.
+
+Notes:
+- No Task/Chat switch on the phone or the Mac. `homeRoute.ts` sends words that ask to think out loud to a chat, unless they name a project; when it isn't clear, "Just chat" is among the picks.
+- `saidStart.ts` reads the agent, model and effort in the words; `startOn.ts` puts together what was picked, said and in Settings, for both apps. A pick by hand wins. They're for that thread only.
+- On the phone: the box is at the foot, with a pill for the model and effort (`StartOnSheet.tsx`); the model lists are each machine's own (`models.ts`). New task has a Model row. No server change.
+- The assistant's chat is opened from the top of Home, not a tab: `/chat` still works for notes and the assistant itself.
+- From Duet: one place to say anything, work that starts at once with Undo, and each waiting row with its actual question. Duet keeps the model in Settings; here it's per task.
+
+Acceptance criteria:
+- Given "fix the badge with Sonnet on low effort", then the thread starts on Sonnet at low effort, on the phone and the Mac (unit tests, phone web build).
+- Given words that only mention a model, a level or an agent, then nothing changes (unit tests).
+- Given an agent said that isn't on there, then the box says so and what it starts on instead (unit tests).
+- Given "let's brainstorm names", then a chat starts and opens; naming a project, it's that project's task (unit tests, phone web build).
+- Given "go to tasks" in the assistant's chat, then the tab opens and Back returns to the chat (phone web build).
+
+Status: in review
