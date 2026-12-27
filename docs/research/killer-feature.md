@@ -22,7 +22,49 @@ One finding is worth holding on to: **makers and users name different features.*
 say they came for the phone and other machines. Roam leads with working together, and its first users like
 the workspace.
 
-The rest is the study as first written.
+A second round of research follows. After that is the study as first written.
+
+## Second round: what are we not considering?
+
+Added 2026-12-27. Three more read-only searches, started from what people struggle with and not from our own ideas.
+Each source was opened once and not re-checked. Reddit, X and Discord aren't covered.
+
+**What people struggle with most**
+
+- **They lose track of their own work.** "I literally forget what I did yesterday, or day before."
+  ([Hacker News, 23 December](https://news.ycombinator.com/item?id=51028081)) Another spends "about 30-40% of my
+  time just asking for summaries" ([reply](https://news.ycombinator.com/item?id=51030735)).
+- **They can't trust "done".** At least seven places, and a crowded market.
+- **Work and personal accounts mix.** The request for several accounts in Claude's desktop app has
+  [1,737 reactions](https://github.com/anthropics/claude-code/issues/18435). It's the best-proven reason to
+  switch, and easy for others to copy. It would be the first piece of walled projects.
+- **Remaking a tool is easier than using someone else's.** "Creating a clone of someone's tool is significantly
+  easier than figuring out how to host and deploy that same tool."
+  ([15 December](https://news.ycombinator.com/item?id=50912960))
+- **Nobody uses what gets built.** "Everyone is building something and no one is using anything"
+  ([26 December](https://news.ycombinator.com/item?id=51061881), 1,789 points).
+
+**The strongest new idea: "I want that, in mine".** Point at one feature in someone else's app, and your agents
+build it into yours, with what its author learned: what was tried, what failed and why. Every shared app can carry
+the link, so using it shows it to someone new. Observatory keeps the threads a feature was built in, so it could draft those
+notes; the author would have to check them before anything is shared.
+
+- Near it: Karpathy's [idea file](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f), and
+  [replica-skill](https://github.com/Jakeschincariol/replica-skill), which copies whole apps. Splicer reportedly
+  moves features between repositories; its page couldn't be opened.
+- Against it: licences, and a screenshot may do nearly as well. No one was found asking for it in these words.
+- Test: rebuild one open-source feature twice, from the link alone and with the author's notes.
+
+**Also new: "change your mind".** Change one early decision and only what depended on it is redone. Nobody was found
+doing it reliably.
+
+**Contribute to Pi instead?** The evidence says no, but support it properly. Pi is the fastest growing by
+[npm downloads](https://api.npmjs.org/downloads/range/2026-07-01:2026-12-26/@earendil-works/pi-coding-agent), which
+aren't users, and still behind Claude Code and Codex. Its
+[contribution rules](https://github.com/earendil-works/pi/blob/main/CONTRIBUTING.md) close newcomers' pull requests
+until a maintainer lets them in, and few of December's merges came from outsiders. Pi Durable is
+[marked experimental](https://github.com/earendil-works/pi/blob/main/packages/durable/README.md). The opening is a
+native iPhone app, which Roam's makers [chose not to build](https://earendil.com/posts/pi-roam/).
 
 ## In short
 
