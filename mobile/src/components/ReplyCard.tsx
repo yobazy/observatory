@@ -92,7 +92,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
       {!compact && card.chips.length > 0 && (
         <View style={styles.chips}>
           {card.chips.map((c, i) => (
-            <Land key={i} on={!!p.land} delay={chipDelay(i)}>
+            <Land key={i} on={!!p.land} delay={chipDelay(i)} style={styles.chipBox}>
               <View style={[styles.chip, { backgroundColor: alpha(TONE_COLOR[c.tone], 0.12) }]}>
                 <View style={[styles.dot, { backgroundColor: TONE_COLOR[c.tone] }]} />
                 <Text style={styles.chipText}>{c.text}</Text>
@@ -205,9 +205,11 @@ const styles = StyleSheet.create({
   head: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "700" },
   code: { fontFamily: MONO, fontSize: T.small, color: C.accent },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  // A long one wraps rather than running off the card.
+  chipBox: { maxWidth: "100%" },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 4 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  chipText: { color: C.text, fontSize: T.note, lineHeight: LH.note },
+  chipText: { color: C.text, fontSize: T.note, lineHeight: LH.note, flexShrink: 1 },
   needs: { gap: 12, backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: alpha(C.waiting, 0.35), padding: 12 },
   needsCompact: { backgroundColor: "transparent", borderWidth: 0, padding: 0, gap: 10 },
   needsTitle: { color: C.waiting, fontSize: T.label, fontWeight: "600" },
