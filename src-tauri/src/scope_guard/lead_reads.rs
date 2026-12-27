@@ -1,24 +1,151 @@
 //! What a project's lead reads without asking: its project, its own notes,
 //! and your note folders (`notes.rs`), as task threads do. It only reads
-//! those: it writes none but its own, so a shell command goes by what it does
-//! with a note, and one that can't be told for sure asks as before.
+//! those, and writes none but its own. A shell command's notes are left out
+//! of the check only when everything they're piped through is known to just
+//! read; whatever can't be told for sure asks.
 
-use super::{notes, segments, shell_paths, words, Guard, Place, Verdict};
-use crate::permissions::on_disk;
-use std::path::Path;
+use super::{in_library, notes, words, Guard, Place, Verdict};
+use crate::permissions::{glob, on_disk};
+use flat_shell::{pipes, Pipe};
+use std::path::{Component, Path, PathBuf};
 
-/// Programs that only read the files they're given, or whose writes
-/// `shell_paths` tells (`sed -i`, `find -delete`).
-const READERS: &[&str] = &[
-    "cat", "head", "tail", "ls", "wc", "stat", "file", "diff", "cmp", "nl", "cut", "grep", "egrep",
-    "fgrep", "rg", "sed", "find",
-];
+#[path = "flat_shell.rs"]
+mod flat_shell;
+
+/// The most paths a wildcard is followed to.
+const MOST_MATCHES: usize = 2000;
+
+/// Whether `command` only reads the files it's given and prints what it
+/// found: no flag of its writes, runs a program, takes a list of files or
+/// follows the links in a folder.
+fn only_reads(command: &[String]) -> bool {
+    let Some((program, args)) = command.split_first() else {
+        return false;
+    };
+    let program = ["/usr/bin/", "/bin/"]
+        .iter()
+        .find_map(|d| program.strip_prefix(d))
+        .unwrap_or(program);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    // A flag among `-abc`, and a long one however it's shortened.
+    let short = |no: &str| {
+        args.iter()
+            .any(|a| a.starts_with('-') && !a.starts_with("--") && a.contains(|c| no.contains(c)))
+    };
+    let long = |no: &[&str]| args.iter().any(|a| no.iter().any(|n| a.starts_with(n)));
+    match program {
+        "cat" | "head" | "tail" | "nl" | "cut" | "stat" | "tr" => true,
+        "wc" => !long(&["--f"]),
+        "ls" => !short("L") && !long(&["--d"]),
+        "grep" | "egrep" | "fgrep" => !short("RS") && !long(&["--de"]),
+        "rg" => !short("L") && !long(&["--pre", "--follow", "--hostname-bin"]),
+        "sort" => args
+            .iter()
+            .all(|a| !a.starts_with("--") && !(a.starts_with('-') && a.contains(['o', 'T']))),
+        "uniq" => args.iter().all(|a| a.starts_with('-')),
+        "sed" => {
+            let plain = |a: &&str| match a.strip_prefix("--") {
+                Some(l) => matches!(l, "quiet" | "silent" | "regexp-extended" | "expression"),
+                None => a[1..].chars().all(|c| "nErsue".contains(c)),
+            };
+            args.iter().filter(|a| a.starts_with('-')).all(plain)
+                && crate::permissions::sed::does(&args).only_prints()
+        }
+        "find" => args.iter().filter(|a| a.starts_with('-')).all(|a| {
+            const TESTS: &[&str] = &[
+                "-H",
+                "-E",
+                "-name",
+                "-iname",
+                "-path",
+                "-ipath",
+                "-regex",
+                "-iregex",
+                "-type",
+                "-maxdepth",
+                "-mindepth",
+                "-mtime",
+                "-mmin",
+                "-newer",
+                "-size",
+                "-empty",
+                "-prune",
+                "-not",
+                "-a",
+                "-and",
+                "-o",
+                "-or",
+                "-print",
+                "-print0",
+                "-ls",
+            ];
+            // `-mtime -7`
+            TESTS.contains(a) || a[1..].starts_with(|c: char| c.is_ascii_digit())
+        }),
+        _ => false,
+    }
+}
+
+/// Every path `p` stands for on disk, its `*` and `?` followed; None when
+/// it can't be told. A part that matches nothing stands for nothing.
+fn matches(p: &Path) -> Option<Vec<PathBuf>> {
+    let mut found = vec![PathBuf::new()];
+    for part in p.components() {
+        let name = part.as_os_str().to_str()?;
+        if !matches!(part, Component::Normal(_)) || !name.contains(['*', '?']) {
+            found.iter_mut().for_each(|f| f.push(name));
+            continue;
+        }
+        let mut next = Vec::new();
+        for dir in &found {
+            let entries = match std::fs::read_dir(dir) {
+                Ok(e) => e,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(_) if dir.is_file() => continue,
+                Err(_) => return None,
+            };
+            for e in entries {
+                let entry = e.ok()?.file_name();
+                let entry = entry.to_str()?;
+                if glob(name, entry) && (name.starts_with('.') || !entry.starts_with('.')) {
+                    next.push(dir.join(entry));
+                }
+                if next.len() > MOST_MATCHES {
+                    return None;
+                }
+            }
+        }
+        found = next;
+    }
+    Some(found)
+}
 
 impl Guard {
     /// Whether `p` is one of your notes, as it's written and once its links
     /// are followed: one in a vault may lead anywhere.
     fn is_note(&self, p: &Path) -> bool {
-        notes::is_notes(&self.home, p) && notes::is_notes(&on_disk(&self.home), &on_disk(p))
+        let (home, real) = (on_disk(&self.home), on_disk(p));
+        notes::is_notes(&self.home, p)
+            && notes::is_notes(&home, &real)
+            && !in_library(&self.home, p)
+            && !in_library(&home, &real)
+    }
+
+    /// Whether a shell word names your notes and nothing else, wildcards
+    /// and all.
+    fn names_notes(&self, word: &str) -> bool {
+        let path = ["$HOME/", "${HOME}/", "~/", "/"]
+            .iter()
+            .find_map(|h| word.strip_prefix(h));
+        // What the shell would still fill in, or `..` out of where a link leads.
+        if path.is_none_or(|p| {
+            p.contains(['$', '{', '[', '\\', '\n'])
+                || p.contains("**")
+                || p.split('/').any(|s| s == "..")
+        }) {
+            return false;
+        }
+        matches(&self.resolve(word)).is_some_and(|all| all.iter().all(|p| self.is_note(p)))
     }
 
     pub(super) fn reading(&self, raw: Option<&str>) -> Verdict {
@@ -40,34 +167,21 @@ impl Guard {
     }
 
     /// The words of `command` whose paths are judged: all of them, but for
-    /// your notes where it only reads them.
+    /// your notes in a pipe that only reads.
     pub(super) fn judged_words(&self, command: &str) -> Vec<String> {
-        // What runs inside another command's words isn't looked into.
-        if ["$(", "`", "<(", ">(", "<<", "$'"]
-            .iter()
-            .any(|s| command.contains(s))
-        {
+        let Some(pipes) = pipes(command) else {
             return words(command);
-        }
-        let mut out = Vec::new();
-        for seg in segments(command) {
-            let program = seg[0].rsplit('/').next().unwrap_or("");
-            let mut files = Vec::new();
-            if READERS.contains(&program) {
-                shell_paths::simple(&seg, &mut files);
-            }
-            for w in &seg {
-                let mut named = files.iter().filter(|f| f.word == *w).peekable();
-                let read = named.peek().is_some()
-                    && named.all(|f| !f.write)
-                    && !w.contains('{')
-                    && self.is_note(&self.resolve(w));
-                if !read {
-                    out.extend(words(w));
-                }
-            }
-        }
-        out
+        };
+        let judged = |p: &Pipe| {
+            let reads = !p.redirects && p.commands.iter().all(|c| only_reads(c));
+            p.commands
+                .iter()
+                .flatten()
+                .filter(|w| !(reads && self.names_notes(w)))
+                .flat_map(|w| words(w))
+                .collect::<Vec<_>>()
+        };
+        pipes.iter().flat_map(judged).collect()
     }
 }
 
@@ -138,6 +252,9 @@ mod tests {
             "sed -n '1,20p' ~/vault/Career/plan.md 2>/dev/null",
             "cat ~/vault/Career/*.md",
             "find ~/vault/Career -name '*.md'",
+            "find ~/vault/Career -name '*.md' -mtime -7 | sort | head -20",
+            "grep -rl 'a|b' ~/vault/Career 2>/dev/null | wc -l && echo done > out.txt",
+            "rg -n plan \"$HOME/vault/Career\" 2>&1 | sort -u",
         ] {
             assert_eq!(h.bash(cmd), Verdict::Allow, "{cmd}");
         }
@@ -162,6 +279,37 @@ mod tests {
             "cat ~/vault/Career/a.md ~/code/billing/.env",
             "cat ~/vault/{Career/a/b,../../../.ssh/id}",
             "cat ~/.claude/settings.json",
+            // A read handed to something that changes what it names.
+            "find ~/vault/Career -name '*.md' | xargs rm",
+            "find ~/vault/Career -name '*.md' |\n  xargs rm",
+            "find ~/vault/Career -print0 | sort -z | xargs -0 rm",
+            "grep -rl foo ~/vault/Career | xargs sed -i 's/foo/bar/'",
+            "find ~/vault/Career -name '*.md' | while read f; do rm \"$f\"; done",
+            "for f in ~/vault/Career/*.md; do rm \"$f\"; done",
+            "(find ~/vault/Career) | xargs rm",
+            "{ find ~/vault/Career; } | xargs rm",
+            "rm $(find ~/vault/Career)",
+            "find ~/vault/Career > list; xargs rm < list",
+            "find ~/vault/Career -fprint list; xargs rm < list",
+            "find ~/vault/Career | tee list; xargs rm < list",
+            "find ~/vault/Career | sort -o list; xargs rm < list",
+            "cat ~/vault/Career/plan.md; rm $_",
+            "cat() { rm \"$@\"; }; cat ~/vault/Career/plan.md",
+            "alias cat=rm\ncat ~/vault/Career/plan.md",
+            "./cat ~/vault/Career/plan.md",
+            "cat ~/vault/Career/plan.md | sh",
+            "cat ~/vault/Career/a.md # '~/vault/x\nrm ~/vault/Career/a.md #'",
+            // A reader's own flag that writes, runs or follows links.
+            "sed -I '' 's/a/b/' ~/vault/Career/plan.md",
+            "sed --in-pl 's/a/b/' ~/vault/Career/plan.md",
+            "sed 's/a/b/w list' ~/vault/Career/plan.md",
+            "rg --pre rm x ~/vault/Career",
+            "rg --pre=rm x ~/vault/Career",
+            "rg --hostname-bin ./x --hyperlink-format default x ~/vault/Career",
+            "rg -nL x ~/vault/Career",
+            "grep -Rn x ~/vault/Career",
+            "find -L ~/vault/Career -name '*.md'",
+            "find ~/vault/Career -name x -ok rm {} +",
         ] {
             assert!(matches!(h.bash(cmd), Verdict::Ask(_)), "{cmd}");
         }
@@ -199,5 +347,20 @@ mod tests {
             Verdict::Ask(_)
         ));
         assert_eq!(h.bash("cat ~/vault/work/plan.md"), Verdict::Allow);
+        std::fs::write(h.0.join("code/billing/secrets.txt"), "x").unwrap();
+        for cmd in [
+            "cat ~/vault/*/secrets.txt",
+            "cat ~/vault/bill?ng/secrets.txt",
+            "cat ~/vault/[b]illing/secrets.txt",
+            "cat ~/vault/**/secrets.txt",
+            "cat ~/vault/{billing,x}/secrets.txt",
+            "cat ~/vault/$D/secrets.txt",
+            "ls ~/vault/*",
+            "cat ~/va*/billing/secrets.txt",
+            "cat ~/vault/work/../secrets.txt",
+        ] {
+            assert!(matches!(h.bash(cmd), Verdict::Ask(_)), "{cmd}");
+        }
+        assert_eq!(h.bash("cat ~/vault/wor?/*.md"), Verdict::Allow);
     }
 }

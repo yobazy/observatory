@@ -112,7 +112,7 @@ fn heredoc_ends(line: &str) -> Vec<(String, bool)> {
 }
 
 /// One simple command's file words.
-pub(super) fn simple(seg: &[String], out: &mut Vec<PathWord>) {
+fn simple(seg: &[String], out: &mut Vec<PathWord>) {
     let mut args: Vec<&str> = Vec::new();
     let mut redirects: Vec<(Role, &str)> = Vec::new();
     let mut words = seg.iter().map(String::as_str);
