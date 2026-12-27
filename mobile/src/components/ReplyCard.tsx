@@ -11,12 +11,13 @@
 // hold; and the same main button (CardSend.tsx): "Send ★ 1 B · 2 A" held a
 // moment with Undo, or "Use its 2 ★ picks". Round 3: sizes from theme.ts's T
 // and LH, as the Decisions cards'; an answer held when the app was closed
-// says it wasn't sent. Calm-down round 2: a long ask shows two lines with
-// "more"; "Keep open: waiting on 1 to 3" is left out under a Needs you box
+// says it wasn't sent. A question always shows whole: cut to two
+// lines it couldn't be read. "Keep open: waiting on 1 to 3" is left out under a Needs you box
 // that already says so.
 import { memo, useMemo, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { suggested, type Ask, type Card, type Tone } from "@shared/nebula/replycard";
+import { noteAround } from "@shared/nebula/replyPicks";
 import { parseInline } from "@/lib/markdown";
 import { quickReplies, type Picks } from "@/nebula/replyCards";
 import { mainOf } from "@/nebula/decisionView";
@@ -83,6 +84,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
   const { id } = useBlockHome();
   const filled = useSyncExternalStore(onHeld, () => canTap && !!alongWith(id, card, "").text);
   const main = canTap && p.hold && !Object.keys(picks).length && !filled ? mainOf(card, {}, false) : null;
+  const note = useMemo(() => noteAround(card), [card]);
   const needs = card.asks.length > 0 || !!card.asksNote;
   return (
     <View style={styles.card}>
@@ -90,7 +92,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
       {!compact && card.chips.length > 0 && (
         <View style={styles.chips}>
           {card.chips.map((c, i) => (
-            <Land key={i} on={!!p.land} delay={chipDelay(i)}>
+            <Land key={i} on={!!p.land} delay={chipDelay(i)} style={styles.chipBox}>
               <View style={[styles.chip, { backgroundColor: alpha(TONE_COLOR[c.tone], 0.12) }]}>
                 <View style={[styles.dot, { backgroundColor: TONE_COLOR[c.tone] }]} />
                 <Text style={styles.chipText}>{c.text}</Text>
@@ -104,10 +106,11 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
         <Land on={!!p.land} delay={chipDelay(card.chips.length)}>
         <View style={[styles.needs, compact && styles.needsCompact]} accessibilityLabel="Needs you">
           {!compact && <Text style={styles.needsTitle}>Needs you</Text>}
+          {!compact && note.before ? <ReplyMd text={note.before} /> : null}
           {card.asks.map((a) => (
             <AskView key={a.n} ask={a} pick={picks[a.n]} def={recommended[a.n]} canTap={canTap} answered={answered} onPick={p.onPick} small={compact} />
           ))}
-          {quick.length > 0 && !compact && card.asksNote ? <ReplyMd text={card.asksNote} /> : null}
+          {quick.length > 0 && !compact && note.after ? <ReplyMd text={note.after} /> : null}
           {quick.length > 0 && p.onQuick && (
             <View style={styles.opts}>
               {quick.map((q, i) => (
@@ -126,7 +129,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
               <MainButton main={main} onPress={() => p.hold!.onMain(main)} />
             </View>
           ) : null}
-          {!compact && card.asksNote && !quick.length ? <ReplyMd text={card.asksNote} /> : null}
+          {!compact && note.after && !quick.length ? <ReplyMd text={note.after} /> : null}
         </View>
         </Land>
       )}
@@ -194,38 +197,19 @@ function AskView({
   );
 }
 
-/** A long ask's first two lines; "more" shows it all. */
-const LONG = 110;
-function AskText({ text }: { text: string }) {
-  const [all, setAll] = useState(false);
-  // A block in it is drawn, never folded to a line of its text.
-  if (partsOf(text).some((x) => "block" in x)) return <ReplyMd text={text} />;
-  const long = text.length > LONG || text.trim().includes("\n");
-  if (!long || all) return <Markdown text={text} />;
-  return (
-    <Pressable
-      onPress={() => {
-        layoutNext();
-        setAll(true);
-      }}
-      accessibilityRole="button"
-      accessibilityLabel={`${text.replace(/\*\*|__|`/g, "")}`}
-      accessibilityHint="Shows all of it"
-    >
-      <Inline text={text.replace(/\s*\n\s*/g, " ")} style={styles.askLine} lines={2} />
-      <Text style={styles.more}>more</Text>
-    </Pressable>
-  );
-}
+/** A question, whole; a block in it is drawn. */
+const AskText = ({ text }: { text: string }) => (partsOf(text).some((x) => "block" in x) ? <ReplyMd text={text} /> : <Markdown text={text} />);
 
 const styles = StyleSheet.create({
   card: { gap: 10 },
   head: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "700" },
   code: { fontFamily: MONO, fontSize: T.small, color: C.accent },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  // A long one wraps rather than running off the card.
+  chipBox: { maxWidth: "100%" },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 4 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  chipText: { color: C.text, fontSize: T.note, lineHeight: LH.note },
+  chipText: { color: C.text, fontSize: T.note, lineHeight: LH.note, flexShrink: 1 },
   needs: { gap: 12, backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: alpha(C.waiting, 0.35), padding: 12 },
   needsCompact: { backgroundColor: "transparent", borderWidth: 0, padding: 0, gap: 10 },
   needsTitle: { color: C.waiting, fontSize: T.label, fontWeight: "600" },
@@ -235,8 +219,6 @@ const styles = StyleSheet.create({
   // on the question's first line.
   num: { color: C.muted, fontSize: T.body, lineHeight: LH.title, fontWeight: "700", minWidth: 18 },
   askText: { fontSize: T.label, lineHeight: LH.label },
-  askLine: { color: C.text, fontSize: T.body, lineHeight: LH.title },
-  more: { color: C.muted, fontSize: T.small, fontWeight: "600", marginTop: 2 },
   revised: { color: C.amber, fontSize: T.caption, fontWeight: "600" },
   opts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   quick: { minHeight: TAP, minWidth: 96, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },
