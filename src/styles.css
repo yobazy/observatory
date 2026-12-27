@@ -1988,7 +1988,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
     display: none;
   }
 }
-@container thread-title (max-width: 330px) {
+@container thread-title (max-width: 400px) {
   .pane-meta > .pill {
     display: none;
   }
@@ -2015,7 +2015,8 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   .app:not(.is-phone) .thread-band .pane-actions { flex-wrap: wrap; }
 }
 @container band (min-width: 561px) {
-  .app:not(.is-phone) .thread-band .pane-title { flex: 1 1 140px; }
+  /* Room for its plate, 96px of name and the stage's track; short of that, the buttons take a second row. */
+  .app:not(.is-phone) .thread-band .pane-title { flex: 1 1 200px; }
 }
 @container band (max-width: 740px) {
   .app:not(.is-phone) .thread-band .band-live { display: none; }

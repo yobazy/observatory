@@ -167,12 +167,7 @@ export function ThreadBand({
           </>
         )}
         <span className="pane-meta">
-          {project && !phone && (
-            <button className="band-project" onClick={() => showInList(project.id, agent?.id)} title={`In ${where}. Show it in the list`}>
-              <ProjectIcon project={project} size={14} />
-              <span>{project.name}</span>
-            </button>
-          )}
+          {/* The first here is the last to go as the band narrows (styles.css). */}
           {agent && (
             <span className={`pill pill-${shellRun ? "running" : agent.status}`} title={agentSpec(agent)}>
               {shellRun ? RUNNING_LABEL : statusLabel(agent)}
@@ -180,6 +175,12 @@ export function ThreadBand({
           )}
           {!agent && <span>Shell</span>}
           {agent && !phone && <StageChip key={agent.id} agent={agent} />}
+          {project && !phone && (
+            <button className="band-project" onClick={() => showInList(project.id, agent?.id)} title={`In ${where}. Show it in the list`}>
+              <ProjectIcon project={project} size={14} />
+              <span>{project.name}</span>
+            </button>
+          )}
           <MachineTag id={session.id} />
           {agent && harnessLabel(agent) !== usualHarness(state.agents) && (
             <span className="band-wide">{harnessLabel(agent)}</span>
