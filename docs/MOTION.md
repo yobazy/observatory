@@ -63,6 +63,7 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Decisions' trail | an answer's mark lands in its project's color, once, bouncy on view; the option picked fills from its key on micro | `decisionDeck.css` |
 | A card's own questions | the next slides in 24px from the way you went, on view | `decisionsPage.css` |
 | Fold | body on `--t-layout`, first rows 15ms apart, chevron on micro | `Fold.tsx` |
+| A fold over the reply box (earlier decisions, todos, teammates) | height on `--t-layout` up to its tallest, the box under it still; its content fades with it, out on exit; pressed mid-way it turns back from where it is; Reduce motion only fades | `DockFold.tsx` |
 | Column hide/show | grid changes once; columns slide on transforms (reopened mid-slide, from where they are); the terminal keeps its width until the end, so no strip opens; refits once | `startSlide` in `Resizer.tsx` |
 | Hover card | grows from its row (0.96), fades out | `HoverPreview.tsx` |
 | Loading | nothing for 120ms, then a skeleton at size; spinner after 300ms, kept 300ms; content fades in once | `Loaded.tsx`, `loading.ts` |
@@ -86,8 +87,8 @@ wait on you is a warning, a turn finishing is a success (`useStatusHaptics`, one
 
 ## Known exceptions
 
-Still animating layout, each kept short on `--t-layout`: a fold's `grid-template-rows` and a
-project's margin as it opens, the add-project progress width, and a finished turn's work closing
+Still animating layout, each kept short on `--t-layout`: a fold's `grid-template-rows`, the height
+of one over the reply box, and a project's margin as it opens, the add-project progress width, and a finished turn's work closing
 behind "Worked for" (`.rd-leave`: it fades on exit first, then its rows and the gap above close;
 under Reduce motion it goes at once). Card sizes in a split change at
 once (only their places slide). Under Reduce motion a column, a split card and a fold crossfade

@@ -10,6 +10,7 @@ import { needsLook, roster, rosterLine, type Mate } from "../../nebula/team";
 import { useTeam } from "../../nebula/teamLoad";
 import type { Agent, AgentKind } from "../../nebula/types";
 import { selectAgent } from "../selectAgent";
+import { DockFold } from "./DockFold";
 import "./team.css";
 
 const TIE: Record<Mate["tie"], string> = {
@@ -25,11 +26,7 @@ export function TeamRoster({ agent }: { agent: Agent }) {
   const mates = useMemo(() => roster(team, agent.id, agents, (kind) => KIND_LABEL[kind as AgentKind] ?? kind), [team, agent.id, agents]);
   if (!mates.length) return null;
   return (
-    <details className={`rd-open rd-team${needsLook(mates) ? " is-held" : ""}`}>
-      <summary>
-        <span className="rd-team-line">{rosterLine(mates)}</span>
-        <span className="rd-open-fold" aria-hidden />
-      </summary>
+    <DockFold className={`rd-team${needsLook(mates) ? " is-held" : ""}`} line={<span className="rd-team-line">{rosterLine(mates)}</span>}>
       <ul className="rd-team-list" aria-label={`Agents ${agent.name} works with`}>
         {mates.map((m) => {
           const thread = agents[m.id];
@@ -65,6 +62,6 @@ export function TeamRoster({ agent }: { agent: Agent }) {
           );
         })}
       </ul>
-    </details>
+    </DockFold>
   );
 }

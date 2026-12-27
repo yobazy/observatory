@@ -27,9 +27,6 @@
   margin: 6px 0 0;
   padding: 0;
 }
-.rd-team[open] > .rd-team-list {
-  animation: rise var(--t-ui) var(--ease-snappy);
-}
 .rd-team-row {
   display: grid;
   grid-template-columns: 8px minmax(0, auto) minmax(0, 1fr) auto;
