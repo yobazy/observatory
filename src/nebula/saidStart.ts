@@ -33,20 +33,23 @@ const HAPPENS = /\b(?:when|if|while|runs?|running|works?|working|crash\w*|fails?
 /** "Without using Opus", "don't stop on low effort". */
 const REFUSED = /(?:\b(?:don['’]?t|never|without|avoid|stop|instead of|rather than)|(?<!\b(?:does|did|is|was|are|has|can)\s)\bnot)(?:\s+\w+)?\s*$/i;
 
+/** Runs of blank space as one: a paste full of them would take seconds to match. */
+const oneSpace = (s: string) => s.split("\n").flatMap((l) => l.split(/\s+/).filter(Boolean).join(" ") || []).join("\n");
+
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const either = (words: string[]) => [...words].sort((a, b) => b.length - a.length).map(escaped).join("|");
 
 /** What `text` asks to start on, or null when it says nothing of it. */
 export function saidStart(text: string, codex: readonly CodexModel[] = [], claude: readonly ModelOption[] = []): SaidStart | null {
-  const said = ALOUD.reduce((t, [re, word]) => t.replace(re, word), text);
+  const said = ALOUD.reduce((t, [re, word]) => t.replace(re, word), oneSpace(text));
   const names = codex.flatMap((c) => codexName(c.slug)?.[2] ?? []);
   const model = either([...CLAUDE_WORDS, ...new Set(names), ...codex.map((c) => c.slug)]);
   const agent = either(Object.keys(AGENT_WORDS));
-  const what = `(?:the\\s+|an?\\s+)?(?:(?:(?<agent>${agent})\\s+)?(?:gpt[\\s-]?)?(?:(?<before>\\d+(?:\\.\\d+)?)[\\s-]+)?(?<model>${model})(?:\\s+(?<after>\\d+(?:\\.\\d+)?))?|(?<alone>${agent}))(?:\\s+model)?`;
+  const what = `(?:the\\s+|an?\\s+)?(?:(?:(?<agent>${agent})\\s+)?(?:gpt[\\s-]?)?(?:(?<before>\\d+(?:\\.\\d+)?)[\\s-]+)?(?<model>${model})(?:\\s+(?<after>\\d+(?:\\.\\d+)?))?|(?<!\\b(?:the|an?)\\s)(?<alone>${agent}))(?:\\s+model)?`;
   const level = `\\s*,?\\s*(?:and\\s+)?(?:(?:on|at|with)\\s+(?:an?\\s+)?)?(?<level>${LEVEL})(?:\\s+${OF})?`;
   const named = `(?:${model}|${agent})\\b`;
   const stop = `\\s*(?:$|[.!?;:)\\n]|,(?!\\s*(?:or\\s+|and\\s+)?${named})|please\\b|thanks\\b)`;
-  const ends = `(?=${stop}|\\s+(?:and(?!\\s+${named})|then|but|to|not|instead|rather than|for\\s+(?:this|that|it))\\b|\\s+(?:on|in)\\s+(?!(?:the|an?|${LEVEL})\\b)\\S)`;
+  const ends = `(?=${stop}|\\s+(?:and(?!\\s+${named})|then|but|to|not|instead|because|since|rather than|for\\s+(?:this|that|it|the))\\b|\\s+(?:on|in)\\s+(?!(?:the|an?|${LEVEL})\\b)\\S)`;
 
   const asks = [`\\b(?:with|using|via)\\s+`, `${OPENS}(?:(?:use|on|start|try|get|have|ask|tell)\\s+)`, `\\b(?:it|this|that)\\s+on\\s+`];
   for (const lead of asks)

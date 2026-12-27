@@ -49,6 +49,7 @@ test('mentions of an agent, model or level in a task are not requests', () => {
     "users can't log in with Cursor.", 'write docs on how to use codex.', 'make the hero more readable on Sonnet.', 'add to the menu: opus, sonnet', 'rename the poem page, haiku',
     'show a warning when running on low thinking', 'Test on max effort mode is broken', 'the slider at high effort crashes', 'fix the crash on low effort',
     'fix it without using opus', "don't stop on low effort", 'never start it on opus', 'check that sync works with codex', 'offer it with opus and sonnet as choices',
+    'the text jumps when typing with the cursor', 'paginate it using a cursor',
   ])
     assert.equal(said(s), null, s);
 });
@@ -58,7 +59,7 @@ test('it is asked for however it is said', () => {
   for (const s of ['fix the badge with Sonnet, on low effort', 'fix the badge with Sonnet 5.6 on low effort please', 'Use sonnet on low and fix the badge', 'Please use Sonnet, low effort. Fix the badge', 'Fix the badge that does not show with sonnet on low effort', 'With the sonnet model on low effort, fix the badge'])
     assert.deepEqual(said(s), sonnetLow, s);
   const opus = { kind: 'claude', model: 'opus' };
-  for (const s of ['fix the badge with opus please', 'use opus for this one', 'Use Opus and fix the badge', 'fix the badge with opus and update the tests', 'can you use opus to fix the badge', 'fix the badge with opus, high contrast mode too', 'run it on opus'])
+  for (const s of ['fix the badge with opus please', 'use opus for this one', 'Use Opus and fix the badge', 'fix the badge with opus and update the tests', 'can you use opus to fix the badge', 'fix the badge with opus, high contrast mode too', 'run it on opus', 'use opus for the refactor', "fix the badge with opus because it's hard"])
     assert.deepEqual(said(s), opus, s);
   for (const s of ['rename the button, low effort', 'low effort: rename the button', 'Use low effort and rename the button']) assert.deepEqual(said(s), { effort: 'low' }, s);
   assert.deepEqual(said('fix the badge with codex'), { kind: 'codex' });
@@ -71,4 +72,10 @@ test('a task about chats or brainstorming is a task', () => {
   for (const s of ['new chat button is misaligned', 'brainstorm button does nothing on tap', 'Brainstorming page crashes on load', 'brain dump screen loses text on rotate', 'just chat button overlaps the mic', 'start a chat widget', 'can we chat with support from the app? add that'])
     assert.notEqual(homeRoute(s, t, ps).to, 'chat', s);
   for (const s of ['brainstorm', 'brainstorm names for the newsletter', 'new chat', 'brain dump about the move', "let's chat", 'can we talk about pricing?']) assert.equal(homeRoute(s, t, ps).to, 'chat', s);
+});
+
+test('a paste full of blank lines is read at once', () => {
+  const t = performance.now();
+  assert.deepEqual(said(`use opus${'\n'.repeat(20_000)}${' '.repeat(20_000)}`), { kind: 'claude', model: 'opus' });
+  assert.ok(performance.now() - t < 500);
 });
