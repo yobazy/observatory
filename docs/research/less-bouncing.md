@@ -1,6 +1,7 @@
 # Less bouncing between lists, threads and leads
 
-Researched 2026-12-27. Nothing here is built or decided. The question: how to spend less attention moving between
+Researched 2026-12-27. Decided the same day: both steps of A get built, the Active group for good
+rather than as a trial, and folding Decisions into the Inbox gets a plan. The question: how to spend less attention moving between
 the lists, the threads and the leads, and stop losing your place. Usage was looked at privately; its figures
 aren't repeated here.
 
@@ -103,11 +104,12 @@ Back and forward buttons that go through threads, leads and pages, each opening 
 
 1. **Lists keep their place.** Inbox, Projects and Chats each keep their own scroll. Leaving Decisions gives the
    list back with its scroll and filter. A thread always opens where you were reading. No new controls.
-2. **The Active group**, in both lists, behind a setting and tried for a week before the chip goes.
+2. **The Active group**, in both lists, for good: no setting, and the Active chip goes.
 
 **What should move.** After step 1: the time from switching lists to opening a thread, which the usage log can
 already give. After step 2: list switches for each hour in the app. The group can only save the switches that
-end at a thread you'd marked. If a week shows little change, drop it.
+end at a thread you'd marked. If a week shows little change, look at
+what else pulls people to the Inbox.
 
 The log can't see scrolling, so step 1's bugs are known from trying them, not from how often they were met.
 
@@ -118,7 +120,7 @@ A separate read-only agent tried to disprove this, and checked the numbers and t
 - It agreed that the place-keeping bugs are real, and said to fix them before building anything. That's now step 1.
 - It showed that an earlier headline number (threads opened, looked at and left) counted long reads as waste. It
   was dropped.
-- It pointed out that an Active filter already exists. So step 2 is a trial with a number that can
+- It pointed out that an Active filter already exists. So step 2 has a number that can
   fail it.
 - It offered another explanation: a badge that's always lit pulls people to the Inbox. That isn't ruled out. If
   switching doesn't fall after step 2, look at what keeps the badge lit, starting with leads' old questions.
