@@ -30,7 +30,7 @@ several stories. "Notice" is a judgement.
 | 4 | [A review page that's easier to read](#4-a-review-page-thats-easier-to-read) | Orca, Roam | High | S to M |
 | 5 | [Find in the terminal](#5-find-in-the-terminal) | Orca | Medium | S |
 | 6 | [Fix Pi's updates, usage and "done"](#6-fix-pis-updates-usage-and-done) | Pi | High with Pi | S |
-| 7 | [Threads survive a force quit](#7-threads-survive-a-force-quit) | Orca | High, rarely | M |
+| 7 | [Threads survive a force quit](#7-threads-survive-a-force-quit) (decided: leave it) | Orca | High, rarely | M |
 | 8 | [Load earlier messages](#8-load-earlier-messages) | Roam | High in long threads | M |
 | 9 | [Re-run failed checks](#9-re-run-failed-checks) | Orca | Medium | S |
 | 10 | [Read Pi threads as conversations](#10-read-pi-threads-as-conversations) | Pi | Very high with Pi | M to L |
@@ -147,6 +147,8 @@ Three faults in what we have:
 
 ### 7. Threads survive a force quit
 
+**Decided on 24 December: the maintainer is leaving this as it is.** What follows is for reference only.
+
 - **What:** force quitting the Mac app no longer stops every thread on the Mac.
 - **Theirs:** Orca has macOS itself start its background process
   ([`macos-daemon-launch-job.ts`](https://github.com/stablyai/orca/blob/8a116fef4218a44026416c83ed3ed09ff081945e/src/main/daemon/executable-host/macos/macos-daemon-launch-job.ts#L62)). It isn't a full cure:
@@ -154,9 +156,9 @@ Three faults in what we have:
   anyway. Orca's job is still tied to the app by name, which the reporter suspects.
 - **Ours:** the app starts nebula itself, in its own session (`src-tauri/src/daemon.rs:357`). macOS still counts
   it as part of the app. We saw it happen three times on 23 December.
-- **Try:** a macOS launch job with no tie to the app.
-- **Size:** M, after an hour's test on the Mac to see if it works at all.
-- **Risk:** macOS may ask again for access to folders and the Keychain. Test that first too. The always-on PC
+- **If it's ever picked up again:** a macOS launch job with no tie to the app, tested on the Mac first.
+- **Size:** M.
+- **Risk:** macOS may ask again for access to folders and the Keychain. The always-on PC
   doesn't have this problem.
 
 ### 8. Load earlier messages
@@ -361,7 +363,7 @@ All **S** unless it says otherwise.
 | Waking after sleep | Checks at once | Up to about 28 s | Theirs: 12 and 19 |
 | Lost prompts | Checks, then presses Enter again | Fixed waits, one Enter | Theirs: 2 |
 | Many threads | Narrow redraws, git in line | Everything listens to everything | Theirs on paper: 20 and 23 |
-| Force quit | macOS starts it, but an open bug remains | The app starts it | Unsolved in both: 7 |
+| Force quit | macOS starts it, but an open bug remains | The app starts it | Unsolved in both, and ours stays as it is: 7 |
 
 ## Could we reuse their code?
 
