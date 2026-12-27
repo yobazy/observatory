@@ -1,6 +1,7 @@
 // Where a piece of work stands (workStage.ts, S161), the one way it's drawn
-// everywhere: under a row's title in every list, and along the top of its
-// open thread with its reviews a click away.
+// everywhere: under a row's title in every list, and in its open thread's top
+// band with its reviews a click away.
+import { useRef, useState } from "react";
 import { itemOf, reviewsIn, stageIn, type Item } from "../nebula/itemsNow";
 import { statusLabel, statusLine } from "../nebula/status";
 import { useAppState } from "../nebula/store";
@@ -9,6 +10,7 @@ import type { Ask } from "../nebula/workItems";
 import { STAGE_LABEL, STAGE_ORDER, type StageNow } from "../nebula/workStage";
 import { AgentDot } from "./StatusDot";
 import { StateWord, UnreadDot } from "./StateWord";
+import { BandPopover } from "./BandPopover";
 import { selectAgent } from "./selectAgent";
 import "../stageLine.css";
 
@@ -104,46 +106,74 @@ export function ReviewOpen({ item, onOpen }: { item: Item; onOpen?: (a: Agent) =
   );
 }
 
-/** Along the top of an open thread: the stages by name, and the item's
- *  threads to switch between. Nothing for a thread that's a whole item with
- *  no stage. */
-export function StageBar({ agent }: { agent: Agent }) {
+/** In an open thread's top band: the stage it's at, or which of the item's
+ *  threads this is where there's no stage. A click shows every stage and the
+ *  item's threads to switch between. Nothing for a thread that's a whole item
+ *  with no stage. */
+export function StageChip({ agent }: { agent: Agent }) {
   const state = useAppState();
+  const button = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const item = itemOf(state, agent);
   const now = stageIn(state, item);
   if (!now && item.threads.length < 2) return null;
   const at = now ? STAGE_ORDER.indexOf(now.stage) : -1;
+  const role = (t: Agent) => {
+    const n = item.reviewers.indexOf(t);
+    return n < 0 ? "Builder" : item.reviewers.length > 1 ? `Review ${n + 1}` : "Review";
+  };
+  const said = now ? [STAGE_LABEL[now.stage], now.words].filter(Boolean).join(": ") : role(agent);
   return (
-    <div className="stage-pane">
-      <div className="stage-bar">
-        {now && now.stage !== "closed" ? (
-          <ol className="stage-steps" aria-label="Stages">
-            {STAGE_ORDER.map((s, i) => (
-              <li key={s} className={i === at ? "is-now" : i < at ? "is-past" : undefined} aria-current={i === at ? "step" : undefined}>
-                {STAGE_LABEL[s]}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          now && <span className="stage-name">{STAGE_LABEL.closed}</span>
-        )}
-        <span className="stage-words">{now?.words}</span>
-        {item.threads.length > 1 && (
-          <span className="stage-threads" role="group" aria-label="Its threads">
-            {item.threads.map((t) => {
-              const n = item.reviewers.indexOf(t);
-              const label = n < 0 ? "Builder" : item.reviewers.length > 1 ? `Review ${n + 1}` : "Review";
-              return (
-                <button key={t.id} type="button" className={`stage-thread${t.id === agent.id ? " is-on" : ""}`} aria-current={t.id === agent.id ? "true" : undefined} onClick={() => selectAgent(t)} title={`${t.name}: ${statusLabel(t)}`}>
+    <>
+      <button
+        ref={button}
+        type="button"
+        className="stage-chip"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${said}. Show its stages and threads`}
+        title={`${said}\nClick for its stages${item.threads.length > 1 ? " and its other threads" : ""}`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {now ? <StageLine now={now} /> : <span className="stage-name">{role(agent)}</span>}
+      </button>
+      {open && (
+        <BandPopover anchor={button.current} align="left" label="Where this work stands" className="stage-pop" onClose={() => setOpen(false)}>
+          {now && now.stage !== "closed" && (
+            <ol className="stage-steps" aria-label="Stages">
+              {STAGE_ORDER.map((s, i) => (
+                <li key={s} className={i === at ? "is-now" : i < at ? "is-past" : undefined} aria-current={i === at ? "step" : undefined}>
+                  <span className="stage-name">{STAGE_LABEL[s]}</span>
+                  {i === at && <span className="stage-words">{now.words}</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+          {now?.stage === "closed" && <p className="stage-closed">{now.words}</p>}
+          {item.threads.length > 1 && (
+            <div className="stage-threads" role="group" aria-label="Its threads">
+              {item.threads.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`stage-thread${t.id === agent.id ? " is-on" : ""}`}
+                  aria-current={t.id === agent.id ? "true" : undefined}
+                  title={t.name}
+                  onClick={() => {
+                    setOpen(false);
+                    selectAgent(t);
+                  }}
+                >
                   <AgentDot agent={t} />
-                  {label}
+                  {role(t)}
+                  <span className="stage-words">{statusLabel(t)}</span>
                   <UnreadDot agent={t} />
                 </button>
-              );
-            })}
-          </span>
-        )}
-      </div>
-    </div>
+              ))}
+            </div>
+          )}
+        </BandPopover>
+      )}
+    </>
   );
 }

@@ -90,76 +90,121 @@
   white-space: nowrap;
 }
 
-/* The open thread's: every stage by name, and its threads to switch between. */
-.stage-pane {
-  container: stage-pane / inline-size;
-  flex: none;
-}
-.stage-bar {
-  display: flex;
+/* The open thread's, in its top band: the same line as a button. */
+.stage-chip {
+  display: inline-flex;
   align-items: center;
-  gap: 14px;
-  min-width: 0;
-  padding: 5px 16px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--t-micro) var(--ease-smooth);
+}
+.stage-chip:hover,
+.stage-chip[aria-expanded="true"] {
+  background: var(--shade-hover);
+}
+.stage-chip:focus-visible,
+.stage-thread:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.stage-chip .stage-words {
+  max-width: 24ch;
+}
+
+/* Under it: every stage by name, and its threads to switch between. */
+.stage-pop {
+  position: fixed;
+  z-index: 40;
+  min-width: 200px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
   color: var(--muted);
+  font-size: 12.5px;
+  outline: none;
+  transform-origin: 0 0;
+  animation: pop var(--t-ui) var(--ease-snappy);
 }
 .stage-steps {
-  display: flex;
-  flex: none;
-  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .stage-steps > li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 8px;
+}
+.stage-steps > li::before {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+}
+.stage-steps > .is-past::before {
+  background: var(--muted);
+}
+.stage-steps > .is-now::before {
+  background: var(--text);
+}
+.stage-steps .stage-name {
+  font-weight: 450;
   color: var(--faint);
 }
-.stage-steps > .is-past {
+.stage-steps > .is-past .stage-name {
   color: var(--muted);
 }
-.stage-steps > .is-now {
-  color: var(--text);
+.stage-steps > .is-now .stage-name {
   font-weight: 600;
+  color: var(--text);
 }
-.stage-bar > .stage-words {
-  flex: 1 1 60px;
+.stage-steps .stage-words {
+  white-space: normal;
+}
+.stage-closed {
+  margin: 0;
+  padding: 3px 8px;
 }
 .stage-threads {
-  display: flex;
-  flex: 0 1 auto;
-  min-width: 90px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  gap: 2px;
+  display: grid;
+}
+.stage-pop > * + .stage-threads {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
 }
 .stage-thread {
-  display: inline-flex;
-  flex: none;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
+  gap: 8px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: var(--r-md);
+  border-radius: var(--r-sm);
   background: none;
-  color: var(--muted);
+  color: var(--text);
   font: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.stage-thread:hover {
-  color: var(--text);
+.stage-thread > .stage-words {
+  color: var(--faint);
 }
+.stage-thread:hover,
 .stage-thread.is-on {
-  background: var(--raised);
-  color: var(--text);
-}
-.stage-thread:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-@container stage-pane (max-width: 760px) {
-  .stage-steps > li:not(.is-now) {
-    display: none;
-  }
+  background: var(--shade-hover);
 }

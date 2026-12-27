@@ -2,10 +2,10 @@
 // top bar opens a sheet (Sheet.tsx) with its quick commands, its changes,
 // its files, its pull request, the Read view or the terminal, a link to it,
 // and Stop. Each is what the desktop already does; only the way in is new.
-// It also takes over the band's own "…" (Restart, Archive), which the phone
-// hides.
+// It also takes over the band's own "…" (the files it showed, Restart,
+// Archive), which the phone hides.
 import { archiveItem } from "../nebula/itemActions";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
 import { stopTurn } from "../nebula/actions";
@@ -14,6 +14,7 @@ import { usePaneMode, useStandIn } from "../nebula/pane";
 import { quickDetail } from "../nebula/quickCommands";
 import { openQuickSettings, runQuick, useQuickFor } from "../nebula/quickRun";
 import type { Agent } from "../nebula/types";
+import { ShelfPanel } from "../components/Files";
 import { hasLog } from "../components/TurnStrip";
 import { showInspectorTab } from "../nebula/inspectorStore";
 import { openLink } from "../components/Run";
@@ -34,6 +35,9 @@ export function ThreadMore() {
   const sel = state.selectedSession;
   const agent = sel && "Agent" in sel ? state.agents[sel.Agent] : undefined;
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  // The files a thread showed, open under ⋯: whose, and where.
+  const [files, setFiles] = useState<{ of: string; at: DOMRect } | null>(null);
   // The thread's name in the header opens it too (PhoneTitle.tsx).
   useEffect(() => {
     openSheet = () => setOpen(true);
@@ -44,6 +48,7 @@ export function ThreadMore() {
     <div className="phone-more">
       <NextNeedingYou />
       <button
+        ref={button}
         type="button"
         className="phone-more-btn"
         aria-haspopup="dialog"
@@ -58,12 +63,22 @@ export function ThreadMore() {
           <circle cx="17" cy="11" r="1.8" fill="currentColor" />
         </svg>
       </button>
-      {open && <ThreadSheet key={agent.id} agent={agent} onClose={() => setOpen(false)} />}
+      {open && (
+        <ThreadSheet
+          key={agent.id}
+          agent={agent}
+          onClose={() => setOpen(false)}
+          onFiles={() => button.current && setFiles({ of: agent.id, at: button.current.getBoundingClientRect() })}
+        />
+      )}
+      {files?.of === agent.id && (
+        <ShelfPanel agent={agent} worktree={state.worktrees[agent.worktree_id]} items={state.shelf[agent.id] ?? []} anchor={files.at} onClose={() => setFiles(null)} />
+      )}
     </div>
   );
 }
 
-function ThreadSheet({ agent, onClose }: { agent: Agent; onClose: () => void }) {
+function ThreadSheet({ agent, onClose, onFiles }: { agent: Agent; onClose: () => void; onFiles: () => void }) {
   const state = useAppState();
   const [page, setPage] = useState<"main" | "quick">("main");
   const ref = { Agent: agent.id };
@@ -76,6 +91,7 @@ function ThreadSheet({ agent, onClose }: { agent: Agent; onClose: () => void }) 
   const wt = state.worktrees[agent.worktree_id];
   const pr = state.prs[agent.worktree_id];
   const live = !agent.archived;
+  const shown = state.shelf[agent.id]?.length ?? 0;
 
   return (
     <Sheet label={`${agent.name} actions`} title={page === "quick" ? "Quick commands" : agent.name} onClose={onClose}>
@@ -115,6 +131,11 @@ function ThreadSheet({ agent, onClose }: { agent: Agent; onClose: () => void }) 
               )}
               {wt && <SheetRow onPick={pick(() => openReview(wt.id, agent.id))}>Changes</SheetRow>}
               <SheetRow onPick={pick(() => showInspectorTab("files"))}>Files</SheetRow>
+              {shown > 0 && (
+                <SheetRow detail={shown} onPick={pick(onFiles)}>
+                  Files it showed
+                </SheetRow>
+              )}
               {pr?.kind === "found" && (
                 <SheetRow detail={`#${pr.pr.number}`} onPick={pick(() => void openLink(pr.pr.url))}>
                   Pull request
