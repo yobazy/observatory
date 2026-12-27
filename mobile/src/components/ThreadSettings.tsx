@@ -57,6 +57,7 @@ export function ThreadSettings() {
       <ScrollView style={{ maxHeight: height * 0.82 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.nameRow}>
           <TextInput
+            selectionColor={C.accent}
             value={name}
             onChangeText={setName}
             onSubmitEditing={() => renamed && save()}

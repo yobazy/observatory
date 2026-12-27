@@ -1,7 +1,7 @@
 // Under Home's box (S172): the threads to answer and the ones that moved last,
 // a few of each, each swiped as on Tasks. On its own: a letter typed in the
 // box above draws none of it.
-import { memo, type ComponentProps } from "react";
+import { memo, useState, type ComponentProps } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import type { OfItem } from "@shared/nebula/hostItems";
@@ -10,7 +10,7 @@ import { useLastReply } from "@/nebula/decisions";
 import type { ProjectGroup } from "@/nebula/projectGroups";
 import { threadHref } from "@/nebula/routes";
 import { rowSwipes } from "@/nebula/rowSwipes";
-import { useTasks } from "@/nebula/useTasks";
+import { useLiveLines, useTasks } from "@/nebula/useTasks";
 import { useMinute } from "@/lib/useMinute";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
@@ -22,6 +22,7 @@ import { Reaching } from "./Reaching";
 import { RowCard } from "./RowCard";
 import { SwipeRow } from "./SwipeRow";
 import { TaskRow } from "./TaskRow";
+import { ThreadSheet } from "./ThreadSheet";
 
 const NEEDS = 3;
 const RECENT = 4;
@@ -38,9 +39,12 @@ interface HomeRowProps {
   waiting: ComponentProps<typeof TaskRow>["parts"]["waiting"];
   first: boolean;
   last: boolean;
+  live: ComponentProps<typeof TaskRow>["parts"]["live"];
+  onHold(t: Held): void;
 }
+type Held = Task & { item?: OfItem };
 
-const HomeRow = memo(function HomeRow({ task, now, name, places, machine, waiting, first, last }: HomeRowProps) {
+const HomeRow = memo(function HomeRow({ task, now, name, places, machine, waiting, live, onHold, first, last }: HomeRowProps) {
   const reply = useLastReply(task.key);
   const swipes = rowSwipes(task.hostId, task.item?.lead ?? task.agent, task.item?.members, layoutNext);
   return (
@@ -51,10 +55,14 @@ const HomeRow = memo(function HomeRow({ task, now, name, places, machine, waitin
         now={now}
         mark={name && places ? <ProjectMark name={name} places={places} size={22} /> : undefined}
         machine={machine}
-        parts={{ live: null, waiting, reply }}
+        parts={{ live, waiting, reply }}
         onPress={() => {
           haptic.tap();
           router.push(threadHref(task.hostId, task.agent.id));
+        }}
+        onLongPress={() => {
+          haptic.press();
+          onHold(task);
         }}
         swipes={swipes}
       />
@@ -75,6 +83,8 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
     .filter((t) => !needs.includes(t) && !t.agent.archived)
     .sort((a, b) => b.since - a.since)
     .slice(0, RECENT);
+  const live = useLiveLines(recent.filter((t) => t.why === "working"), focused);
+  const [held, setHeld] = useState<Held | null>(null);
   const list = (title: string, rows: Task[], count?: number) =>
     rows.length ? (
       <View>
@@ -104,6 +114,8 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
               name={g?.name}
               places={g && marks(g)}
               machine={(g ? g.locations.length : hosts) > 1 ? t.hostName : undefined}
+              live={live[t.key] ?? null}
+              onHold={setHeld}
               waiting={tasks.decisions.get(t.key)?.w ?? null}
               first={i === 0}
               last={i === rows.length - 1}
@@ -117,6 +129,7 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
     <View style={styles.below}>
       {list("To answer", needs, asks.length)}
       {list("Recent", recent)}
+      <ThreadSheet held={held} onClose={() => setHeld(null)} />
     </View>
   );
 });

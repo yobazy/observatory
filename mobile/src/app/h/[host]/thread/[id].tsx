@@ -237,7 +237,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
               ? "Its conversation shows here once it writes some. Below is what its terminal shows now."
               : agent.status === "fresh"
                 ? "Its conversation shows here once it writes some. The terminal shows it now."
-                : "This thread has no log the hub can read. Its terminal has everything."
+                : "This agent keeps no conversation the app can read. Its terminal has everything."
           }
           // While it works, the live line under it opens the terminal.
           action={agent.status === "running" ? undefined : "Open the terminal"}

@@ -1,12 +1,11 @@
 // The tab bar (S75), as Orca's mobile Home's (MobileHomeTabBar, MobileHomeFab):
-// six tabs (Home, Chat, Tasks, Decisions, Projects, Settings; S83 put Decisions
-// where Usage was, S96 put Tasks second, S97 made Home the assistant's Chat, S172 put a Home before it) with drawn glyphs (no icon library: lucide needs
+// five tabs (Home, Chat, Tasks, Decisions, Projects; Settings is behind the
+// gear on Home) with drawn glyphs (no icon library: lucide needs
 // react-native-svg, a native module), outlined when idle and filled when
-// on, Decisions badged with the open decisions and Settings with the
-// machines not reached and an update ready; and the tab's one creating
+// on, Decisions badged with the open decisions and Home with what its gear
+// says (machines not reached, an update ready); and the tab's one creating
 // action floating above it, ＋: New task, Add project or a terminal on
-// Tasks and Projects, none on Settings (its Machines card pairs) or Decisions (its cards' Sends are
-// at the foot) or Home and Chat (their boxes are).
+// Tasks and Projects, none on Decisions (its cards' Sends are at the foot) or Home and Chat (their boxes are).
 // Both step aside while the keyboard is up. S82: a tab's icon springs as it's
 // chosen, and ＋ gives under the finger.
 import { useEffect, useRef, useState } from "react";
@@ -20,15 +19,15 @@ import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { Sheet, type SheetAction } from "./Sheet";
 import { Pop, Press } from "./Motion";
+import { useSettingsCount } from "./SettingsButton";
 import { native, useReduceMotion } from "@/lib/motion";
 import { SPRING } from "@/lib/joy";
 import { haptic } from "@/lib/haptics";
-import { useUpdateReady } from "@/lib/updater";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, T, TAP } from "@/theme";
 
-type TabId = "index" | "chat" | "tasks" | "decisions" | "projects" | "settings";
-const LABEL: Record<TabId, string> = { index: "Home", chat: "Chat", tasks: "Tasks", decisions: "Decisions", projects: "Projects", settings: "Settings" };
+type TabId = "index" | "chat" | "tasks" | "decisions" | "projects";
+const LABEL: Record<TabId, string> = { index: "Home", chat: "Chat", tasks: "Tasks", decisions: "Decisions", projects: "Projects" };
 export const TAB_BAR_HEIGHT = 52;
 /** The tab bar's height over the screen's foot, its safe area included. */
 export const tabBarTop = (insetBottom: number) => TAB_BAR_HEIGHT + Math.max(insetBottom, 12);
@@ -42,18 +41,10 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   const sockets = useSockets();
   const hosts = useApp((s) => s.hosts);
   const keyboard = useKeyboardUp();
-  const update = useUpdateReady();
   const decisions = useWaitingNow(); // Waiting now only (Decisions round 2)
   const [menu, setMenu] = useState(false);
   const active = state.routes[state.index]?.name as TabId;
-  const badges: Partial<Record<TabId, number>> = {
-    decisions,
-    settings:
-      hosts.filter((h) => {
-        const st = sockets[h.id];
-        return st === "down" || st === "revoked";
-      }).length + (update ? 1 : 0),
-  };
+  const badges: Partial<Record<TabId, number>> = { decisions, index: useSettingsCount() };
   const bottom = tabBarTop(insets.bottom) - TAB_BAR_HEIGHT;
 
   const plus: SheetAction[][] = [
@@ -67,8 +58,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
       onPress: () => (sockets[h.id] === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
     })),
   ];
-  // None on Settings: its Machines card has Pair a machine (calm-down round 2).
-  const fab = !hosts.length || active === "settings" || active === "decisions" || active === "index" || active === "chat" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
+  const fab = !hosts.length || active === "decisions" || active === "index" || active === "chat" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
 
   if (keyboard) return null;
   return (
@@ -85,7 +75,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
             <Pressable
               key={route.key}
               accessibilityRole="tab"
-              accessibilityLabel={n > 0 ? `${label}, ${id === "decisions" ? threadsToAnswer(n) : n}` : label}
+              accessibilityLabel={n > 0 ? `${label}, ${id === "decisions" ? threadsToAnswer(n) : `${n} to look at in Settings`}` : label}
               accessibilityState={{ selected: on }}
               onPress={() => {
                 const e = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
@@ -205,24 +195,13 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
         ))}
       </View>
     );
-  if (id === "decisions")
-    // A card with a tick: something to decide. The tick's two strokes are
-    // placed so the mark's own box sits at the card's middle (12, 12).
-    return (
-      <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
-        <View style={[{ width: 19, height: 17, borderRadius: 4 }, line, fill]} />
-        <View style={{ position: "absolute", left: 8.5, top: 11, width: 2, height: 5, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "-45deg" }] }} />
-        <View style={{ position: "absolute", left: 12.5, top: 7.5, width: 2, height: 9, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "40deg" }] }} />
-      </View>
-    );
-  // Settings: a gear, its teeth four bars across a ring.
+  // Decisions, a card with a tick: something to decide. The tick's two strokes
+  // are placed so the mark's own box sits at the card's middle (12, 12).
   return (
     <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
-      {[0, 45, 90, 135].map((deg) => (
-        <View key={deg} style={{ position: "absolute", width: 4, height: 22, borderRadius: 1.5, backgroundColor: color, transform: [{ rotate: `${deg}deg` }] }} />
-      ))}
-      <View style={[{ width: 16, height: 16, borderRadius: 8, backgroundColor: on ? color : C.night }, line]} />
-      <View style={{ position: "absolute", width: 6, height: 6, borderRadius: 3, backgroundColor: on ? C.night : color }} />
+      <View style={[{ width: 19, height: 17, borderRadius: 4 }, line, fill]} />
+      <View style={{ position: "absolute", left: 8.5, top: 11, width: 2, height: 5, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "-45deg" }] }} />
+      <View style={{ position: "absolute", left: 12.5, top: 7.5, width: 2, height: 9, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "40deg" }] }} />
     </View>
   );
 }

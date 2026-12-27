@@ -227,3 +227,21 @@ Still for an iPhone: how a drag and the buzzes feel, frame rate, VoiceOver.
 ## Drags on the UI thread, 2026-12-27
 
 Same simulator, with real touches this time (an XCUITest that taps and drags). With the app's JavaScript blocked for 5 seconds, a sheet dragged slowly by its rows still follows the finger and springs back when it's let go; before, it stood still until the app was free. Filmed as well: a sheet flung shut, a tall sheet that scrolls to its top and then comes along, a decision swiped both ways, a row archived and marked read, and a toast pulled away.
+
+## Calmer screens, 2026-12-27
+
+A fresh reviewer, given only the pictures and the code, put the app at 7.0: calm 6.8, consistency 6.8, states 6.6, native polish 6.2 the lowest. What it named, and what this round changed:
+
+|Seen|Now|
+|:--|:--|
+|A long command cut at 5 lines on Decisions, with no sign of the rest|"Show all of it", and it opens in place|
+|A table in a reply drawn with box characters|A real table, scrolling sideways when it's wide; code in colour|
+|Settings one of six tabs|Five tabs; Settings behind the gear on Home, which counts what wants you there|
+|Tasks said its counts three times|Once in the pills, once over each section|
+|A thread waiting on you lighter than a finished one|Both semibold; the rest regular|
+|"Running the tests… · 2163s —" in a row|"Running the tests… · Reading src/search/index.ts"|
+|Two places to tap Start on New task|One, at the foot or on the keyboard|
+|"Cannot read property 'state' of null" under a message|"Something went wrong. Try again"|
+|22:00 beside 10 PM|Times as the phone writes them|
+
+[Dark](ui-rounds/calm-dark.webp) · [Light](ui-rounds/calm-light.webp)

@@ -188,7 +188,7 @@ export function Breathe({ on, children }: { on: boolean; children: ReactNode }) 
 
 /** A count that rolls to its new value: the new number rises into place.
  *  The first number is simply there. */
-export function RollingCount({ value, style }: { value: number; style?: StyleProp<TextStyle> }) {
+export function RollingCount({ value, style, grows }: { value: number; style?: StyleProp<TextStyle>; /** As far as it grows with iOS's text size. */ grows?: number }) {
   const still = useReduceMotion();
   const t = useRef(new Animated.Value(1)).current;
   const last = useRef(value);
@@ -203,7 +203,7 @@ export function RollingCount({ value, style }: { value: number; style?: StylePro
     Animated.timing(t, { toValue: 1, duration: DUR.base, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
   }, [value, still, t]);
   const y = t.interpolate({ inputRange: [0, 1], outputRange: [dir * 8, 0] });
-  return <Animated.Text style={[style, { opacity: t, transform: [{ translateY: y }] }]}>{value}</Animated.Text>;
+  return <Animated.Text maxFontSizeMultiplier={grows} style={[style, { opacity: t, transform: [{ translateY: y }] }]}>{value}</Animated.Text>;
 }
 
 /** Grey rows pulsing gently where content is on its way, in place of a

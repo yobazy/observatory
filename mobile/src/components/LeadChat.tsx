@@ -274,7 +274,7 @@ export function LeadChat({
   const role = assistant ? `Assistant${hostName ? ` · on ${hostName}` : ""}` : top ? "Top lead" : "Lead";
   const label = assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`;
   const headerTitle = () => <LeadTitle pet={lead.pet} name={assistant ? "Chat" : lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
-  const headerRight = () => <LeadTools hostId={hostId} agentId={agent.id} title={lead.title} tools={tools} onMenu={() => setMenu(true)} />;
+  const headerRight = () => <LeadTools title={lead.title} tools={tools} onMenu={() => setMenu(true)} />;
   // On a tab, the tab bar holds the foot's safe area.
   const foot = bare === "tab" ? 0 : insets.bottom;
 

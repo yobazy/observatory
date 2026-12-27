@@ -281,6 +281,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
             />
             {head}
             <TextInput
+              selectionColor={C.accent}
               value={query}
               onChangeText={setQuery}
               placeholder="Search projects and threads"

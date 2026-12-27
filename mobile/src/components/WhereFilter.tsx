@@ -26,7 +26,7 @@ export function WhereFilter({ machines, projects, live, onPick }: { machines: Fa
         accessibilityRole="button"
         accessibilityLabel={`Showing ${words || "every project and machine"}. Change`}
       >
-        <Text style={[styles.text, words && styles.textOn]} numberOfLines={1}>
+        <Text style={[styles.text, words && styles.textOn]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
           {words || "Everywhere"}
         </Text>
         <View style={styles.down}>

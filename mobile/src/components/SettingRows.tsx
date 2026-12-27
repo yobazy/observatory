@@ -326,6 +326,7 @@ export function TextSheet({
     <Sheet open={open} title={title} onClose={onClose}>
       <View style={styles.group}>
         <TextInput
+          selectionColor={C.accent}
           value={text}
           onChangeText={setText}
           multiline={!!lines}

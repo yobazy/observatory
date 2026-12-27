@@ -18,7 +18,11 @@ import { swipeActions, type RowSwipes } from "@/nebula/rowSwipes";
 import { TaskGlyph } from "./icons";
 import { RowMeter } from "./Health";
 import { Press } from "./Motion";
-import { C, LH, R, T, TAP } from "@/theme";
+import { PRESS_DELAY } from "@/lib/motion";
+import { C, LH, R, SMALL, T, TAP } from "@/theme";
+
+/** Why a row can't go on without you: as strong as an unread one. */
+const BLOCKS: Partial<Record<Task["why"], boolean>> = { decide: true, prompt: true, ended: true };
 
 export const TaskRow = memo(function TaskRow({
   task,
@@ -61,6 +65,7 @@ export const TaskRow = memo(function TaskRow({
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
+      unstable_pressDelay={PRESS_DELAY}
       accessibilityRole="button"
       accessibilityLabel={`${agent.name}${project ? `, ${project}` : ""}${machine ? ` on ${machine}` : ""}, ${word ?? statusWord(agent.status)}: ${line}. ${relativeTime(task.since, now)}`}
       {...(swipes && swipeActions(swipes))}
@@ -70,17 +75,17 @@ export const TaskRow = memo(function TaskRow({
       <View style={styles.body}>
         <View style={styles.top}>
           {mark ? glyph : null}
-          <Text style={[styles.name, agent.unseen && styles.unseen]} numberOfLines={1}>
+          <Text style={[styles.name, (agent.unseen || BLOCKS[why]) && styles.unseen]} numberOfLines={big ? 2 : 1}>
             {agent.name}
           </Text>
           {machine ? (
-            <Text style={styles.machine} numberOfLines={1}>
+            <Text style={styles.machine} numberOfLines={1} maxFontSizeMultiplier={SMALL}>
               {machine}
             </Text>
           ) : null}
-          {sending ? <Text style={[styles.sending, sending === "failed" && { color: C.error }]}>{sending === "failed" ? "Not sent" : "↑ Sending"}</Text> : null}
+          {sending ? <Text style={[styles.sending, sending === "failed" && { color: C.error }]} maxFontSizeMultiplier={SMALL}>{sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : "Sending"}</Text> : null}
           <RowMeter hostId={task.hostId} agentId={agent.id} />
-          <Text style={styles.age}>{relativeTime(task.since, now)}</Text>
+          <Text style={styles.age} maxFontSizeMultiplier={SMALL}>{relativeTime(task.since, now)}</Text>
         </View>
         <Text style={styles.line} numberOfLines={big ? 2 : 1}>
           {line}
@@ -110,7 +115,7 @@ export const IdeaRow = memo(function IdeaRow({ next, mark, machine, onStart }: {
             {project}
           </Text>
           {machine ? (
-            <Text style={styles.machine} numberOfLines={1}>
+            <Text style={styles.machine} numberOfLines={1} maxFontSizeMultiplier={SMALL}>
               {machine}
             </Text>
           ) : null}
@@ -128,8 +133,8 @@ const styles = StyleSheet.create({
   lead: { width: 34, alignItems: "center", alignSelf: "flex-start", paddingTop: 1 },
   body: { flex: 1, gap: 2 },
   top: { flexDirection: "row", alignItems: "center", gap: 6 },
-  name: { color: C.text, fontSize: T.body, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
-  unseen: { fontWeight: "700" },
+  name: { color: C.text, fontSize: T.body, fontWeight: "400", flexShrink: 1, marginRight: "auto" },
+  unseen: { fontWeight: "600" },
   machine: {
     color: C.muted,
     fontSize: T.tiny,

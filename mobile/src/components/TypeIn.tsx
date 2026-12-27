@@ -73,6 +73,7 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
   return (
     <View style={styles.line}>
       <TextInput
+        selectionColor={C.accent}
         ref={ref}
         value={text}
         onChangeText={setText}

@@ -3,13 +3,10 @@
 // ⋯ across from them. A component of its own, so a blink draws the face and
 // not the chat.
 import { memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { StyleSheet, Text, View } from "react-native";
 import type { LeadPet } from "@shared/nebula/leadChat";
-import { terminalHref } from "@/nebula/routes";
-import { haptic } from "@/lib/haptics";
 import { sameProps } from "@/lib/same";
-import { C, SLOP, T } from "@/theme";
+import { C, T } from "@/theme";
 import { LeadFace, useBlink, type FaceStatus } from "./LeadFace";
 import { Breathe } from "./Motion";
 import { MoreButton } from "./MoreButton";
@@ -35,23 +32,11 @@ export const LeadTitle = memo(function LeadTitle({ pet, name, role, label, color
   );
 }, sameProps);
 
-export function LeadTools({ hostId, agentId, title, tools, onMenu }: { hostId: string; agentId: string; title: string; tools?: ReactNode; onMenu(): void }) {
+export function LeadTools({ title, tools, onMenu }: { title: string; tools?: ReactNode; onMenu(): void }) {
   return (
     <View style={styles.right}>
       {tools}
-      <Pressable
-        onPress={() => {
-          haptic.tap();
-          router.push(terminalHref(hostId, agentId));
-        }}
-        hitSlop={SLOP}
-        style={({ pressed }) => pressed && { opacity: 0.5 }}
-        accessibilityRole="button"
-        accessibilityLabel="Open its terminal, the raw session"
-      >
-        <Text style={styles.link}>Terminal</Text>
-      </Pressable>
-      <MoreButton label={`${title}: actions`} onPress={onMenu} color={C.accent} />
+      <MoreButton label={`${title}: actions`} onPress={onMenu} />
     </View>
   );
 }
@@ -61,6 +46,5 @@ const styles = StyleSheet.create({
   words: { flexShrink: 1 },
   name: { fontSize: T.body, fontWeight: "700" },
   meta: { color: C.faint, fontSize: T.caption },
-  right: { flexDirection: "row", alignItems: "center", gap: 14 },
-  link: { color: C.accent, fontSize: T.body },
+  right: { flexDirection: "row", alignItems: "center", gap: 10 },
 });

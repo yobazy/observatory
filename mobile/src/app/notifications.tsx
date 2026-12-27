@@ -34,6 +34,7 @@ import { toast } from "@/nebula/toast";
 import { isOnline } from "@shared/hub/fleet";
 import { QuietStrip } from "@/components/QuietStrip";
 import { OpenRow, PageNote, RowGroup, RowLine, rowStyles, Segments, SwitchRow, TextSheet } from "@/components/SettingRows";
+import { asClock } from "@/lib/clock";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, T, TAP } from "@/theme";
 
@@ -124,17 +125,17 @@ export default function Notifications() {
       >
         <SwitchRow
           label="Quiet hours"
-          value={quietWords(p)}
+          value={asClock(quietWords(p))}
           on={p.quietOn}
           disabled={!ready}
           onChange={(on) => set("quietHours", on, "Quiet hours", on ? quietWords({ ...p, quietOn: true }) : "Off")}
         />
         <RowLine />
-        <OpenRow label="From" value={p.quietFrom} disabled={!ready || !p.quietOn} onPress={time("quietFrom", "Quiet from", p.quietFrom, QUIET_FROM, "24-hour, like 22:00.")} />
+        <OpenRow label="From" value={asClock(p.quietFrom)} disabled={!ready || !p.quietOn} onPress={time("quietFrom", "Quiet from", p.quietFrom, QUIET_FROM, "24-hour, like 22:00.")} />
         <RowLine />
         <OpenRow
           label="Until"
-          value={p.quietTo}
+          value={asClock(p.quietTo)}
           disabled={!ready || !p.quietOn}
           onPress={time("quietTo", "Quiet until", p.quietTo, QUIET_TO, "24-hour, like 08:00. The next morning when it's earlier than From.")}
         />
@@ -189,14 +190,14 @@ export default function Notifications() {
       >
         <OpenRow
           label="Times"
-          value={p.pushFinished ? `${checkInWords(p.checkIns)} (finished pushes at once)` : checkInWords(p.checkIns)}
+          value={p.pushFinished ? `${asClock(checkInWords(p.checkIns))} (finished pushes at once)` : asClock(checkInWords(p.checkIns))}
           disabled={!ready}
           onPress={time("checkIns", "Check-in times", p.checkIns.join(", "), "12:00, 17:00", "24-hour times, separated by commas. Leave it empty for none.")}
         />
       </RowGroup>
 
       <RowGroup title="Morning brief" note="One push a day, after quiet hours: what finished overnight, what waits on you, and the Matrix's top idea. Opening the app shows it at the top of Chat.">
-        <SwitchRow label="Morning brief" value={briefWords(p)} on={p.briefOn} disabled={!ready} onChange={(on) => set("briefOn", on, "Morning brief", on ? `at ${p.briefAt}` : "off")} />
+        <SwitchRow label="Morning brief" value={asClock(briefWords(p))} on={p.briefOn} disabled={!ready} onChange={(on) => set("briefOn", on, "Morning brief", on ? `at ${p.briefAt}` : "off")} />
         <RowLine />
         <OpenRow
           label="At"

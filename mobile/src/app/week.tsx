@@ -63,7 +63,7 @@ export default function YourWeek() {
       }
     >
       {!week ? (
-        <ReadNotice subject={`your week on ${name}`} error={error} />
+        <ReadNotice subject={`your week on ${name}`} error={error} hint={null} onAgain={() => void readWeekAgain()} />
       ) : (
         <>
           <View style={styles.top}>

@@ -234,6 +234,8 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     <TextView text={text} path={file} comments={comments} commenting={commenting} onPick={pick} bottom={bottom} />
   );
 
+  // Nothing to do at the foot: the file has all of the screen.
+  const foot = pending || commenting || comments.length > 0 || (thread && strip.length > 1);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       {header}
@@ -241,10 +243,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
         <View style={styles.seg}>
           <Segmented<"after" | "before">
             value={side}
-            onChange={(v) => {
-              haptic.tap();
-              setSide(v);
-            }}
+            onChange={setSide}
             options={[
               { id: "before", label: rev ? `Before (${rev.slice(0, 10)})` : "Before (last commit)" },
               { id: "after", label: "After (now)" },
@@ -258,6 +257,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
         </Text>
       ) : null}
       <View style={{ flex: 1 }}>{body}</View>
+      {foot ? (
       <View style={[styles.foot, { paddingBottom: insets.bottom + 8 }]}>
         {pending ? (
           <View style={{ gap: 8 }}>
@@ -266,6 +266,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
             </Text>
             <View style={styles.noteRow}>
               <TextInput
+                selectionColor={C.accent}
                 value={note}
                 onChangeText={setNote}
                 placeholder="What should change?"
@@ -303,7 +304,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
                       {c.note}
                     </Text>
                     <Pressable onPress={() => removeComment(hostId, file, c.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove comment ${i + 1}`}>
-                      <Text style={styles.remove}>✕</Text>
+                      <Text style={styles.remove}>×</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -341,6 +342,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
           />
         ) : null}
       </View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }

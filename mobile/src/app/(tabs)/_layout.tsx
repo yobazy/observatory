@@ -1,7 +1,6 @@
 // The tabs (S75), as Orca's mobile Home has them: Home (S172), Chat (S97), Tasks (S96),
-// Decisions (S83), Projects, Settings (Usage opens from Settings since
-// S83), with our own bar
-// (components/TabBar.tsx). Each tab is kept once drawn; the ones not seen yet
+// Decisions (S83) and Projects, with our own bar (components/TabBar.tsx).
+// Settings is behind the gear on Home. Each tab is kept once drawn; the ones not seen yet
 // are drawn one at a time once the app has settled, so the first visit to one
 // never opens on a blank page. Each draws its own header.
 import { startTransition, useEffect, useState, type ReactElement } from "react";
@@ -25,7 +24,6 @@ const TABS = [
   { name: "tasks", title: "Tasks" },
   { name: "decisions", title: "Decisions" },
   { name: "projects", title: "Projects" },
-  { name: "settings", title: "Settings" },
 ];
 
 /** A tab, asleep while it isn't the one in front (asleep.ts). It's drawn

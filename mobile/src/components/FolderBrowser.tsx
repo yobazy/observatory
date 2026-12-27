@@ -84,6 +84,7 @@ export function FolderBrowser({
     haptic.tap();
     void go(path);
   };
+  const places = quickPlaces(home, projectsFolder);
   const git = checkoutSet(listing);
   const at = listing?.path ?? want;
   const trail = crumbs(at, home.path);
@@ -92,16 +93,16 @@ export function FolderBrowser({
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={styles.places}>
-        {quickPlaces(home, projectsFolder).map((q) => {
+      {places.length > 1 ? <View style={styles.places}>
+        {places.map((q) => {
           const on = at === q.path;
           return (
-            <Pressable key={q.path} onPress={() => tap(q.path)} hitSlop={SLOP} style={[styles.place, on && styles.placeOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
-              <Text style={[styles.placeText, on && { color: C.accentInk }]}>{q.label}</Text>
+            <Pressable key={q.path} onPress={() => tap(q.path)} hitSlop={SLOP} style={({ pressed }) => [styles.place, on && styles.placeOn, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+              <Text style={[styles.placeText, on && { color: C.accent, fontWeight: "600" }]}>{q.label}</Text>
             </Pressable>
           );
         })}
-      </View>
+      </View> : null}
 
       <ScrollView ref={crumbBar} horizontal showsHorizontalScrollIndicator={false} onContentSizeChange={() => crumbBar.current?.scrollToEnd({ animated: false })} contentContainerStyle={styles.crumbs} accessibilityLabel="Folder">
         {trail.map((c, i) => {
@@ -195,8 +196,8 @@ function Row({ label, git, project, first, onPress }: { label: string; git: bool
 
 const styles = StyleSheet.create({
   places: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  place: { borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 12, paddingVertical: 6 },
-  placeOn: { backgroundColor: C.accent },
+  place: { borderRadius: R.pill, borderWidth: 1, borderColor: C.raised, backgroundColor: C.raised, paddingHorizontal: 12, paddingVertical: 6 },
+  placeOn: { borderColor: C.accent },
   placeText: { color: C.text, fontSize: T.small },
   crumbs: { alignItems: "center", gap: 2, paddingRight: 8 },
   crumbSlot: { flexDirection: "row", alignItems: "center", gap: 2 },

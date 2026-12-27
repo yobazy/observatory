@@ -26,7 +26,6 @@ import { ideaHref, type LineParts } from "@/nebula/taskView";
 import { lastReplyOf, recheck, useLastReply } from "@/nebula/decisions";
 import { facetsFor, filtered, NO_FILTER, type Filter } from "@/nebula/decisionView";
 import { rowSwipes } from "@/nebula/rowSwipes";
-import { threadActions } from "@/nebula/threadActions";
 import { threadHref } from "@/nebula/routes";
 import { track } from "@/metrics/track";
 import { Reaching } from "@/components/Reaching";
@@ -37,7 +36,7 @@ import { useBrief } from "@/nebula/brief";
 import { useAssistant } from "@/nebula/assistant";
 import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Sheet } from "@/components/Sheet";
+import { ThreadSheet } from "@/components/ThreadSheet";
 import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { Empty } from "@/components/Empty";
@@ -56,8 +55,10 @@ import { useSteady } from "@/lib/steady";
 import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
-import { C, LH, SECTION, T, TAP } from "@/theme";
+import { C, LH, SECTION, SMALL, T, TAP } from "@/theme";
 
+/** A section's words grow this far, so they stay one line. */
+const HEAD = 1.3;
 /** Resolved, opened, shows this many; Projects has every thread. */
 const RESOLVED_SHOWN = 40;
 
@@ -300,12 +301,7 @@ export default function TasksTab() {
       <OfflineBar said={!tasks.loaded} />
       <ToTop list={list} />
       {shownList}
-      <Sheet
-        open={!!held}
-        title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.item?.lead ?? held.agent, { here: "list", whole: held.item?.members, machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }) : []}
-        onClose={() => setHeld(null)}
-      />
+      <ThreadSheet held={held} onClose={() => setHeld(null)} />
     </View>
   );
 }
@@ -371,8 +367,8 @@ function SectionHead({ section, open, onToggle }: { section: Section; open: bool
   const title = (
     <View style={styles.headWords}>
       <View style={[styles.headDot, { backgroundColor: COLOR[section.key] }]} />
-      <Text style={styles.sectionTitle}>{section.title}</Text>
-      <RollingCount value={section.count} style={[styles.sectionTitle, styles.headCount]} />
+      <Text style={styles.sectionTitle} maxFontSizeMultiplier={HEAD}>{section.title}</Text>
+      <RollingCount grows={HEAD} value={section.count} style={[styles.sectionTitle, styles.headCount]} />
     </View>
   );
   if (section.key === "resolved")
@@ -391,8 +387,8 @@ function SectionHead({ section, open, onToggle }: { section: Section; open: bool
   return (
     <View style={styles.sectionHead} accessibilityRole="header" accessible accessibilityLabel={`${section.title}, ${section.note || section.count}`}>
       {title}
-      {section.key === "ready" ? <Text style={styles.headNote}>{section.note}</Text> : null}
-      {section.key === "next" && !section.count ? <Text style={styles.headNote}>No scored ideas</Text> : null}
+      {section.key === "ready" ? <Text style={styles.headNote} maxFontSizeMultiplier={SMALL}>{section.note}</Text> : null}
+      {section.key === "next" && !section.count ? <Text style={styles.headNote} maxFontSizeMultiplier={SMALL}>No scored ideas</Text> : null}
     </View>
   );
 }

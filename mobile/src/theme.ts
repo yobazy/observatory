@@ -146,6 +146,10 @@ export const T = {
   large: 32,
 };
 
+/** As far as a row's short words (its age, its machine) grow with iOS's text
+ *  size, so they leave its name room. */
+export const SMALL = 1.3;
+
 /** The words over a group of rows, everywhere there is one. */
 export const SECTION = { color: C.muted, fontSize: T.label, fontWeight: "600" } as const;
 

@@ -58,12 +58,12 @@ export function NextNeeding({ current }: { current: string }) {
       }
     >
       <Text style={styles.text}>{count}</Text>
-      <Glyph id="right" color={C.accentInk} size={10} />
+      <Glyph id="right" color={C.muted} size={10} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  btn: { flexDirection: "row", gap: 5, minWidth: 44, height: 30, paddingHorizontal: 11, borderRadius: R.pill, backgroundColor: C.waiting, alignItems: "center", justifyContent: "center" },
-  text: { color: C.accentInk, fontSize: T.small, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  btn: { flexDirection: "row", gap: 5, minWidth: 44, height: 30, paddingHorizontal: 11, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  text: { color: C.text, fontSize: T.small, fontWeight: "700", fontVariant: ["tabular-nums"] },
 });

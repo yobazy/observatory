@@ -86,6 +86,7 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
       <View style={styles.box}>
         <Glyph id="search" color={C.faint} size={16} bg={C.raised} />
         <TextInput
+          selectionColor={C.accent}
           ref={input}
           value={query}
           onChangeText={setQuery}

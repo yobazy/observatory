@@ -1,4 +1,4 @@
-// Settings (S75), the fourth tab: Machines (the paired machines as Orca's
+// Settings (S75), opened by the gear on Home: Machines (the paired machines as Orca's
 // host list, each with whether it's reached; ⋯ opens a terminal on it (S71:
 // in its first project's main checkout, since nebula keeps every terminal in
 // a checkout), renames it, changes its address (the same machine at another
@@ -15,10 +15,8 @@
 // Settings draws them, each with a small coloured tile (icons/), what
 // they're set to on the right, and no sentence under each: a machine's
 // address is in its sheet, what a switch does behind its (i).
-import { memo, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { TabHeader } from "@/components/TabHeader";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { formatAddress, parseAddress } from "@/api/address";
@@ -35,7 +33,6 @@ import { UsageRow } from "@/components/UsageLine";
 import { SessionsSetting } from "@/components/Health";
 import { AssistantSetting } from "@/components/AssistantSetting";
 import { ThemeSetting } from "@/components/ThemeSetting";
-import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { IconLine, IconRow, Toggle } from "@/components/SettingRows";
 import { TINT } from "@/components/icons";
@@ -52,9 +49,9 @@ import { Glyph } from "@/components/icons";
 import { Button } from "@/components/Button";
 import { EDGE } from "@/lib/edge";
 
-/** The router hands a tab new props whenever which one is in front moves:
- *  nothing here goes by them, so none of the page is drawn again for it. */
-export default function SettingsTab() {
+/** The router hands a screen new props as others come and go: nothing here
+ *  goes by them, so none of the page is drawn again for it. */
+export default function Settings() {
   return <Hosts />;
 }
 
@@ -71,7 +68,6 @@ const Hosts = memo(function Hosts() {
   const shell = useApp((s) => (menu && s.live[menu.id] ? machineShellProject(s.live[menu.id].world) : null));
   const insets = useSafeAreaInsets();
   useRefusals();
-  const page = useRef<ComponentRef<typeof ScrollView>>(null);
 
   /** Terminal, said where it opens. */
   const terminal = (h: Host): SheetAction => {
@@ -86,17 +82,13 @@ const Hosts = memo(function Hosts() {
   };
 
   return (
-    <ScrollView ref={page} style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
-      <ToTop list={page} />
-      <View style={styles.head}>
-        <TabHeader title="Settings" />
-      </View>
+    <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 32 }]}>
       <Section title="Machines">
         {hosts.map((h, i) => {
           const l = live[h.id];
           const st = l?.socket;
           const up = st === "up" && l?.link === "connected";
-          const state = st === "revoked" ? "Pair again" : st !== "up" ? (st === "connecting" ? "Connecting" : "Can't reach") : up ? "Online" : "nebula isn't answering";
+          const state = st === "revoked" ? "Pair again" : st !== "up" ? (st === "connecting" ? "Connecting" : "Can't reach") : up ? "Online" : "Agents aren't answering";
           const dot = up ? C.done : st === "connecting" || st === "up" ? C.amber : C.error;
           const older = olderServer(h.id, l?.hello) ? olderWords(h.name) : null;
           return (
@@ -292,11 +284,12 @@ function EditHost({ host, onClose }: { host: Host; onClose(): void }) {
   return (
     <Sheet open title="Edit machine" onClose={onClose}>
       <View style={styles.group}>
-        <TextInput value={name} onChangeText={setName} style={styles.input} placeholder="Name" placeholderTextColor={C.faint} accessibilityLabel="Name" />
+        <TextInput selectionColor={C.accent} value={name} onChangeText={setName} style={styles.input} placeholder="Name" placeholderTextColor={C.faint} accessibilityLabel="Name" />
         {!host.sameOrigin && (
           <>
             <View style={styles.line} />
             <TextInput
+              selectionColor={C.accent}
               value={address}
               onChangeText={setAddress}
               style={styles.input}
@@ -320,8 +313,6 @@ const styles = StyleSheet.create({
   section: { ...SECTION, paddingHorizontal: 4, marginTop: 14, marginBottom: -6 },
   pill: { backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 6 },
   pillText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
-  // The title sits where the other tabs have it.
-  head: { marginBottom: -8 },
   wrap: { paddingHorizontal: 16, gap: 14 },
   group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   state: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },

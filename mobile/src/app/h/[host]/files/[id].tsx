@@ -76,6 +76,7 @@ export default function FilesScreen() {
       <OfflineBar hosts={[hostId]} />
       <View style={styles.searchWrap}>
         <TextInput
+          selectionColor={C.accent}
           value={query}
           onChangeText={setQuery}
           placeholder="Find a file"

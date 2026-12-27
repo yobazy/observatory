@@ -42,10 +42,12 @@ import { Press } from "@/components/Motion";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
 import { Segmented } from "@/components/Segmented";
+import { SettingsButton } from "@/components/SettingsButton";
 import { ProjectMark } from "@/components/ProjectMark";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { TabHeader } from "@/components/TabHeader";
 import { HomeBelow, marks } from "@/components/HomeBelow";
+import { HomeNotes } from "@/components/HomeTop";
 import { WeekLine } from "@/components/WeekLine";
 import { withHeard } from "@/lib/dictation";
 import { ToTop } from "@/lib/toTop";
@@ -249,7 +251,15 @@ export default function Home() {
       <OfflineBar said={!anyLoaded} />
       <ToTop list={page} />
       <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <TabHeader title="Home" right={<GoToButton from="home" />} />
+        <TabHeader
+          title="Home"
+          right={
+            <View style={styles.tools}>
+              <GoToButton from="home" />
+              <SettingsButton />
+            </View>
+          }
+        />
         <Segmented
           value={chatting ? "chat" : "task"}
           options={[
@@ -266,6 +276,7 @@ export default function Home() {
         />
         <View style={styles.box}>
           <TextInput
+            selectionColor={C.accent}
             value={text}
             onChangeText={type}
             placeholder={chatting ? "What's on your mind?" : "What needs doing?"}
@@ -390,6 +401,8 @@ export default function Home() {
           <Chats machines={machines} />
         ) : (
           <>
+            {/* While you type, only what it's about. */}
+            {text ? null : <HomeNotes />}
             <WeekLine on={focused} />
             <HomeBelow hosts={hosts.length} groups={groups} />
           </>
@@ -473,6 +486,7 @@ function SentRow({ o }: { o: Out<HomeHow> }) {
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 16, gap: 12 },
+  tools: { flexDirection: "row", alignItems: "center", gap: 10 },
   box: { backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   input: { color: C.text, fontSize: T.title, lineHeight: 24, padding: 14, paddingBottom: 6, minHeight: 104, maxHeight: 260, textAlignVertical: "top" },
   foot: { flexDirection: "row", alignItems: "center", padding: 8 },

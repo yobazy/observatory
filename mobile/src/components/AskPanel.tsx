@@ -32,6 +32,7 @@ import { terminalHref } from "@/nebula/routes";
 import { announce, toast } from "@/nebula/toast";
 import { askId, gateOf } from "@/nebula/answerGate";
 import { haptic } from "@/lib/haptics";
+import { layoutNext } from "@/lib/motion";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
 import { KeyRow, TypeIn } from "./TypeIn";
@@ -166,9 +167,7 @@ export function AskPanel({
             </Text>
           ) : null}
           {shownDetail(ask.q.detail ?? [], compact) ? (
-            <Text style={styles.detail} numberOfLines={compact ? 5 : 8}>
-              {shownDetail(ask.q.detail ?? [], compact)}
-            </Text>
+            <Detail text={shownDetail(ask.q.detail ?? [], compact)} lines={compact ? 5 : 8} />
           ) : null}
           {ask.q.prompt ? <Text style={[styles.prompt, compact && styles.promptSmall]}>{ask.q.prompt}</Text> : null}
           <View style={styles.choices}>
@@ -189,8 +188,8 @@ export function AskPanel({
               >
                 {c.checked === undefined ? <Text style={styles.key}>{c.keys ? "" : c.key}</Text> : <Tick on={ticked[c.label] ?? c.checked} />}
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>{c.label}</Text>
-                  {going === c.label ? <Text style={styles.note}>Sending…</Text> : done === c.label ? <Text style={[styles.note, styles.sent]}>✓ Sent</Text> : c.note ? <Text style={styles.note}>{c.note}</Text> : null}
+                  <Text style={styles.label}>{c.label.replace(/\s*\((?:esc|shift\+tab|ctrl\+\w)\)\s*$/i, "")}</Text>
+                  {going === c.label ? <Text style={styles.note}>Sending…</Text> : done === c.label ? <Text style={[styles.note, styles.sent]}>✓ Sent</Text> : c.note ? <Text style={styles.note}>{c.note.replace(/\s*\((?:esc|shift\+tab|ctrl\+\w)\)/gi, "")}</Text> : null}
                 </View>
               </Pressable>
             ))}
@@ -261,6 +260,35 @@ export function AskPanel({
   );
 }
 
+/** What a prompt is about, such as the command it would run: its first lines,
+ *  and all of it on a tap, so nothing is approved unread. */
+function Detail({ text, lines }: { text: string; lines: number }) {
+  const [all, setAll] = useState(false);
+  const [cut, setCut] = useState(false);
+  return (
+    <Pressable
+      disabled={!cut && !all}
+      onPress={() => {
+        haptic.tap();
+        layoutNext();
+        setAll((a) => !a);
+      }}
+      accessibilityRole={cut || all ? "button" : "text"}
+      accessibilityState={cut || all ? { expanded: all } : undefined}
+      style={({ pressed }) => [styles.detail, pressed && { opacity: 0.8 }]}
+    >
+      {/* Drawn whole and unseen, to tell whether the lines shown are all of it. */}
+      <Text style={[styles.detailText, styles.measure]} onTextLayout={(e) => setCut(e.nativeEvent.lines.length > lines)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {text}
+      </Text>
+      <Text style={styles.detailText} numberOfLines={all ? undefined : lines}>
+        {text}
+      </Text>
+      {cut || all ? <Text style={styles.more}>{all ? "Show less" : "Show all of it"}</Text> : null}
+    </Pressable>
+  );
+}
+
 /** A box a list's row is ticked in. */
 function Tick({ on }: { on: boolean }) {
   return <View style={[styles.tick, on && styles.tickOn]}>{on ? <Glyph id="check" color={C.accentInk} size={13} /> : null}</View>;
@@ -274,7 +302,10 @@ const styles = StyleSheet.create({
   leaving: { color: C.amber, fontSize: T.label, fontWeight: "600" },
   steps: { color: C.muted, fontSize: T.note },
   stepAt: { color: C.text, fontWeight: "600" },
-  detail: { fontFamily: MONO, fontSize: T.note, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
+  detail: { backgroundColor: C.term, borderRadius: R.row, padding: 10, gap: 8, overflow: "hidden" },
+  detailText: { fontFamily: MONO, fontSize: T.note, lineHeight: LH.note, color: C.text },
+  measure: { position: "absolute", top: 0, left: 10, right: 10, opacity: 0 },
+  more: { color: C.accent, fontSize: T.small, fontWeight: "600" },
   prompt: { color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
   choices: { gap: 8 },
   choice: {
