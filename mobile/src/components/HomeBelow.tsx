@@ -72,7 +72,7 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
   const all = asks.every((t) => t.why === "decide") ? "/decisions" : "/tasks";
   const needs = asks.slice(0, NEEDS);
   const recent = [...tasks.all]
-    .filter((t) => !needs.includes(t))
+    .filter((t) => !needs.includes(t) && !t.agent.archived)
     .sort((a, b) => b.since - a.since)
     .slice(0, RECENT);
   const list = (title: string, rows: Task[], count?: number) =>
