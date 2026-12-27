@@ -16,7 +16,7 @@ import { ParkNotice } from "./Park";
 import { InboxFeed } from "./InboxFeed";
 import { ChatsList } from "./ChatsList";
 import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shiftFolder } from "../nebula/organize";
-import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
+import { allTags, matches, type ProjectFolder } from "../nebula/folders";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { LastThreads } from "./LastThreads";
 import { FoundRest, FoundUnder, openFound, useSidebarSearch } from "./SidebarFound";
@@ -33,6 +33,7 @@ import { reorderKey, useReorder } from "./useReorder";
 import { LinkDot, TopLeadRow } from "./SidebarLead";
 import { Fold } from "./Fold";
 import { ListMotion } from "./ListMotion";
+import { ListPlace, useListQuery } from "./ListPlace";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { ShowAllThreads } from "./ThreadsPage";
@@ -65,7 +66,7 @@ export function Sidebar({
   const river = side.layout === "river";
   const phone = useIsPhone();
   const { page } = side, inbox = page === "inbox";
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useListQuery();
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
   const [chip, setChip] = useListChip();
   useShowInList(() => (setQuery(""), setNeedsOnly(false), setChip(null)));
@@ -92,18 +93,6 @@ export function Sidebar({
     [projects, state.prefs, state.agents, state.worktrees],
   );
   const tags = useMemo(() => allTags(state.prefs, projects.map((p) => p.repo_path), threadTags), [projects, state.prefs, threadTags]);
-  // A "#tag" filter is a tag looked for across projects: a project opened
-  // meanwhile turns its chip on, and ⌘K can set it.
-  const queryTag = query.trim().startsWith("#") ? cleanTag(query) || null : null;
-  useEffect(() => {
-    if (getState().tagFilter !== queryTag) setState({ tagFilter: queryTag });
-  }, [queryTag]);
-  useEffect(() => {
-    if (state.tagFilter && state.tagFilter !== queryTag) setQuery(`#${state.tagFilter}`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.tagFilter]);
-  // Hiding the sidebar drops its filter, so no chip comes on out of sight.
-  useEffect(() => () => setState({ tagFilter: null }), []);
   const shown = useMemo(() => {
     // The filter looks through every project; a chip and Needs you wait for it to clear.
     // Hidden ones too, last.
@@ -306,6 +295,7 @@ export function Sidebar({
 
       <PreviewArea className="sidebar-scroll">
         <ListMotion attr="agent" scope={page} />
+        <ListPlace page={page} />
         <ParkNotice />
         {page !== "threads" ? (
           inbox ? <InboxFeed onMenu={rowMenu.openFor} /> : <ChatsList onMenu={rowMenu.openFor} />
