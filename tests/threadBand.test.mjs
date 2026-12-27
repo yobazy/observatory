@@ -31,7 +31,8 @@ setState({
 takeAll("linux", [{ agent: "a", context: { used: 60000, window: 200000, model: null, at: 1, estimated: false }, compactions: [] }]);
 window.app = {
   getState,
-  as: (kind) => setState((s) => ({
+  as: (kind, status) => setState((s) => ({
+    agents: { ...s.agents, a: { ...s.agents.a, status } },
     prefs: { ...s.prefs, careLevels: kind === "plain" ? {} : { a: "careful" }, permissionsDefault: kind === "plain" ? "ask" : "free" },
     projects: { p: { ...s.projects.p, name: kind === "long" ? "client-branding-strategy" : "observatory" } },
   })),
@@ -48,12 +49,16 @@ function Page() {
 createRoot(document.getElementById("root")).render(h(location.hash === "#phone" ? Phone : Page));
 `;
 
-test('nothing in the band is cut in half, and the name and stage stay', { timeout: 120_000 }, async (t) => {
+test('nothing in the band is cut in half, and the name and stage stay', { timeout: 180_000 }, async (t) => {
   const { page, ready } = await openPage(t, PAGE);
   await ready(page.locator('.stage-chip'));
   const wrong = [];
-  for (const kind of ['plain', 'chips', 'long']) {
-    await page.evaluate((k) => window.app.as(k), kind);
+  // Text runs wider on some machines than others, so by more than any differ.
+  for (const [kind, status, spacing] of [['plain', 'finished', 0], ['plain', 'running', 0], ['plain', 'running', 1], ['chips', 'finished', 1], ['chips', 'running', 0], ['long', 'needs_feedback', 1]]) {
+    await page.evaluate(([k, s, px]) => {
+      window.app.as(k, s);
+      document.querySelector('.app').style.letterSpacing = `${px}px`;
+    }, [kind, status, spacing]);
     for (const read of [true, false]) {
       await page.evaluate((r) => window.app.setRead(r), read);
       // The Read view says the context and permissions under its reply box.
@@ -70,7 +75,7 @@ test('nothing in the band is cut in half, and the name and stage stay', { timeou
           const cut = items.filter((e) => box(e).right > Math.min(meta.right, title.right) + 0.5 || box(e).bottom > meta.bottom + 0.5 || box(e).top < meta.top - 0.5);
           return { cut: cut.map((e) => e.className), name: box(document.querySelector('.pane-name')).width, stage: seen(document.querySelector('.stage-chip')) };
         });
-        if (got.cut.length || got.name < 90 || !got.stage) wrong.push({ kind, read, width, ...got });
+        if (got.cut.length || got.name < 90 || !got.stage) wrong.push({ kind, status, spacing, read, width, ...got });
       }
     }
   }
@@ -81,6 +86,8 @@ test('its stage opens every stage and its other threads, and "…" has its files
   const { page, ready } = await openPage(t, PAGE);
   const chip = page.locator('.stage-chip');
   await ready(chip);
+  // Wide enough for the stage's words in any font.
+  await page.setViewportSize({ width: 1800, height: 700 });
   assert.match(await chip.innerText(), /Merged\s*#673/);
   await chip.click();
   const pop = page.locator('.stage-pop:not([inert])');
