@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
 /** A pane's name: double-click to rename it in place. */
 export function RenameableTitle({
@@ -15,7 +15,7 @@ export function RenameableTitle({
   const [draft, setDraft] = useState(name);
   if (!editing) {
     return (
-      <h2 className="pane-name" onDoubleClick={() => (setDraft(name), setEditing(true))} title={`${about ? `${name}\n${about}\n\n` : ""}Double-click to rename`}>
+      <h2 className="pane-name" style={{ "--name-ch": `${name.length}ch` } as CSSProperties} onDoubleClick={() => (setDraft(name), setEditing(true))} title={`${about ? `${name}\n${about}\n\n` : ""}Double-click to rename`}>
         {name}
       </h2>
     );

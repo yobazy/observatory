@@ -29,7 +29,8 @@ export function BandPopover({
     const el = pop.current;
     if (!el || !anchor) return;
     const a = anchor.getBoundingClientRect();
-    const w = el.getBoundingClientRect().width;
+    // Its laid-out width: it opens scaled down, which its rect would have.
+    const w = el.offsetWidth;
     const left = align === "left" ? a.left : a.right - w;
     setAt({ left: Math.max(8, Math.min(left, window.innerWidth - w - 8)), top: a.bottom + 6 });
     el.focus();
