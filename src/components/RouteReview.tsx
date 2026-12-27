@@ -1,3 +1,6 @@
+import { BalancePlan } from "./BalancePlan";
+import { DispatchMachine } from "./DispatchMachine";
+import { DispatchSchedule } from "./DispatchSchedule";
 import { treeName } from "../nebula/copies";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { byName } from "../nebula/byName";
@@ -5,7 +8,7 @@ import { runRouter } from "../nebula/client";
 import { useCards } from "../nebula/cards";
 import { dispatchPlan } from "../nebula/batch";
 import { kickBatches } from "../nebula/batchRunner";
-import type { DispatchItem } from "../nebula/dispatch";
+import { appendItems, type DispatchItem } from "../nebula/dispatch";
 import {
   MODES,
   TARGETS,
@@ -99,7 +102,16 @@ function useRouteContext(items: DispatchItem[]): RouteContext {
 /** The router's plan for the list, every task editable, before anything
  *  runs. Dispatch turns the confirmed plan into a batch (batch.ts), which
  *  batchRunner.ts launches within the caps. */
-export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[]; onBack: () => void; onClose: () => void }) {
+export function RouteReview({ items, onBack, onClose, onChatDispatch, explain }: {
+  items: DispatchItem[];
+  onBack: () => void;
+  onClose: () => void;
+  /** Chat items are drafts until dispatch. Return the batch to the chat instead of leaving for the board. */
+  onChatDispatch?: (batchId: string) => void;
+  explain?: boolean;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const state = useAppState();
   const allCards = useCards();
   const ctx = useRouteContext(items);
@@ -154,29 +166,45 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
   const home = ctx.cards.find((c) => c.isHome);
   const itemText = new Map(items.map((i) => [i.id, i.text]));
   const update = (id: string, change: (t: PlanTask) => PlanTask) =>
-    setTasks((ts) => ts.map((t) => (t.id === id ? change(t) : t)));
+    setTasks((ts) => ts.map((t) => {
+      if (t.id !== id) return t;
+      const next = change(t);
+      if (next.policy && (next.projectId !== t.projectId || next.target !== t.target || next.mode === "existing_chat"))
+        return { ...next, policy: { ...next.policy, provider: undefined } };
+      return next;
+    }));
 
   function dispatch() {
-    if (!check.canDispatch) return;
+    if (!check.canDispatch || missing) return;
+    if (onChatDispatch) {
+      const used = new Set(tasks.flatMap(task => task.sourceItemIds));
+      appendItems(items.filter(item => used.has(item.id)));
+    }
     const batch = dispatchPlan(handOffPlan({ tasks }), items, allCards);
     // Started only now: closing this any sooner leaves the ideas as they were.
     const ideas = batch.tasks.flatMap((t) => t.ideaIds ?? []);
     if (ideas.length) void markStarted(ideas, "dispatch");
     const listed = batch.tasks.filter((t) => t.state === "listed").length;
     const n = batch.tasks.length - listed;
-    flash(
+    if (!onChatDispatch) flash(
       `Dispatching ${n} ${n === 1 ? "task" : "tasks"}${listed ? `; ${listed} stay${listed === 1 ? "s" : ""} on your list` : ""}`,
     );
     kickBatches();
-    setState({ view: "dispatch" });
+    if (onChatDispatch) onChatDispatch(batch.id);
+    else setState({ view: "dispatch" });
     onClose();
   }
 
-  const blocked = check.issues.length;
+  const missing = tasks.some((t) => t.policy?.after && !tasks.some((prev) => prev.id === t.policy?.after));
+  const blocked = check.issues.length + Number(missing);
 
   return (
     <div className="dialog dispatch route-review" role="dialog" aria-modal="true" aria-labelledby="route-title">
-      <h2 id="route-title">Route {items.length === 1 ? "1 item" : `${items.length} items`}</h2>
+      <h2 ref={heading} tabIndex={-1} id="route-title">Route {items.length === 1 ? "1 item" : `${items.length} items`}</h2>
+      {explain && routing.kind === "ready" && (
+        <p className="dialog-note">Check the destinations below. Balance suggests machines and plans. Use Schedule to change timing or reserve capacity. Dispatch adds only these items to your list.</p>
+      )}
+      {routing.kind === "ready" && <BalancePlan tasks={tasks} change={setTasks} />}
 
       {routing.kind === "routing" ? (
         <p className="route-status" role="status">
@@ -189,7 +217,7 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
         </div>
       ) : (
         <ol className="route-tasks" aria-label="Tasks">
-          {tasks.map((t) => {
+          {tasks.map((t, index) => {
             const own = issuesFor(t.id);
             const worktrees = ctx.worktrees.filter((w) => w.projectId === t.projectId);
             const chats = ctx.sessions.filter((s) => s.projectId === t.projectId);
@@ -234,6 +262,8 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
                       aria-label="Project"
                     >
                       <option value="">Pick a project…</option>
+                      {t.projectId && !projects.some((p) => p.id === t.projectId) && state.projects[t.projectId] &&
+                        <option value={t.projectId}>{state.projects[t.projectId].name} · {state.machineOf[t.projectId]}</option>}
                       {byName(projects).map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
@@ -314,6 +344,9 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
                   </p>
                 )}
 
+                {t.target === "project" && t.projectId && t.mode !== "existing_chat" &&
+                  <DispatchMachine task={t} move={(id) => update(t.id, (x) => retarget(x, "project", id, ctx))} />}
+                <DispatchSchedule task={t} earlier={tasks.slice(0, index)} change={(policy) => update(t.id, (x) => ({ ...x, policy }))} />
                 <div className="route-row route-meta">
                   <label className="route-check">
                     <input
@@ -387,6 +420,7 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
         </p>
       )}
 
+      {missing && <p className="dialog-error">A prerequisite was removed. Choose another one or reset its dependent task’s schedule.</p>}
       <footer className="dialog-foot">
         <span className="hint">
           {routing.kind !== "ready"
@@ -414,7 +448,7 @@ export function RouteReview({ items, onBack, onClose }: { items: DispatchItem[];
             <button
               type="button"
               className="btn btn-primary"
-              disabled={routing.kind !== "ready" || !check.canDispatch}
+              disabled={routing.kind !== "ready" || !check.canDispatch || missing}
               onClick={dispatch}
             >
               Dispatch

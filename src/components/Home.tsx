@@ -4,6 +4,7 @@
 // after a few seconds with Undo (homeOut.ts); ⌘↵ starts it now and opens it.
 // It greets each launch of the app; picking a thread anywhere leaves it. Its
 // switch makes the box a chat instead, in no project (HomeChat.tsx).
+import { ChatTools, chatHint } from "./ChatTools";
 import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -320,7 +321,7 @@ export function Home<C>({
               rows={3}
               value={text}
               readOnly={busy}
-              placeholder={chatting ? "Think out loud" : "A task, a question, or a list"}
+              placeholder={chatting ? chatHint("Think out loud") : "A task, a question, or a list"}
               aria-labelledby="home-ask"
               aria-describedby="home-line"
               data-drop-task
@@ -329,6 +330,7 @@ export function Home<C>({
             />
             <div className="home-foot">
               <AttachMenu agent={null} />
+              {chatting && <ChatTools text={text} box={box} disabled={busy} />}
               <div className="home-line" id="home-line" role="status">
                 {chatting ? (
                   <span className="task-run home-run">{agentParts}</span>
