@@ -58,3 +58,13 @@ export function withoutPicks(card: Card): string {
     .join("\n")
     .trim();
 }
+
+/** A card's note as what leads into its questions ("The same three as
+ *  before:") and what follows them. Only a first line that ends in a colon
+ *  with nothing of its own under it (a list, a command, a quote) leads in. */
+export function noteAround(card: Card): { before: string; after: string } {
+  const [first, ...rest] = card.asksNote.split("\n");
+  const after = rest.join("\n").trim();
+  const leads = card.asks.length > 0 && /:(?:\*\*|__)?\s*$/.test(first) && (!after || (!rest[0].trim() && !/^(?:[-*•>|]|\d+[.)]|```|~~~)/.test(after)));
+  return leads ? { before: first.trim(), after } : { before: "", after: card.asksNote };
+}

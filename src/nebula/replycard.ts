@@ -364,12 +364,18 @@ function parseCard(text: string): Card {
     }
     const item = ITEM.exec(line);
     const opt = open && readOptionLine(line);
+    // The options can sit together on the line under the question, "   A x
+    // (recommended) · B y", also with only the first in bold: "   **A** x · B y".
+    const joined = open && !open.options.length && (opt || /^\s{2,}\S/.test(line)) ? readAsk(open.n, `${open.text}  ${line.trim().replace(/^[-*]\s+/, "")}`) : null;
     if (item) {
       // Bold that opened before the number closes after the question; drop it.
       const text = item[1] ? item[3].replace(item[1], "") : item[3];
       asks.push((open = readAsk(Number(item[2]), text)));
       optLine = "";
       if (leadIn) listed.set(open, { at: note.length, lines: [line] });
+    } else if (open && joined?.options.length) {
+      Object.assign(open, joined);
+      listed.get(open)?.lines.push(line);
     } else if (open && opt && opt.letter === String.fromCharCode(65 + open.options.length)) {
       open.options.push(opt);
       lined.set(open, [...(lined.get(open) ?? []), line]);
@@ -379,11 +385,7 @@ function parseCard(text: string): Card {
       lined.get(open)!.push(line);
       listed.get(open)?.lines.push(line);
     } else if (open && /^\s{2,}\S/.test(line)) {
-      // The options can sit together on the indented line under the
-      // question: "   A x (recommended) · B y · C z".
-      const joined = open.options.length ? null : readAsk(open.n, `${open.text}  ${line.trim()}`);
-      if (joined?.options.length) Object.assign(open, joined);
-      else open.text += ` ${line.trim()}`;
+      open.text += ` ${line.trim()}`;
       listed.get(open)?.lines.push(line);
     } else {
       if (line.trim()) {
@@ -558,8 +560,6 @@ export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, word
   if (!known && all.some(offered) && all.every((x) => offered(x) || !card!.asks.some((a) => a.n === Number(x[0]))) && onlyAnswers(text)) return { picks: Object.fromEntries(all.filter(offered)), rest: all.filter((x) => !offered(x)).map(([n, l]) => `${n} ${l}`).join(", ") };
   return Object.keys(got.picks).length && known ? withMore(card!.asks, got) : { picks: {}, rest: text };
 }
-
-
 
 /** What "Catch me up" sends: a fresh card restating every decision still
  *  open in the thread, so the earlier ones it replaces can be put away. */

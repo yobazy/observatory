@@ -21,14 +21,7 @@ const HOLD_MS = 1500;
 
 /** The rows a place is kept by: each entry's own element in the column. */
 const rowsOf = (el: HTMLElement) => el.querySelectorAll<HTMLElement>(".rd-col > [data-n]");
-/** How far down the page an element is laid out: not its box on screen, which
- *  is still on its way while an opening reply glides in. */
-const laidOut = (el: HTMLElement) => {
-  let top = 0;
-  for (let at: Element | null = el; at instanceof HTMLElement; at = at.offsetParent) top += at.offsetTop;
-  return top;
-};
-const contentTop = (el: HTMLElement, row: HTMLElement) => laidOut(row) - laidOut(el);
+const contentTop = (el: HTMLElement, row: HTMLElement) => row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
 
 /** The first row reaching below the view's top, and how far into it. The
  *  rows go down the page in order, so it halves its way there: a long
@@ -135,9 +128,7 @@ export function useReaderScroll(o: {
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
 
-  /** Back to `at`, by its row, or the first row after it. A reply still being
-   *  drawn can be too short to reach it yet: that isn't the end, so nothing
-   *  follows it, and the hold tries again as the reply grows. */
+  /** Back to `at`, by its row, or the first row after it. */
   const restore = (at: ReadingAt): boolean => {
     const el = scroller.current;
     if (!el) return false;
@@ -145,29 +136,12 @@ export function useReaderScroll(o: {
     const row = rows.find((r) => Number(r.dataset.n) === at.n) ?? rows.find((r) => Number(r.dataset.n) > at.n);
     if (!row) return false;
     stick.current = false;
-    const top = contentTop(el, row) + (Number(row.dataset.n) === at.n ? at.offset : 0);
-    setTop(top);
+    setTop(contentTop(el, row) + (Number(row.dataset.n) === at.n ? at.offset : 0));
     const g = geometryOf(el);
-    const short = top - (g.scrollHeight - g.clientHeight) > REARM_PX;
-    stick.current = !short && nearEnd(g, REARM_PX);
+    stick.current = nearEnd(g, REARM_PX);
     prevFromEnd.current = fromEnd(g);
     return true;
   };
-
-  // The hold is over. A reply that stayed too short for its place (it was cut
-  // or folded since) leaves you at the end, so following takes up again.
-  const holding = useRef(0);
-  const letGo = () => {
-    const el = scroller.current;
-    if (!el) return;
-    el.style.overflowAnchor = "";
-    if (!hold.current) return;
-    hold.current = null;
-    if (!nearEnd(geometryOf(el), REARM_PX)) return;
-    follow();
-    seenAll();
-  };
-  useEffect(() => () => window.clearTimeout(holding.current), []);
 
   // Opening, and entries coming in.
   useLayoutEffect(() => {
@@ -186,13 +160,7 @@ export function useReaderScroll(o: {
         setTop(at);
         prevFromEnd.current = fromEnd(geometryOf(el));
       } else if (!since && o.place && restore(o.place)) {
-        if (!stick.current) {
-          hold.current = { at: o.place, until: performance.now() + HOLD_MS };
-          // The browser keeping its own place as rows grow (Chromium, Linux's
-          // WebKit) would read as your scroll and end the hold.
-          el.style.overflowAnchor = "none";
-          holding.current = window.setTimeout(letGo, HOLD_MS);
-        }
+        if (!stick.current) hold.current = { at: o.place, until: performance.now() + HOLD_MS };
       } else pin();
       place.current = stick.current ? null : placeOf(el);
       prev.current = geometryOf(el);
