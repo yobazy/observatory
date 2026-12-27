@@ -85,6 +85,15 @@ section): rows move on the ui spring, and nothing under Reduce Motion. Tabs cros
 once per event as it happens: a pick is selection, a swipe's detent is light, a thread starting to
 wait on you is a warning, a turn finishing is a success (`useStatusHaptics`, one for a batch).
 
+- What's dragged is caught where it is on screen (`useAt`), on its way or not, and what's behind it
+  (a sheet's dim) follows its place, not a timer. Letting go does what the last buzz said, and a
+  finger wavering at the line doesn't buzz again (`swipeSide`).
+- The agents' news never moves a list under your finger: it waits for the list to stop, then springs
+  in at the top and, further down, changes around the row you're looking at (`lib/steady.ts`,
+  `lib/readBack.tsx` for a chat). What you did yourself is never held.
+- What a screen has read is drawn once it has slid in (`lib/settled.ts`).
+- What sits on the keyboard moves on the keyboard's own curve (`useKeyboardHeight(true)`).
+
 ## Known exceptions
 
 Still animating layout, each kept short on `--t-layout`: a fold's `grid-template-rows`, the height

@@ -23,7 +23,8 @@ import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/ne
 import { Reaching } from "@/components/Reaching";
 import { Empty } from "./Empty";
 import { TabHeader } from "./TabHeader";
-import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { layoutNext } from "@/lib/motion";
+import { useSteady } from "@/lib/steady";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { groupThreads, type HostThread } from "@shared/nebula/projectThreads";
@@ -96,6 +97,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   }, []);
   const fold = (next: Set<string>) => {
     layoutNext();
+    yours();
     setFolded(next);
     void AsyncStorage.setItem(FOLDED, JSON.stringify([...next])).catch(() => {});
   };
@@ -113,7 +115,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   // A project that says what it said is the one it was, and all of them the
   // same list: then nothing below is drawn.
   const kept = useRef<readonly Section[]>([]);
-  const sections = useMemo(() => {
+  const made = useMemo(() => {
     const q = query.trim();
     const hide = leadKeys(leads);
     const made = groups
@@ -142,8 +144,9 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   // A project just added, or opened from elsewhere: scroll to it once it's
   // in the list (once its machine's projects have come), mark it a while.
   // A project joining or leaving the list: the rows close up or make room.
-  // Not for each keystroke of a search, nor while the tab is out of sight.
-  useLayoutOnChange(sections.map((x) => `${x.key}:${x.data?.length ?? 0}`).join(" "), !query.trim() && shown);
+  // Not for each keystroke of a search, nor while the tab is out of sight, nor
+  // under your finger (steady.ts).
+  const { rows: sections, yours, list: steady } = useSteady(made, made.map((x) => `${x.key}:${x.data.map((r) => r.key).join(",")}`).join(" "), !query.trim() && shown);
   const focusAt = focus ? sections.findIndex((x) => x.first && x.group.locations.some((l) => l.hostId === focus.hostId && l.projectId === focus.projectId)) : -1;
   const focusKey = focusAt >= 0 ? sections[focusAt].group.key : null;
   const toFocus = useCallback(() => {
@@ -233,6 +236,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   const onMore = useCallback((key: string) => {
     haptic.tap();
     layoutNext();
+    yours();
     setShowAll((s) => new Set(s).add(key));
   }, []);
 
@@ -248,6 +252,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     () => (
       <SectionList
         ref={list}
+        {...steady}
         // The dev web build's list never renders past its first batch: all at once there.
         initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
         // Not laid out yet: jump near it by the rows' average height, then again.
@@ -311,7 +316,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sections, now, query, pulling, onRefresh, title, head, bottom, groups.length > 0, anyLoaded, awayNames, focusKey, focusNote, toFocus],
+    [sections, steady.maintainVisibleContentPosition, now, query, pulling, onRefresh, title, head, bottom, groups.length > 0, anyLoaded, awayNames, focusKey, focusNote, toFocus],
   );
 
   return (

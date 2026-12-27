@@ -6,7 +6,7 @@
 // another), Notifications (each machine's on or off, and a test buzz; S98:
 // quiet hours, check-ins and the morning brief, on their own page), Usage
 // (S83: the plan limits' line, opening the meters that were a tab), Threads
-// and projects (S95: Every thread and each project's page), Assistant (S97:
+// and projects (S95: Thread defaults and each project's page), Assistant (S97:
 // the machine it lives on, or off), and App
 // (its version, what it's running, Check for updates, and the workflow
 // metrics, S79; Celebrations, S82; Report a bug, BugReport.tsx), and Appearance (the desktop's themes). A machine on an older Observatory says
@@ -175,7 +175,7 @@ const Hosts = memo(function Hosts() {
 
       {/* S95: what every thread gets on each machine, and each project's own. */}
       <Section title="Threads and projects">
-        <IconRow icon="list" tint={TINT.purple} label="Every thread" onPress={() => router.push("/every")} />
+        <IconRow icon="list" tint={TINT.purple} label="Thread defaults" onPress={() => router.push("/every")} />
         <IconLine />
         <IconRow icon="stack" tint={TINT.teal} label="Projects" onPress={() => router.push("/projects-settings")} />
       </Section>

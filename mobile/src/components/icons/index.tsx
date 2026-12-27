@@ -10,7 +10,7 @@ import type { Why } from "@shared/nebula/taskStates";
 import { StatusDot } from "../StatusDot";
 import { C } from "@/theme";
 
-export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder" | "file" | "bug" | "up" | "right" | "more" | "check" | "close";
+export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder" | "file" | "bug" | "up" | "down" | "right" | "more" | "check" | "close";
 
 /** A glyph `size` points square, drawn in `color`; `bg` is what it sits on
  *  (the moon's shadow is cut from it). */
@@ -165,6 +165,12 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
         <View style={box}>
           <View style={{ position: "absolute", top: s * 0.14, width: w * 1.3, height: s * 0.76, borderRadius: w, backgroundColor: color }} />
           <View style={{ position: "absolute", top: s * 0.2, width: s * 0.46, height: s * 0.46, borderTopWidth: w * 1.3, borderLeftWidth: w * 1.3, borderColor: color, borderTopLeftRadius: w * 0.6, transform: [{ rotate: "45deg" }] }} />
+        </View>
+      );
+    case "down":
+      return (
+        <View style={[box, { transform: [{ rotate: "180deg" }] }]}>
+          <Glyph id="up" color={color} size={s} />
         </View>
       );
     case "right":

@@ -25,6 +25,7 @@ import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View }
 import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TOP_PET } from "@shared/nebula/leadChat";
+import { threadsToAnswer } from "@shared/nebula/taskStates";
 import { answered, bringBack, putAway, putAwayAll, recheck, recut, setShown, useCut, useDecisions, type Decision } from "@/nebula/decisions";
 import { facetsFor, NO_FILTER, olderThanDay, OLDER_MS, triage, type Filter } from "@/nebula/decisionView";
 import { useApp } from "@/nebula/store";
@@ -48,7 +49,8 @@ import { TaskGlyph } from "@/components/icons";
 import { Chevron } from "@/components/icons/Chevron";
 import { WhereFilter } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
-import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { layoutNext } from "@/lib/motion";
+import { useSteady } from "@/lib/steady";
 import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
@@ -114,7 +116,7 @@ export default function Decisions() {
   const { machines, projects, live, shown } = useMemo(() => facetsFor(list, filter, nameOf), [list, filter, nameOf]);
   const { fresh, older } = useMemo(() => triage(shown, cut, (d) => stay.has(d.id)), [shown, cut, stay]);
   const day = useMemo(() => olderThanDay(older, cut), [older, cut]);
-  const rows = useMemo<Row[]>(
+  const made = useMemo<Row[]>(
     () => [
       ...fresh.map((d) => ({ kind: "card" as const, d })),
       ...(older.length ? [{ kind: "older" as const, count: older.length, day: day.length }] : []),
@@ -126,7 +128,10 @@ export default function Decisions() {
   // and after the tap's own render, so a layout animation would miss most.
   const openedAt = useRef(0);
   const opening = Date.now() - openedAt.current < OPENING_MS;
-  useLayoutOnChange(rows.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"), !opening);
+  // A card coming in doesn't move the one you're swiping or reading.
+  const { rows, yours, list: steady } = useSteady(made, made.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"), !opening);
+  const went = useCallback((d: Decision) => (yours(), answered(d)), [yours]);
+  const away = useCallback((d: Decision) => (yours(), putAway(d)), [yours]);
   const freshIds = useMemo(() => new Set(fresh.map((d) => d.id)), [fresh]);
 
   const onRefresh = useCallback(async () => {
@@ -141,18 +146,21 @@ export default function Decisions() {
   const choose = (kind: "project" | "machine", key: string | null) => {
     haptic.tap();
     layoutNext();
+    yours();
     if (key === null) setFilter(NO_FILTER);
     else setFilter((f) => (kind === "project" ? { ...f, project: f.project === key ? null : key } : { ...f, hostId: f.hostId === key ? null : key }));
     track("action", "decisions.filter", { kind: key ? kind : "all" });
   };
 
   const putAwayDay = () => {
+    yours();
     const keys = putAwayAll(day);
     haptic.press();
     track("action", "decisions.put_away_older", { c: day.length });
     toast(`Put away ${day.length} older than a day`, 6_000, true, {
       label: "Undo",
       run: () => {
+        yours();
         bringBack(keys);
         track("action", "decisions.undo", { kind: "put_away_older" });
       },
@@ -165,6 +173,7 @@ export default function Decisions() {
     () => (
       <FlatList
         ref={cards}
+        {...steady}
         data={rows}
         keyExtractor={(r) => (r.kind === "card" ? r.d.id : "older")}
         initialNumToRender={Platform.OS === "web" ? 1000 : 6}
@@ -181,10 +190,10 @@ export default function Decisions() {
               <View
                 style={styles.countRow}
                 accessible
-                accessibilityLabel={`${fresh.length} waiting now${filtering ? `, ${shown.length} shown of ${list.length}` : older.length ? `, ${list.length} in all` : ""}`}
+                accessibilityLabel={`${threadsToAnswer(fresh.length)} now${filtering ? `, ${shown.length} shown of ${list.length}` : older.length ? `, ${list.length} in all` : ""}`}
               >
                 <RollingCount value={fresh.length} style={[styles.count, !fresh.length && { color: C.muted }]} />
-                <Text style={styles.countOf}>waiting now{filtering ? ` · ${shown.length} of ${list.length} shown` : older.length ? ` · ${list.length} in all` : ""}</Text>
+                <Text style={styles.countOf}>{threadsToAnswer(fresh.length).replace(/^\d+ /, "")} now{filtering ? ` · ${shown.length} of ${list.length} shown` : older.length ? ` · ${list.length} in all` : ""}</Text>
               </View>
             ) : null}
             <AllClearMoment needs={list.length} reached={reached} pet={pet} />
@@ -202,6 +211,7 @@ export default function Decisions() {
                   haptic.tap();
                   if (olderOpen) layoutNext();
                   else openedAt.current = Date.now();
+                  yours();
                   setOlderOpen(!olderOpen);
                 }}
                 onPutAway={putAwayDay}
@@ -219,8 +229,8 @@ export default function Decisions() {
               project={p?.name}
               places={p?.places}
               onMore={setHeld}
-              onAnswered={answered}
-              onPutAway={putAway}
+              onAnswered={went}
+              onPutAway={away}
             />
             </Land>
           );
@@ -248,7 +258,7 @@ export default function Decisions() {
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, now, pulling, onRefresh, list.length, shown.length, fresh.length, older.length, day, machines, projects, live, filtering, reached, ready, pet, olderOpen, many, placesOf, hosts.length],
+    [rows, steady.maintainVisibleContentPosition, now, pulling, onRefresh, list.length, shown.length, fresh.length, older.length, day, machines, projects, live, filtering, reached, ready, pet, olderOpen, many, placesOf, hosts.length],
   );
 
   return (
@@ -262,7 +272,7 @@ export default function Decisions() {
         groups={
           held
             ? [
-                [{ label: "Put away", note: "Stays away until it asks something new", onPress: () => putAway(held) }],
+                [{ label: "Put away", note: "Stays away until it asks something new", onPress: () => away(held) }],
                 ...threadActions(held.hostId, held.agent, { here: "list", machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }),
               ]
             : []
