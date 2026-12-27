@@ -23,6 +23,8 @@ import { useNamed } from "@/nebula/useNamed";
 import { liveOf, useApp } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
+import { NewestButton, useReadBack } from "@/lib/readBack";
+import { useSettled } from "@/lib/settled";
 import { useTranscriptRead } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { leadFeed } from "@/nebula/leadFeed";
@@ -87,7 +89,9 @@ export function LeadChat({
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
-  const { transcript: t, error: unread, again } = useTranscriptRead(hostId, agent);
+  // Read at once, shown once the screen has slid in (settled.ts); a tab doesn't slide.
+  const { transcript: got, error: unread, again } = useTranscriptRead(hostId, agent);
+  const t = useSettled(bare !== "tab") ? got : undefined;
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
   const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
@@ -211,6 +215,10 @@ export function LeadChat({
     [hostId, lead, agent, mineColor, cards, toLead, onAsk, onAnswer],
   );
 
+  // Reading back, a reply leaves your place alone.
+  const newest = rows.find((r) => r.kind !== "typing");
+  const { news, list: place } = useReadBack(newest?.kind === "said" ? `${newest.key}:${newest.e.text.length}` : newest?.key);
+
   // Drawn again only when what it shows changed: a box being typed in, or
   // another thread's news, leaves it be.
   const read = t !== undefined;
@@ -220,6 +228,7 @@ export function LeadChat({
       <FlatList
         ref={rowsAt}
         inverted
+        {...place}
         data={rows}
         keyExtractor={rowKey}
         renderItem={renderItem}
@@ -247,7 +256,7 @@ export function LeadChat({
         }
       />
     ),
-    [rows, renderItem, read, unread, again, empty, assistant, lead],
+    [rows, renderItem, place.maintainVisibleContentPosition, read, unread, again, empty, assistant, lead],
   );
 
   const tint = tintOf(lead);
@@ -276,7 +285,10 @@ export function LeadChat({
       <OfflineBar />
       {above ? <View style={styles.above}>{above}</View> : null}
       <ToTop list={rowsAt} />
-      {list}
+      <View style={{ flex: 1 }}>
+        {list}
+        {news ? <NewestButton list={rowsAt} /> : null}
+      </View>
       {ask ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={fresh} bottom={foot} />
       ) : activity === "prompt" ? (

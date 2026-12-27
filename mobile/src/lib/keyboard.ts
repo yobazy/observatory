@@ -25,11 +25,13 @@ export function useKeyboardUp(along = false): boolean {
   return up;
 }
 
-/** How far the keyboard reaches up the screen, for what must stay above it.
- *  `along`: as useKeyboardUp's, and from where the keyboard is already. */
-export function useKeyboardHeight(along = false): number {
-  const [h, setH] = useState(() => (along ? (Keyboard.metrics?.()?.height ?? 0) : 0));
+/** How far the keyboard reaches up the screen, for what must stay above it,
+ *  from where it is already. `along`: as useKeyboardUp's. Not `on`, it's 0
+ *  and nothing is asked to move. */
+export function useKeyboardHeight(along = false, on = true): number {
+  const [h, setH] = useState(() => (on ? (Keyboard.metrics?.()?.height ?? 0) : 0));
   useEffect(() => {
+    if (!on) return setH(0);
     const move = (to: number, e: KeyboardEvent) => {
       if (along && Platform.OS === "ios") Keyboard.scheduleLayoutAnimation(e);
       setH(to);
@@ -37,15 +39,15 @@ export function useKeyboardHeight(along = false): number {
     const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => move(e.endCoordinates.height, e));
     const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", (e) => move(0, e));
     // It was on its way as this was first drawn, and that word went by.
-    const up = along ? Keyboard.addListener("keyboardDidShow", (e) => setH(e.endCoordinates.height)) : null;
-    const down = along ? Keyboard.addListener("keyboardDidHide", () => setH(0)) : null;
+    const up = Keyboard.addListener("keyboardDidShow", (e) => setH(e.endCoordinates.height));
+    const down = Keyboard.addListener("keyboardDidHide", () => setH(0));
     return () => {
       show.remove();
       hide.remove();
-      up?.remove();
-      down?.remove();
+      up.remove();
+      down.remove();
     };
-  }, [along]);
+  }, [along, on]);
   return h;
 }
 

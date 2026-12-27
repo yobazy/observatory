@@ -3,8 +3,10 @@
 // the bottom, and Cancel. A tap above it or Cancel closes it. S82: the dim
 // fades while the sheet slides up and settles, and back down on closing
 // (interruptible: opened again mid-way, it turns round); under Reduce
-// Motion it fades in place. Its grabber drags it: let go far enough down, or flung, it
-// goes on down from the finger's speed; else it springs back up.
+// Motion it fades in place. Its grabber drags it, caught wherever it is, on
+// its way or not: let go far enough down, or flung, it goes on down from the
+// finger's speed; else it springs back up. The dim is as deep as the sheet is
+// in, so it goes with it however it goes.
 // Closed, it draws nothing: a list with five sheets pays for none of them
 // when something comes in. Closing, it keeps what it said (the caller may
 // have let go of what it was about). Taller than the screen, its rows
@@ -12,8 +14,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { FullWindowOverlay } from "react-native-screens";
-import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
-import { native, stillNow, useReduceMotion } from "@/lib/motion";
+import { DUR, SPRING, releaseVelocity, sheetAt, sheetGoes } from "@/lib/joy";
+import { native, useAt, stillNow, useReduceMotion } from "@/lib/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, LH, R, T, TAP } from "@/theme";
 import { haptic } from "@/lib/haptics";
@@ -34,6 +36,8 @@ export interface SheetAction {
   onPress(): void;
 }
 
+/** How far past the screen's edge it goes, and starts from. */
+const UNDER = 40;
 /** Reduce Motion: a short fade where it would slide. */
 const FADE_MS = 150;
 
@@ -66,78 +70,108 @@ export function Sheet(props: SheetProps) {
 }
 
 function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true, above = false, held = false }: SheetProps & { onGone(): void }) {
-  const up = useKeyboardHeight();
-  const keyboard = lift ? up : 0;
+  const keyboard = useKeyboardHeight(true, lift);
   const insets = useSafeAreaInsets();
   const still = useReduceMotion();
   const { height: screen } = useWindowDimensions();
-  // 1 in place, 0 below the edge, where it starts.
-  const t = useRef(new Animated.Value(0)).current;
+  // How far under its place it is, in points; it starts out of sight.
+  const y = useRef(new Animated.Value(screen + UNDER)).current;
+  // How much of it there is, for Reduce Motion, which moves nothing.
+  const fade = useRef(new Animated.Value(0)).current;
   // Not known until it's laid out, and it waits below the edge till then.
   const [height, setHeight] = useState(0);
   const measured = height > 0;
-  // The finger's drag, on top of where the sheet is.
-  const drag = useRef(new Animated.Value(0)).current;
-  const close = useRef(onClose);
-  close.current = onClose;
-  const stays = useRef(held);
-  stays.current = held;
+  const placed = useRef(false);
+  // What the finger's handlers, made once, go by now.
+  const now = useRef({ open, held, onClose, onGone });
+  now.current = { open, held, onClose, onGone };
+  /** Let go and on its way down already: closing has nothing to add. */
+  const flying = useRef(false);
   const tall = useRef(height);
   tall.current = height;
-  const grab = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-        onStartShouldSetPanResponder: () => false,
-        // Down 1:1; up it gives a little and no more.
-        onPanResponderMove: (_, g) => drag.setValue(g.dy > 0 ? g.dy : g.dy * 0.2),
-        onPanResponderRelease: (_, g) => {
-          const away = !stays.current && (g.dy > tall.current * 0.3 || g.vy > 0.6);
-          // Reduce Motion: no fling down or spring back; it closes, or is back, at once.
-          if (stillNow()) {
-            // Closing, it fades from where the finger left it.
-            if (away) close.current();
-            else drag.setValue(0);
-            return;
-          }
-          Animated.spring(drag, {
-            toValue: away ? tall.current + 40 : 0,
+  const at = useAt(y, screen + UNDER);
+  const grab = useMemo(() => {
+    /** Where the sheet was when it was caught. */
+    let from = 0;
+    const back = (vy: number) => {
+      // Reduce Motion: no spring back; it's there at once.
+      if (stillNow()) y.setValue(0);
+      else Animated.spring(y, { toValue: 0, velocity: releaseVelocity(vy), ...SPRING.flung, useNativeDriver: native }).start();
+    };
+    return PanResponder.create({
+      // At the touch, so one on its way stops under the finger. Nothing on the handle takes a tap.
+      onStartShouldSetPanResponder: () => now.current.open,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        y.stopAnimation();
+        from = at();
+      },
+      onPanResponderMove: (_, g) => y.setValue(sheetAt(from + g.dy)),
+      onPanResponderRelease: (_, g) => {
+        // Closed by something else while the finger had it: it goes, wherever it is.
+        if (now.current.open && (now.current.held || !sheetGoes(from + g.dy, g.vy, tall.current))) return back(g.vy);
+        // It says it's closed as it's let go, not once it's out of sight.
+        // Under Reduce Motion that's all: it fades from where the finger left it.
+        if (!stillNow()) {
+          flying.current = true;
+          Animated.spring(y, {
+            toValue: tall.current + UNDER,
             velocity: releaseVelocity(g.vy),
-            ...(away ? SPRING.gesture : SPRING.flung),
-            overshootClamping: away,
+            ...SPRING.gesture,
+            overshootClamping: true,
+            // Out of sight is there.
+            restDisplacementThreshold: UNDER,
+            restSpeedThreshold: 1000,
             useNativeDriver: native,
-          }).start(({ finished }) => finished && away && close.current());
-        },
-        onPanResponderTerminate: () => {
-          if (stillNow()) drag.setValue(0);
-          else Animated.spring(drag, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start();
-        },
-      }),
-    [drag],
-  );
+          }).start(({ finished }) => {
+            flying.current = false;
+            if (!finished) return;
+            // Whoever has it open kept it open.
+            if (now.current.open) back(0);
+            else now.current.onGone();
+          });
+        }
+        if (now.current.open) now.current.onClose();
+      },
+      onPanResponderTerminate: () => (now.current.open ? back(0) : now.current.onGone()),
+    });
+  }, [y]);
   useEffect(() => {
     if (open) {
       if (!measured) return;
-      drag.setValue(0);
-      if (still) Animated.timing(t, { toValue: 1, duration: FADE_MS, useNativeDriver: native }).start();
-      else Animated.spring(t, { toValue: 1, ...SPRING.sheet, useNativeDriver: native }).start();
-    } else {
-      Animated.timing(t, { toValue: 0, duration: still ? FADE_MS : DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && onGone());
+      flying.current = false;
+      if (still) {
+        y.setValue(0);
+        Animated.timing(fade, { toValue: 1, duration: FADE_MS, useNativeDriver: native }).start();
+      } else {
+        fade.setValue(1);
+        // From just under the edge; opened again half way down, from there.
+        if (!placed.current) y.setValue(tall.current + UNDER);
+        Animated.spring(y, { toValue: 0, ...SPRING.sheet, useNativeDriver: native }).start();
+      }
+      placed.current = true;
+    } else if (!flying.current) {
+      const out = still
+        ? Animated.timing(fade, { toValue: 0, duration: FADE_MS, useNativeDriver: native })
+        : Animated.timing(y, { toValue: tall.current + UNDER, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native });
+      out.start(({ finished }) => finished && now.current.onGone());
     }
-  }, [open, measured, still, t, drag, onGone]);
+  }, [open, measured, still, y, fade]);
   const bottom = keyboard ? keyboard + 12 : Math.max(insets.bottom, 12);
-  const y = t.interpolate({ inputRange: [0, 1], outputRange: [(height || screen) + 40, 0] });
+  const dim = still ? fade : y.interpolate({ inputRange: [0, height + UNDER], outputRange: [1, 0], extrapolate: "clamp" });
   const body = (
     <>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: t }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: dim }]}>
         <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
       </Animated.View>
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        style={[styles.sheet, { maxHeight: screen - insets.top - 12, paddingBottom: bottom, ...(still ? { opacity: t } : null), transform: [{ translateY: still ? drag : Animated.add(y, drag) }] }]}
+        style={[styles.sheet, { maxHeight: screen - insets.top - 12, paddingBottom: bottom, ...(still ? { opacity: fade } : null), transform: [{ translateY: y }] }]}
         accessibilityViewIsModal
       >
+        {/* What shows under it as it springs a little past its place. */}
+        <View style={styles.under} pointerEvents="none" />
         <View style={styles.handle} {...grab.panHandlers}>
           <View style={styles.grabber} />
           {title ? (
@@ -211,6 +245,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: C.line,
   },
+  under: { position: "absolute", top: "100%", left: 0, right: 0, height: 120, backgroundColor: C.panel },
   handle: { minHeight: TAP, justifyContent: "center", paddingVertical: 10, gap: 8 },
   grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: C.faint },
   title: { color: C.muted, fontSize: T.note, textAlign: "center", fontWeight: "600" },

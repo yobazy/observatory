@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { byState, firstLine, readySplit, tasksAcross, upNext } from '../src/nebula/taskStates.ts';
+import { byState, firstLine, readySplit, readyWords, tasksAcross, upNext } from '../src/nebula/taskStates.ts';
 import { decisionsAcross, waitingFrom } from '../src/nebula/waiting.ts';
 import { threadKey } from '../src/nebula/projectThreads.ts';
 import { agent, project, worktree } from './hubFixtures.mjs';
@@ -88,7 +88,9 @@ describe('every thread as a task, by where it stands', () => {
     const { ready } = byState(tasks);
     // pc's card that asks, mac's, and the prompt on each.
     assert.equal(decisions.length, 4);
-    assert.deepEqual(readySplit(ready), { decide: 4, other: 3 });
+    assert.deepEqual(readySplit(ready), { answer: 6, read: 1 });
+    assert.equal(readyWords(ready), '6 to answer · 1 to read');
+    assert.equal(readyWords(ready.filter((t) => t.why === 'unread')), '1 to read');
     // The same threads, in Decisions' order, then the prompts it can't list (the machines' order breaking the tie), then what's unread.
     assert.deepEqual(
       ready.map((t) => t.key),

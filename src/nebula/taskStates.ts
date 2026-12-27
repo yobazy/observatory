@@ -113,11 +113,21 @@ export function byState(tasks: readonly Task[]): ByState {
   return out;
 }
 
-/** Ready for you, split: to decide (exactly Decisions' list) and the rest. */
-export function readySplit(ready: readonly Task[]): { decide: number; other: number } {
-  const decide = ready.filter((t) => t.why === "decide").length;
-  return { decide, other: ready.length - decide };
+/** Ready for you, split: threads to answer and threads to read. The same
+ *  words wherever they're counted, always in threads, however many questions
+ *  one asks. */
+export function readySplit(ready: readonly Task[]): { answer: number; read: number } {
+  const read = ready.filter((t) => t.why === "unread").length;
+  return { answer: ready.length - read, read };
 }
+
+/** "1 to answer · 2 to read", leaving out what there's none of. */
+export function readyWords(ready: readonly Task[]): string {
+  const { answer, read } = readySplit(ready);
+  return [answer ? `${answer} to answer` : "", read ? `${read} to read` : ""].filter(Boolean).join(" · ");
+}
+
+export const threadsToAnswer = (n: number) => `${n} ${n === 1 ? "thread" : "threads"} to answer`;
 
 // ---- Up next ---------------------------------------------------------------
 

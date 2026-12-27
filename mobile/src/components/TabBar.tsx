@@ -14,6 +14,7 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-nat
 import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { useApp, useSockets } from "@/nebula/store";
+import { threadsToAnswer } from "@shared/nebula/taskStates";
 import { useWaitingNow } from "@/nebula/decisions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
@@ -84,7 +85,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
             <Pressable
               key={route.key}
               accessibilityRole="tab"
-              accessibilityLabel={n > 0 ? `${label}, ${n}` : label}
+              accessibilityLabel={n > 0 ? `${label}, ${id === "decisions" ? threadsToAnswer(n) : n}` : label}
               accessibilityState={{ selected: on }}
               onPress={() => {
                 const e = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
