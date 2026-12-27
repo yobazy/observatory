@@ -3,11 +3,11 @@
 // the way of a tap, and each still under Reduce Motion: a button that gives
 // under the finger, a pick that pops, a sparkle burst for the rare moment
 // that earns one, a ring for a thread just started, a face breathing while
-// it works, a count rolling to its new number, a number tweening, and
-// placeholders that pulse while content loads.
+// it works, a count rolling to its new number, and placeholders that pulse
+// while content loads.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
-import { DUR, POP_SCALE, PRESS_SCALE, SPRING, tweenAt, tweenMs } from "@/lib/joy";
+import { DUR, POP_SCALE, PRESS_SCALE, SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { useAwake } from "@/nebula/asleep";
 import { C } from "@/theme";
@@ -204,33 +204,6 @@ export function RollingCount({ value, style }: { value: number; style?: StylePro
   }, [value, still, t]);
   const y = t.interpolate({ inputRange: [0, 1], outputRange: [dir * 8, 0] });
   return <Animated.Text style={[style, { opacity: t, transform: [{ translateY: y }] }]}>{value}</Animated.Text>;
-}
-
-/** A number that eases from what it was to what it is (ease-out, at most
- *  300 ms); at once under Reduce Motion. */
-export function useTween(value: number, still: boolean): number {
-  const [shown, setShown] = useState(value);
-  const from = useRef(value);
-  useEffect(() => {
-    const start = from.current;
-    const ms = tweenMs(start, value, still);
-    if (!ms) {
-      from.current = value;
-      setShown(value);
-      return;
-    }
-    const t0 = Date.now();
-    let raf = 0;
-    const step = () => {
-      const v = tweenAt(start, value, Date.now() - t0, ms);
-      from.current = v;
-      setShown(v);
-      if (v !== value) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value, still]);
-  return shown;
 }
 
 /** Grey rows pulsing gently where content is on its way, in place of a

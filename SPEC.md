@@ -2455,10 +2455,10 @@ As a user, I want the review one click from the work, so that I can read the ver
 
 Notes:
 - Pointing at a row shows Review at its end; a click opens the latest review.
-- An open thread that's part of a piece of work has a line under its header: every stage by name with the current one marked, and Builder, Review 1, Review 2 to switch between. In a narrow window only the current stage is named. The phone has the same line.
+- An open thread that's part of a piece of work says its stage in its top band. A click opens every stage by name with the current one marked, and Builder, Review 1, Review 2 to switch between. The phone has a line of its own under its header. (Until 2026-12-27 the Mac had that line too; the user wasn't using it.)
 
 Acceptance criteria:
-- Given an open builder with two reviews, then its line has all three, the open one marked, and a click opens the other (checked in the preview).
+- Given an open builder with two reviews, then its stage opens a list of all three, the open one marked, and a click opens the other (checked in the preview).
 
 Status: in review
 

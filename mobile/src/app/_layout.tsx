@@ -56,7 +56,7 @@ export default function Layout() {
             <Stack.Screen name="usage" options={{ title: "Usage" }} />
             <Stack.Screen name="week" options={{ title: "Your week" }} />
             {/* S95: the settings for every thread, a project's, and the list of projects. */}
-            <Stack.Screen name="every" options={{ title: "Every thread" }} />
+            <Stack.Screen name="every" options={{ title: "Thread defaults" }} />
             <Stack.Screen name="projects-settings" options={{ title: "Projects" }} />
             <Stack.Screen name="project-settings" options={{ title: "" }} />
             {/* S98: quiet hours, what pushes at once, check-ins and the brief. */}

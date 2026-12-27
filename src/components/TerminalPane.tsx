@@ -1,5 +1,4 @@
 import { useItemReviews } from "../nebula/itemsNow";
-import { StageBar } from "./StageLine";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -17,7 +16,6 @@ import { findQuestion, noteSize, sendChoice, type Choice, type Question } from "
 import { hasLog } from "./TurnStrip";
 import { AskStrip } from "./AskStrip";
 import { markStep } from "../nebula/claudeAsk";
-import { ShelfStrip } from "./Files";
 import { termFont, whenLoaded } from "../nebula/termfont";
 import { linkPaths, osc8Links } from "../nebula/termpaths";
 import { watchForFiles, type FileWatch } from "../nebula/shelf";
@@ -463,12 +461,10 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         onSplit={narrow ? undefined : (edge) => void splitAt(null, edge)}
       />
 
-      {agent && !phone && <StageBar agent={agent} />}
       {agent && <PausedStrip agent={agent} />}
       {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}
-      {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}
       <div className="pane-body" data-drop-session={key ?? undefined}>
         {exists ? (
           <PaneCanvas agent={agent} tab={tab} canRead={canRead} narrow={narrow} term={termNode} question={asking} onPick={answer} root={wt?.path ?? ""} />

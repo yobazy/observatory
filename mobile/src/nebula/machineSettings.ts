@@ -111,7 +111,7 @@ export async function change(c: Change, undoable = true): Promise<void> {
   });
 }
 
-/** Settings › Every thread: `id` to `value` on every paired machine reached. */
+/** Settings › Thread defaults: `id` to `value` on every paired machine reached. */
 export function changeEvery(id: string, value: string, hostIds = getApp().hosts.map((h) => h.id)): Promise<void> {
   // A machine not reached, or without the setting (an older serve), keeps its own.
   const was = (h: string) => (ready(h) ? everyValue(id, machineOf(h) ?? EMPTY_MACHINE) : null);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "@shared/nebula/replycard";
 import { waitingFrom, type Decision } from "@shared/nebula/waiting";
-import { asRows, askFit, askLine, lineChars, chipText, chipTexts, optionText, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
+import { asRows, askFit, askLine, lineChars, chipText, chipTexts, optionText, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, swipeSide, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
 import { agent } from "./fixtures";
 
 import m1028 from "../../tests/fixtures/moments/2026-10-28T03-25-11-311Z.json";
@@ -108,17 +108,37 @@ describe("a card's main button says what it sends", () => {
 });
 
 describe("a swipe", () => {
+  /** A finger's way across, then let go at `vx`: the buzzes, and what it does. */
+  const go = (way: number[], vx = 0, canRight = true) => {
+    let side: ReturnType<typeof swipeSide> = null;
+    let buzzes = 0;
+    for (const dx of way) {
+      const next = swipeSide(side, dx, canRight);
+      if (next && next !== side) buzzes++;
+      side = next;
+    }
+    return { buzzes, act: swipeAct(side, way.at(-1)!, vx, canRight) };
+  };
+
   it("acts past its threshold, or on a flick that has gone half of it; a flick alone does nothing", () => {
-    expect(swipeAct(-SWIPE - 1, 0, true)).toBe("left");
-    expect(swipeAct(SWIPE + 1, 0, true)).toBe("right");
-    expect(swipeAct(SWIPE + 1, 0, false)).toBeNull();
-    expect(swipeAct(-20, -2, true)).toBeNull();
-    expect(swipeAct(20, 2, true)).toBeNull();
-    expect(swipeAct(-SWIPE / 2 - 1, -1.2, true)).toBe("left");
-    expect(swipeAct(SWIPE / 2 + 1, 1.2, true)).toBe("right");
+    expect(go([-SWIPE - 1]).act).toBe("left");
+    expect(go([SWIPE + 1]).act).toBe("right");
+    expect(go([SWIPE + 1], 0, false)).toEqual({ buzzes: 0, act: null });
+    expect(go([-20], -2).act).toBeNull();
+    expect(go([20], 2).act).toBeNull();
+    expect(go([-SWIPE / 2 - 1], -1.2).act).toBe("left");
+    expect(go([SWIPE / 2 + 1], 1.2).act).toBe("right");
+  });
+
+  it("buzzes once for a finger that wavers at the threshold, and does what it buzzed for", () => {
+    expect(go([-SWIPE - 2, -SWIPE + 6, -SWIPE - 2, -SWIPE + 6])).toEqual({ buzzes: 1, act: "left" });
+  });
+
+  it("takes it back when it comes well back, and buzzes again for the other side", () => {
+    expect(go([-SWIPE - 2, -SWIPE / 2])).toEqual({ buzzes: 1, act: null });
+    expect(go([-SWIPE - 2, SWIPE + 2])).toEqual({ buzzes: 2, act: "right" });
   });
 });
-
 describe("the reply's own picks", () => {
   it("answer the card when every decision has one, however the reply marks them", () => {
     expect(recommendedOf(moment("2026-11-09T02-45-31-665Z"))).toEqual({ picks: { 1: "A", 2: "A", 3: "A", 4: "A" }, complete: true });

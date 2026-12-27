@@ -17,7 +17,7 @@ import { petLine } from "@shared/nebula/cornerPet";
 import { homeRoute, type HomePick } from "@shared/nebula/homeRoute";
 import type { Out } from "@shared/nebula/homeOut";
 import type { AgentKind } from "@shared/nebula/types";
-import type { Task } from "@shared/nebula/taskStates";
+import { threadsToAnswer, type Task } from "@shared/nebula/taskStates";
 import { useAssistant } from "@/nebula/assistant";
 import { conn } from "@/nebula/client";
 import { useLastReply } from "@/nebula/decisions";
@@ -223,6 +223,7 @@ export default function Home() {
       </View>
     );
 
+  const goesTo = !chatting && group && place?.online ? group.name : null;
   const line = (() => {
     if (chatting) return chatOn ? `In no project${hosts.length > 1 ? ` · ${chatOn.name}` : ""}` : "A chat can start once a machine is reached";
     if (group && place) {
@@ -307,16 +308,26 @@ export default function Home() {
             setOpen(editing ? null : "project");
           }}
           hitSlop={SLOP}
-          style={({ pressed }) => [styles.line, pressed && { opacity: 0.6 }]}
+          style={({ pressed }) => [styles.line, chatting ? null : styles.dest, pressed && { opacity: 0.6 }]}
           accessibilityRole={chatting ? "text" : "button"}
           accessibilityState={chatting ? undefined : { expanded: editing }}
           accessibilityLabel={chatting ? line : `${line}. Change where it goes`}
         >
-          {group ? <ProjectMark name={group.name} places={marks(group)} size={18} /> : null}
-          <Text style={[styles.lineText, group && place?.online ? { color: C.text } : null]} accessibilityLiveRegion="polite">
-            {line}
-          </Text>
-          {chatting ? null : <Chevron open={editing} />}
+          {group ? <ProjectMark name={group.name} places={marks(group)} size={goesTo ? 26 : 18} /> : null}
+          <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
+            {goesTo ? (
+              <Text style={styles.destName} numberOfLines={2}>
+                {goesTo}
+              </Text>
+            ) : null}
+            <Text style={styles.lineText}>{goesTo ? line.slice(goesTo.length + 3) : line}</Text>
+          </View>
+          {chatting ? null : (
+            <>
+              <Text style={styles.change}>{editing ? "Done" : goesTo ? "Change" : "Choose"}</Text>
+              <Chevron open={editing} color={C.accent} />
+            </>
+          )}
         </Pressable>
         {route.to === "project" && route.because.length ? <Text style={styles.because}>Picked from {route.because.map((w) => `“${w}”`).join(", ")}</Text> : null}
 
@@ -508,17 +519,31 @@ const Below = memo(function Below({ hosts, groups }: { hosts: number; groups: Pr
   const focused = useIsFocused();
   const now = useMinute(focused);
   const tasks = useTasks(now);
-  const needs = tasks.by.ready.filter((t) => t.why !== "unread").slice(0, NEEDS);
+  const asks = tasks.by.ready.filter((t) => t.why !== "unread");
+  const needs = asks.slice(0, NEEDS);
   const recent = [...tasks.all]
     .filter((t) => !needs.includes(t))
     .sort((a, b) => b.since - a.since)
     .slice(0, RECENT);
-  const list = (title: string, rows: Task[]) =>
+  const list = (title: string, rows: Task[], count?: number) =>
     rows.length ? (
       <View>
-        <Text style={styles.head} accessibilityRole="header">
-          {title}
-        </Text>
+        <Pressable
+          disabled={!count}
+          onPress={() => (haptic.tap(), router.navigate("/decisions"))}
+          hitSlop={SLOP}
+          style={({ pressed }) => [styles.headRow, pressed && { opacity: 0.6 }]}
+          accessibilityRole={count ? "button" : "header"}
+          accessibilityLabel={count ? `${threadsToAnswer(count)}. Open Decisions` : title}
+        >
+          <Text style={styles.head}>{title}</Text>
+          {count ? (
+            <>
+              <Text style={styles.headCount}>{count === 1 ? "1 thread" : `${count} threads`}</Text>
+              <Chevron />
+            </>
+          ) : null}
+        </Pressable>
         {rows.map((t, i) => {
           const g = groups.find((x) => x.locations.some((l) => l.hostId === t.hostId && l.projectId === t.project?.id));
           return (
@@ -540,7 +565,7 @@ const Below = memo(function Below({ hosts, groups }: { hosts: number; groups: Pr
   if (!tasks.loaded) return <Reaching rows={4} label="Connecting" />;
   return (
     <View style={styles.below}>
-      {list("Needs you", needs)}
+      {list("To answer", needs, asks.length)}
       {list("Recent", recent)}
     </View>
   );
@@ -552,7 +577,10 @@ const styles = StyleSheet.create({
   input: { color: C.text, fontSize: T.title, lineHeight: 24, padding: 14, paddingBottom: 6, minHeight: 104, maxHeight: 260, textAlignVertical: "top" },
   foot: { flexDirection: "row", alignItems: "center", padding: 8 },
   line: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, minHeight: TAP },
-  lineText: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  dest: { gap: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  destName: { color: C.text, fontSize: T.label, fontWeight: "700" },
+  change: { color: C.accent, fontSize: T.label, fontWeight: "600" },
+  lineText: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   because: { color: C.faint, fontSize: T.note, paddingHorizontal: 4, marginTop: -8 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: TAP, maxWidth: "100%", paddingHorizontal: 14, borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised },
@@ -564,5 +592,7 @@ const styles = StyleSheet.create({
   act: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 10 },
   actText: { color: C.accent, fontSize: T.label, fontWeight: "600" },
   below: { gap: 20, marginTop: 8, marginHorizontal: -16 },
-  head: { ...SECTION, paddingHorizontal: 20, paddingBottom: 8 },
+  headRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingBottom: 8 },
+  head: { ...SECTION, flex: 1 },
+  headCount: { color: C.muted, fontSize: T.note },
 });
