@@ -22,7 +22,7 @@ One finding is worth holding on to: **makers and users name different features.*
 say they came for the phone and other machines. Roam leads with working together, and its first users like
 the workspace.
 
-Three more rounds of research follow. After them is the study as first written.
+Four more rounds of research follow. After them is the study as first written.
 
 ## Second round: what are we not considering?
 
@@ -153,6 +153,48 @@ Lights and sounds that show what agents are doing are a real wish: a
 
 **What this method can't do.** The agent that studied 13 products called desk research alone the wrong way to find a
 killer feature. It finds where to look. The proof is what someone refuses to give back after using it.
+
+## Fifth round: from what the maintainer already does
+
+Added 2026-12-27. **Still open: nothing reached the bar.** The bar is now 9 out of 10 on "reason to switch". This round started
+from how the maintainer uses Observatory, not from the web. The clearest habit: marking a moment, which is pointing
+at what's wrong in the running app and having an agent fix it. It starts more threads than anything else counted. Three agents
+looked for ideas in those habits. A fourth, with no part in them, scored the finalists and set the scale by scoring known
+tools as they looked before launch.
+
+| | Reason to switch |
+| --- | --- |
+| Claude Code, before launch | 7 |
+| Cursor's Tab, before launch | 7 |
+| Figma's multiplayer, before launch | 6 |
+| **Fix any app you've made from inside it** | **7** |
+| A phone deck of working versions, where each "no" is replaced by something closer | 6 |
+| Everyone gets their own version (round three) | 5 |
+| Agents that know your taste | 5 |
+| Use it before it's built (round four) | 4 |
+| Decisions (the first pick) | 4 |
+
+These are one agent's judgements, and it knew how the known tools turned out. Its view is that 7 is strong before
+anyone has used a thing, and a 9 can only be seen in people who object when it's taken away.
+
+**Fix any app you've made from inside it.** *"I shook my own app on the bus, circled the ugly bit, and it was fixed
+before my stop."* You carry on using the app while agents at home make the fix, and it appears on the same screen with "Put
+it back". Someone you gave the app to can do the same, and their request waits for your yes.
+
+- For it: two of the three agents reached it separately, and people build pieces of it by hand.
+  [Friends sharing an app over Tailscale](https://tailscale.com/blog/vibe-coding-app-tailscale-sharing) send requests from
+  inside it for an agent to fix.
+- Near it: [Pointfix](https://pointfix.dev/) and [Gui](https://usegui.com/) do the pointing at a desk,
+  [Tellfix](https://tellfix.app/) takes reports from an app's users, and
+  [Vibecode](https://www.vibecodeapp.com/docs/getting-started/pinch-to-build) has the phone gesture inside its own app.
+  No one was found doing the whole of it, on a real phone with the fix coming back.
+- Against it: people may want the button without switching apps. Many builders have no app they use daily. Apple's
+  [rule 2.5.2](https://developer.apple.com/app-store/review/guidelines/) bars App Store apps from downloading code that
+  changes what they do, so it suits web apps and your own development builds. What others type is untrusted input to an agent.
+- It's a larger form of "software that changes while you use it", already wanted in LATER.md.
+- Test: the maintainer's other apps first, then ten people with an app they use weekly. Switch it off after two weeks.
+  It's a 9 if most used it on four days of the second week, most fixes were kept first time, half ask for it back
+  unprompted, and four now start most of their work in Observatory.
 
 ## In short
 
