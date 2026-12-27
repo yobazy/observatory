@@ -21,6 +21,7 @@ import { currentTodo, isPlanStep, planStepSaid, todosDone, type EntryPlan, type 
 import { isSubagentStep, subagentOf, type Subagent } from "../../nebula/subagents";
 import { parseStepDiff } from "../../nebula/readerDiff";
 import { Fold } from "../ReaderFold";
+import { DockFold } from "./DockFold";
 import { Md } from "./Md";
 import { ChangeIcon, Counts, MovedFrom, StepDetail } from "./Diffs";
 import { SubagentRow } from "./SubagentRow";
@@ -78,16 +79,19 @@ export function TodoList({ todos }: { todos: Todo[] }) {
 export function DockedTodos({ todos }: { todos: Todo[] }) {
   const now = currentTodo(todos);
   return (
-    <details className="rd-open rd-docked-todos">
-      <summary>
-        <span className="rd-docked-now">{now ?? "Tasks"}</span>
-        <span className="rd-docked-count" aria-label={`${todosDone(todos).replace("/", " of ")} done`}>
-          {todosDone(todos)}
-        </span>
-        <span className="rd-open-fold" aria-hidden />
-      </summary>
+    <DockFold
+      className="rd-docked-todos"
+      line={
+        <>
+          <span className="rd-docked-now">{now ?? "Tasks"}</span>
+          <span className="rd-docked-count" aria-label={`${todosDone(todos).replace("/", " of ")} done`}>
+            {todosDone(todos)}
+          </span>
+        </>
+      }
+    >
       <TodoList todos={todos} />
-    </details>
+    </DockFold>
   );
 }
 

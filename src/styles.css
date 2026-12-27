@@ -7305,7 +7305,7 @@ button.pr-chip:focus-visible {
 }
 .rd-steps[open] summary::before,
 .rd-fold[open] > summary::before,
-.rd-open[open] > summary::before,
+.rd-open.is-open > summary::before,
 .inbox-earlier[open] > summary::before {
   content: "›";
   transform: rotate(90deg);
@@ -8467,8 +8467,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   animation: fade var(--dur-quick) var(--ease-quick) both;
 }
 .rd-fold[open] > .rd-md,
-.rd-steps[open] > ul,
-.rd-open[open] > .rd-open-reply {
+.rd-steps[open] > ul {
   animation: rise var(--dur-fold) var(--ease-fold);
 }
 /* A thread fades in as it opens, rather than replacing the last at once. */
@@ -8555,7 +8554,6 @@ button.rd-sub:focus-visible .rd-sub-open {
   .rd-reply.is-new .rd-card > *,
   .rd-fold[open] > .rd-md,
   .rd-steps[open] > ul,
-  .rd-open[open] > .rd-open-reply,
   .rd-col,
   .rd-working,
   .rd-you.is-queued,
@@ -12091,7 +12089,7 @@ button.board-main:hover .board-title {
 .rd-open-fold::after {
   content: "Show";
 }
-.rd-open[open] .rd-open-fold::after {
+.rd-open.is-open .rd-open-fold::after {
   content: "Hide ▴";
 }
 .rd-open > summary:hover .rd-open-fold {
@@ -12100,6 +12098,10 @@ button.board-main:hover .board-title {
 .rd-open[open] {
   max-height: 40vh;
   overflow: auto;
+}
+/* Folding (DockFold.tsx): no scrollbar comes and goes on the way. */
+.rd-open[data-moving] {
+  overflow: hidden;
 }
 .rd-open-reply {
   display: flex;
