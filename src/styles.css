@@ -1806,8 +1806,26 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .app:not(.is-phone) .thread-band .pane-title {
   container: thread-title / inline-size;
 }
+/* The name gives way to 96px, or its own length when that's less; then what
+   follows it goes, whole: the row is one line high, and what doesn't fit
+   wraps out of sight. The empty first item keeps that line full height. */
+.app:not(.is-phone) .thread-band .pane-name {
+  flex: 0 1000000 auto;
+  min-width: min(96px, var(--name-ch, 96px));
+}
 .app:not(.is-phone) .thread-band .pane-meta {
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  row-gap: 24px;
+  height: 24px;
+  overflow: clip;
+}
+.app:not(.is-phone) .thread-band .pane-meta::before {
+  content: "";
+  width: 0;
+  height: 24px;
+  margin-right: -8px;
 }
 /* Six plates and "+N", which opens the rest: the name needs the room more. */
 .app:not(.is-phone) .thread-band .band-live {
@@ -1944,21 +1962,21 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   .band-wide {
     display: none;
   }
-  /* The same on the phone, with its where-line gone. */
-  .thread-band .pane-meta {
+  /* On the phone, its tags show whole with its where-line gone. */
+  .app.is-phone .thread-band .pane-meta {
     flex: none;
   }
 }
-/* What the title drops as it narrows, first what's said elsewhere: the
+/* What the title drops first as it narrows, so little is left to wrap: the
    stage's words, the context in figures and its rules, its project, its
    status (the plate's mark says the same), and its machine. The name and the
    stage's track stay. */
-@container thread-title (max-width: 580px) {
+@container thread-title (max-width: 700px) {
   .stage-chip .stage-words {
     display: none;
   }
 }
-@container thread-title (max-width: 520px) {
+@container thread-title (max-width: 620px) {
   .ctx-meter-text,
   .care-mark,
   .band-wide {
@@ -1980,7 +1998,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
     display: none;
   }
 }
-@container thread-title (max-width: 200px) {
+@container thread-title (max-width: 240px) {
   .stage-chip .stage-name {
     display: none;
   }

@@ -204,8 +204,10 @@ function FilesPanel({
   // Under its button, its right edge on the button's, kept in the window.
   const [pos, setPos] = useState({ top: anchor.bottom + 6, left: anchor.right - 440 });
   useLayoutEffect(() => {
-    const r = panel.current?.getBoundingClientRect();
-    if (!r) return;
+    const el = panel.current;
+    if (!el) return;
+    // Its laid-out size: it opens scaled down, which its rect would have.
+    const r = { width: el.offsetWidth, height: el.offsetHeight };
     setPos({
       top: Math.min(anchor.bottom + 6, window.innerHeight - r.height - 8),
       left: Math.max(8, Math.min(anchor.right - r.width, window.innerWidth - r.width - 8)),
