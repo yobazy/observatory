@@ -11,5 +11,7 @@ export default defineConfig({
       "expo-secure-store": fileURLToPath(new URL("./tests/stubs/secureStore.ts", import.meta.url)),
     },
   },
+  // Recorded terminal output, read with ?inline.
+  assetsInclude: ["**/*.bin"],
   test: { include: ["tests/**/*.test.ts"], environment: "node" },
 });

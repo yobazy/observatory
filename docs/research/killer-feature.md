@@ -22,7 +22,94 @@ One finding is worth holding on to: **makers and users name different features.*
 say they came for the phone and other machines. Roam leads with working together, and its first users like
 the workspace.
 
-The rest is the study as first written.
+Two more rounds of research follow. After them is the study as first written.
+
+## Second round: what are we not considering?
+
+Added 2026-12-27. Three more read-only searches, started from what people struggle with and not from our own ideas.
+Each source was opened once and not re-checked. Reddit, X and Discord aren't covered.
+
+**What people struggle with most**
+
+- **They lose track of their own work.** "I literally forget what I did yesterday, or day before."
+  ([Hacker News, 23 December](https://news.ycombinator.com/item?id=51028081)) Another spends "about 30-40% of my
+  time just asking for summaries" ([reply](https://news.ycombinator.com/item?id=51030735)).
+- **They can't trust "done".** At least seven places, and a crowded market.
+- **Work and personal accounts mix.** The request for several accounts in Claude's desktop app has
+  [1,737 reactions](https://github.com/anthropics/claude-code/issues/18435). It's the best-proven reason to
+  switch, and easy for others to copy. It would be the first piece of walled projects.
+- **Remaking a tool is easier than using someone else's.** "Creating a clone of someone's tool is significantly
+  easier than figuring out how to host and deploy that same tool."
+  ([15 December](https://news.ycombinator.com/item?id=50912960))
+- **Nobody uses what gets built.** "Everyone is building something and no one is using anything"
+  ([26 December](https://news.ycombinator.com/item?id=51061881), 1,789 points).
+
+**The strongest new idea: "I want that, in mine".** Point at one feature in someone else's app, and your agents
+build it into yours, with what its author learned: what was tried, what failed and why. Every shared app can carry
+the link, so using it shows it to someone new. Observatory keeps the threads a feature was built in, so it could draft those
+notes; the author would have to check them before anything is shared.
+
+- Near it: Karpathy's [idea file](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f), and
+  [replica-skill](https://github.com/Jakeschincariol/replica-skill), which copies whole apps. Splicer reportedly
+  moves features between repositories; its page couldn't be opened.
+- Against it: licences, and a screenshot may do nearly as well. No one was found asking for it in these words.
+- Test: rebuild one open-source feature twice, from the link alone and with the author's notes.
+
+**Also new: "change your mind".** Change one early decision and only what depended on it is redone. Nobody was found
+doing it reliably.
+
+**Contribute to Pi instead?** The evidence says no, but support it properly. Pi is the fastest growing by
+[npm downloads](https://api.npmjs.org/downloads/range/2026-07-01:2026-12-26/@earendil-works/pi-coding-agent), which
+aren't users, and still behind Claude Code and Codex. Its
+[contribution rules](https://github.com/earendil-works/pi/blob/main/CONTRIBUTING.md) close newcomers' pull requests
+until a maintainer lets them in, and few of December's merges came from outsiders. Pi Durable is
+[marked experimental](https://github.com/earendil-works/pi/blob/main/packages/durable/README.md). The opening is a
+native iPhone app, which Roam's makers [chose not to build](https://earendil.com/posts/pi-roam/).
+
+## Third round: bolder ideas
+
+Added 2026-12-27. **Still open.** "I want that, in mine" was judged good, but not it. Four Codex agents (GPT-6.3-Astra)
+then searched from four directions: working back from 2029, borrowing from other fields, apps people can reshape, and
+what happens between people who all build. A fifth tried to knock down the idea two of them shared and checked eight sources.
+Other links were opened by one agent only. No idea here has been tried with anyone.
+
+**Splicer, and why not just ask your agent?** You would just ask. [Splicer](https://github.com/adamblackman/splicer)
+is a hackathon project with one star and two commits. It copies a feature between two repositories and adapts it. No
+users other than its maker were found. What it gets right is that working code holds fixes a fresh build would lose. That's worth
+a small command (give the agent both projects), not a product.
+
+**1. Everyone gets their own version.** *"I gave twelve people twelve versions of my app, and I still only maintain
+one."* Anyone using an app changes their copy by asking. Updates keep arriving, agents carry each person's changes
+across, and the good ones can be sent back to the maker. Observatory would be the first app to work this way, then
+apps built with it could.
+
+- For it: two directions reached it unprompted, and a third was pointed at it. It also covers the wish that people can
+  adapt Observatory itself.
+- Near it: Pi and [Claude Code mods](https://claude.com/resources/articles/claude-code-mods) let you change the tool,
+  [Agent-Native](https://www.agent-native.com/) offers editable open-source apps, and
+  [ForkSync](https://github.com/loongxjin/forksync) merges updates into changed copies. No one was found giving it to
+  the users of any app you build, but this one hasn't had a sceptic's search.
+- Against it: most people may not want to change software, and one quietly broken change loses their trust.
+- Test: ten people who use agents each ask for one change to Observatory and get it that day. Drop it as the headline
+  if fewer than four come back for a second.
+
+**2. Show it, don't say it.** Put a result right with your hands, such as an invoice total. Agents each guess the
+rule, the app asks about the one real case where they disagree, and your corrections stay as tests.
+
+- For it: two directions reached it separately. In a [study of 18 people](https://arxiv.org/abs/2608.26359) making maps, 6%
+  of edits were made in words when they could also use their hands.
+- Against it: the sceptic scored it 9/10 as a demo and 3/10 as a reason to switch. The method is old
+  ([FlashProg, 2015](https://alexpolozov.com/papers/uist2015-disambiguation.pdf)), a correction can mean several things, and
+  Cursor could add it. No product was found doing the whole loop in a running app.
+
+**3. Join with mine.** Two people's homemade apps are connected by their agents, which agree on what passes between
+them. It's multiplayer for what people make. Against it: it needs two builders, and the apps can disagree about what
+a word means.
+
+**Also worth keeping:** a video of an agent's work that you tap to take over at that moment
+([Orveli](https://juanitavanreenen.github.io/orveli/) shows it without the server side); an editor made for the
+problem in front of you ([Cursor's canvases](https://cursor.com/blog/canvas) are close); and trying your app as
+if you'd used it for a year.
 
 ## In short
 

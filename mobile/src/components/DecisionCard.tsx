@@ -264,7 +264,7 @@ function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
           <AskPanel hostId={d.hostId} agent={d.agent} ask={ask} fresh={fresh} onAnswered={onAnswered} compact />
         </View>
       ) : (
-        <Text style={styles.said}>Its terminal isn't running. Open the thread to wake it.</Text>
+        <Text style={styles.said}>{screen ? "What it asks can't be read from here. Answer it in its terminal, from ⋯." : "Its terminal isn't running. Open the thread to wake it."}</Text>
       )}
     </View>
   );
