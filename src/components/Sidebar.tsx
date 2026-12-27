@@ -33,6 +33,7 @@ import { reorderKey, useReorder } from "./useReorder";
 import { LinkDot, TopLeadRow } from "./SidebarLead";
 import { Fold } from "./Fold";
 import { ListMotion } from "./ListMotion";
+import { ListPlace, useListQuery } from "./ListPlace";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { ShowAllThreads } from "./ThreadsPage";
@@ -65,7 +66,7 @@ export function Sidebar({
   const river = side.layout === "river";
   const phone = useIsPhone();
   const { page } = side, inbox = page === "inbox";
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useListQuery();
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
   const [chip, setChip] = useListChip();
   useShowInList(() => (setQuery(""), setNeedsOnly(false), setChip(null)));
@@ -306,6 +307,7 @@ export function Sidebar({
 
       <PreviewArea className="sidebar-scroll">
         <ListMotion attr="agent" scope={page} />
+        <ListPlace page={page} />
         <ParkNotice />
         {page !== "threads" ? (
           inbox ? <InboxFeed onMenu={rowMenu.openFor} /> : <ChatsList onMenu={rowMenu.openFor} />
