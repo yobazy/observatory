@@ -32,6 +32,7 @@ import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec 
 import { reorderKey, useReorder } from "./useReorder";
 import { LinkDot, TopLeadRow } from "./SidebarLead";
 import { Fold } from "./Fold";
+import { ActiveGroup } from "./ActiveGroup";
 import { ListMotion } from "./ListMotion";
 import { ListPlace, useListQuery } from "./ListPlace";
 import { RiverActions } from "./SidebarRiver";
@@ -42,7 +43,7 @@ import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarP
 import { PanelGlyph, RecentPanel, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
-import { ActiveChats, ActiveThreads, CHIP_EMPTY, ListChips, useActiveChats, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
+import { CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
 import { Group } from "./Group";
 import { RECENT_SHOWN } from "../nebula/listChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
@@ -126,11 +127,8 @@ export function Sidebar({
   const onScreen = searching ? found.projects : filtered ? shown : list.keyed;
   const keyOf = (p: Project) => (filtered ? null : onScreen.indexOf(p));
 
-  // Active shows each project's active threads in place of its tasks.
-  const active = chip === "active" && !searching;
-  const activeChats = useActiveChats(active, needsOnly);
   // What a search opens and folds is the search's own: clearing it brings yours back.
-  const opened = (p: Project) => river && !active && (searching ? found.isOpen(p) : isOpen(side, p.id, state.selectedProject));
+  const opened = (p: Project) => river && (searching ? found.isOpen(p) : isOpen(side, p.id, state.selectedProject));
 
   const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
     const open = opened(p);
@@ -138,7 +136,7 @@ export function Sidebar({
     const tasksId = `river-tasks-${p.id}`;
     return (
     <div className={river ? `river-item${open ? " is-open" : ""}` : undefined}>
-    {river && !active && (
+    {river && (
       // Its own button, beside the row's: folds or opens it without going
       // there; ⌥-click folds or opens every project (Finder's way).
       <button
@@ -156,7 +154,7 @@ export function Sidebar({
       </button>
     )}
     <ProjectRow
-      open={river && !active ? open : undefined}
+      open={river ? open : undefined}
       onPick={() => {
         if (searching) fold(p.id !== state.selectedProject || !open);
         else if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
@@ -171,11 +169,11 @@ export function Sidebar({
       selected={p.id === state.selectedProject}
       onMenu={projectMenu.openFor}
       hidden={searching && list.hidden.includes(p)}
-      tasksId={river && !active ? tasksId : undefined}
+      tasksId={river ? tasksId : undefined}
       onKeyDown={(e) => {
         // ← folds and → opens, as in a tree; ⌥↑/⌥↓ still move it.
         const bare = !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
-        if (river && !active && bare && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        if (river && bare && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
           e.preventDefault();
           fold(e.key === "ArrowRight");
         } else if (!filtered) reorderKey(e, i, count, move);
@@ -189,7 +187,6 @@ export function Sidebar({
         <ShowAllThreads projectId={p.id} />
       </Fold>
     )}
-    {active && <ActiveThreads projectId={p.id} onMenu={rowMenu.openFor} />}
     {searching && <FoundUnder rows={found.under(p, open)} q={found.q} project={p.id} onMenu={rowMenu.openFor} />}
     </div>
     );
@@ -305,6 +302,7 @@ export function Sidebar({
           the phone it's in the dock, within thumb's reach. */}
       {!phone && <MachineSwitch />}
 
+      {page !== "chats" && <ActiveGroup onMenu={rowMenu.openFor} />}
       <PreviewArea className="sidebar-scroll">
         <ListMotion attr="agent" scope={page} />
         <ListPlace page={page} />
@@ -400,7 +398,7 @@ export function Sidebar({
           </button>
         </div>
         {inSearch && !query && <LastThreads onOpened={() => search.current?.blur()} onMenu={rowMenu.openFor} />}
-        <ListChips waiting={searching} chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0, active: chips.activeThreads }} />
+        <ListChips waiting={searching} chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0 }} />
 
         {tags.length > 0 && (
           <div className="tag-filter" aria-label="Filter by tag">
@@ -470,7 +468,7 @@ export function Sidebar({
               <LooseRows label="Loading projects…" />
             </li>
           )}
-          {shown.length === 0 && !activeChats.length && state.loaded && !needsOnly && !query && (
+          {shown.length === 0 && state.loaded && !needsOnly && !query && (
             <li className="project-empty">
               {chip ? (
                 CHIP_EMPTY[chip]
@@ -485,7 +483,6 @@ export function Sidebar({
             </li>
           )}
         </ul>
-        <ActiveChats chats={activeChats} onMenu={rowMenu.openFor} />
         {state.loaded && (
           <FoundRest search={found} onMenu={rowMenu.openFor} />
         )}

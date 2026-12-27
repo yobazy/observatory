@@ -1,0 +1,155 @@
+// What you're working on now: the threads, chats and leads you marked active,
+// over the Inbox and Threads alike. It stands above the list's scroller, so
+// switching between the two or scrolling one leaves it where it is, and a row
+// keeps its place while its state changes. The Inbox lists the rest.
+import { useEffect, useMemo, useState } from "react";
+import { activeOrder } from "../nebula/activeGroup";
+import { isChats } from "../nebula/chats";
+import { itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
+import { useAssistantLead, useLeads } from "../nebula/leadCalls";
+import type { LeadEntry } from "../nebula/leadChat";
+import { openThread } from "../nebula/miniBoardBridge";
+import { isFollowUp, moveActive, threadRowKey } from "../nebula/organize";
+import { onMachine } from "../nebula/remote";
+import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
+import { machineFilterOf, projectOfWorktree, useAppState } from "../nebula/store";
+import { sameSession, type Agent } from "../nebula/types";
+import { Fold } from "./Fold";
+import { PreviewArea } from "./HoverPreview";
+import { LeadAvatar } from "./LeadAvatar";
+import { leadClick } from "./leadClick";
+import { useLeadsAsking, type LeadAsking } from "./LeadAsksRow";
+import { FlagGlyph } from "./Organize";
+import { QuickAnswer } from "./QuickAnswer";
+import { useRemembered } from "./SidebarChips";
+import { SideThreadRow } from "./SideThreadRow";
+import type { OpenMenu } from "./SessionRow";
+import { StateWord } from "./StateWord";
+import { selectAgent } from "./selectAgent";
+import { reorderKey, useReorder } from "./useReorder";
+import "./activeGroup.css";
+
+/** One row: a lead, or a piece of work by the thread in it that's marked. */
+type Row = { id: string; marked: Agent; lead?: LeadEntry; item?: Item };
+
+/** What the group lists, in its order. */
+export function useActiveRows(): Row[] {
+  const state = useAppState();
+  const leads = useLeads();
+  const assistant = useAssistantLead();
+  return useMemo(() => {
+    const marks = state.prefs.activeThreads ?? {};
+    const filter = machineFilterOf(state);
+    const byId = new Map([...leads, ...(assistant ? [assistant] : [])].map((l) => [l.agentId, l]));
+    const marked = activeOrder(Object.keys(marks), marks)
+      .map((id) => state.agents[id])
+      .filter((a): a is Agent => !!a && !a.archived && onMachine(filter, state.machineOf[a.id] ?? null));
+    const items = new Map(itemsHolding(state, marked.filter((a) => !byId.has(a.id))).map(({ item, found }) => [found[0].id, item]));
+    return marked.flatMap((a): Row[] => {
+      const lead = byId.get(a.id);
+      const item = items.get(a.id);
+      return lead ? [{ id: a.id, marked: a, lead }] : item ? [{ id: a.id, marked: a, item }] : [];
+    });
+  }, [state, leads, assistant]);
+}
+
+export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
+  useItemFacts();
+  const rows = useActiveRows();
+  const [folded, setFolded] = useRemembered("observatory.sidebar.activeFolded", (raw) => raw === "1", (on) => (on ? "1" : "0"));
+  const reorder = useReorder((id, to, ids) => void moveActive(id, to, ids));
+  const ids = rows.map((r) => r.id);
+  // While one is dragged, the order it was picked up in.
+  const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : rows;
+  const asking = useLeadsAsking();
+  const needs = rows.filter((r) => asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked]).some((t) => t.status === "needs_feedback")).length;
+  if (!rows.length) return null;
+  return (
+    <section className="active-group" aria-label="Active">
+      <h2>
+        <button type="button" className="active-head" aria-expanded={!folded} onClick={() => setFolded(!folded)} title={`${folded ? "Show" : "Fold away"} what you marked active. ⇧-click a thread, a chat or a lead, or press ⇧⌘A with it open, to mark it or clear it. Drag to reorder.`}>
+          Active <span className="projects-count">{rows.length}</span>
+          {folded && needs > 0 && <span className="active-needs">{needs} waiting</span>}
+        </button>
+      </h2>
+      <Fold open={!folded}>
+        <PreviewArea className="active-rows">
+          <ul ref={reorder.list}>
+            {shown.map((r, i) => (
+              <li key={r.id} {...reorder.item(r.id)} onKeyDown={(e) => reorderKey(e, i, shown.length, (to) => void moveActive(r.id, to, ids))}>
+                {r.lead ? <LeadRow lead={r.lead} agent={r.marked} asking={asking.find((a) => a.lead.agentId === r.id)} /> : <WorkRow item={r.item!} marked={r.marked} onMenu={onMenu} />}
+              </li>
+            ))}
+          </ul>
+        </PreviewArea>
+      </Fold>
+    </section>
+  );
+}
+
+function WorkRow({ item, marked, onMenu }: { item: Item; marked: Agent; onMenu: OpenMenu }) {
+  const state = useAppState();
+  const [answering, setAnswering] = useState(false);
+  const waits = item.threads.find((t) => t.status === "needs_feedback");
+  // Answered, or moved on by itself: its panel doesn't open again next time.
+  useEffect(() => {
+    if (!waits) setAnswering(false);
+  }, [waits]);
+  const chat = isChats(projectOfWorktree(state, marked.worktree_id));
+  const flagged = item.threads.some((t) => isFollowUp(state, t.id));
+  return (
+    <div className={`active-row${waits ? " is-waiting" : ""}${answering ? " is-answering" : ""}`}>
+      <SideThreadRow
+        agent={item.lead}
+        item={item}
+        inProject={chat}
+        mark={marked}
+        asks={waits ? (statusLine(waits) ?? "") : undefined}
+        text={lastPrompt(item.lead)}
+        onOpen={() => (chat ? openThread(item.lead.id) : selectAgent(waits ?? item.opens))}
+        onMenu={onMenu}
+      >
+        {flagged && (
+          <span className="feed-kind is-followup" title="Flagged to follow up">
+            <FlagGlyph />
+          </span>
+        )}
+      </SideThreadRow>
+      {waits && (
+        <button type="button" className={`feed-act active-answer${answering ? " is-on" : ""}`} onClick={() => setAnswering(!answering)} aria-expanded={answering} aria-label={`${answering ? "Hide" : "Answer"} ${item.lead.name} here`} title={answering ? "Hide" : "Answer without opening it"}>
+          {answering ? "Hide" : "Answer"}
+        </button>
+      )}
+      {answering && waits && <QuickAnswer agent={waits} onOpen={() => selectAgent(waits)} />}
+    </div>
+  );
+}
+
+function LeadRow({ lead, agent, asking }: { lead: LeadEntry; agent: Agent; asking?: LeadAsking }) {
+  const open = sameSession(useAppState().selectedSession, { Agent: agent.id });
+  return (
+    <button
+      type="button"
+      className={`side-row${open ? " is-selected" : ""}`}
+      aria-current={open ? "true" : undefined}
+      onClick={(e) => leadClick(e, agent.id)}
+      onKeyDown={(e) => void (e.key === "a" && threadRowKey(e, agent))}
+      aria-keyshortcuts="A"
+    >
+      <span className="side-row-name">{lead.title}</span>
+      <span className="side-row-age">{relativeTime(asking?.at || agent.status_changed_at)}</span>
+      <span className="side-row-sub">
+        <LeadAvatar pet={lead.pet} size={14} />
+        {asking ? <span className="state-word is-needs">Needs you</span> : <StateWord agent={agent} />}
+        {asking && asking.names.length > 0 && (
+          <>
+            <span className="row-detail-separator" aria-hidden>
+              ·
+            </span>
+            <span className="side-row-text">{asking.names.join(", ")}</span>
+          </>
+        )}
+      </span>
+    </button>
+  );
+}

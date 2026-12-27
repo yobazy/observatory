@@ -17,11 +17,12 @@ import { awayAgents, feedGroups, feedItems, feedTime, inboxFeed, type FeedGroupK
 import { activeClick, isActive, isAutoFollowUp, isFollowUp, followUpAgents, threadRowKey, toggleFlag } from "../nebula/organize";
 import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
 import { lastPrompt, relativeTime, statusLabel, statusLine } from "../nebula/status";
-import { projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
+import { getState, projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
 import { turnMarks } from "../nebula/turnMarks";
 import type { Priority } from "../nebula/priority";
 import { sameSession, type Agent, type Project } from "../nebula/types";
 import { CheckGlyph, FlagGlyph, PriorityMark } from "./Organize";
+import { useActiveRows } from "./ActiveGroup";
 import { AgentIcon } from "./AgentIcon";
 import { QuickAnswer } from "./QuickAnswer";
 import { ProjectIcon } from "./ProjectIcon";
@@ -111,13 +112,21 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
     menu.current = onMenu;
   });
   const openMenu = useCallback((e: React.MouseEvent, lead: Agent) => menu.current(e, { Agent: lead }), []);
-  const rows = useInboxFeed();
+  const all = useInboxFeed();
   useItemFacts();
   // Failing n8n pipelines (S146), as their own group above the threads.
   const pipes = usePipelineFailures();
   // Leads with questions for you (S149), above everything.
-  const asking = useLeadsAsking();
+  const askingAll = useLeadsAsking();
+  // What's in the Active group over this list isn't listed again.
+  const active = useActiveRows();
+  const { rows, asking } = useMemo(() => {
+    const inGroup = new Set(active.map((r) => r.item?.key ?? r.id));
+    const state = getState();
+    return { rows: all.filter((r) => !inGroup.has(itemOf(state, r.agent).key)), asking: askingAll.filter((a) => !inGroup.has(a.lead.agentId)) };
+  }, [active, all, askingAll]);
   const total = rows.length + pipes.rows.length + asking.length;
+  const elsewhere = all.length + askingAll.length > rows.length + asking.length;
   const state = useAppState();
   const uid = useId();
   useSyncExternalStore(onReminders, remindersVersion);
@@ -163,7 +172,7 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
       active: item.threads.find((t) => isActive(state, t)),
     };
   };
-  const away = rows.some((r) => r.kind === "finished");
+  const away = all.some((r) => r.kind === "finished");
   const load = useLoadPhase(!state.loaded);
   return (
     <section className={`feed${load.fresh ? " is-loaded" : ""}`} aria-label="Inbox" aria-busy={load.phase !== "content" || undefined}>
@@ -183,7 +192,7 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
         <Empty
           icon="inbox"
           mark={state.loaded ? "good" : "none"}
-          line={state.loaded ? "Nothing needs you. Threads waiting on you, finished or flagged to follow up land here." : "Loading…"}
+          line={!state.loaded ? "Loading…" : elsewhere ? "Nothing else needs you: the rest is under Active." : "Nothing needs you. Threads waiting on you, finished or flagged to follow up land here."}
           action={state.loaded ? { label: "New task", keys: "⌘N", run: newTask } : undefined}
         />
       ) : (
