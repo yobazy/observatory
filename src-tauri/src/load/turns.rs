@@ -7,7 +7,8 @@
 //! for a moment at a time.
 //!
 //! The files: `<kind>.<n>.turn` (who has it, as JSON; it's theirs only while
-//! locked) and `<kind>.<when>-<pid>-<n>.wait`.
+//! locked), `<kind>.<when>-<pid>-<n>.wait`, and `started` (when each server
+//! or browser of the last minute was let go).
 
 use crate::health::lease::try_lock;
 use serde::{Deserialize, Serialize};
@@ -26,15 +27,22 @@ pub enum Kind {
     Build,
     /// The sandbox app, whose socket and folder are one per machine.
     App,
+    /// A JavaScript test run.
+    Test,
+    /// A dev server or a browser. It waits in line for memory, but can run
+    /// for hours, so it has no turn once it's started.
+    Start,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 2] = [Kind::Build, Kind::App];
+    pub const ALL: [Kind; 4] = [Kind::Build, Kind::App, Kind::Test, Kind::Start];
 
     pub fn name(self) -> &'static str {
         match self {
             Kind::Build => "build",
             Kind::App => "app",
+            Kind::Test => "test",
+            Kind::Start => "start",
         }
     }
 
@@ -141,6 +149,27 @@ fn running(dir: &Path, kind: Kind) -> Vec<Step> {
             step_in(&f)
         })
         .collect()
+}
+
+/// How long a server or a browser takes to use the memory it will.
+const SETTLES_MS: u64 = 60_000;
+
+fn started(mut f: &File, now: u64) -> Vec<u64> {
+    let mut text = String::new();
+    let _ = f.read_to_string(&mut text);
+    text.split_whitespace()
+        .filter_map(|n| n.parse().ok())
+        .filter(|at| now.saturating_sub(*at) < SETTLES_MS)
+        .collect()
+}
+
+/// What may still be growing: the builds and test runs under way, and the
+/// servers and browsers started in the last minute. Under the mutex, so only
+/// from the `short` given to `Ticket::look`.
+pub fn growing(dir: &Path, now: u64) -> (usize, usize) {
+    let steps = running(dir, Kind::Build).len() + running(dir, Kind::Test).len();
+    let starts = File::open(dir.join("started")).map_or(0, |f| started(&f, now).len());
+    (steps, starts)
 }
 
 /// The live tickets of this kind, in the order they came, clearing away
@@ -314,11 +343,29 @@ impl Ticket {
             .take_while(|(p, _)| *p != self.path)
             .count();
         let turns = turns.clamp(1, MAX_TURNS);
-        if by.len() >= turns || ahead > 0 {
+        // Those in line to start wait for memory too, not for the one ahead.
+        let start = self.kind == Kind::Start;
+        if by.len() >= turns || (ahead > 0 && !start) {
             return Ok(Look::Taken { by, ahead });
         }
         if let Some(why) = short(by.len()) {
             return Ok(Look::Short(why));
+        }
+        if ahead > 0 {
+            return Ok(Look::Taken { by, ahead });
+        }
+        if start {
+            let mut file = open(&self.dir.join("started"))?;
+            let now = now_ms();
+            let mut all = started(&file, now);
+            all.push(now);
+            file.set_len(0)?;
+            file.rewind()?;
+            for at in all {
+                writeln!(file, "{at}")?;
+            }
+            // Never locked: there's nothing to give back.
+            return Ok(Look::Yours(Turn { file, ends: false }));
         }
         for n in 0..turns {
             let file = open(&turn_path(&self.dir, self.kind, n))?;
