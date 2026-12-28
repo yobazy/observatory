@@ -7,7 +7,6 @@ import { useRef, useState } from "react";
 import { useModels } from "../nebula/models";
 import { effortChoices, launchFor, isPicked, menuBelow, startMenu, startWords, type Picked } from "../nebula/startModel";
 import type { AgentKind } from "../nebula/types";
-import { Part } from "./launch/RunLine";
 import { StripMenu, startGroups } from "./reader/StripMenus";
 import "./startModel.css";
 
@@ -20,8 +19,9 @@ export function StartModel(p: {
   /** The machine it starts on; here when left out. */
   machine?: string | null;
   disabled?: boolean;
-  /** On a marked moment's card, which its menus open over. */
-  over?: boolean;
+  /** On a marked moment's card: which way its menu opens. Left out, it's
+   *  whichever way has room. */
+  card?: "up" | "down";
   /** The effort as a control of its own beside the model, not in its menu. */
   apart?: boolean;
   /** A lead's (LeadCard.tsx), which may be running already. */
@@ -29,8 +29,6 @@ export function StartModel(p: {
 }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
-  // What had the focus when its menu opened, which gets it back.
-  const from = useRef<HTMLElement | null>(null);
   const offered = useModels(p.kind, p.machine ?? null, !!at);
   const now = launchFor(p.kind, p.settings, p.preset, p.picked);
   const menu = startMenu(p.kind, now, offered);
@@ -47,17 +45,13 @@ export function StartModel(p: {
       <button
         ref={btn}
         type="button"
-        className={`start-model-btn${(p.apart ? p.picked.model : isPicked(p.picked)) ? " is-picked" : ""}`}
+        className={`start-model-btn${isPicked(p.picked) ? " is-picked" : ""}`}
         aria-haspopup="menu"
         aria-expanded={!!at}
         aria-label={`${p.apart ? "Model" : "Model and effort"}: ${startWords(said)}`}
         disabled={p.disabled}
         title={`The ${p.apart ? "model" : "model and effort"} ${p.lead ? "the lead runs" : "this thread starts"} on. It doesn't change your default.`}
-        onClick={(e) => {
-          const on = document.activeElement;
-          from.current = on instanceof HTMLElement && on !== document.body ? on : e.currentTarget;
-          setAt(e.currentTarget.getBoundingClientRect());
-        }}
+        onClick={(e) => setAt(e.currentTarget.getBoundingClientRect())}
       >
         {startWords(said, offered)}
         <span className="start-model-caret" aria-hidden>
@@ -65,15 +59,19 @@ export function StartModel(p: {
         </span>
       </button>
       {effort && (
-        <Part
-          name="Effort"
-          words={(effort.choices.find((c) => c.value === effort.value)?.label ?? "").replace(" (default)", "")}
-          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || undefined }) }))}
-          changed={!!effort.value}
+        <select
+          value={effort.value}
+          onChange={(e) => p.onPick({ ...p.picked, effort: e.target.value || undefined })}
           disabled={p.disabled}
-          note="How hard it thinks before it acts. It doesn't change your default."
-          over={p.over}
-        />
+          aria-label="Effort"
+          title="How hard it thinks before it acts. It doesn't change your default."
+        >
+          {effort.choices.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
       )}
       {isPicked(p.picked) && (
         <button
@@ -89,8 +87,8 @@ export function StartModel(p: {
       )}
       {at && (
         <StripMenu
-          below={menuBelow(at, window.innerHeight)}
-          over={!!p.over}
+          below={p.card ? p.card === "down" : menuBelow(at, window.innerHeight)}
+          over={!!p.card}
           at={at}
           title={p.lead ? "Run the lead on" : "Start this thread on"}
           sub={p.lead ? "For this lead only. New threads still start on Settings › Agents." : menu.sub}
@@ -98,7 +96,7 @@ export function StartModel(p: {
           footer={[]}
           onClose={() => {
             setAt(null);
-            (from.current?.isConnected ? from.current : btn.current)?.focus();
+            btn.current?.focus();
           }}
         />
       )}

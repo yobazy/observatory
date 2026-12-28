@@ -18,8 +18,6 @@ export interface ErrorAlert {
   version: string | null;
   screens: { name: string; count: number }[];
   at: number;
-  /** When it last happened, as last looked at. */
-  last?: number;
 }
 
 /** The answer's alerts; what isn't one is left out (an older server). */
@@ -31,12 +29,7 @@ export function readAlerts(v: unknown): ErrorAlert[] {
 const APP: Record<string, string> = { desktop: "desktop app", web: "web page", phone: "phone app" };
 const app = (a: ErrorAlert) => APP[a.app] ?? "app";
 
-export function alertTitle(a: ErrorAlert, stand: FixStand = "none"): string {
-  if (stand === "on") return `A fix for Observatory's ${app(a)} is under way`;
-  if (stand === "done") return `The fix for Observatory's ${app(a)} is finished`;
-  if (stand === "again") return `Observatory's ${app(a)} is still failing after its fix`;
-  return `Observatory's ${app(a)} is failing more than usual`;
-}
+export const alertTitle = (a: ErrorAlert) => `Observatory's ${app(a)} is failing more than usual`;
 
 /** "Something broke on screen: 41 times in a day, usually 3. On Decisions, in 0.28.0." */
 export function alertLine(a: ErrorAlert): string {
@@ -83,24 +76,5 @@ export function fixOf<T extends FixThread>(a: ErrorAlert, agents: Iterable<T>, k
   return best?.t ?? null;
 }
 
-/** Where an alert stands: nobody on it, a fix under way, one that stopped with
- *  an error, one finished, or one finished with the error still happening. */
-export type FixStand = "none" | "on" | "stopped" | "done" | "again";
-
-/** How long after a fix the apps have to get it: until then the error is
- *  still the old version's. */
-const UPDATED_MS = 24 * 60 * 60_000;
-
-/** `merged`: its pull request is in, where that's known. A thread put away is
- *  finished too. */
-export function fixStand(a: Pick<ErrorAlert, "last">, fix: Pick<Agent, "archived" | "archived_at" | "status" | "status_changed_at"> | null, merged = false): FixStand {
-  if (!fix) return "none";
-  if (fix.archived || (merged && fix.status !== "running")) {
-    const ended = (fix.archived && fix.archived_at) || fix.status_changed_at;
-    return (a.last ?? 0) > ended + UPDATED_MS ? "again" : "done";
-  }
-  return fix.status === "terminated" ? "stopped" : "on";
-}
-
-/** The button that starts a fix, or null while one is under way or finished. */
-export const startsFix = (stand: FixStand): string | null => (stand === "none" ? "Start a fix" : stand === "stopped" || stand === "again" ? "Start a new fix" : null);
+/** Whether nobody is on it any more, so another can be started. */
+export const fixOver = (t: Pick<Agent, "archived" | "status">) => t.archived || t.status === "terminated";

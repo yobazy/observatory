@@ -102,15 +102,15 @@ const fixes = new Kept<Record<string, string>>("observatory.alertFixes", (raw) =
   }
 });
 
-/** The thread fixing each alert, by alert, remembered once it's found. */
-export function useFixes(alerts: ErrorAlert[], agents: Record<string, Agent>): Record<string, Agent | null> {
-  const known = fixes.use();
-  const found = useMemo(() => Object.fromEntries(alerts.map((a) => [a.id, fixOf(a, Object.values(agents), known[a.id])])), [alerts, agents, known]);
+/** The thread fixing an alert, remembered once it's found. */
+export function useFix(a: ErrorAlert, agents: Record<string, Agent>): Agent | null {
+  const known = fixes.use()[a.id];
+  const fix = useMemo(() => fixOf(a, Object.values(agents), known), [a, agents, known]);
+  const id = fix?.id;
   useEffect(() => {
-    const news = Object.entries(found).flatMap(([id, t]) => (t && t.id !== known[id] ? [[id, t.id] as const] : []));
-    if (news.length) fixes.set((all) => Object.fromEntries([...Object.entries(all).filter(([k]) => !news.some(([id]) => id === k)), ...news].slice(-KEPT)));
-  }, [found, known]);
-  return found;
+    if (id && id !== known) fixes.set((all) => Object.fromEntries([...Object.entries(all).filter(([k]) => k !== a.id), [a.id, id]].slice(-KEPT)));
+  }, [a.id, id, known]);
+  return fix;
 }
 
 /** Put one away, here at once and on every device. */

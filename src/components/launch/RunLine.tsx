@@ -27,7 +27,7 @@ const WHERE_HINT: Record<string, string> = {
 };
 
 /** One part of the line: its words, and the menu they open. */
-export function Part({ name, words, items, changed, disabled, note, over }: { name: string; words: string; items: MenuItem[]; changed?: boolean; disabled?: boolean; note?: string; over?: boolean }) {
+export function Part({ name, words, items, changed, disabled, note }: { name: string; words: string; items: MenuItem[]; changed?: boolean; disabled?: boolean; note?: string }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   // A press on the button while its menu is open closes it (the menu sees
   // the press first): the click that follows mustn't open it again.
@@ -61,9 +61,7 @@ export function Part({ name, words, items, changed, disabled, note, over }: { na
           items={items.map((i) => (i.checked === undefined ? i : { ...i, radio: true }))}
           x={at.left}
           y={at.bottom + 4}
-          above={at.top - 4}
           label={name}
-          over={over}
           onClose={() => {
             closed.current = performance.now();
             setAt(null);
@@ -72,18 +70,6 @@ export function Part({ name, words, items, changed, disabled, note, over }: { na
       )}
     </>
   );
-}
-
-/** The machines a task can run on, as its menu has them. One out of reach
- *  can't be picked: it's offered a retry instead. */
-export function useMachineItems(choices: RunOnChoice[], machine: string | null, onMachine: (machine: string | null) => void): MenuItem[] {
-  const word = useMachineWord();
-  return [
-    ...choices.filter((c) => c.ready).map((c) => ({ label: c.label, hint: word(c) ?? undefined, checked: c.machine === machine, run: () => onMachine(c.machine) })),
-    ...choices
-      .filter((c) => !c.ready && c.machine)
-      .map((c, i) => ({ label: `Try ${c.label} again`, hint: word(c) ?? undefined, separated: i === 0, run: () => retryMachine(c.machine!) })),
-  ];
 }
 
 export function RunLine(p: {
@@ -116,9 +102,19 @@ export function RunLine(p: {
   model: ReactNode;
   busy: boolean;
 }) {
-  const machines = useMachineItems(p.choices, p.machine, p.onMachine);
+  const word = useMachineWord();
   const fanning = p.where === FAN_OUT;
   const chosen = p.choices.find((c) => c.machine === p.machine);
+
+  // A machine out of reach can't be picked: it's offered a retry instead.
+  const machines: MenuItem[] = [
+    ...p.choices
+      .filter((c) => c.ready)
+      .map((c) => ({ label: c.label, hint: word(c) ?? undefined, checked: c.machine === p.machine, run: () => p.onMachine(c.machine) })),
+    ...p.choices
+      .filter((c) => !c.ready && c.machine)
+      .map((c, i) => ({ label: `Try ${c.label} again`, hint: word(c) ?? undefined, separated: i === 0, run: () => retryMachine(c.machine!) })),
+  ];
 
   const wheres: MenuItem[] = whereRows(p.worktrees.map(named)).map((r) => ({
     label: r.label,

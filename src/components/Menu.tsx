@@ -37,11 +37,6 @@ type MenuProps = {
   /** What it was opened on (a row): ringed while the menu is up, so it's
    *  plain what the items act on. */
   anchor?: Element | null;
-  /** Over a marked moment's card, which is over everything else. */
-  over?: boolean;
-  /** Where it ends when it opens upward, for one opened from a button: over
-   *  the button, not on it. */
-  above?: number;
 };
 
 /** What opened the menu up now, for one opened from its items. */
@@ -105,8 +100,6 @@ function PopoverMenu({
   label,
   onClose,
   anchor,
-  over,
-  above,
 }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: x, top: y });
@@ -172,14 +165,11 @@ function PopoverMenu({
     if (!el) return;
     // Its laid-out size: it's still growing from the click, so its box on
     // screen is smaller.
-    const place = menuTop(y, el.offsetHeight, window.innerHeight);
-    const { under } = place;
-    const over = above === undefined ? 0 : above - el.offsetHeight;
-    const top = !under && place.top < y && over >= 8 ? over : place.top;
+    const { top, under } = menuTop(y, el.offsetHeight, window.innerHeight);
     armed.current = !under;
     setAt({ left: Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)), top });
     el.focus();
-  }, [x, y, above]);
+  }, [x, y]);
 
   useEffect(() => {
     const away = (e: Event) => {
@@ -270,7 +260,7 @@ function PopoverMenu({
   return createPortal(
     <div
       ref={menu}
-      className={`menu menu-pop${over ? " is-over" : ""}`}
+      className="menu menu-pop"
       role="menu"
       aria-label={label}
       tabIndex={-1}
