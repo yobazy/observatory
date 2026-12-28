@@ -755,3 +755,13 @@ textarea.ws-input {
 .ws-kept { margin-top: 24px; }
 .ws-kept > div { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 .ws-kept .link-btn { overflow-wrap: anywhere; text-align: left; min-width: 0; }
+
+/* Tasks of the old Task board with no project here (HomeOldTasks.tsx) */
+.ws-old { padding: 0 8px; }
+.ws-old h3 { margin: 0; font-size: 13px; }
+.ws-old .ws-none { padding-inline: 0; }
+.ws-old-tasks { margin: 0; padding: 0; list-style: none; }
+.ws-old-tasks li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
+.ws-old-name { display: grid; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.ws-old-name small { color: var(--muted); font-size: 12px; }
+.ws-old-tasks select { flex: 0 1 200px; min-width: 0; }

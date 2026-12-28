@@ -123,6 +123,10 @@ export interface Turn {
   word: string;
 }
 
+/** Whether a thread has the step: one it was sent to, or one that was only
+ *  linked to it on the old task board, which reports nothing. */
+const atWork = (w: Workspace, s: PlanStep) => !!w.run || !!s.thread;
+
 const YOURS: Record<string, string> = { do: "Your turn", decide: "You: decide", provide: "You: hand it over", approve: "You: approve it", verify: "You: check it" };
 
 /** Whose turn it is. `held` is why an agent's step waits on you (heldUp()),
@@ -132,7 +136,7 @@ export function turnOf(w: Workspace, held: string | null, asks: boolean): Turn |
   if (!step) return null;
   if (yours(step)) return { step, you: true, word: YOURS[ownerOf(step)] };
   if (held) return { step, you: true, word: step.failed ? "You: it failed" : asks ? "You: answer it" : "You: look at it" };
-  return { step, you: false, word: w.run ? "Agent: working" : "Agent: ready to send" };
+  return { step, you: false, word: atWork(w, step) ? "Agent: working" : "Agent: ready to send" };
 }
 
 /** A step further on, or done: whose, and when. */
@@ -148,5 +152,5 @@ export function nextLine(w: Workspace, turn: Turn | null): { who: string; you: b
   if (!turn) return null;
   const { step, you } = turn;
   if (!isShared(w)) return { who: "Next", you: false, text: step.text };
-  return { who: you ? "Your turn" : w.run ? "Agent working" : "Ready to send", you, text: step.text };
+  return { who: you ? "Your turn" : atWork(w, step) ? "Agent working" : "Ready to send", you, text: step.text };
 }

@@ -7,7 +7,7 @@ import { createAgent, followUp } from "./actions";
 import { allCards } from "./cards";
 import { isPreview } from "./client";
 import { leadIds } from "./lead";
-import { heldNow, reports } from "./sharedTaskStore";
+import { heldNow, reports } from "./heldNow";
 import { statusLine } from "./status";
 import { getState, type State } from "./store";
 import type { Transcript } from "./transcript";

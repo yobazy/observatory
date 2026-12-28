@@ -6,7 +6,7 @@ import { enabledKinds } from "../nebula/actions";
 import { readSettings } from "../nebula/client";
 import { treeName } from "../nebula/copies";
 import { settingsThere } from "../nebula/harnesses";
-import { reports } from "../nebula/sharedTaskStore";
+import { reports } from "../nebula/heldNow";
 import { threadLabel, useStandings } from "../nebula/standingNow";
 import { KIND_LABEL } from "../nebula/status";
 import { getState, useAppState } from "../nebula/store";

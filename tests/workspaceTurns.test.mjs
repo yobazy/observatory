@@ -105,6 +105,8 @@ test("whose turn it is: yours, the agent's, or yours again when it's held up", (
   assert.deepEqual(word(out()[0], 'Its thread is waiting on you', true), ['You: answer it', true]);
   assert.deepEqual(word(tookReports(out(), 'w', 'TASK-tok 3 failed: no', 6)[0], 'Its thread reported this step failed'), ['You: it failed', true]);
   assert.equal(turnOf(ws([step('a', 'work', { done: true })]), null, false), null);
+  // Only linked to a thread, on the old task board: it's at work till that needs you.
+  assert.deepEqual(word(ws([step('a', 'work', { thread: 't1' })])), ['Agent: working', false]);
   assert.deepEqual(cart().plan.map((s) => laterWord(cart(), s)), ['Agent', 'You', 'Agent', 'Agent, next', 'You, at the end']);
 });
 

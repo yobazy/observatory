@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useActivityPolling } from "./nebula/activity";
 import { useAutomationsPolling } from "./nebula/automationsLoad";
 import { trackRecent } from "./nebula/recentThreads";
-import { useTaskReports } from "./nebula/sharedTaskStore";
+import { useMoveOldTasks } from "./nebula/oldTasksStore";
 import { flash, getState, setState, subscribe } from "./nebula/store";
 import { termFont, zoomed } from "./nebula/termfont";
 import { savePrefs } from "./nebula/theme";
@@ -97,6 +97,6 @@ export function useReads() {
   useBudgetWatch();
   useAutomationsPolling();
   useActivityPolling();
-  useTaskReports();
+  useMoveOldTasks();
   usePlanReports();
 }

@@ -205,9 +205,9 @@ function Step({ ws, step, first, last, current }: { ws: Workspace; step: PlanSte
             ))}
           </span>
         )}
-        {step.done && step.note && <p className="ws-why">{step.note}</p>}
+        {step.note && <p className="ws-why">{step.note}</p>}
         {at && why && <p className="ws-why">{why}</p>}
-        {at && !step.done && (yours(step) ? <AnswerStep ws={ws} step={step} /> : !ws.run && <SendSteps ws={ws} />)}
+        {at && !step.done && (yours(step) ? <AnswerStep ws={ws} step={step} /> : !ws.run && (at.you || !step.thread) && <SendSteps ws={ws} />)}
       </div>
       {shared && (
         <span className={`ws-whose${at ? (at.you ? " is-yours" : " is-theirs") : theirs ? " is-theirs" : ""}`}>{at ? at.word : theirs ? `Agent: ${threadLabel(theirs).toLowerCase()}` : laterWord(ws, step)}</span>
