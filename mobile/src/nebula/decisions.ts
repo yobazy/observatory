@@ -512,13 +512,12 @@ export function useDecisions(): Decisions {
 }
 
 /** What the thread by `key` asks you, where the list has it. */
-export function useAsks(key: string): "prompt" | "card" | null {
-  const pick = () => {
-    const d = snap.list.find((x) => x.key === key);
-    return d ? (d.w.prompt ? "prompt" : "card") : null;
-  };
-  return useGated(listen, pick);
+export function asksOf(key: string): "prompt" | "card" | null {
+  const d = snap.list.find((x) => x.key === key);
+  return d ? (d.w.prompt ? "prompt" : "card") : null;
 }
+export const useAsks = (key: string) => useGated(listen, () => asksOf(key));
+export { listen as onDecisions };
 
 /** Waiting now, outside a component, for the app's icon (push/icon.ts); null
  *  while a paired machine is still being reached or read, when a number

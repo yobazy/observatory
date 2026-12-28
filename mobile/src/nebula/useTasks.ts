@@ -13,7 +13,7 @@ import { tasksAcross, upNext, type ByState, type NextIdea, type Task } from "@sh
 import { localDay } from "@shared/nebula/ideaList";
 import { useMachines } from "./fleet";
 import { useDecisions, type Decision } from "./decisions";
-import { useLimited } from "./health";
+import { stopsIn, useStops } from "./threadState";
 import { leadKeys, useLeadsAcross } from "./useLeads";
 import { readScreen } from "./screen";
 import { readLive, type LiveLine } from "./liveLine";
@@ -36,11 +36,12 @@ export function useTasks(now: number): Tasks {
   const focused = useIsFocused();
   const machines = useMachines();
   const { list } = useDecisions();
-  const limited = useLimited();
+  const stops = useStops();
+  const { limited, waits } = useMemo(() => stopsIn(stops), [stops]);
   const leads = useLeadsAcross();
   const hide = useMemo(() => leadKeys(leads), [leads]);
   const loaded = useMemo(() => machines.filter((m) => m.world.loaded), [machines]);
-  const each = useMemo(() => tasksAcross({ machines: loaded, decisions: list.map((d) => d.key), limited, hide, now }), [loaded, list, limited, hide, now]);
+  const each = useMemo(() => tasksAcross({ machines: loaded, decisions: list.map((d) => d.key), limited, waits, hide, now }), [loaded, list, limited, waits, hide, now]);
   // One per piece of work (S161): a review isn't a task of its own.
   const folded = useFoldTasks(each, loaded);
   useItemPrs(loaded, focused);

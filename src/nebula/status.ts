@@ -1,25 +1,19 @@
 import { withoutAddedLine } from "./addedLines.ts";
 import { getState } from "./store.ts";
-import { oneLine, pickLive, reasonText, shown, type Reason } from "./programStatus.ts";
+import { oneLine, pickLive, shown, type Reason } from "./programStatus.ts";
 import { KIND_LABEL } from "./harnesses.ts";
 import type { Agent, AgentStatus } from "./types";
 
 export { KIND_LABEL, settingsStem } from "./harnesses.ts";
 
 export const STATUS_LABEL: Record<AgentStatus, string> = {
-  needs_feedback: "Waiting on you",
+  needs_feedback: "Needs you",
   running: "Working",
   finished: "Done",
   fresh: "Not started",
   terminated: "Stopped with an error",
-  disconnected: "Disconnected",
+  disconnected: "Offline",
 };
-
-/** Whether the agent is held at a usage limit its CLI reported but the
- *  daemon missed (limits.ts). */
-export function atUsageLimit(a: Agent): boolean {
-  return a.status === "needs_feedback" && !!getState().limits[a.id];
-}
 
 /** Why the agent shows as it does beyond its status (programStatus.ts): an
  *  override's reason, or what its CLI last reported when that agrees. */
@@ -41,13 +35,17 @@ export function statusLine(a: Agent, now = Date.now()): string | null {
   return msg ? oneLine(msg) : null;
 }
 
+/** What it needs, after "Needs you". */
+const NEEDS = { permission: "permission", question: "an answer", auth: "sign-in" };
+
+/** The status alone in words. What's shown for a thread is threadLabel
+ *  (standingNow.ts), which knows of open questions and usage limits. */
 export function statusLabel(a: Agent): string {
-  if (atUsageLimit(a)) return "Hit usage limit";
   const r = statusReason(a);
   if (r === "quiet") return "Quiet 30m+";
   if (r === "interrupted") return "Interrupted";
   if (r === "error") return "Ended with an error";
-  return r ? `${STATUS_LABEL[a.status]}: ${reasonText(r)}` : STATUS_LABEL[a.status];
+  return r ? `${STATUS_LABEL[a.status]}: ${NEEDS[r]}` : STATUS_LABEL[a.status];
 }
 
 export function agentSpec(a: Agent): string {

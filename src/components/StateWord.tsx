@@ -4,6 +4,8 @@
 // Done and unread, or Needs you and read.
 import { useAppState } from "../nebula/store";
 import { statusReason } from "../nebula/status";
+import { STANDING_WORD } from "../nebula/standing";
+import { standingNow, useStandings } from "../nebula/standingNow";
 import { stateWord } from "../nebula/statusShape";
 import { useVerdict } from "../nebula/verdicts";
 import type { Agent } from "../nebula/types";
@@ -12,12 +14,20 @@ import "../stateWord.css";
 export function useStateWord(agent: Agent) {
   const pr = useAppState().prs[agent.worktree_id];
   const safe = useVerdict(agent)?.tone === "done";
-  return stateWord(agent, { reason: statusReason(agent), pr: pr?.kind === "found" ? pr.pr.state : null, safe });
+  useStandings();
+  return stateWord(agent, { reason: statusReason(agent), pr: pr?.kind === "found" ? pr.pr.state : null, safe, standing: standingNow(agent) });
 }
 
 export function StateWord({ agent }: { agent: Agent }) {
   const { kind, text } = useStateWord(agent);
   return <span className={`state-word is-${kind}`}>{text}</span>;
+}
+
+/** The word on a row that's listed because it asks you something. */
+export function AskWord({ agent }: { agent: Agent }) {
+  useStandings();
+  const kind = standingNow(agent) ?? "needs";
+  return <span className={`state-word is-${kind}`}>{STANDING_WORD[kind]}</span>;
 }
 
 export function UnreadDot({ agent }: { agent: Agent }) {

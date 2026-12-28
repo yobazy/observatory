@@ -47,8 +47,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Home** opens with the app. **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
   them). Hover a page for its name and shortcut. **Settings** is at the foot.
 - **All threads** opens the Threads page across projects and machines. **Active** means every
-  unarchived thread here. **Needs you** includes failed pipelines. **Working** shows turns in
-  progress and **Done** shows finished turns. **Archived** keeps their history. Filter by project
+  unarchived thread here. **Needs you** has open questions, threads at a usage limit and failed
+  pipelines. **Working** shows turns in progress and **Done** the finished turns that leave nothing
+  open. **Archived** keeps their history. Filter by project
   and sort by last activity, status, name, project, branch, machine or pull request.
 - **Mini board** in `⌘K` keeps a small window on top with waiting, working and finished threads.
   **Map** draws projects and their threads and shows traffic between agents.
@@ -192,7 +193,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
   did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
-- A coloured word says what the thread is doing. Hover an idle, read thread's dot for **Done**
+- A coloured word says what the thread is doing: **Needs you** while a question of its waits in
+  Decisions (one put off with Later too), **Limit reached** until its usage limit resets or it goes
+  on by itself, and **Done** only when neither is so. A thread at work says **Working**, even with an
+  old question open. Its header, the stage in its top bar and the phone say the same. Hover an idle, read thread's dot for **Done**
   to archive it with Undo. Settings › Sessions can show its latest pictures under the row.
 - **Terminal**: attach to any agent or shell. Shift+Enter inserts a newline in Claude Code.
   `⌘↑`/`⌘↓` page through the scrollback and `⇧⌘↑`/`⇧⌘↓` jump to either end; hold `⌥` while

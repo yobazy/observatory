@@ -5,7 +5,8 @@ import { ProjectDot, selectAgent } from "./Sidebar";
 import { followUp } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
 import { getState, setState, useAppState } from "../nebula/store";
-import { relativeTime, statusLabel } from "../nebula/status";
+import { threadLabel } from "../nebula/standingNow";
+import { relativeTime } from "../nebula/status";
 import { AgentDot } from "./StatusDot";
 import { commitPrompt, dirtyWorktrees, loadUncommitted, type BranchWork } from "../nebula/uncommitted";
 import { Empty } from "./Marks";
@@ -99,7 +100,7 @@ export function UncommittedView() {
                       <h3>{agent ? agent.name : "Not from a thread"}</h3>
                       <span className="uc-muted">
                         {agent
-                          ? `${statusLabel(agent)}${agent.archived ? ", archived" : ""}${g.lastEdit ? ` · last change ${relativeTime(g.lastEdit * 1000)}` : ""}`
+                          ? `${threadLabel(agent)}${agent.archived ? ", archived" : ""}${g.lastEdit ? ` · last change ${relativeTime(g.lastEdit * 1000)}` : ""}`
                           : "Changed by you, another tool, or an agent through the shell"}
                       </span>
                       <span className="uc-stat">

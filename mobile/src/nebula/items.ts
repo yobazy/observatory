@@ -17,6 +17,7 @@ import { getApp, online } from "./store";
 import { inLanes } from "./decisionReads";
 import type { World } from "./reducer";
 import { useGated } from "./asleep";
+import { stopsIn, useStops } from "./threadState";
 
 // ---- pull requests ----
 
@@ -110,36 +111,45 @@ const groupsAcross = (machines: readonly HostMachine[]) => (hostId: string) => {
   return m ? groupsFor(hostId, m.world, prOf) : NONE;
 };
 
+/** The threads whose label says Limit reached, the same set until one changes. */
+function useLimited(): ReadonlySet<string> {
+  const stops = useStops();
+  return useMemo(() => stopsIn(stops).limited, [stops]);
+}
+
 /** A way to list rows with each piece of work once: rows in, rows out, the
  *  same function until something it goes by changes. */
 export function useFoldRows(machines: readonly HostMachine[]) {
+  const limited = useLimited();
   const read = usePrs();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => <T extends HostThread>(rows: readonly T[]) => foldRows(rows, machines, groupsAcross(machines), prOf), [machines, read]);
+  return useMemo(() => <T extends HostThread>(rows: readonly T[]) => foldRows(rows, machines, groupsAcross(machines), prOf, limited), [machines, read, limited]);
 }
 
 /** Tasks, each piece of work once. */
 export function useFoldTasks(tasks: readonly Task[], machines: readonly HostMachine[]) {
+  const limited = useLimited();
   const read = usePrs();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => foldTasks(tasks, machines, groupsAcross(machines), prOf), [tasks, machines, read]);
+  return useMemo(() => foldTasks(tasks, machines, groupsAcross(machines), prOf, limited), [tasks, machines, read, limited]);
 }
 
 /** The piece of work a thread is of, for its own screen: where it stands,
  *  and its other threads, the builder first. */
 export function useThreadWork(hostId: string, world: World, id: string): { stage: StageNow | null; builder: Agent | null; reviewers: Agent[] } {
+  const limited = useLimited();
   const read = usePrs();
   return useMemo(() => {
     const groups = groupsFor(hostId, world, prOf);
     const g = groups.get(id);
     if (!g) return { stage: null, builder: null, reviewers: [] };
     return {
-      stage: hostStage(hostId, world, groups, g, prOf),
+      stage: hostStage(hostId, world, groups, g, prOf, limited),
       builder: (g.builder && world.agents[g.builder]) || null,
       reviewers: g.reviewers.map((r) => world.agents[r]).filter((a): a is Agent => !!a && (!a.archived || a.id === id)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hostId, world, id, read]);
+  }, [hostId, world, id, read, limited]);
 }
 
 /** The builder's name and "its review", for a review's card in Decisions. */
