@@ -28,6 +28,9 @@ import { FileChips } from "./FileChips";
 import { PageView } from "./PageView";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { CsvView, DocView, ImageView, TextView } from "./PreviewBody";
+import { Skeleton } from "./Motion";
+import { Reaching } from "./Reaching";
+import { HeaderTools } from "./tools";
 import { C, MONO, R, T, TAP } from "@/theme";
 
 /** Bigger than this, a picture is left to the Mac. */
@@ -48,6 +51,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
   const [info, setInfo] = useState<Opened | null>(null);
+  const [tries, retry] = useState(0);
   const [error, setError] = useState("");
   const [text, setText] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -81,7 +85,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     return () => {
       live = false;
     };
-  }, [hostId, path, up]);
+  }, [hostId, path, up, tries]);
 
   const kind = info?.kind;
   useEffect(() => {
@@ -164,27 +168,29 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
 
   const canComment = kind === "image" || kind === "html" || kind === "markdown" || kind === "text" || kind === "csv";
   const header = (
-    <Stack.Screen
-      options={{
-        title: baseName(file),
-        headerRight: () =>
-          canComment ? (
-            <Pressable
-              hitSlop={10}
-              onPress={() => {
-                haptic.tap();
-                setCommenting(!commenting);
-                setPending(null);
-                if (side === "before") setSide("after");
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: commenting }}
-            >
-              <Text style={styles.headBtn}>{commenting ? "Done" : "Comment"}</Text>
-            </Pressable>
-          ) : null,
-      }}
-    />
+    <>
+      <Stack.Screen options={{ title: baseName(file) }} />
+      <HeaderTools
+        tools={
+          canComment
+            ? [
+                {
+                  id: "comment",
+                  symbol: commenting ? "checkmark" : "text.bubble",
+                  glyph: commenting ? "check" : "bubble",
+                  label: commenting ? "Done commenting" : "Comment on it",
+                  on: commenting,
+                  onPress: () => {
+                    setCommenting(!commenting);
+                    setPending(null);
+                    if (side === "before") setSide("after");
+                  },
+                },
+              ]
+            : []
+        }
+      />
+    </>
   );
 
   if (!host) return <Empty title="Not paired" body="That machine isn't paired with this phone any more." />;
@@ -192,7 +198,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     return (
       <>
         {header}
-        <Empty title="Can't preview it" body={error} />
+        <Empty title="Can't preview it" body={error} action="Try again" onAction={() => retry((n) => n + 1)} />
       </>
     );
 
@@ -200,7 +206,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const headers = authHeaders(host);
   const tooBig = kind === "image" && (info?.size ?? 0) > MAX_PICTURE;
   const body = !info ? (
-    <Text style={styles.none}>{up ? "Opening…" : "Connecting…"}</Text>
+    <Reaching hosts={[hostId]} rows={6} label={up ? "Opening the file" : "Connecting"} />
   ) : tooBig ? (
     <Empty title="Too big for the phone" body={`${baseName(file)} is ${Math.round(info.size / 1048576)} MB. Open it on the Mac.`} />
   ) : kind === "image" ? (
@@ -225,7 +231,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
       }}
     />
   ) : text === null ? (
-    <Text style={styles.none}>{error || "Reading…"}</Text>
+    error ? <Text style={styles.none}>{error}</Text> : <Skeleton rows={6} label="Reading the file" />
   ) : kind === "markdown" ? (
     <DocView text={text} comments={comments} commenting={commenting} onPick={pick} bottom={bottom} />
   ) : kind === "csv" ? (
@@ -234,6 +240,8 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     <TextView text={text} path={file} comments={comments} commenting={commenting} onPick={pick} bottom={bottom} />
   );
 
+  // Nothing to do at the foot: the file has all of the screen.
+  const foot = pending || commenting || comments.length > 0 || (thread && strip.length > 1);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       {header}
@@ -241,10 +249,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
         <View style={styles.seg}>
           <Segmented<"after" | "before">
             value={side}
-            onChange={(v) => {
-              haptic.tap();
-              setSide(v);
-            }}
+            onChange={setSide}
             options={[
               { id: "before", label: rev ? `Before (${rev.slice(0, 10)})` : "Before (last commit)" },
               { id: "after", label: "After (now)" },
@@ -258,6 +263,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
         </Text>
       ) : null}
       <View style={{ flex: 1 }}>{body}</View>
+      {foot ? (
       <View style={[styles.foot, { paddingBottom: insets.bottom + 8 }]}>
         {pending ? (
           <View style={{ gap: 8 }}>
@@ -266,6 +272,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
             </Text>
             <View style={styles.noteRow}>
               <TextInput
+                selectionColor={C.accent}
                 value={note}
                 onChangeText={setNote}
                 placeholder="What should change?"
@@ -303,7 +310,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
                       {c.note}
                     </Text>
                     <Pressable onPress={() => removeComment(hostId, file, c.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove comment ${i + 1}`}>
-                      <Text style={styles.remove}>✕</Text>
+                      <Text style={styles.remove}>×</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -341,12 +348,12 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
           />
         ) : null}
       </View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  headBtn: { color: C.accent, fontSize: T.title, fontWeight: "600", paddingHorizontal: 6 },
   none: { color: C.faint, fontSize: T.small, padding: 16, textAlign: "center" },
   seg: { paddingHorizontal: 16, paddingVertical: 8 },
   updated: { position: "absolute", top: 8, alignSelf: "center", zIndex: 2, color: C.accentInk, backgroundColor: C.done, borderRadius: R.pill, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 4, fontWeight: "700" },

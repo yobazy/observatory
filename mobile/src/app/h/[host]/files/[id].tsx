@@ -1,7 +1,7 @@
 // A thread's files (S66): its checkout as folders to tap through, and a
 // search across every file in it (quick open). A file opens to read.
 import { useEffect, useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View, Platform } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DirEntry, QuickMatch } from "@shared/nebula/fileText";
@@ -13,12 +13,15 @@ import { kindOf } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { listDir, quickOpen } from "@/nebula/changes";
 import { Empty } from "@/components/Empty";
+import { UNDER_BAR } from "@/components/TabPage";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Reaching } from "@/components/Reaching";
 import { ReadNotice } from "@/components/ReadNotice";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R, T, TAP } from "@/theme";
 import { Glyph } from "@/components/icons";
+
+const IOS = Platform.OS === "ios";
 
 export default function FilesScreen() {
   const { id, dir = "" } = useLocalSearchParams<{ id: string; dir?: string }>();
@@ -55,6 +58,15 @@ export default function FilesScreen() {
     [entries],
   );
 
+  // iOS's own field, in its header; the web preview has ours below it.
+  const search = useMemo(
+    () =>
+      IOS
+        ? ({ placeholder: "Find a file", placement: "stacked", hideWhenScrolling: false, obscureBackground: false, hideNavigationBar: false, autoCapitalize: "none", tintColor: C.accent, textColor: C.text, onChangeText: (e: { nativeEvent: { text: string } }) => setQuery(e.nativeEvent.text), onCancelButtonPress: () => setQuery("") } as const)
+        : undefined,
+    [],
+  );
+
   if (!wt && !world.loaded)
     return (
       <View style={{ flex: 1 }}>
@@ -70,27 +82,39 @@ export default function FilesScreen() {
     router.push(k === "image" || k === "pdf" || k === "video" ? previewHref(hostId, `${root}/${rel}`, id) : fileHref(hostId, id, rel));
   };
 
-  return (
-    <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: dir ? dir.split("/").pop()! : nameOf(hostId, wt) }} />
+  // Over the list, and on iOS its first row: iOS puts the list under its header, and has to find it first.
+  const above = (
+    <View style={!IOS && { paddingHorizontal: 16 }}>
       <OfflineBar hosts={[hostId]} />
       <View style={styles.searchWrap}>
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Find a file"
-          placeholderTextColor={C.faint}
-          style={styles.search}
-          autoCapitalize="none"
-          autoCorrect={false}
-          clearButtonMode="while-editing"
-          accessibilityLabel="Find a file"
-        />
+        {IOS ? null : (
+          <TextInput
+            selectionColor={C.accent}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Find a file"
+            placeholderTextColor={C.faint}
+            style={styles.search}
+            autoCapitalize="none"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+            accessibilityLabel="Find a file"
+          />
+        )}
         {dir && !query ? <Text style={styles.path}>{dir}</Text> : null}
       </View>
-      {error ? <View style={{ paddingHorizontal: 16 }}><ReadNotice subject="this folder" error={error} hint={null} /></View> : null}
+      {error ? <ReadNotice subject="this folder" error={error} hint={null} /> : null}
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Stack.Screen options={{ title: dir ? dir.split("/").pop()! : nameOf(hostId, wt), headerSearchBarOptions: search, ...(IOS && { headerTransparent: true, headerStyle: { backgroundColor: "transparent" } }) }} />
+      {IOS ? null : above}
       {found ? (
         <FlatList
+          {...UNDER_BAR}
+          ListHeaderComponent={IOS ? above : undefined}
           data={found}
           keyExtractor={(m) => m.path}
           keyboardShouldPersistTaps="handled"
@@ -117,6 +141,8 @@ export default function FilesScreen() {
         />
       ) : (
         <FlatList
+          {...UNDER_BAR}
+          ListHeaderComponent={IOS ? above : undefined}
           data={rows}
           keyExtractor={(e) => e.path}
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }}
@@ -142,7 +168,7 @@ export default function FilesScreen() {
 }
 
 const styles = StyleSheet.create({
-  searchWrap: { padding: 16, paddingBottom: 8, gap: 8 },
+  searchWrap: { paddingTop: IOS ? 8 : 16, paddingBottom: 8, gap: 8 },
   search: { backgroundColor: C.raised, color: C.text, borderRadius: R.row, paddingHorizontal: 14, height: TAP, fontSize: T.body },
   path: { color: C.faint, fontFamily: MONO, fontSize: T.caption },
   none: { color: C.faint, fontSize: T.small, padding: 12 },

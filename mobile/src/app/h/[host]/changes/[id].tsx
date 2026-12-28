@@ -20,6 +20,7 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { Reaching } from "@/components/Reaching";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
+import { layoutNext } from "@/lib/motion";
 import { ReadNotice } from "@/components/ReadNotice";
 import { C, MONO, R, T } from "@/theme";
 import { EDGE } from "@/lib/edge";
@@ -46,7 +47,6 @@ export default function ChangesScreen() {
   const [changes, setChanges] = useState<Changes | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(false);
   const base = wt ? baseBranch(hostId, wt) : null;
 
   // Only the newest ask is shown: the other tab's answer may come in late.
@@ -56,7 +56,6 @@ export default function ChangesScreen() {
   const load = useCallback(async () => {
     if (!wt || !up) return;
     const mine = ++asked.current;
-    setLoading(true);
     try {
       const [s, c] = await Promise.all([gitStatus(hostId, wt).catch(() => null), loadChanges(hostId, wt, scope)]);
       if (mine !== asked.current) return;
@@ -65,8 +64,6 @@ export default function ChangesScreen() {
       setError("");
     } catch (e) {
       if (mine === asked.current) setError(errText(e));
-    } finally {
-      if (mine === asked.current) setLoading(false);
     }
   }, [hostId, wt, up, scope]);
   useEffect(() => setChanges(null), [scope]);
@@ -74,8 +71,10 @@ export default function ChangesScreen() {
     void load();
   }, [load]);
 
+  const [pulling, setPulling] = useState(false);
   const toggle = (path: string) => {
     haptic.tap();
+    layoutNext();
     setOpen((o) => {
       const n = new Set(o);
       if (n.has(path)) n.delete(path);
@@ -105,7 +104,7 @@ export default function ChangesScreen() {
         scrollEventThrottle={32}
         keyExtractor={(f) => f.path}
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={loading && !!changes} onRefresh={() => void load()} tintColor={C.muted} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => (setPulling(true), void load().finally(() => setPulling(false)))} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 4 }}>
             <View style={styles.summary}>
@@ -215,7 +214,7 @@ const styles = StyleSheet.create({
   dir: { color: C.faint, fontSize: T.caption },
   plus: { color: C.done, fontSize: T.note, fontFamily: MONO },
   preview: { marginLeft: 2, paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
-  previewText: { color: C.accent, fontSize: T.note, fontWeight: "600" },
+  previewText: { color: C.link, fontSize: T.note, fontWeight: "600" },
   minus: { color: C.error, fontSize: T.note, fontFamily: MONO },
   diff: { backgroundColor: C.term, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
 });

@@ -131,7 +131,7 @@ export default function ProjectSettings() {
         lines={editing?.kind === "text" && editing.id === "project-run" ? undefined : editing?.kind === "money" ? undefined : 4}
         placeholder={editing?.id === "project-run" ? "npm run dev" : editing?.id === "project-budget" ? "20" : undefined}
         keyboard={editing?.kind === "money" ? "decimal-pad" : "default"}
-        onSave={(text) => editing && set(editing.id, text)}
+        onSave={(text) => void (editing && set(editing.id, text))}
         onClose={() => setEditing(null)}
       />
     </ScrollView>

@@ -15,7 +15,7 @@ import { useLastReply } from "@/nebula/decisions";
 import type { ProjectGroup } from "@/nebula/projectGroups";
 import { threadHref } from "@/nebula/routes";
 import { rowSwipes } from "@/nebula/rowSwipes";
-import { useTasks } from "@/nebula/useTasks";
+import { useLiveLines, useTasks } from "@/nebula/useTasks";
 import { useTranscript } from "@/nebula/useTranscript";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
@@ -31,6 +31,7 @@ import { Reaching } from "./Reaching";
 import { RowCard } from "./RowCard";
 import { SwipeRow } from "./SwipeRow";
 import { TaskRow } from "./TaskRow";
+import { ThreadHold } from "./ThreadHold";
 
 const NEEDS = 3;
 const RECENT = 6;
@@ -44,11 +45,12 @@ interface HomeRowProps {
   chat: boolean;
   machine?: string;
   waiting: ComponentProps<typeof TaskRow>["parts"]["waiting"];
+  live: ComponentProps<typeof TaskRow>["parts"]["live"];
   first: boolean;
   last: boolean;
 }
 
-const HomeRow = memo(function HomeRow({ task, now, name, places, chat, machine, waiting, first, last }: HomeRowProps) {
+const HomeRow = memo(function HomeRow({ task, now, name, places, chat, machine, waiting, live, first, last }: HomeRowProps) {
   const reply = useLastReply(task.key);
   const swipes = rowSwipes(task.hostId, task.item?.lead ?? task.agent, task.item?.members, layoutNext);
   const mark = chat ? (
@@ -61,18 +63,23 @@ const HomeRow = memo(function HomeRow({ task, now, name, places, chat, machine, 
   return (
     <RowCard first={first} last={last} inset={46}>
       <SwipeRow swipes={swipes}>
+      <ThreadHold hostId={task.hostId} agent={task.item?.lead ?? task.agent} whole={task.item?.members}>
+      {(more) => (
       <TaskRow
         task={task}
         now={now}
         mark={mark}
         machine={machine}
-        parts={{ live: null, waiting, reply }}
+        parts={{ live, waiting, reply }}
         onPress={() => {
           haptic.tap();
           router.push(threadHref(task.hostId, task.agent.id));
         }}
+        onLongPress={more}
         swipes={swipes}
       />
+      )}
+      </ThreadHold>
       </SwipeRow>
     </RowCard>
   );
@@ -145,7 +152,6 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
   const focused = useIsFocused();
   const now = useMinute(focused);
   const tasks = useTasks(now);
-  if (!tasks.loaded) return <Reaching rows={4} label="Connecting" />;
   const asks = tasks.by.ready.filter((t) => t.why !== "unread");
   // Decisions doesn't list the ones put away there, nor a prompt it can't answer: Tasks has them all.
   const all = asks.every((t) => t.why === "decide") ? "/decisions" : "/tasks";
@@ -154,6 +160,8 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
     .filter((t) => !needs.includes(t) && !t.agent.archived)
     .sort((a, b) => b.since - a.since)
     .slice(0, RECENT);
+  const live = useLiveLines(recent.filter((t) => t.why === "working"), focused);
+  if (!tasks.loaded) return <Reaching rows={4} label="Connecting" />;
   const chats = tasks.all.some((t) => isChats(t.project));
   const rows = (list: Task[]) =>
     list.map((t, i) => {
@@ -168,6 +176,7 @@ export const HomeBelow = memo(function HomeBelow({ hosts, groups }: { hosts: num
           chat={isChats(t.project)}
           machine={(g ? g.locations.length : hosts) > 1 ? t.hostName : undefined}
           waiting={tasks.decisions.get(t.key)?.w ?? null}
+          live={live[t.key] ?? null}
           first={i === 0}
           last={i === list.length - 1}
         />

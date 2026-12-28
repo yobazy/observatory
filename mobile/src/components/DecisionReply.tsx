@@ -171,6 +171,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
         <>
           {open ? (
             <TextInput
+              selectionColor={C.accent}
               value={note}
               onChangeText={setNote}
               placeholder={lettered ? "Add a note" : `Reply to ${d.agent.name}`}
