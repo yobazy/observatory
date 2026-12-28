@@ -25,98 +25,70 @@ const inside = async (page) => {
   return { x: b.x + 2, y: b.y + 2, width: b.width - 4, height: b.height - 4 };
 };
 
-/** Three threads have stopped with a question, and you answer them on one page. */
+/** Five threads at work; three stop with a question, and you answer them one
+ *  after another on one page. One take of the whole window, for a camera to
+ *  move over: `mark` notes where things are. */
 export const decisions = {
   view: { width: 1480, height: 760 },
   storage: { ...about("decisions"), "observatory.sidebar.layout": JSON.stringify({ expanded: ["p0", "p1"] }) },
-  async before({ page, stop, pass }) {
-    for (const id of ["a4", "a7", "stock"]) {
-      await stop(id);
-      await pass(0.3);
-    }
-    await page.mouse.move(900, 750);
-    await pass(1.5);
-  },
-  async play({ shows, page, hold, click, glide, say, look, mark, words, offstage, around }) {
+  async play({ shows, page, hold, click, look, mark, words, stop, whole, offstage }) {
     const named = (text) => page.locator(".sidebar").getByText(text, { exact: true }).first();
-    const row = (text) => page.locator(".sidebar .agent-row, .sidebar [role=treeitem], .sidebar button").filter({ hasText: text }).first();
-    const five = await around(["Search Synonyms", "Cart Sync Retries", "Low Stock Badge", "Invoice Webhooks", "Lighthouse Fixes"].map(named), { top: 14, bottom: 34 });
-    const threads = { ...five, x: 46, width: 314 };
-    const three = ["Low Stock Badge", "Invoice Webhooks", "Lighthouse Fixes"].map(row);
-    say("Five coding agents. *Three* need you.");
-    look(threads, { beside: true });
-    await hold(0.4);
-    await mark(three, { lasts: 1.7, gap: 0.1, dim: true });
-    await hold(1.7);
-    await offstage(async () => {
-      await page.locator('.app-rail button[aria-label^="Decisions"]').click();
-      await hold(1);
-    });
-    const list = await page.locator(".inbox-row").first().boundingBox();
-    say("Answer all three at once.");
-    look({ x: list.x - 10, y: 38, width: list.width + 20, height: 161 }, { own: true });
-    await hold(0.5);
-    await click(button(page, /^Pick recommended/).first(), { inset: 0.93 });
-    await hold(0.25);
-    await mark([await words("7 or fewer")], { lasts: 1.3, tone: "words" });
+    const spot = (tone, l) => mark([l], { lasts: 0, tone });
+    look(whole);
+    await hold(4.8);
+    for (const [id, name] of [["a4", "Invoice Webhooks"], ["a7", "Lighthouse Fixes"], ["stock", "Low Stock Badge"]]) {
+      // Until its reply has been read, it isn't known to ask anything.
+      await offstage(async () => {
+        await stop(id);
+        await hold(0.8);
+      });
+      await spot("asks", named(name));
+      await hold(0.6);
+    }
+    await hold(0.9);
+    await click(page.locator('.app-rail button[aria-label^="Decisions"]'), { from: { x: 160, y: 90 }, takes: 0.5 });
     await hold(1);
-    await click(page.locator(".inbox-rail-actions .btn-primary"), { inset: 0.9, takes: 0.25, cut: true });
-    await offstage(() => hold(0.4));
-    // The dialog says it.
-    say("");
-    look(await inside(page), { own: true });
-    await hold(0.5);
-    await mark([await words("7 or fewer")], { lasts: 1.1, tone: "words" });
-    await hold(1.7);
-    await click(inDialog(page, /^Send 3 answers/), { inset: 0.88, cut: true });
-    await offstage(async () => {
-      await glide({ x: 900, y: 750 });
-      await hold(1.4);
-    });
-    say("All five working.");
-    look(threads, { beside: true });
-    await mark(three, { lasts: 1, gap: 0.1, after: 0.1, tone: "done" });
-    await hold(1.4);
-    await mark([row("Low Stock Badge")], { lasts: 0.6, dim: true });
-    await hold(0.6);
-    await shows("No thread is waiting");
+    await spot("card", page.locator(".inbox-item").first());
+    for (const pick of ["7 or fewer", "Commit & push", "30 days"]) {
+      const first = pick === "7 or fewer";
+      await click(page.locator(".inbox-item:not(.is-leaving) .ask-stage button").filter({ hasText: pick }).first(), { inset: 0.4, takes: first ? 0.5 : 0.34 });
+      if (first) await spot("picked", await words(pick));
+      await hold(first ? 0.6 : 0.2);
+      await click(page.locator(".inbox-item:not(.is-leaving) .btn-primary").first(), { takes: 0.34 });
+      await hold(first ? 0.75 : 0.6);
+    }
+    await hold(1.8);
+    await shows("answered");
   },
 };
 
-const TODO = "- storefront: order summary beside checkout\n- storefront: badge when nearly sold out\n- admin-dashboard: faster orders menu\n- book the dentist";
+const TODO = "- storefront: order summary beside checkout\n- storefront: badge when nearly sold out\n- admin-dashboard: faster orders menu\n- mobile-app: alert when an order ships";
 
-/** A pasted list, sorted into projects, checked, and started. */
+/** A pasted list, sorted into projects, checked, and started: one take. */
 export const dispatch = {
   home: true,
   view: { width: 1040, height: 612 },
-  storage: { ...story, "observatory.prefs": JSON.stringify({ dispatchCap: 9 }) },
-  async play({ shows, page, hold, click, say, look, mark, offstage }) {
-    say("Paste your *to-do list*.");
-    look({ x: PANE, y: 102, width: 680, height: 343 });
+  storage: { ...story, "observatory.prefs": JSON.stringify({ dispatchCap: 9, pet: false }) },
+  async play({ shows, page, hold, click, look, whole, offstage }) {
+    look(whole);
     await hold(0.5);
-    await page.keyboard.insertText(TODO);
-    await hold(1.4);
-    await click(button(page, /^Open in Dispatch/).first(), { inset: 0.88, cut: true });
+    for (const line of TODO.split(/(?<=\n)/)) {
+      await page.keyboard.insertText(line);
+      await hold(0.3);
+    }
+    await hold(0.6);
+    await click(button(page, /^Open in Dispatch/).first(), { from: { x: -120, y: 60 }, cut: true });
+    // Each has its project; nothing to change.
     await offstage(async () => {
       await hold(0.5);
       await click(button(page, /^Route 4 items/).first());
       await hold(1.8);
-      // Each has its project; nothing to change.
       await click(button(page, /^Dispatch$/).last());
       await page.mouse.move(700, 20);
-      await hold(2.4);
+      await hold(1.2);
     });
-    say("*Three* for the agents. One for you.");
-    const row = (text) => page.getByText(text, { exact: true }).filter({ visible: true }).last();
-    const names = await Promise.all(["Checkout Layout", "Low Stock Badge", "Orders Menu Speed", "book the dentist"].map((t) => row(t).boundingBox()));
-    const wide = (b, height) => ({ boundingBox: async () => ({ x: PANE + 14, y: b.y - 10, width: 652, height }) });
-    look({ x: PANE, y: names[0].y - 46, width: 680, height: names[3].y - names[0].y + 84 }, { own: true });
-    await hold(0.4);
-    await mark(names.slice(0, 3).map((b) => wide(b, 78)), { lasts: 1, gap: 0.08 });
-    await hold(1);
-    await mark([wide(names[3], 36)], { lasts: 1.2, tone: "done" });
-    await hold(1.2);
-    await shows("3 running");
+    await hold(3);
+    await shows("Shipping Alerts");
   },
 };
 

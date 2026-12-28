@@ -13,7 +13,7 @@ import type { Entry, TStep, Transcript } from "./transcript";
 import type { GitStatus } from "./git";
 import { reloadBatches } from "./batch";
 import { draftCard, saveCard } from "./cards";
-import { film, filmAsks, filmFirst, filmHead, filmName, filmPr, filmRead, filmSent } from "./mockFilm";
+import { film, filmAsks, filmFirst, filmHead, filmHealth, filmName, filmPr, filmRead, filmSent } from "./mockFilm";
 
 const HOME = "/Users/dev/code";
 const THREAD = "story";
@@ -330,6 +330,8 @@ export function withStory<S extends Send>(handlers: Pty, send: S): S {
   };
   // The films' Dispatch knows what each project is.
   if (filming) for (const p of PROJECTS) saveCard(p.id, draftCard({ files: [], isGitRepo: true }));
+  const health = filmHealth(Date.now());
+  if (health) void import("./healthLoad").then((h) => h.hear(health));
   window.addEventListener("story:ask", (e) => {
     const id = (e as CustomEvent<string | null>).detail;
     if (id) {

@@ -5,6 +5,7 @@
 // works through once you send them; "limit" has a thread out of usage, to
 // carry on in another agent. Nothing here runs in the app.
 import type { Agent, AgentStatus, Worktree } from "./types";
+import type { ThreadHealth } from "./sessionHealth";
 import type { Entry, TStep, Transcript } from "./transcript";
 
 type Tree = (id: string, project_id: string, path: string, branch: string, sort_order: number) => Worktree;
@@ -123,6 +124,8 @@ const BADGE_TEST = `  it("shows the badge", () => {
 +    expect(screen.queryByText(/left/)).toBeNull();
 +  });`;
 
+const LIMIT = "You've hit your session limit · resets 3pm";
+
 /** The film cuts the wait: what takes it seconds took the agent minutes. */
 const CUT = 250_000;
 
@@ -173,9 +176,8 @@ export function filmRead(agent: Agent | undefined, now: number): Transcript | un
       add("claude", QUESTION, 700_000);
       add("you", "1 A", 690_000);
       add("steps", "", 680_000, [step("Edit", `${root}/src/product/stock.ts`)]);
-      const text = "You've hit your session limit · resets 3pm";
-      add("claude", text, 180_000);
-      return { entries: out, dropped: 0, turnEndedAt: now - 180_000, limit: { text, at: now - 180_000 } };
+      add("claude", LIMIT, 180_000);
+      return { entries: out, dropped: 0, turnEndedAt: now - 180_000, limit: { text: LIMIT, at: now - 180_000 } };
     }
     // The one that carries it on.
     if (agent.id.startsWith("af")) {
@@ -210,13 +212,17 @@ const comments = () =>
         comment("f2", "src/product/StockBadge.test.tsx", 20, "devon", "Can we cover a product with no stock count?", '@@ -18,1 +18,2 @@\n   it("shows the badge", () => {\n+    render(<StockBadge product={mug} />);'),
       ];
 
+/** What its machine says of a thread at its usage limit, for its label. */
+export const filmHealth = (now: number): ThreadHealth | null =>
+  name() === "limit" ? { agent: "badge", context: null, compactions: [], continue: null, limit: { text: LIMIT, at: now - 180_000, full: true, until: null, menu: false, odd: null }, noCompact: false, noContinue: false } : null;
+
 /** What a thread started in the film calls itself, by what it was asked. */
 export const filmName = (prompt: string): string | null =>
-  ([["order summary", "Checkout Layout"], ["nearly sold out", "Low Stock Badge"], ["orders menu", "Orders Menu Speed"], ["Low Stock Badge", "Low Stock Badge"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
+  ([["order summary", "Checkout Layout"], ["nearly sold out", "Low Stock Badge"], ["orders menu", "Orders Menu Speed"], ["alert when", "Shipping Alerts"], ["Low Stock Badge", "Low Stock Badge"]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
 
 /** And the first thing it says. */
 export const filmFirst = (prompt: string): string | null =>
-  ([["order summary", "I'll split the checkout into two columns."], ["nearly sold out", "I'll start with where stock counts come from."], ["orders menu", "I'll time how long the menu takes to open."]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
+  ([["order summary", "I'll split the checkout into two columns."], ["nearly sold out", "I'll start with where stock counts come from."], ["orders menu", "I'll time how long the menu takes to open."], ["alert when", "I'll see how the app hears about orders."]] as const).find(([said]) => prompt.includes(said))?.[1] ?? null;
 
 /** The commit the scene's branch is at. */
 export const filmHead = (worktreeId: string): string | null => (name() !== "review" || worktreeId !== "wstock" ? null : since() < 2_200 ? "c4d81f2" : "e07b3aa");
