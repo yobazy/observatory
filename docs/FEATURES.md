@@ -369,7 +369,9 @@ search, ⌘K and the phone.
 - **Read**, the first of a thread's tabs in the top band, shows a Claude Code, Codex or OpenCode thread as a
   conversation, starting right under the band, with a reply box below it. A small line at the top
   says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
-  `⌘F` finds in the thread, and an outline down the side has one dot per turn. A long thread stays
+  `⌘F` finds in the thread, starting from where you are: `↵` and `⇧↵` step through the matches, `Esc`
+  goes back to where you were and **×** stays at the match. While Find is open, typing goes to it until
+  you click the reply box. An outline down the side has one dot per turn. A long thread stays
   quick: a new read redraws only what changed. A thread that can't be read says why, with
   **Retry** (what was already read stays on screen, with a note); one with no conversation or whose
   log has gone says that. When a Codex thread starts a new conversation as it opens again, Read moves

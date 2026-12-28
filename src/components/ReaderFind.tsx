@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { findAll, type Entry } from "../nebula/transcript";
 import { setMessageOpen } from "../nebula/messageFold";
 import { landingEntry, takeJump, useJump } from "../nebula/convoSearch";
+import type { ReadingAt } from "../nebula/readingPosition";
+import type { Find } from "./reader/useFind";
+import type { useReaderScroll } from "./reader/useReaderScroll";
 
 /** Where find starts: `query`, at its first match from entry `n` on (-1:
  *  from the top). */
@@ -39,52 +42,96 @@ export function useLanding(
  *  later opens find empty. */
 let landed = 0;
 
-/** The entry a match is in, from the reader's `data-n`. */
-const entryOf = (r: Range) => Number(r.startContainer.parentElement?.closest("[data-n]")?.getAttribute("data-n") ?? -1);
-
 // Highlights where the browser has them (CSS Custom Highlight API); without
 // them, finding still moves you from one match to the next.
 const highlights = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
 const Mark = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
 
-/** Every match of `query` in the thread's text, as ranges in reading order. */
-function rangesIn(root: HTMLElement, query: string): Range[] {
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    // Buttons say what they do; they aren't the thread.
-    acceptNode: (n) => (n.parentElement?.closest("button, .rd-copy") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-  });
-  const out: Range[] = [];
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    for (const at of findAll(n.textContent ?? "", query)) {
-      const r = document.createRange();
-      r.setStart(n, at);
-      r.setEnd(n, at + query.length);
-      out.push(r);
-    }
+/** A match: where it is in the text, and the column's child it's in. A Range
+ *  is made only for the ones drawn: a letter matches tens of thousands of
+ *  times in a long thread, and WebKit takes a second or more to draw those. */
+interface Match {
+  node: Text;
+  from: number;
+  to: number;
+  row: Element;
+}
+
+/** The match as a range; null once its text has changed under it. */
+function rangeOf(m: Match | undefined): Range | null {
+  if (!m || m.to > m.node.length) return null;
+  const r = document.createRange();
+  r.setStart(m.node, m.from);
+  r.setEnd(m.node, m.to);
+  return r;
+}
+
+/** The entry a match is in, from the reader's `data-n`. */
+const entryOf = (m: Match) => Number(m.node.parentElement?.closest("[data-n]")?.getAttribute("data-n") ?? -1);
+
+/** Every match of `query` in the thread's text, in reading order. */
+function matchesIn(col: HTMLElement, query: string): Match[] {
+  const out: Match[] = [];
+  for (const row of col.children) {
+    const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, {
+      // Buttons say what they do; they aren't the thread.
+      acceptNode: (n) => (n.parentElement?.closest("button, .rd-copy") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null)
+      for (const at of findAll(n.data, query)) out.push({ node: n, from: at, to: at + query.length, row });
   }
   return out;
 }
 
+/** The first match at or below the place you're reading from, else the last
+ *  one above it. */
+function startAt(found: Match[], place: ReadingAt | null): number {
+  if (!place) return 0;
+  const below = (m: Match) => {
+    const n = entryOf(m);
+    if (n !== place.n) return n > place.n;
+    // Folded away, it's where its fold is.
+    const shut = m.node.parentElement?.closest("details:not([open])");
+    const box = (shut ?? rangeOf(m))?.getBoundingClientRect();
+    return !!box && box.bottom - m.row.getBoundingClientRect().top > place.offset;
+  };
+  const i = found.findIndex(below);
+  return i >= 0 ? i : Math.max(0, found.length - 1);
+}
+
+/** The matches within a screen of what's in view. */
+function nearView(scroller: HTMLElement, found: Match[]): Match[] {
+  const view = scroller.getBoundingClientRect();
+  const near = new Map<Element, boolean>();
+  return found.filter(({ row }) => {
+    let is = near.get(row);
+    if (is === undefined) {
+      const box = row.getBoundingClientRect();
+      near.set(row, (is = box.bottom > view.top - view.height && box.top < view.bottom + view.height));
+    }
+    return is;
+  });
+}
+
 /** Find in the thread (⌘F in the Read view): a bar over the top of it, Enter
- *  for the next match and ⇧Enter for the one before, Esc to close. */
+ *  for the next match and ⇧Enter for the one before. It starts from where
+ *  you are; Esc closes it and goes back there, × stays at the match. */
 export function ReaderFind({
-  scroller,
+  find,
+  scroll,
   version,
-  start,
-  onClose,
 }: {
-  scroller: RefObject<HTMLDivElement | null>;
+  find: Find;
+  scroll: ReturnType<typeof useReaderScroll>;
   /** Changes when the thread does, so the matches are found again. */
   version: unknown;
-  /** A search hit opened here: what to find, and from which turn. */
-  start?: FindStart | null;
-  onClose: () => void;
 }) {
+  const { scroller } = scroll;
+  const { box: input, landing: start } = find;
   const fresh = start && start.key > landed ? start : null;
   const [query, setQuery] = useState(fresh?.query ?? "");
-  const [ranges, setRanges] = useState<Range[]>([]);
+  const [found, setFound] = useState<Match[]>([]);
   const [at, setAt] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
   const landing = useRef<FindStart | null>(null);
   useEffect(() => {
     if (!fresh) return;
@@ -93,38 +140,44 @@ export function ReaderFind({
     setQuery(fresh.query);
   }, [fresh?.key]);
 
+  // Where the search starts from: the same place as you type a word, and
+  // where you've got to once you step on or press ⌘F again.
+  const base = find.base;
+  const searched = useRef("");
   useEffect(() => {
     // After the replies' own effects (code coloring, PR links) have changed
     // their text, so the matches point at what's there.
     const frame = requestAnimationFrame(() => {
-      const root = scroller.current?.querySelector<HTMLElement>(".rd-col");
-      const found = root && query.trim() ? rangesIn(root, query) : [];
-      setRanges(found);
+      const col = scroller.current?.querySelector<HTMLElement>(".rd-col");
+      const all = col && query.trim() ? matchesIn(col, query) : [];
+      setFound(all);
       const land = landing.current;
-      if (!land || land.query !== query) return;
-      landing.current = null;
-      // The first match from its turn on, else the last before it; with no
-      // match at all (formatting split the words), the turn itself.
-      const i = found.findIndex((r) => entryOf(r) >= land.n);
-      if (found.length) setAt(i >= 0 ? i : found.length - 1);
-      else scroller.current?.querySelector(`[data-n="${land.n}"]`)?.scrollIntoView({ block: "start" });
+      if (land && land.query === query) {
+        landing.current = null;
+        searched.current = query;
+        // The first match from its turn on, else the last before it; with no
+        // match at all (formatting split the words), the turn itself.
+        const i = all.findIndex((m) => entryOf(m) >= land.n);
+        if (all.length) setAt(i >= 0 ? i : all.length - 1);
+        else scroller.current?.querySelector(`[data-n="${land.n}"]`)?.scrollIntoView({ block: "start" });
+        return;
+      }
+      if (searched.current === query) return;
+      searched.current = query;
+      base.current ??= scroll.spot();
+      setAt(startAt(all, base.current.at));
     });
     return () => cancelAnimationFrame(frame);
   }, [query, version, start?.key]);
-  useEffect(() => setAt(0), [query]);
 
   // Show the current match: open what folds it away, and scroll to it, but
   // only when you search or step; new replies arriving leave you where you are.
   const shownFor = useRef("");
+  const now = Math.min(at, found.length - 1);
   useEffect(() => {
-    const r = ranges[Math.min(at, ranges.length - 1)];
-    if (highlights && Mark) {
-      highlights.set("rd-find", new Mark(...ranges));
-      if (r) highlights.set("rd-find-now", new Mark(r));
-      else highlights.delete("rd-find-now");
-    }
+    const r = rangeOf(found[now]);
     const el = scroller.current;
-    const asked = `${query}\0${at}`;
+    const asked = `${searched.current}\0${at}`;
     if (!r || !el || shownFor.current === asked) return;
     shownFor.current = asked;
     for (let d = r.startContainer.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
@@ -135,19 +188,61 @@ export function ReaderFind({
     const view = el.getBoundingClientRect();
     // The foot of the scroller runs on behind the reply box (useDockInset.ts).
     const bottom = view.bottom - (parseFloat(getComputedStyle(el).getPropertyValue("--rd-inset")) || 0);
-    if (box.top < view.top + 48 || box.bottom > bottom - 16) el.scrollTop += box.top - view.top - (bottom - view.top) / 3;
-  }, [ranges, at]);
-  useEffect(
-    () => () => {
-      highlights?.delete("rd-find");
-      highlights?.delete("rd-find-now");
-    },
-    [],
-  );
+    if (box.top >= view.top + 48 && box.bottom <= bottom - 16) return;
+    // A reply still coming in would take a follower back to the end.
+    scroll.leaveEnd();
+    el.scrollTop += box.top - view.top - (bottom - view.top) / 3;
+  }, [found, now]);
 
-  const step = (by: number) => ranges.length && setAt((i) => (i + by + ranges.length) % ranges.length);
+  // Draw the matches near the view, again as it moves or its rows change size.
+  useEffect(() => {
+    const el = scroller.current;
+    const col = el?.querySelector(".rd-col");
+    if (!highlights || !Mark || !el || !col || !found.length) return;
+    let frame = 0;
+    let drawn = "";
+    const draw = () => {
+      frame = 0;
+      const near = nearView(el, found);
+      const which = near.length ? `${found.indexOf(near[0])} ${near.length}` : "";
+      if (which === drawn) return;
+      drawn = which;
+      highlights.set("rd-find", new Mark(...near.map(rangeOf).filter((r) => r !== null)));
+    };
+    const soon = () => (frame ||= requestAnimationFrame(draw));
+    draw();
+    const r = rangeOf(found[now]);
+    if (r) highlights.set("rd-find-now", new Mark(r));
+    const sizes = new ResizeObserver(soon);
+    sizes.observe(col);
+    sizes.observe(el);
+    el.addEventListener("scroll", soon, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      sizes.disconnect();
+      el.removeEventListener("scroll", soon);
+      highlights.delete("rd-find");
+      highlights.delete("rd-find-now");
+    };
+  }, [found, now]);
+
+  const step = (by: number) => {
+    if (!found.length) return;
+    base.current = null;
+    setAt((now + by + found.length) % found.length);
+  };
+  // A click on a button leaves the keyboard in the box.
+  const stay = (e: MouseEvent) => e.preventDefault();
   return (
-    <div className="rd-find" role="search">
+    <div
+      className="rd-find"
+      role="search"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        find.close(true);
+      }}
+    >
       <input
         ref={input}
         autoFocus
@@ -156,26 +251,19 @@ export function ReaderFind({
         aria-label="Find in this thread"
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            step(e.shiftKey ? -1 : 1);
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            onClose();
-          } else if (e.key === "f" && e.metaKey) {
-            e.preventDefault();
-            input.current?.select();
-          }
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          step(e.shiftKey ? -1 : 1);
         }}
       />
-      <span className="rd-find-count">{query.trim() ? (ranges.length ? `${Math.min(at, ranges.length - 1) + 1} of ${ranges.length}` : "None") : ""}</span>
-      <button className="link-btn" onClick={() => step(-1)} disabled={!ranges.length} aria-label="Previous match">
+      <span className="rd-find-count">{query.trim() ? (found.length ? `${now + 1} of ${found.length}` : "None") : ""}</span>
+      <button className="link-btn" onMouseDown={stay} onClick={() => step(-1)} disabled={!found.length} aria-label="Previous match">
         ↑
       </button>
-      <button className="link-btn" onClick={() => step(1)} disabled={!ranges.length} aria-label="Next match">
+      <button className="link-btn" onMouseDown={stay} onClick={() => step(1)} disabled={!found.length} aria-label="Next match">
         ↓
       </button>
-      <button className="link-btn" onClick={onClose} aria-label="Close find">
+      <button className="link-btn" onMouseDown={stay} onClick={() => find.close(false)} aria-label="Close find" title="Close and stay here (Esc goes back to where you were)">
         ×
       </button>
     </div>
