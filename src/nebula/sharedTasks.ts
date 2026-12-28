@@ -4,8 +4,8 @@
 import type { AgentStatus } from "./types.ts";
 
 export const owners = {
-  work: "Agent · Work", check: "Agent · Verify", decide: "You · Decide",
-  provide: "You · Provide", approve: "You · Approve", verify: "You · Verify", do: "You · Do",
+  work: "Agent does it", check: "Agent checks it", do: "You do it", decide: "You decide",
+  provide: "You hand something over", approve: "You approve it", verify: "You check it",
 };
 export type Owner = keyof typeof owners;
 /** `failed` is why its agent says it failed, until it's done or sent again. */
@@ -122,13 +122,13 @@ export function parsePlan(reply: string, verify: boolean): Step[] {
   return steps;
 }
 
-/** The prompt for the agent steps from here to your next one: a turn never
- *  crosses a step of yours. */
+/** The prompt for the agent steps from here to your next one, or one that's
+ *  done already: a turn never crosses a step of yours. */
 export function assignment(t: SharedTask, token: string) {
   const start = current(t);
   if (start < 0 || human(t.steps[start]) || t.run || t.later) throw Error("No agent step is ready.");
   let end = start;
-  while (end < t.steps.length && !human(t.steps[end])) end++;
+  while (end < t.steps.length && !human(t.steps[end]) && !t.steps[end].done) end++;
   const context = t.steps.slice(0, start).map(s => [s.text, s.note].filter(Boolean).join(" — "));
   const instructions = t.steps.slice(start, end).map((s, n) => `${start + n + 1}. ${s.text}`);
   const prompt = [`Task: ${t.title}`, ...context.map(c => "Completed: " + c),

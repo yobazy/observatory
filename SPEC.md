@@ -3374,3 +3374,27 @@ Acceptance criteria:
 - Given four or more updates in a row in a lead's chat, then the earlier ones fold into one line and the latest stays; a long note shows three lines (tests, phone web build).
 
 Status: in review
+
+## A bigger task has one home (S207)
+
+Asked for 2026-12-28: bigger tasks inside a project get lost, and the task board (S173) made for them was never found. Workspaces already group a project's threads with a plan, so a workspace becomes the bigger task. The lead drafts the goal and steps; nothing it suggests changes a plan until it's approved.
+
+### S207: A workspace is a bigger task, from the lead's draft to your sign-off
+Type: feature · Risk: medium (saved workspaces gain fields; the task board's tasks move) · Blocked by: S173, S186
+As a user, I want a bigger task to sit under its project with whose turn it is, so that I never lose track of it.
+
+Notes:
+- `workspacePlan.ts` puts the board's rules (`sharedTasks.ts`) on a workspace's plan: a step is yours or an agent's, only the first open one can be acted on, and a turn carries a token that its reports must have.
+- "While it's going" is `active` on the workspace. The threads of a workspace in Active don't get rows of their own there.
+- A lead's draft is one of its asks (`leadPlans.ts`), so it's shared, answered once and shown wherever leads' questions are. It's written to the workspaces only when you add it.
+
+Acceptance criteria:
+- Given a workspace saved before this, then it reads as it did (tests).
+- Given an agent's steps sent to a thread, then its reports tick them with what came of them, and a turn never crosses a step of the user's (tests).
+- Given a report with another turn's token, or for a step that isn't the current one, then nothing is ticked (tests).
+- Given a workspace, then its row under the project says the next step and whose turn it is (tests, preview).
+- Given a plan approved or its first step sent, then the workspace is one row in Active until every step is done or it's cleared (tests, preview).
+- Given a lead's proposed task or step, then nothing changes until Add it; Change opens it to edit first; No thanks tells the lead (tests).
+- Given tasks on the old board, then each is moved to a workspace once, its old copy kept, and one whose project can't be found asks where it goes (tests).
+
+Status: in progress

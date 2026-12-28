@@ -15,7 +15,7 @@ import { HomeProjects, RecentWorkspaces } from "${src}components/HomeWorkspaces.
 import { setState, useAppState } from "${src}nebula/store.ts";
 const project = (id, name, repo_path) => ({ id, name, repo_path, sort_order: 0 });
 const tree = (id, project_id) => ({ id, project_id, path: "/r/" + id, branch: "main", is_main: true, sort_order: 0 });
-const agent = (id, worktree_id, name, at) => ({ id, worktree_id, name, kind: "claude", status: "finished", archived: false, archived_at: 0, alive: true, unseen: false, session_id: id, cloud_session_id: null, issue_url: null, custom_harness: null, status_changed_at: at, model: null, effort: null, role: null, sort_order: 0, recent_prompts: [{ text: "Do " + name, submitted_at: at }] });
+const agent = (id, worktree_id, name, at) => ({ id, worktree_id, name, kind: "claude", status: "finished", archived: false, archived_at: 0, alive: true, unseen: false, session_id: id, cloud_session_id: null, issue_url: null, custom_harness: null, status_changed_at: at, model: null, effort: null, role: "worker", sort_order: 0, recent_prompts: [{ text: "Do " + name, submitted_at: at }] });
 setState({
   loaded: true,
   view: "sessions",
@@ -135,4 +135,35 @@ test('a quick chat can start a project plan without moving or sharing the chat',
   assert.equal(workspace.repo, '/r/shop');
   assert.equal(workspace.machine, null);
   assert.deepEqual(workspace.threads, ['a1', 'a2']);
+});
+
+test("a plan shared with an agent says whose turn it is, and your answer hands it on", { timeout: 90_000 }, async (t) => {
+  const { page, dialog } = await openMade(t);
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  const plan = page.getByRole('region', { name: "Cart sync's plan" });
+  await plan.waitFor();
+  const add = plan.getByRole('textbox', { name: 'Add a step to the plan' });
+  await add.fill('Agree the limit');
+  await add.press('Enter');
+  await plan.getByRole('button', { name: 'Agree the limit', exact: true }).waitFor();
+  // A list that's all yours stays plain.
+  assert.equal(await plan.getByText('Your turn').count(), 0);
+  await add.fill('Write the tests');
+  await plan.getByRole('combobox', { name: 'Whose step' }).selectOption('Agent');
+  await add.press('Enter');
+
+  const now = plan.locator('[aria-current=step]');
+  await now.getByText('Your turn').waitFor();
+  await now.getByRole('textbox', { name: 'Anything to add?' }).fill('30 seconds');
+  await now.getByRole('button', { name: 'Done' }).click();
+  await now.getByText('Agent: ready to send').waitFor();
+  await plan.getByText('30 seconds').waitFor();
+  // Its own threads can take it, and the project's that are in no workspace.
+  assert.equal(await now.getByRole('combobox', { name: 'Send to' }).locator('option').count(), 3);
+  await now.getByRole('button', { name: 'Send' }).waitFor();
+  const [w] = await saved(page);
+  assert.deepEqual(w.plan.map(({ text, owner, done, note }) => ({ text, owner, done, note })), [
+    { text: 'Agree the limit', owner: undefined, done: true, note: '30 seconds' },
+    { text: 'Write the tests', owner: 'work', done: undefined, note: undefined },
+  ]);
 });

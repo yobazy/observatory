@@ -716,9 +716,15 @@ You can type or dictate first. Choosing **Just chat** keeps your words in the bo
 - **Open a plan** by clicking the workspace under its project in the sidebar or **Open plan** on Home.
   Add steps, check them off, edit their wording, reorder them and link them to threads. The plan tops the
   inspector's **Plan** tab, over the thread's own task list, and stays put as you go from thread to thread. **Plan**
-  on the workspace's bar toggles it beside the chat. **Expand** gives it a page. No agent reads
-  it or acts on it. **Keep in workspace plan** copies a thread’s task list and its current checkmarks.
+  on the workspace's bar toggles it beside the chat. **Expand** gives it a page. **Keep in workspace plan** copies a thread’s task list and its current checkmarks.
   Later replies don’t overwrite your edits.
+- **Hand steps to an agent.** A plan can have a goal, and each step is yours or an agent's (**Whose step** in its ⋯).
+  The step it's at is highlighted with whose turn it is. For an agent's, choose **New thread** or one that's there and
+  **Send**: it gets the goal, what came of the earlier steps, and the steps up to your next one, never past it. Its
+  reports tick them off, each with a line on what came of it (Claude Code and Codex). If it asks something, fails a
+  step, stops without a report or is gone, it's your turn. On a step of your own, say what you decided and choose
+  **Done**, or **Ask for changes** to put a fix and a check before it. **Stop following this turn** lets you send the
+  steps again. Agents see only the steps you send.
 - **The bar** under a thread's band shows while it's in a workspace: the others to switch to, **+** for a new thread
   in it, and how far along the plan is.
 - **Preview** opens a browser beside the conversation on desktop. If the thread has a running server, **Website**

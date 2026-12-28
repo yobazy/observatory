@@ -21,9 +21,88 @@
 }
 .ws-step {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: start;
   gap: 8px;
+  padding: 3px 6px;
+  border-radius: var(--r-md);
+}
+/* The step it's at: warm while it waits on you. */
+.ws-step.is-now {
+  background: var(--shade-hover);
+}
+.ws-step.is-now.is-yours {
+  background: color-mix(in srgb, var(--st-waiting) 10%, transparent);
+}
+.ws-step-more {
+  grid-column: 4;
+}
+.ws-whose {
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--shade-hover);
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.ws-whose.is-yours {
+  background: color-mix(in srgb, var(--st-waiting) 16%, transparent);
+  color: var(--st-waiting);
+  font-weight: 600;
+}
+.ws-whose.is-theirs {
+  background: color-mix(in srgb, var(--st-running) 16%, transparent);
+  color: var(--st-running);
+  font-weight: 600;
+}
+.ws-why {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.ws-why.is-error {
+  color: var(--st-error);
+}
+.ws-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0 4px;
+}
+.ws-act > .ws-why {
+  flex-basis: 100%;
+}
+.ws-act > .ws-input {
+  flex: 1 1 260px;
+  width: auto;
+}
+.ws-act select,
+.ws-add select {
+  max-width: 220px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--night);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.ws-goal {
+  margin: 0;
+  padding: 0 6px 2px;
+  line-height: 1.5;
+}
+.ws-goal > .ws-step-text {
+  display: inline;
+}
+.ws-goal-add {
+  align-self: flex-start;
+  margin-left: 6px;
+  font-size: 12px;
 }
 .ws-step > input {
   margin: 5px 0 0;

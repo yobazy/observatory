@@ -12,6 +12,7 @@ import { useTabKeys } from "./nebula/threadTabsStore";
 import { useThreadWindows } from "./nebula/threadWindows";
 import { useBudgetWatch } from "./nebula/budget";
 import { useUsagePolling } from "./nebula/usage";
+import { usePlanReports } from "./nebula/workspaceRun";
 
 export type ColumnMode = "single" | "grid" | "map";
 
@@ -89,7 +90,7 @@ export function textSizeKey(e: KeyboardEvent): boolean {
 }
 
 /** What the main window keeps reading for its views: agents' usage,
- *  automations, what's running, and the task board's step reports; and the
+ *  automations, what's running, and the step reports of plans; and the
  *  budgets that usage goes against. */
 export function useReads() {
   useUsagePolling();
@@ -97,4 +98,5 @@ export function useReads() {
   useAutomationsPolling();
   useActivityPolling();
   useTaskReports();
+  usePlanReports();
 }
