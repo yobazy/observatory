@@ -54,7 +54,7 @@ const from = [
   ['nebula/statusShape', 'stateWord'],
   ['nebula/itemsNow', 'itemOf'],
 ];
-from.push(['components/StateWord.tsx', 'StateWord'], ['components/SideThreadRow.tsx', 'SideThreadRow'], ['components/ChatsList.tsx', 'ChatRows'], ['components/ActiveGroup.tsx', 'ActiveGroup']);
+from.push(['components/StateWord.tsx', 'StateWord'], ['components/SideThreadRow.tsx', 'SideThreadRow'], ['components/ChatsList.tsx', 'ChatRows'], ['components/ActiveGroup.tsx', 'ActiveGroup'], ['components/InboxFeed.tsx', 'InboxFeed']);
 writeFileSync(join(dir, 'entry.ts'), from.map(([f, names]) => `export { ${names} } from ${JSON.stringify(join(src, f.endsWith('.tsx') ? f : `${f}.ts`))};`).join('\n'));
 const react = JSON.stringify(resolve('node_modules/react/index.js'));
 writeFileSync(join(dir, 'react.mjs'), `export * from ${react};\nimport React from ${react};\nexport default React;\nexport const useEffect = (f) => void (globalThis.still || f());\nexport const useSyncExternalStore = (sub, read) => {
@@ -73,11 +73,11 @@ const { output } = await (
     // The one react-dom draws with, so its hooks work.
     external: [resolve('node_modules/react/index.js')],
     logLevel: 'silent',
-    // Vite's own worker import has nothing to do here.
-    plugins: [{ name: 'worker', resolveId: (id) => (id.endsWith('?worker') ? '\0worker' : null), load: (id) => (id === '\0worker' ? 'export default class {}' : null) }],
+    // Vite's own imports (a worker, a file's text) have nothing to do here.
+    plugins: [{ name: 'worker', resolveId: (id) => (/\?(worker|raw|url)/.test(id) ? '\0worker' : null), load: (id) => (id === '\0worker' ? 'export default class {}' : null) }],
     resolve: { alias: { react: join(dir, 'react.mjs') } },
     moduleTypes: { '.css': 'empty', '.svg': 'text', '.png': 'dataurl' },
-    transform: { define: { 'import.meta.env.DEV': 'false' } },
+    transform: { define: { 'import.meta.env.DEV': 'false', 'import.meta.env.VITE_OBSERVATORY_CHANNEL': 'undefined', 'import.meta.env.MODE': '"test"' } },
   })
 ).generate({ format: 'esm', codeSplitting: false });
 writeFileSync(join(dir, 'app.mjs'), output[0].code);
@@ -264,4 +264,33 @@ test("in the Active group, a reviewer's prompt says Needs you beside it, though 
   const row = text(createElement(mac.SideThreadRow, { agent: b, item, asker: r, asks: 'Run it?' }));
   assert.match(row, /Needs you · Run it\?/);
   assert.doesNotMatch(row, /Limit reached/);
+});
+
+test('the Inbox keeps a question you have read until it is answered, put off or put away', async (t) => {
+  await open('i1', ASKED, { unseen: false }, { prefs: {} });
+  await until(() => listed('i1'), 'the question is listed');
+  globalThis.still = true;
+  t.after(() => (globalThis.still = false));
+  const inbox = () => text(createElement(mac.InboxFeed, { onMenu: none }));
+  assert.match(inbox(), /Asking you 1 Answer one by one .*Ship it\?/);
+  put('i1', { status: 'running' });
+  assert.doesNotMatch(inbox(), /Asking you/, 'at work again, it goes at once');
+  put('i1', { status: 'finished' });
+  mac.putOff('i1:1', '2099-01-01', 'i1');
+  assert.doesNotMatch(inbox(), /Asking you/);
+  assert.match(inbox(), /Later · 1/);
+  mac.keepPutAway('i1', 1);
+  await until(() => !listed('i1'), 'the question is put away');
+  assert.doesNotMatch(inbox(), /Asking you|Later/);
+});
+
+test('in the Inbox, what is marked active is listed above but still among the cards', async (t) => {
+  await open('i2', ASKED, {}, { prefs: { activeThreads: { i2: T0 } } });
+  mac.setState((s) => ({ agents: { ...s.agents, i3: agent('i3', 'w2', { status: 'needs_feedback', status_changed_at: T0 - MIN }) }, worktrees: { ...s.worktrees, w2: worktree('w2', 'p1', 'other') } }));
+  await until(() => listed('i2') && listed('i3'), 'both are listed');
+  globalThis.still = true;
+  t.after(() => (globalThis.still = false));
+  const inbox = text(createElement(mac.InboxFeed, { onMenu: none }));
+  assert.match(inbox, /Asking you 1 Answer all 2 one by one/);
+  assert.doesNotMatch(inbox, /Ship it/);
 });

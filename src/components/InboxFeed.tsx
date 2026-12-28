@@ -18,7 +18,9 @@ import { activeClick, isActive, isAutoFollowUp, isFollowUp, followUpAgents, thre
 import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
 import { threadLabel, useStandings } from "../nebula/standingNow";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
-import { getState, projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
+import { getState, projectOfWorktree, setState, threadAgents, useAppState } from "../nebula/store";
+import { replyAsks } from "../nebula/inboxAnswers";
+import type { Waiting } from "../nebula/waiting";
 import { turnMarks } from "../nebula/turnMarks";
 import type { Priority } from "../nebula/priority";
 import { sameSession, type Agent, type Project } from "../nebula/types";
@@ -35,26 +37,35 @@ import { TurnMarks } from "./TurnMarks";
 import { Empty, newTask, Pending, ToneMark, useLoadPhase } from "./Marks";
 import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { PipelineFailures } from "./PipelineFailureRow";
-import { LeadAsks, useLeadsAsking } from "./LeadAsksRow";
+import { LeadAskItem } from "./LeadAsksRow";
+import { Group } from "./Group";
+import { InboxAside } from "./InboxAside";
+import { useAskingYou, type AskingYou } from "./useAskingYou";
 
 /** The feed's rows, one per piece of work (S161), without what went to
  *  another agent (S194). */
-function useInboxFeed() {
+function useInboxFeed({ threads, off }: AskingYou) {
   const state = useAppState();
   const since = useAwaySince();
   return useMemo(
     () => {
-      const away = awayAgents(threadAgents(state), since).filter((a) => !answersAgent(state, a));
+      const putOff = new Set(off.map((w) => w.agent.id));
+      const away = awayAgents(threadAgents(state), since).filter((a) => !answersAgent(state, a) && !putOff.has(a.id));
       const flagged = followUpAgents(state).filter(({ agent }) => !answersAgent(state, agent));
-      return feedItems(inboxFeed(waitingAgents(state), away, flagged), (a) => itemOf(state, a).key);
+      return feedItems(inboxFeed(threads, away, flagged), (a) => itemOf(state, a).key);
     },
-    [state, since],
+    [state, since, threads, off],
   );
 }
 
+/** Rows under Asking you before "Show N more". */
+const ASKING = 8;
+
+const asksOf = (w: Waiting | undefined) => (w ? replyAsks(w) : null);
+
 const KIND: Record<FeedKind, string> = { waiting: "Waiting", finished: "Finished", followup: "Follow up" };
 const GROUP: Record<FeedGroupKey, string> = {
-  waiting: "Waiting on you",
+  waiting: "Asking you",
   today: "Today",
   yesterday: "Yesterday",
   week: "Earlier this week",
@@ -104,6 +115,8 @@ type RowView = {
   /** Its second line, where the work stands or what in it needs you; null
    *  for a thread on its own with neither to tell. */
   staged: boolean;
+  /** The question its last reply left open, when that's why it's listed. */
+  asks: string | null;
 };
 
 export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
@@ -113,12 +126,13 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
     menu.current = onMenu;
   });
   const openMenu = useCallback((e: React.MouseEvent, lead: Agent) => menu.current(e, { Agent: lead }), []);
-  const all = useInboxFeed();
+  const you = useAskingYou();
+  const all = useInboxFeed(you);
   useItemFacts();
   // Failing n8n pipelines (S146), as their own group above the threads.
   const pipes = usePipelineFailures();
   // Leads with questions for you (S149), above everything.
-  const askingAll = useLeadsAsking();
+  const askingAll = you.leads;
   // What's in the Active group over this list isn't listed again.
   const active = useActiveRows();
   const { rows, asking } = useMemo(() => {
@@ -147,7 +161,7 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
   );
   // Answered, or moved on by itself: its panel doesn't open again next time.
   useEffect(() => {
-    const waits = new Set(rows.filter((r) => r.kind === "waiting").map((r) => r.agent.id));
+    const waits = new Set(rows.filter((r) => r.agent.status === "needs_feedback").map((r) => r.agent.id));
     setAnswering((open) => ([...open].every((id) => waits.has(id)) ? open : new Set([...open].filter((id) => waits.has(id)))));
   }, [rows]);
   const mainBranch = useMemo(() => {
@@ -166,6 +180,7 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
       selected: item.threads.some((t) => sameSession(state.selectedSession, { Agent: t.id })),
       item,
       staged: speaksUp(state, item),
+      asks: agent.status === "needs_feedback" ? null : asksOf(you.asks.get(agent.id)),
       flagged,
       yourFlag: flagged && !isAutoFollowUp(state, agent.id),
       reminder: isReminder(agent.id, state.prefs.followUps?.[agent.id]),
@@ -173,12 +188,29 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
       active: item.threads.find((t) => isActive(state, t)),
     };
   };
+  const item = (r: (typeof rows)[number], group: FeedGroupKey) => (
+    <FeedItem
+      key={r.agent.id}
+      rest={r.rest.length}
+      agent={r.agent}
+      kind={r.kind}
+      at={r.at}
+      group={group}
+      now={now}
+      {...view(r.agent)}
+      answering={r.kind === "waiting" && answering.has(r.agent.id)}
+      onAnswer={toggleAnswer}
+      onMenu={openMenu}
+    />
+  );
+  const groups = feedGroups(rows, now, WEEK_START);
+  const waiting = groups.find((g) => g.key === "waiting")?.rows ?? [];
   const away = all.some((r) => r.kind === "finished");
   const load = useLoadPhase(!state.loaded);
   return (
     <section className={`feed${load.fresh ? " is-loaded" : ""}`} aria-label="Inbox" aria-busy={load.phase !== "content" || undefined}>
       <header className="feed-head">
-        <h2 title="Everything waiting on you, finished while you were away, or flagged to follow up, in every project, and pipelines that failed. Waiting comes first, then the newest.">
+        <h2 title="Everything asking you something, finished while you were away, or flagged to follow up, in every project, and pipelines that failed. What asks comes first, then the newest.">
           Inbox <span className="projects-count">{total} {total === 1 ? "item" : "items"}</span>
         </h2>
         {away && (
@@ -198,35 +230,41 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
         />
       ) : (
         <>
-          <LeadAsks rows={asking} now={now} />
+          {asking.length + waiting.length > 0 && (
+            <section className="feed-group is-waiting" aria-labelledby={`${uid}-asking`}>
+              <h3 className="feed-day">
+                <span id={`${uid}-asking`}>{GROUP.waiting}</span>
+                <span className="feed-day-count">{asking.length + waiting.length}</span>
+                {you.cards > 0 && (
+                  <button type="button" className="link-btn feed-one-by-one" onClick={() => setState({ view: "inbox" })} title="Answer them one card at a time, with their options (⌥⌘J). Those marked active are among them.">
+                    {you.cards === asking.length + waiting.length ? "Answer one by one" : `Answer all ${you.cards} one by one`}
+                  </button>
+                )}
+              </h3>
+              <ul className="feed-list">
+                {asking.map((row) => (
+                  <LeadAskItem key={row.lead.agentId} row={row} now={now} />
+                ))}
+                <Group id="inbox.asking" items={waiting} limit={ASKING} inList>
+                  {(rows) => rows.map((r) => item(r, "waiting"))}
+                </Group>
+              </ul>
+            </section>
+          )}
           <PipelineFailures rows={pipes.rows} base={pipes.base} now={now} />
-          {feedGroups(rows, now, WEEK_START).map((g) => (
+          {groups.filter((g) => g.key !== "waiting").map((g) => (
             <section key={g.key} className={`feed-group is-${g.key}`} aria-labelledby={`${uid}-${g.key}`}>
               <h3 className="feed-day" id={`${uid}-${g.key}`}>
                 {GROUP[g.key]}
-                {g.key === "waiting" && <span className="feed-day-count">{g.rows.length}</span>}
               </h3>
               <ul className="feed-list">
-                {g.rows.map((r) => (
-                  <FeedItem
-                    key={r.agent.id}
-                    rest={r.rest.length}
-                    agent={r.agent}
-                    kind={r.kind}
-                    at={r.at}
-                    group={g.key}
-                    now={now}
-                    {...view(r.agent)}
-                    answering={r.kind === "waiting" && answering.has(r.agent.id)}
-                    onAnswer={toggleAnswer}
-                    onMenu={openMenu}
-                  />
-                ))}
+                {g.rows.map((r) => item(r, g.key))}
               </ul>
             </section>
           ))}
         </>
       )}
+      {load.phase === "content" && <InboxAside off={you.off} />}
     </section>
   );
 }
@@ -251,6 +289,7 @@ const FeedItem = memo(function FeedItem({
   onMenu,
   item,
   staged,
+  asks,
   rest,
 }: RowView & {
   /** The thread in it that waits, finished or is flagged. */
@@ -269,6 +308,7 @@ const FeedItem = memo(function FeedItem({
 }) {
   useStandings();
   const failed = agent.status === "terminated";
+  const prompt = kind === "waiting" && agent.status === "needs_feedback";
   const label = failed && kind !== "waiting" ? "Stopped" : reminder && kind === "followup" ? "Reminder" : KIND[kind];
   // The edge only where a row went wrong: in the waiting group its heading
   // and the plate's mark already say it waits on you.
@@ -330,7 +370,7 @@ const FeedItem = memo(function FeedItem({
             {kind === "waiting" ? (
               <span className="feed-text">
                 {review && "Its review: "}
-                {statusLine(agent) ?? (review ? null : lastPrompt(agent)) ?? "Waiting on your reply"}
+                {asks ?? statusLine(agent) ?? (review ? null : lastPrompt(agent)) ?? "Waiting on your reply"}
                 {rest > 0 && ` (and ${rest} more in it)`}
               </span>
             ) : agent.archived ? (
@@ -348,7 +388,7 @@ const FeedItem = memo(function FeedItem({
       </button>
       {kind !== "waiting" && <ReviewOpen item={item} />}
       <span className="feed-actions">
-        {kind === "waiting" && (
+        {prompt && (
           <button
             className={`feed-act${answering ? " is-on" : ""}`}
             onClick={() => onAnswer(agent.id)}
@@ -364,7 +404,7 @@ const FeedItem = memo(function FeedItem({
             <CheckGlyph />
           </button>
         )}
-        {kind !== "waiting" && !agent.archived && (
+        {!prompt && !agent.archived && (
           <button className="feed-act" onClick={() => void archiveItem(lead)} aria-label={`Archive ${lead.name}`} title="Archive it; Undo brings it back">
             Archive
           </button>
