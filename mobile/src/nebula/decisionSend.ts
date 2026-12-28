@@ -66,13 +66,26 @@ export function askedCard(d: Decision): { card: Card; carried: boolean } {
 
 /** What's picked on the card, and what's left of `note`: under questions from
  *  earlier replies, "2 A" typed is a pick on the second one here, since sent as
- *  written the thread would guess whose 2 is meant. A tap wins over it, and it
- *  over the reply's own pick. */
+ *  written the thread would guess whose 2 is meant. It wins over what was picked
+ *  before it, by you or the reply's ★; an option tapped after it takes it out
+ *  of the note (`untype`). So the latest goes, and the card shows it. */
 export function pickedOn(d: Decision, tapped: Picks, note: string): { picks: Picks; rest: string } {
   const all = note.trim() ? carriedOf(d) : null;
   if (!all) return { picks: tapped, rest: note };
   const typed = typedAnswers(carriedCard(d.w.card!, all), note);
-  return { picks: { ...typed.picks, ...tapped }, rest: typed.rest };
+  return { picks: { ...tapped, ...typed.picks }, rest: typed.rest };
+}
+
+/** The pick typed for question `ask` made a tap, before an option of it is
+ *  tapped: what's picked is then in one place, and Undo puts it back. */
+function untype(d: Decision, ask: number) {
+  const box = noteKey(d);
+  const { picks, rest } = pickedOn(d, {}, draftOf(box));
+  const { [ask]: letter, ...others } = picks;
+  if (!letter) return;
+  setDraft(box, [Object.entries(others).map(([n, l]) => `${n} ${l}`).join(", "), rest].filter((s) => s.trim()).join(", "));
+  const t = tapsOf(d.key);
+  setTaps(d.key, d.w.n, { ...(t?.n === d.w.n ? t.picks : {}), [ask]: letter });
 }
 
 /** Send the card's picks as tapped now, and the note typed in it, with what's
@@ -187,7 +200,7 @@ const holdOf = (d: Decision): HoldAt => ({ id: d.id, hostId: d.hostId, agent: d.
 /** Hold `picks` for a Decisions card, then send them with its note:
  *  "Send ★ its picks", a swipe right, or a tap completing a one-decision card. */
 export function sendSoon(d: Decision, picks: Picks, via: "button" | "swipe" | "chip", recommended: boolean, before?: Picks | null): boolean {
-  return holdPicks(holdOf(d), picks, () => sendCard(d), via, recommended, { before, note: !!draftOf(noteKey(d)).trim(), names: namesOf(d) });
+  return holdPicks(holdOf(d), picks, () => sendCard(d), via, recommended, { before, note: !!pickedOn(d, picks, draftOf(noteKey(d))).rest.trim(), names: namesOf(d) });
 }
 
 /** The forms and lists that go with its answer, by name. */
@@ -199,6 +212,7 @@ const namesOf = (d: Decision) => (d.w.card ? alongWith(blocksId(d.hostId, d.agen
  *  True when it held one. */
 export function chipPick(d: Decision, ask: number, letter: string, answers: boolean): boolean {
   const wasHeld = !!laterOf(d.id);
+  untype(d, ask);
   const before = tapOption(d.id, d.key, d.w.n, ask, letter);
   const now = tapsOf(d.key);
   if (answers && wasHeld && (now?.n !== d.w.n || !now.picks[ask])) {

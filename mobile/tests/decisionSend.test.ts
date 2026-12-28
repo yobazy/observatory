@@ -12,7 +12,7 @@ import { editBack, outboxOf } from "@/nebula/outbox";
 import { draftOf, setDraft } from "@/nebula/drafts";
 import { clearTaps, sentOf, setTaps, tapsOf } from "@/nebula/cardPicks";
 import { laterOf, sendNow, undoLater, UNDO_MS, UNDO_READER_MS } from "@/nebula/laterSend";
-import { askedCard, chipPick, holdPicks, noteKey, pickedOn, sendCard, sendSoon, swipeSend, tapOption, undoSoon } from "@/nebula/decisionSend";
+import { askedCard, chipPick, holdPicks, noteKey, pickedOn, sendCard, sendSoon, swipeSend, takePicks, tapOption, undoSoon } from "@/nebula/decisionSend";
 import { mainOf } from "@/nebula/decisionView";
 import { setScreenReader, setSpeaker } from "@/nebula/toast";
 import { agent } from "./fixtures";
@@ -76,9 +76,31 @@ describe("a card whose latest reply asks nothing, with a question an earlier one
     setDraft(noteKey(e), "2 B");
     expect(swipeSend({ ...e, w: { ...e.w, n: 60 } }, {})?.label).toBe("Send 2 B");
     expect(pickedOn(e, {}, "2 B").picks).toEqual({ 2: "B" });
-    // A tap wins.
-    expect(pickedOn(e, { 2: "A" }, "2 B").picks).toEqual({ 2: "A" });
     setDraft(noteKey(e), "");
+  });
+
+  it("sends the latest of a tap and what's typed, and never drops one unseen", async () => {
+    const m = machines("pc");
+    await m.up("pc", [thread("carried-4")]);
+    const ask = (h: string, q: string) => `**${h}**\n\n**Needs you**\n1. ${q}  A yes (recommended) · B no\n\n**🟠 Keep open: waiting on you**`;
+    const l = [said(1, "go", "you"), said(2, ask("The old store", "Delete the old database?"), "claude"), said(3, "and the button?", "you"), said(4, ask("The new button", "Rename the button?"), "claude"), said(5, "and the tests?", "you"), said(6, LATEST, "claude")];
+    m.transcript("carried-4", l);
+    const d = { ...decision(), id: `pc/${a.id}:6`, w: waitingFrom(a, l)! } as Decision;
+    // The reply's picks taken, or an option tapped, then another typed: what's typed.
+    takePicks(d, {}, { 1: "A" });
+    chipPick(d, 2, "A", false);
+    setDraft(noteKey(d), "1 B, 2 B, keep the data");
+    expect(pickedOn(d, tapsOf(d.key)!.picks, "1 B, 2 B, keep the data")).toEqual({ picks: { 1: "B", 2: "B" }, rest: "keep the data" });
+    // Then tapped: that, and the note no longer says otherwise. The rest of it stays.
+    chipPick(d, 2, "A", false);
+    expect([draftOf(noteKey(d)), tapsOf(d.key)?.picks]).toEqual(["1 B, keep the data", { 1: "A", 2: "A" }]);
+    // The same option as typed, tapped, takes it back.
+    chipPick(d, 1, "B", false);
+    expect([draftOf(noteKey(d)), tapsOf(d.key)?.picks]).toEqual(["keep the data", { 2: "A" }]);
+    setDraft(noteKey(d), "1 B, keep the data");
+    expect(swipeSend(d, tapsOf(d.key)!.picks)?.label).toBe("Send 1 B · 2 A + note");
+    expect(sendCard(d)).toBe(true);
+    expect(state()[0][0].split("\n").sort()).toEqual(["", 'About your reply that starts "The new button": 1 B', 'About your reply that starts "The old store": 1 A', "keep the data"].sort());
   });
 
   it("puts the pick back when it didn't go and you take Edit", async () => {

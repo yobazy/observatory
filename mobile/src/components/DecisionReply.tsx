@@ -63,7 +63,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   const host = useHost(d.hostId);
   // While it goes, the card shows what's going.
   const sent = useSent(key);
-  const shown = out && sent?.n === d.w.n ? sent.picks : picks;
+  // What's typed as "2 A" shows as picked.
+  const shown = out && sent?.n === d.w.n ? sent.picks : later ? picks : pickedOn(d, picks, note).picks;
   const form = hasForm(card);
   /** One decision, nothing else asked: a tap on a chip answers the card. */
   const single = !form && live.length === 1 && card.asks.filter((a) => !a.superseded).length === 1;

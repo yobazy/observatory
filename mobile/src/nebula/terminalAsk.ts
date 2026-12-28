@@ -247,17 +247,21 @@ function fits(s: string, cols: number): boolean {
   for (const [part, args, kind] of s.matchAll(PART)) {
     if (kind === "H" || kind === "f") {
       const [r, c] = args.split(";").map((n) => Number(n || 1));
-      if (col !== null && (spilled() || (r > from && r <= row))) return false;
+      if (spilled() || (r > from && r <= row)) return false;
       if ((c ?? 1) > cols && (c ?? 1) <= MOST_COLS) return false;
       [row, from, col, padded] = [r || 1, r || 1, Math.min(c ?? 1, cols) - 1, false];
     } else if (kind === "G") {
       const c = Number(args || 1);
       if (c > cols && c <= MOST_COLS) return false;
       if (col !== null) col = Math.min(c, cols) - 1;
+    } else if (kind === "d") {
+      const r = Number(args || 1);
+      if (spilled() || (r > from && r <= row)) return false;
+      [row, from, padded] = [r, r, false];
     } else if (kind === "C" && col !== null) col = Math.min(cols - 1, col + Number(args || 1));
     else if (kind === "D" && col !== null) col = Math.max(0, col - Number(args || 1));
     else if (part === "\r" || part === "\n") {
-      if (col !== null && spilled()) return false;
+      if (spilled()) return false;
       col = null;
     } else if (col !== null && part[0] !== "\x1b") {
       const at: number = col + part.replace(/[\x80-\xbf]/g, "").length + (part.match(WIDE)?.length ?? 0);
@@ -268,7 +272,7 @@ function fits(s: string, cols: number): boolean {
       if (col < cols) padded = part.endsWith("  ");
     }
   }
-  return col === null || !spilled();
+  return !spilled();
 }
 
 /** How wide a rule is, with what's written into it: null when it doesn't
