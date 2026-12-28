@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
   stepBar: { height: 4, borderRadius: 2, backgroundColor: C.raised },
   stepLabel: { color: C.faint, fontSize: T.tiny },
   open: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", marginBottom: -10 },
-  openText: { color: C.accent, fontSize: T.small },
+  openText: { color: C.link, fontSize: T.small },
   ask: { marginLeft: FACE + 8, gap: 6, padding: 12, borderRadius: R.row, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel },
   askQ: { color: C.text, fontSize: T.body, fontWeight: "600" },
   askWhy: { color: C.muted, fontSize: T.small },

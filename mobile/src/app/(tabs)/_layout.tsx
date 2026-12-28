@@ -1,7 +1,7 @@
-// The tabs (S75): Home (S172), Chat (S97), Tasks (S96), Decisions (S83) and
-// Projects. On the iPhone the bar is iOS's own, with its symbols and glass;
-// the web preview has ours (components/TabBar.tsx). Settings is behind the
-// gear on Home. Each page draws its own header (TabPage.tsx).
+// The tabs (S75): Home (S172), Tasks (S96), Decisions (S83), Projects and
+// Settings. On the iPhone the bar is iOS's own, with its symbols and glass;
+// the web preview has ours (components/TabBar.tsx). Each page draws its own
+// header (TabPage.tsx).
 import { Platform } from "react-native";
 import { Tabs } from "expo-router/js-tabs";
 import { NativeTabs } from "expo-router/unstable-native-tabs";
@@ -11,7 +11,7 @@ import { ReadyTabs, TABS, useReadyTabs, type TabId } from "@/lib/tabs";
 import { AppMover } from "@/components/AppMover";
 import { AssistantNotes } from "@/components/AssistantNotes";
 import { TabBar } from "@/components/TabBar";
-import { useSettingsCount } from "@/components/SettingsButton";
+import { useSettingsCount } from "@/lib/settingsCount";
 import { useWaitingNow } from "@/nebula/decisions";
 import { usePipelinesFeed } from "@/nebula/pipelines";
 import { C } from "@/theme";
@@ -19,10 +19,10 @@ import { C } from "@/theme";
 /** Each tab's symbol, idle and on. */
 const SYMBOL = {
   index: { default: "house", selected: "house.fill" },
-  chat: { default: "bubble.left", selected: "bubble.left.fill" },
   tasks: { default: "checklist", selected: "checklist" },
   decisions: { default: "checkmark.square", selected: "checkmark.square.fill" },
   projects: { default: "square.stack", selected: "square.stack.fill" },
+  settings: { default: "gearshape", selected: "gearshape.fill" },
 } as const satisfies Record<TabId, object>;
 
 export default function TabsLayout() {
@@ -39,8 +39,8 @@ export default function TabsLayout() {
 }
 
 function SystemTabs() {
-  // Waiting now only (Decisions round 2), and what the gear on Home says.
-  const badges: Partial<Record<TabId, number>> = { decisions: useWaitingNow(), index: useSettingsCount() };
+  // Waiting now only (Decisions round 2), and what Settings has to say.
+  const badges: Partial<Record<TabId, number>> = { decisions: useWaitingNow(), settings: useSettingsCount() };
   return (
     <NativeTabs tintColor={C.accent} badgeBackgroundColor={C.waiting} minimizeBehavior="never">
       {TABS.map((t) => (

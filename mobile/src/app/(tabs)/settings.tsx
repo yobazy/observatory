@@ -1,4 +1,4 @@
-// Settings (S75), opened by the gear on Home: Machines (the paired machines as Orca's
+// Settings (S75), the last tab: Machines (the paired machines as Orca's
 // host list, each with whether it's reached; ⋯ opens a terminal on it (S71:
 // in its first project's main checkout, since nebula keeps every terminal in
 // a checkout), renames it, changes its address (the same machine at another
@@ -15,8 +15,7 @@
 // Settings draws them, each with a small coloured tile (icons/), what
 // they're set to on the right, and no sentence under each: a machine's
 // address is in its sheet, what a switch does behind its (i).
-import { memo, useMemo, useState, type ReactNode } from "react";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { memo, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { formatAddress, parseAddress } from "@/api/address";
@@ -48,14 +47,15 @@ import { C, LH, R, SECTION, T, TAP } from "@/theme";
 import { Glyph } from "@/components/icons";
 import { Button } from "@/components/Button";
 import { EDGE } from "@/lib/edge";
+import { FOOT, TabPage, UNDER_BAR } from "@/components/TabPage";
+import { asTab } from "@/lib/tabs";
+import { ToTop } from "@/lib/toTop";
 
-/** The router hands a screen new props as others come and go: nothing here
- *  goes by them, so none of the page is drawn again for it. */
-export default function Settings() {
-  return <Hosts />;
-}
+const NONE = [] as const;
 
-const Hosts = memo(function Hosts() {
+export default asTab("settings", memo(Settings));
+
+function Settings() {
   const hosts = useApp((s) => s.hosts);
   // How each machine is reached, and nothing else it sends.
   const says = useApp((s) => JSON.stringify(s.hosts.map((h) => [h.id, s.live[h.id] ? { socket: s.live[h.id].socket, link: s.live[h.id].world.link.state, hello: s.live[h.id].hello } : null])));
@@ -66,7 +66,7 @@ const Hosts = memo(function Hosts() {
   // Where Terminal would open on the machine whose sheet is up.
   const upNow = useApp((s) => !!menu && online(s, menu.id));
   const shell = useApp((s) => (menu && s.live[menu.id] ? machineShellProject(s.live[menu.id].world) : null));
-  const insets = useSafeAreaInsets();
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
   useRefusals();
 
   /** Terminal, said where it opens. */
@@ -82,7 +82,8 @@ const Hosts = memo(function Hosts() {
   };
 
   return (
-    <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 32 }]}>
+    <TabPage title="Settings" tools={NONE}>
+    <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: FOOT }]} {...UNDER_BAR}>
       <Section title="Machines">
         {hosts.map((h, i) => {
           const l = live[h.id];
@@ -254,8 +255,10 @@ const Hosts = memo(function Hosts() {
       </Sheet>
       {editing && <EditHost host={editing} onClose={() => setEditing(null)} />}
     </ScrollView>
+    <ToTop list={page} />
+    </TabPage>
   );
-});
+}
 
 /** A heading and its card of rows. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -312,7 +315,7 @@ function EditHost({ host, onClose }: { host: Host; onClose(): void }) {
 const styles = StyleSheet.create({
   section: { ...SECTION, paddingHorizontal: 4, marginTop: 14, marginBottom: -6 },
   pill: { backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 6 },
-  pillText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
+  pillText: { color: C.link, fontSize: T.small, fontWeight: "600" },
   wrap: { paddingHorizontal: 16, gap: 14 },
   group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   state: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },

@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
   input: { ...EDGE, color: C.text, fontSize: T.body, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   parent: { ...EDGE, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   path: { color: C.text, fontFamily: MONO, fontSize: T.small, flex: 1 },
-  change: { color: C.accent, fontSize: T.label },
+  change: { color: C.link, fontSize: T.label },
   progress: { gap: 8, paddingVertical: 4 },
   progressLine: { color: C.text, fontSize: T.label, fontVariant: ["tabular-nums"] },
   track: { height: 6, borderRadius: 3, backgroundColor: C.raised, overflow: "hidden" },

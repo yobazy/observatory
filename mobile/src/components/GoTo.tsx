@@ -1,4 +1,4 @@
-// Go to (S107), as Claude Duet's palette: a search button in the Chat and
+// Go to (S107), as Claude Duet's palette: a search button in the Home and
 // Tasks headers opens a sheet with one box over every channel, task and
 // thread on every paired machine. With no text it lists what needs you,
 // then what's new, the latest channels and recent threads; with text, the

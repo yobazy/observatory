@@ -14,7 +14,9 @@ import type { ThreadRow as Row } from "@/nebula/home";
 import { statusWord } from "@/nebula/home";
 import { ThreadMark } from "./ThreadMark";
 import { useSendMark } from "@/nebula/outbox";
-import { swipeActions, type RowSwipes } from "@/nebula/rowSwipes";
+import { readAhead } from "@/nebula/useTranscript";
+import { NATIVE_HOLD } from "@/lib/hold";
+import { rowActions, type RowSwipes } from "@/nebula/rowSwipes";
 import { RowMeter } from "./Health";
 import { PRESS_DELAY } from "@/lib/motion";
 import { C, LH, SMALL, T } from "@/theme";
@@ -46,6 +48,7 @@ export const ThreadRow = memo(function ThreadRow({
   /** The machine's name, to mark the row with. */
   machine?: string;
   onPress(): void;
+  /** What holding it opens; iOS's own menu is round the row (ThreadHold.tsx), and only VoiceOver asks here. */
   onLongPress?(): void;
   /** For VoiceOver, which can't swipe it. */
   swipes?: RowSwipes;
@@ -59,13 +62,14 @@ export const ThreadRow = memo(function ThreadRow({
   const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? nameOf(hostId, worktree) : null].filter(Boolean).join(" · ");
   return (
     <Pressable
+      onPressIn={() => hostId && readAhead(hostId, agent)}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={NATIVE_HOLD ? undefined : onLongPress}
       delayLongPress={350}
       unstable_pressDelay={PRESS_DELAY}
       accessibilityRole="button"
       accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
-      {...(swipes && swipeActions(swipes))}
+      {...rowActions(swipes, onLongPress)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>
@@ -134,7 +138,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   unseen: { fontWeight: "600" },
-  sending: { color: C.accent, fontSize: T.caption, fontWeight: "600" },
+  sending: { color: C.link, fontSize: T.caption, fontWeight: "600" },
   age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
   why: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   subRow: { flexDirection: "row", alignItems: "center", gap: 6 },

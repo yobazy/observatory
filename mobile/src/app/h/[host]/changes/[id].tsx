@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   dir: { color: C.faint, fontSize: T.caption },
   plus: { color: C.done, fontSize: T.note, fontFamily: MONO },
   preview: { marginLeft: 2, paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
-  previewText: { color: C.accent, fontSize: T.note, fontWeight: "600" },
+  previewText: { color: C.link, fontSize: T.note, fontWeight: "600" },
   minus: { color: C.error, fontSize: T.note, fontFamily: MONO },
   diff: { backgroundColor: C.term, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
 });

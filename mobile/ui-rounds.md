@@ -236,7 +236,7 @@ A fresh reviewer, given only the pictures and the code, put the app at 7.0: calm
 |:--|:--|
 |A long command cut at 5 lines on Decisions, with no sign of the rest|"Show all of it", and it opens in place|
 |A table in a reply drawn with box characters|A real table, scrolling sideways when it's wide; code in colour|
-|Settings one of six tabs|Five tabs; Settings behind the gear on Home, which counts what wants you there|
+|Six tabs|Five: the assistant opens from Home (#690)|
 |Tasks said its counts three times|Once in the pills, once over each section|
 |A thread waiting on you lighter than a finished one|Both semibold; the rest regular|
 |"Running the tests… · 2163s —" in a row|"Running the tests… · Reading src/search/index.ts"|
@@ -260,4 +260,18 @@ The builds out there already had iOS's tab bar, header and menus in them, unused
 |No way to take code out of a reply but by selecting it|A copy button on it|
 |A dead link: Expo's "Unmatched Route"|"Nothing here", and a way Home|
 
-[Dark](ui-rounds/shell-dark.webp) · [Light](ui-rounds/shell-light.webp) · [Menus](ui-rounds/shell-menus.webp)
+The same reviewer put that at 7.6. What it named next, and what changed:
+
+|Seen|Now|
+|:--|:--|
+|Yes, with `rm -rf` in the part of the command cut off|A command that can't be undone is whole from the start; any other says how many lines are out, and shows its last ones|
+|Holding a row opened a sheet of words|iOS lifts the row and opens its own menu, on Home, Tasks, Projects and a project's page|
+|A message ("Copied the link") hidden by the keyboard, and behind New task|Over both|
+|Times typed as 22:00, and a mistyped one lost|Wheels to turn; each check-in a row of its own|
+|Projects' search box drawn by us|iOS's own|
+|Coral on links, code, scores and what waits on you|Coral for the one thing to do and what waits on you; the rest is ink|
+|Cards a shade off the page on dark|A step lighter|
+|Restart stopped a working thread at a tap|It asks first|
+|A thread read once its screen had opened|Read as your finger lands on its row|
+
+[Held, search, times](ui-rounds/held-dark.webp) · [Dark](ui-rounds/shell-dark.webp) · [Light](ui-rounds/shell-light.webp) · [Menus](ui-rounds/shell-menus.webp)

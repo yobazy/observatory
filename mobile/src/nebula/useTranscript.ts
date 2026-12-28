@@ -26,6 +26,21 @@ function keepRead(at: string, t: Transcript) {
 export const forgetReads = () => kept.clear();
 const lastOf = (t: Transcript | undefined): number | null => t?.entries.at(-1)?.n ?? null;
 
+const ahead = new Map<string, Promise<void>>();
+/** Read as a finger lands on its row, so it's there as its screen slides in. */
+export function readAhead(hostId: string, agent: Agent) {
+  const at = `${hostId}/${agent.id}/${agent.session_id}`;
+  if (!agent.session_id || kept.has(at) || ahead.has(at)) return;
+  ahead.set(
+    at,
+    conn(hostId)
+      .readTranscript(agent, null)
+      .then((t) => void (t && !kept.has(at) && keepRead(at, t)))
+      .catch(() => {})
+      .finally(() => ahead.delete(at)),
+  );
+}
+
 /** undefined while the first read is out; null when there's no log. */
 export const useTranscript = (hostId: string, agent: Agent | undefined): Transcript | null | undefined => useTranscriptRead(hostId, agent).transcript;
 
@@ -61,6 +76,17 @@ export function useTranscriptRead(hostId: string, agent: Agent | undefined): { t
     const read = async () => {
       if (AppState.currentState !== "active") return;
       try {
+        // The one its row's press sent out (readAhead) is on its way: that's it.
+        if (last.current === null && ahead.has(at)) {
+          await ahead.get(at);
+          if (!live) return;
+          const t = kept.get(at);
+          if (t) {
+            clearTimeout(slow);
+            last.current = lastOf(t);
+            return setGot(t);
+          }
+        }
         const from = last.current;
         const t = await conn(hostId).readTranscript(agent, from);
         if (!live) return;

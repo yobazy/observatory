@@ -18,5 +18,5 @@ export function Narrowed({ words, onClear }: { words: string; onClear(): void })
 
 const styles = StyleSheet.create({
   chip: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 7, minHeight: 34, paddingHorizontal: 13, borderRadius: R.pill, borderWidth: 1, borderColor: C.accent },
-  text: { color: C.accent, fontSize: T.small, fontWeight: "600", flexShrink: 1 },
+  text: { color: C.link, fontSize: T.small, fontWeight: "600", flexShrink: 1 },
 });

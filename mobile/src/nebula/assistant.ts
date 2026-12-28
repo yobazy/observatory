@@ -1,4 +1,4 @@
-// The assistant on the phone (S97): which machine's thread the Chat tab
+// The assistant on the phone (S97): which machine's thread its screen
 // shows (assistant.ts, shared, by its folder; the machine whose serve has
 // it on first), what each serve says of it (`assistant_status`, read with
 // the prefs on each fresh world), turning it on at one machine and off at

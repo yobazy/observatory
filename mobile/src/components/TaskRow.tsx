@@ -14,7 +14,9 @@ import { statusWord } from "@/nebula/home";
 import { taskLine, WHY_WORD, type LineParts } from "@/nebula/taskView";
 import { useThreadHealth } from "@/nebula/health";
 import { useSendMark } from "@/nebula/outbox";
-import { swipeActions, type RowSwipes } from "@/nebula/rowSwipes";
+import { readAhead } from "@/nebula/useTranscript";
+import { NATIVE_HOLD } from "@/lib/hold";
+import { rowActions, type RowSwipes } from "@/nebula/rowSwipes";
 import { TaskGlyph } from "./icons";
 import { RowMeter } from "./Health";
 import { Press } from "./Motion";
@@ -43,6 +45,7 @@ export const TaskRow = memo(function TaskRow({
   machine?: string;
   now: number;
   onPress(): void;
+  /** What holding it opens; iOS's own menu is round the row (ThreadHold.tsx), and only VoiceOver asks here. */
   onLongPress?(): void;
   /** For VoiceOver, which can't swipe it. */
   swipes?: RowSwipes;
@@ -62,13 +65,14 @@ export const TaskRow = memo(function TaskRow({
   const glyph = <TaskGlyph why={why} status={agent.status} />;
   return (
     <Pressable
+      onPressIn={() => readAhead(task.hostId, agent)}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={NATIVE_HOLD ? undefined : onLongPress}
       delayLongPress={350}
       unstable_pressDelay={PRESS_DELAY}
       accessibilityRole="button"
       accessibilityLabel={`${agent.name}${project ? `, ${project}` : ""}${machine ? ` on ${machine}` : ""}, ${word ?? statusWord(agent.status)}: ${line}. ${relativeTime(task.since, now)}`}
-      {...(swipes && swipeActions(swipes))}
+      {...rowActions(swipes, onLongPress)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.lead}>{mark ?? glyph}</View>
@@ -147,11 +151,11 @@ const styles = StyleSheet.create({
     maxWidth: 110,
     flexShrink: 0,
   },
-  sending: { color: C.accent, fontSize: T.caption, fontWeight: "600" },
+  sending: { color: C.link, fontSize: T.caption, fontWeight: "600" },
   age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
   line: { fontSize: T.small, lineHeight: LH.small, color: C.muted },
   where: { color: C.faint, fontSize: T.note, flexShrink: 1 },
-  score: { color: C.accent, fontSize: T.label, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  score: { color: C.link, fontSize: T.label, fontWeight: "700", fontVariant: ["tabular-nums"] },
   idea: { color: C.text, fontSize: T.body, lineHeight: LH.body },
   start: { minHeight: TAP, minWidth: 64, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", marginLeft: 8 },
   startText: { color: C.accentInk, fontSize: T.label, fontWeight: "700" },

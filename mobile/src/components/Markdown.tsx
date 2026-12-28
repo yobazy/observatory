@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
   bold: { fontWeight: "700" },
   italic: { fontStyle: "italic" },
   strike: { textDecorationLine: "line-through", color: C.muted },
-  inlineCode: { fontFamily: MONO, fontSize: T.small, color: C.accent, backgroundColor: C.raised },
+  inlineCode: { fontFamily: MONO, fontSize: T.small, color: C.link, backgroundColor: C.raised },
   link: { color: C.running, textDecorationLine: "underline" },
   item: { flexDirection: "row", gap: 8 },
   // Its own width first, then what the row leaves: with `flex: 1` it counts as

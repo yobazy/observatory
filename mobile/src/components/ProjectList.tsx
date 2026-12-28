@@ -14,7 +14,7 @@
 // search opens every match for as long as it lasts. S82: a fold, and Show N
 // more, ease open and shut. S97: a project opens as a channel (its chat,
 // tasks and notes) from its header; the chevron folds it. The assistant's
-// own project isn't one: it's the Chat tab.
+// own project isn't one: it's at the top of Home.
 import type { OfItem } from "@shared/nebula/hostItems";
 import { useFoldRows, useItemPrs } from "@/nebula/items";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -22,7 +22,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
 import { Reaching } from "@/components/Reaching";
 import { Empty } from "./Empty";
-import { FOOT, TabPage, UNDER_BAR } from "./TabPage";
+import { FOOT, NATIVE_SEARCH, TabPage, UNDER_BAR } from "./TabPage";
 import { OfflineBar } from "./OfflineBar";
 import { usePlus } from "./usePlus";
 import type { Tool } from "./tools";
@@ -40,9 +40,9 @@ import { matches, needsYou } from "@/nebula/home";
 import { projectSettingsHref, threadHref } from "@/nebula/routes";
 import { isAssistant } from "@shared/nebula/assistant";
 import { rowSwipes } from "@/nebula/rowSwipes";
-import { threadActions } from "@/nebula/threadActions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
+import { ThreadHold } from "./ThreadHold";
 import { ThreadRow } from "./ThreadRow";
 import { ProjectHead } from "./ProjectHead";
 import { RowCard } from "./RowCard";
@@ -90,9 +90,9 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
   const hosts = useApp((s) => s.hosts);
   const focus = useApp((s) => s.focus);
   const [query, setQuery] = useState("");
+  const search = useMemo(() => ({ placeholder: "Search projects and threads", onChange: setQuery }), []);
   const [pulling, setPulling] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
-  const [held, setHeld] = useState<Row | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => {
@@ -106,8 +106,6 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
   };
   const list = useRef<SectionList<Row, Section>>(null);
   const later = (next: Open) => setTimeout(() => setOpen(next), 350);
-  /** The machine's own name, as Copy link and notifications say it. */
-  const machineName = (id: string) => hosts.find((h) => h.id === id)?.machine ?? hosts.find((h) => h.id === id)?.name;
 
   const leads = useDeferredValue(useLeadsAcross());
   const foldWork = useFoldRows(machines);
@@ -225,10 +223,6 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
     router.push(threadHref(r.hostId, r.agent.id));
   }, []);
 
-  const onHold = useCallback((r: Row) => {
-    haptic.heavy();
-    setHeld(r);
-  }, []);
   // Through a ref: folding goes by what's folded now, and the headers keep
   // the same handler.
   const foldRef = useRef((_: ProjectGroup, __: boolean) => {});
@@ -275,23 +269,25 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
           <View style={styles.top}>
             <OfflineBar said={!anyLoaded} />
             {head}
-            <TextInput
-              selectionColor={C.accent}
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search projects and threads"
-              placeholderTextColor={C.faint}
-              style={styles.search}
-              clearButtonMode="while-editing"
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search"
-              accessibilityLabel="Search projects and threads"
-            />
+            {NATIVE_SEARCH ? null : (
+              <TextInput
+                selectionColor={C.accent}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search projects and threads"
+                placeholderTextColor={C.faint}
+                style={styles.search}
+                clearButtonMode="while-editing"
+                autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+                accessibilityLabel="Search projects and threads"
+              />
+            )}
           </View>
         }
         renderSectionHeader={({ section }) => <Head section={section} fixed={searching} note={section.first && section.group.key === focusKey ? focusNote : null} onFold={onFold} onMenu={onMenu} />}
-        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} onHold={onHold} yours={yours} />}
+        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} yours={yours} />}
         renderSectionFooter={({ section }) => <Foot section={section} searching={searching} onMore={onMore} onStart={startIn} />}
         ListEmptyComponent={
           query ? (
@@ -331,7 +327,7 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
     ],
   };
   return (
-    <TabPage title={title} tools={groups.length ? [every, plus] : [plus]}>
+    <TabPage title={title} tools={groups.length ? [every, plus] : [plus]} search={groups.length ? search : undefined}>
       {shownList}
       <ToTop list={list} />
       <Sheet open={open?.kind === "menu"} title={open?.kind === "menu" ? open.group.name : undefined} onClose={() => setOpen(null)} groups={open?.kind === "menu" ? menu(open.group) : []} />
@@ -349,12 +345,6 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
       >
         {open?.kind === "remove" ? <Text style={styles.ask}>Its folder stays where it is, and its threads on {open.at.hostName} go with it. You can add the folder again later.</Text> : null}
       </Sheet>
-      <Sheet
-        open={!!held}
-        title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.item.lead, { here: "list", whole: held.item.members, machine: machineName(held.hostId) }) : []}
-        onClose={() => setHeld(null)}
-      />
     </TabPage>
   );
 }
@@ -403,12 +393,14 @@ const Foot = memo(function Foot({ section, searching, onMore, onStart }: { secti
 
 /** A thread's row in its project's card. Compared by value: every event
  *  works the rows out afresh, and most say what they said. */
-const Line = memo(function Line({ row, now, first, last, onOpen, onHold, yours }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; onHold(r: Row): void; /** Told as a swipe takes it from the list. */ yours(): void }) {
+const Line = memo(function Line({ row, now, first, last, onOpen, yours }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; /** Told as a swipe takes it from the list. */ yours(): void }) {
   const swipes = rowSwipes(row.hostId, row.item.lead, row.item.members, yours);
   return (
     <RowCard first={first} last={last}>
       <SwipeRow swipes={swipes}>
-        <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={() => onHold(row)} swipes={swipes} />
+        <ThreadHold hostId={row.hostId} agent={row.item.lead} whole={row.item.members}>
+          {(more) => <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={more} swipes={swipes} />}
+        </ThreadHold>
       </SwipeRow>
     </RowCard>
   );
@@ -430,7 +422,7 @@ const styles = StyleSheet.create({
   start: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 20 },
   held: { opacity: 0.6 },
   noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  link: { color: C.accent, fontSize: T.small },
+  link: { color: C.link, fontSize: T.small },
   noProjects: { paddingTop: 40 },
   note: { color: C.faint, fontSize: T.note, lineHeight: 18, paddingHorizontal: 20, paddingTop: 16 },
   ask: { color: C.text, fontSize: T.body, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },

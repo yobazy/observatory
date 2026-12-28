@@ -326,7 +326,7 @@ const styles = StyleSheet.create({
   detail: { backgroundColor: C.term, borderRadius: R.row, padding: 10, gap: 8, overflow: "hidden" },
   detailText: { fontFamily: MONO, fontSize: T.note, lineHeight: LH.note, color: C.text },
   measure: { position: "absolute", top: 0, left: 10, right: 10, opacity: 0 },
-  more: { color: C.accent, fontSize: T.small, fontWeight: "600" },
+  more: { color: C.link, fontSize: T.small, fontWeight: "600" },
   prompt: { color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
   choices: { gap: 8 },
   choice: {
@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
   keysText: { color: C.muted, fontSize: T.note, fontWeight: "600" },
   tick: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.6, borderColor: C.muted, alignItems: "center", justifyContent: "center" },
   tickOn: { backgroundColor: C.accent, borderColor: C.accent },
-  link: { color: C.accent, fontSize: T.label },
+  link: { color: C.link, fontSize: T.label },
   compact: { gap: 8, paddingVertical: 12 },
   promptSmall: { fontSize: T.label },
   choiceSmall: { minHeight: TAP, paddingVertical: 8 },

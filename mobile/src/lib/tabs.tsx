@@ -7,10 +7,10 @@ import { GateContext, makeGate } from "@/nebula/asleep";
 
 export const TABS = [
   { name: "index", title: "Home" },
-  { name: "chat", title: "Chat" },
   { name: "tasks", title: "Tasks" },
   { name: "decisions", title: "Decisions" },
   { name: "projects", title: "Projects" },
+  { name: "settings", title: "Settings" },
 ] as const;
 export type TabId = (typeof TABS)[number]["name"];
 

@@ -35,7 +35,7 @@ import { useBrief } from "@/nebula/brief";
 import { useAssistant } from "@/nebula/assistant";
 import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
-import { ThreadSheet } from "@/components/ThreadSheet";
+import { ThreadHold } from "@/components/ThreadHold";
 import { usePlus } from "@/components/usePlus";
 import { Empty } from "@/components/Empty";
 import { RollingCount } from "@/components/Motion";
@@ -87,7 +87,6 @@ function TasksTab() {
   const [resolvedOpen, setResolvedOpen] = useState(false);
   /** One state only, from its pill; null for all. */
   const [only, setOnly] = useState<TaskState | null>(null);
-  const [held, setHeld] = useState<(Task & { item?: OfItem }) | null>(null);
   const list = useRef<SectionList<Item, Section>>(null);
 
   useEffect(() => {
@@ -122,10 +121,6 @@ function TasksTab() {
     haptic.tap();
     track("action", "tasks.open", { kind: t.state }, t.hostId);
     router.push(threadHref(t.hostId, t.agent.id));
-  }, []);
-  const holdTask = useCallback((t: Task) => {
-    haptic.heavy();
-    setHeld(t);
   }, []);
   const startIdea = useCallback((n: NextIdea) => {
     haptic.press();
@@ -273,7 +268,6 @@ function TasksTab() {
               live={live[t.key] ?? null}
               waiting={tasks.decisions.get(t.key)?.w ?? null}
               onOpen={openTask}
-              onHold={holdTask}
               yours={yours}
             />
           );
@@ -300,7 +294,6 @@ function TasksTab() {
       {shownList}
       <ToTop list={list} />
       {go.sheet}
-      <ThreadSheet held={held} onClose={() => setHeld(null)} />
     </TabPage>
   );
 }
@@ -318,7 +311,6 @@ const TaskLine = memo(function TaskLine({
   live,
   waiting,
   onOpen,
-  onHold,
   yours,
 }: {
   task: Task & { item?: OfItem };
@@ -330,7 +322,6 @@ const TaskLine = memo(function TaskLine({
   places?: MarkPlace[];
   machine?: string;
   onOpen(t: Task): void;
-  onHold(t: Task): void;
   /** Told as a swipe takes it from the list. */
   yours(): void;
 } & Omit<LineParts, "limit" | "now" | "reply">) {
@@ -339,6 +330,8 @@ const TaskLine = memo(function TaskLine({
   return (
     <RowCard first={first} last={last} inset={46}>
       <SwipeRow swipes={swipes}>
+      <ThreadHold hostId={task.hostId} agent={task.item?.lead ?? task.agent} whole={task.item?.members}>
+      {(more) => (
       <TaskRow
         task={task}
         now={now}
@@ -346,9 +339,11 @@ const TaskLine = memo(function TaskLine({
         machine={machine}
         parts={{ live, waiting, reply }}
         onPress={() => onOpen(task)}
-        onLongPress={() => onHold(task)}
+        onLongPress={more}
         swipes={swipes}
       />
+      )}
+      </ThreadHold>
       </SwipeRow>
     </RowCard>
   );
@@ -404,5 +399,5 @@ const styles = StyleSheet.create({
   sectionTitle: { ...SECTION },
   headCount: { color: C.faint, fontVariant: ["tabular-nums"] },
   headNote: { color: C.faint, fontSize: T.note },
-  toggle: { color: C.accent, fontSize: T.small, fontWeight: "600" },
+  toggle: { color: C.link, fontSize: T.small, fontWeight: "600" },
 });

@@ -16,7 +16,8 @@ import { channelHref, threadHref } from "./routes";
 type Screen = Omit<Page, "go"> & { href: Href; tab?: true };
 const SCREENS: Screen[] = [
   { id: "home", label: "Home", words: ["home", "home page"], href: "/", tab: true },
-  { id: "chat", label: "Chat", words: ["chat", "the chat"], href: "/chat", tab: true },
+  { id: "chat", label: "Assistant", words: ["chat", "the chat", "assistant", "the assistant"], href: "/chat" },
+  { id: "chats", label: "Chats", words: ["chats", "all chats", "my chats"], href: "/chats" },
   { id: "tasks", label: "Tasks", words: ["tasks", "threads", "all threads", "working", "what's working", "what's running"], href: "/tasks", tab: true },
   { id: "decisions", label: "Decisions", words: ["decisions", "decision", "inbox", "waiting", "what's waiting", "what is waiting", "what's waiting on me", "what needs me", "needs me", "needs you"], href: "/decisions", tab: true },
   { id: "projects", label: "Projects", words: ["projects", "all projects"], href: "/projects", tab: true },

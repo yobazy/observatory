@@ -7,8 +7,7 @@
 // started and its asks with Yes and No, and a reply box. A message sent
 // while it's busy waits on the phone and goes when its turn ends. Terminal,
 // in the top bar, is its raw session. S82: its face breathes while it works.
-// S97: the assistant's chat too (the Chat tab, `bare` there: its own header
-// row in place of the top bar's), with the tasks its replies name under
+// S97: the assistant's chat too (opened from Home), with the tasks its replies name under
 // them and a compact row when one finishes or needs you. Under a reply, a
 // chip for each other thread it names, which opens it.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -45,7 +44,6 @@ import { goPlainly } from "@/nebula/appMove";
 import { LeadBox } from "./LeadBox";
 import { LeadFace, type FaceStatus } from "./LeadFace";
 import { LeadTitle } from "./LeadHead";
-import { TabPage } from "./TabPage";
 import { HeaderTools, ToolRow, type Tool } from "./tools";
 import { LeadRow } from "./LeadRow";
 import type { ReplyInput } from "./ReplyField";
@@ -72,15 +70,13 @@ export function LeadChat({
   assistant,
   bare,
   above,
-  tools,
 }: {
   hostId: string;
   lead: LeadEntry;
   agent: Agent;
   assistant?: boolean;
-  bare?: "tab" | "embedded";
-  /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode;
-  /** First in the header's right: Go to on Chat (S107). */ tools?: Tool[];
+  bare?: boolean;
+  /** Above the conversation: the assistant's morning brief (S98). */ above?: ReactNode;
 }) {
   // The same lead while it says the same: its rows go by it.
   const leadWas = useRef(leadNow);
@@ -90,9 +86,9 @@ export function LeadChat({
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
-  // Read at once, shown once the screen has slid in (settled.ts); a tab doesn't slide.
+  // Read at once, shown once the screen has slid in (settled.ts).
   const { transcript: got, error: unread, again } = useTranscriptRead(hostId, agent);
-  const t = useSettled(bare !== "tab" && !got) ? got : undefined;
+  const t = useSettled(!got) ? got : undefined;
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
   const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
@@ -268,25 +264,23 @@ export function LeadChat({
   const asking = !!ask;
   const placeholder =
     answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
-  const role = assistant ? `Assistant${hostName ? ` · on ${hostName}` : ""}` : top ? "Top lead" : "Lead";
+  const role = assistant ? (hostName ? `On ${hostName}` : "Yours") : top ? "Top lead" : "Lead";
   const label = assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`;
-  const headerTitle = () => <LeadTitle pet={lead.pet} name={assistant ? "Chat" : lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
+  const headerTitle = () => <LeadTitle pet={lead.pet} name={lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
   const all: Tool[] = [
-    ...(tools ?? []),
     { id: "more", symbol: "ellipsis", glyph: "more", label: `${lead.title}: actions`, menu: threadActions(hostId, agent, { here: "thread", machine: hostName }) },
   ];
-  // On a tab, iOS's tab bar is part of it; ours, on the web, sits under the page.
-  const foot = bare === "tab" && Platform.OS !== "ios" ? 0 : insets.bottom;
+  const foot = insets.bottom;
 
-  const page = (
+  return (
     <MediaHost.Provider value={media}>
     <OverKeyboard>
-      {bare === "embedded" ? (
+      {bare ? (
         <View style={styles.bareHead}>
           {headerTitle()}
           <ToolRow tools={all} />
         </View>
-      ) : bare ? null : (
+      ) : (
         <>
           <Stack.Screen options={{ headerTitle }} />
           <HeaderTools tools={all} />
@@ -342,13 +336,6 @@ export function LeadChat({
       )}
     </OverKeyboard>
     </MediaHost.Provider>
-  );
-  return bare === "tab" ? (
-    <TabPage title="Chat" titleView={headerTitle()} tools={all}>
-      {page}
-    </TabPage>
-  ) : (
-    page
   );
 }
 

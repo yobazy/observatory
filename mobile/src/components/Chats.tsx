@@ -1,5 +1,5 @@
-// Your chats that belong to no project (`@shared/nebula/chats`), under
-// Home's box while it's on Chat: each by its name and the last thing you
+// Your chats that belong to no project (`@shared/nebula/chats`), on
+// their own page: each by its name and the last thing you
 // said in it, under the day you said it.
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -94,5 +94,5 @@ const styles = StyleSheet.create({
   age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
   said: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   none: { color: C.muted, fontSize: T.small, lineHeight: LH.small, paddingHorizontal: 4, marginTop: 8 },
-  all: { color: C.accent, fontSize: T.small, paddingHorizontal: 20 },
+  all: { color: C.link, fontSize: T.small, paddingHorizontal: 20 },
 });

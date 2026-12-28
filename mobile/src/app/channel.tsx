@@ -5,7 +5,7 @@
 // stands. Notes is what its project page says it holds (S95's description)
 // and the notes on its branches (S94), from every machine it's on.
 import { useFoldRows, useItemPrs } from "@/nebula/items";
-import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,6 +28,12 @@ import { Segmented } from "@/components/Segmented";
 import { HeaderTools } from "@/components/tools";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Empty } from "@/components/Empty";
+import { SwipeRow } from "@/components/SwipeRow";
+import { ThreadHold } from "@/components/ThreadHold";
+import { layoutNext } from "@/lib/motion";
+import { rowSwipes, type RowSwipes } from "@/nebula/rowSwipes";
+import type { OfItem } from "@shared/nebula/hostItems";
+import type { Agent } from "@shared/nebula/types";
 import { RowCard } from "@/components/RowCard";
 import { useMinute } from "@/lib/useMinute";
 import { haptic } from "@/lib/haptics";
@@ -98,7 +104,7 @@ export default function Channel() {
       </View>
       {view === "chat" ? (
         lead ? (
-          <LeadChat key={`${lead.hostId}/${lead.agent.id}`} hostId={lead.hostId} lead={lead.lead} agent={lead.agent} bare="embedded" />
+          <LeadChat key={`${lead.hostId}/${lead.agent.id}`} hostId={lead.hostId} lead={lead.lead} agent={lead.agent} bare />
         ) : (
           <Threads locations={group.locations} />
         )
@@ -138,17 +144,23 @@ function Threads({ locations }: { locations: Place[] }) {
       contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 40 }}
       renderItem={({ item, index }) => (
         <RowCard first={index === 0} last={index === rows.length - 1}>
-          <ThreadRow
-            row={item}
-            now={now}
-            of={item.item}
-            hostId={item.hostId}
-            machine={many ? item.hostName : undefined}
-            onPress={() => {
-              haptic.tap();
-              router.push(threadHref(item.hostId, item.agent.id));
-            }}
-          />
+          <Held hostId={item.hostId} of={item.item}>
+            {(swipes, more) => (
+              <ThreadRow
+                row={item}
+                now={now}
+                of={item.item}
+                hostId={item.hostId}
+                machine={many ? item.hostName : undefined}
+                onPress={() => {
+                  haptic.tap();
+                  router.push(threadHref(item.hostId, item.agent.id));
+                }}
+                onLongPress={more}
+                swipes={swipes}
+              />
+            )}
+          </Held>
         </RowCard>
       )}
       ListEmptyComponent={
@@ -194,7 +206,8 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
       {sections.map((s) => (
         <View key={s.k}>
           <View style={styles.sectionHead}>
-            <Text style={[styles.sectionTitle, { color: COLOR[s.k] }]}>{TITLE[s.k]}</Text>
+            <View style={[styles.headDot, { backgroundColor: COLOR[s.k] }]} />
+            <Text style={styles.sectionTitle}>{TITLE[s.k]}</Text>
             <Text style={[styles.sectionTitle, styles.count]}>{s.count}</Text>
           </View>
           {s.rows.map((t, i) => (
@@ -210,7 +223,26 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
 
 function ChannelTask({ t, now, machine, waiting, onPress }: { t: Task; now: number; machine?: string; waiting: ComponentProps<typeof TaskRow>["parts"]["waiting"]; onPress(): void }) {
   const reply = useLastReply(t.key);
-  return <TaskRow task={t} now={now} machine={machine} parts={{ live: null, waiting, reply }} onPress={onPress} />;
+  const of = (t as Task & { item?: OfItem }).item;
+  return (
+    <Held hostId={t.hostId} of={of} agent={t.agent}>
+      {(swipes, more) => <TaskRow task={t} now={now} machine={machine} parts={{ live: null, waiting, reply }} onPress={onPress} onLongPress={more} swipes={swipes} />}
+    </Held>
+  );
+}
+
+/** A row here swipes and holds as it does on Projects and Tasks. */
+function Held({ hostId, of, agent, children }: { hostId: string; of?: OfItem; agent?: Agent; children(swipes: RowSwipes, more: () => void): ReactNode }) {
+  const lead = of?.lead ?? agent;
+  if (!lead) return null;
+  const swipes = rowSwipes(hostId, lead, of?.members, layoutNext);
+  return (
+    <SwipeRow swipes={swipes}>
+      <ThreadHold hostId={hostId} agent={lead} whole={of?.members}>
+        {(more) => children(swipes, more)}
+      </ThreadHold>
+    </SwipeRow>
+  );
 }
 
 /** What it holds and the notes on its branches, from each machine it's on. */
@@ -294,8 +326,10 @@ const styles = StyleSheet.create({
   calm: { ...EDGE, margin: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 16, paddingVertical: 18, gap: 4, alignItems: "center" },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "600" },
   calmBody: { color: C.muted, fontSize: T.small, lineHeight: LH.small, textAlign: "center" },
-  sectionHead: { flexDirection: "row", alignItems: "baseline", gap: 7, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 },
-  sectionTitle: { fontSize: T.label, fontWeight: "600" },
+  // As Tasks' own.
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4, minHeight: TAP },
+  headDot: { width: 7, height: 7, borderRadius: 4 },
+  sectionTitle: { ...SECTION },
   count: { color: C.faint, fontVariant: ["tabular-nums"] },
   notes: { paddingHorizontal: 16, paddingTop: 4, gap: 8 },
   label: { ...SECTION, paddingHorizontal: 4, paddingTop: 12 },

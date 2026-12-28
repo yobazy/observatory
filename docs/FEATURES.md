@@ -266,7 +266,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
   project it's for. The line in the box says where your words will go before you send them, going by
   each project's name and what its threads have been on; click any part of it to change the project,
-  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
+  checkout, agent or model. Say the model or effort in the task ("fix the badge with Sonnet on low effort") and
+  that's what it starts on, for that thread only. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
@@ -278,8 +279,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   asleep when nothing does, and a task that starts crosses as a shooting star. The far stars drift and twinkle, and
   by day clouds go over; under Reduce motion they keep still. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
-- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. Switch
-  Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
+- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. There's no
+  mode to pick: start with "let's brainstorm…", "brain dump:" or "think through…" in Home's box, or pick **A chat,
+  in no project** where the box says where it goes (or New chat, in `⌘K` or at the top of the list). It starts at
   once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
   offers that as a task, and you pick the project. **Move to project…**, over an open chat or in its right-click
@@ -287,8 +289,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   16,000 characters of it. When it needs a project you don't have yet, the chat offers one, to make or to clone:
   press the button, check the name, and the chat goes on there. Where New task lets you pick the project, its list
   ends in **New project…** and **Clone from URL…** too. Chats live in `~/.local/share/observatory/chats` on your
-  assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
-  under the box.
+  assistant's machine, or on this Mac when that's away. The iPhone app has your chats in Recent on its Home, and
+  all of them behind **All chats**.
+- **The iPhone's Home** has the same one box at its foot: a task, a question or a thought, typed or dictated. The line
+  over the words says where they go, and the pill under them which model and effort they start on; tap either to change
+  it, or say it. Over the box, the assistant with the last thing it said, what needs you, and what moved last, tasks
+  and chats together. New task has the model and effort too.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
@@ -811,6 +817,8 @@ search, ⌘K and the phone.
   running, for up to 12 hours after its turn, while the app or the machine's server is on. If its
   session closes on them all the same, its lead is told (besides that it finished or stalled), and
   once it's started again the Read view shows them as stopped.
+- **A lead reads your notes without asking.** Your Obsidian vault and Claude's memory notes are open to
+  it, as they are to threads. It never changes them, and anything else outside its project still asks.
 - **A lead hears when a thread didn't take its message.** A NUDGE or REPLY to a thread that's asleep
   with messages already waiting starts the thread, and says it's waiting rather than sent. A thread
   that doesn't start in 20 seconds, or starts no turn within a minute, is said once, with why; one

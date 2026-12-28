@@ -31,8 +31,8 @@ export interface CodexModel {
   defaultEffort?: string | null;
 }
 
-const KINDS: Record<string, AgentKind> = { claude: "claude", codex: "codex", cursor: "cursor", opencode: "open_code", muse: "muse" };
-const CLAUDE = ["opus", "sonnet", "haiku", "fable"];
+export const AGENT_WORDS: Record<string, AgentKind> = { claude: "claude", codex: "codex", cursor: "cursor", opencode: "open_code", muse: "muse" };
+export const CLAUDE_WORDS = ["opus", "sonnet", "haiku", "fable"];
 const EFFORTS: Partial<Record<AgentKind, string[]>> = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["minimal", "low", "medium", "high", "xhigh"],
@@ -43,7 +43,7 @@ const FILLER = new Set(["a", "an", "at", "on", "in", "gpt", "effort", "thinking"
 const ASKS = /(^|[\s,.;:])(?:with|using|use|via|get|have|ask|tell|start|on)\s+/gi;
 
 /** The last part of a Codex model's name: "gpt-6.3-astra" is "astra". */
-const codexName = (slug: string) => /^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/.exec(slug);
+export const codexName = (slug: string) => /^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/.exec(slug);
 
 /** The agent the words ask for ("with Codex Astra on medium", "get Opus to
  *  …"), and the words without that part, for working out where they go.
@@ -69,8 +69,8 @@ export function saidLaunch(text: string, codex: readonly CodexModel[] = []): { l
       if (slug) {
         kind = "codex";
         model = slug.slug;
-      } else if (KINDS[w]) kind = KINDS[w];
-      else if (CLAUDE.includes(w)) {
+      } else if (AGENT_WORDS[w]) kind = AGENT_WORDS[w];
+      else if (CLAUDE_WORDS.includes(w)) {
         kind = "claude";
         model = w;
       } else if (codex.some((c) => codexName(c.slug)?.[2] === w)) {

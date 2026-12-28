@@ -1,13 +1,11 @@
-// Chat (S97), the tab after Home, as Claude Duet opens: one assistant to text,
-// on the machine set as its home (pc by default), kept by that machine's
-// serve. Its conversation is the lead chat (S77) with reply cards and chips
-// (S80); the tasks its replies name sit under them, and a compact row says
-// when one finishes or needs you, opening it. Until it's there: why
-// (starting, off, an older serve). What Home showed is at the top of
-// Projects now. The morning brief
-// (S98) is a card above the conversation on the day it's sent. S107: the
-// search button in its header is Go to (components/GoTo.tsx).
-import { ScrollView } from "react-native";
+// The assistant's chat (S97; a screen opened from Home since S205): one
+// assistant to text, on the machine set as its home (pc by default), kept by
+// that machine's serve. Its conversation is the lead chat (S77) with reply
+// cards and chips (S80); the tasks its replies name sit under them, and a
+// compact row says when one finishes or needs you, opening it. Until it's
+// there: why (starting, off, an older serve). The morning brief (S98) is a
+// card above the conversation on the day it's sent.
+import { View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useApp, useSockets } from "@/nebula/store";
 import { assistantLead, setAssistantHome, useAssistant } from "@/nebula/assistant";
@@ -17,51 +15,40 @@ import { LeadChat } from "@/components/LeadChat";
 import { BriefCard } from "@/components/BriefCard";
 import { useBrief } from "@/nebula/brief";
 import { OfflineBar } from "@/components/OfflineBar";
-import { TabPage } from "@/components/TabPage";
-import { useGoTo } from "@/components/GoTo";
-import { asTab } from "@/lib/tabs";
 import { Empty, Unpaired } from "@/components/Empty";
 
-export default asTab("chat", Chat);
-
-function Chat() {
+export default function Chat() {
   const hosts = useApp((s) => s.hosts);
   const sockets = useSockets();
   const booted = useApp((s) => s.booted);
   const focused = useIsFocused();
   const { at, home, statuses } = useAssistant();
 
-  const go = useGoTo("chat");
   // S98: the morning brief, at the top while it's today's.
   const brief = useBrief(at ? (home?.hostId ?? at.hostId) : null, focused);
 
   if (booted && !hosts.length)
     return (
-      <TabPage title="Chat" tools={[]}>
+      <View style={{ flex: 1 }}>
         <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
-      </TabPage>
+      </View>
     );
   if (hosts.length && hosts.every((h) => sockets[h.id] === "revoked"))
     return (
-      <TabPage title="Chat" tools={[]}>
+      <View style={{ flex: 1 }}>
         <Unpaired />
-      </TabPage>
+      </View>
     );
   if (at)
     return (
-      <>
       <LeadChat
         key={`${at.hostId}/${at.agent.id}`}
         hostId={at.hostId}
         lead={assistantLead(at.agent)}
         agent={at.agent}
         assistant
-        bare="tab"
-        tools={[go.tool]}
         above={brief.brief ? <BriefCard brief={brief.brief} homeId={home?.hostId ?? at.hostId} onPutAway={brief.putAway} /> : null}
       />
-      {go.sheet}
-      </>
     );
 
   const known = hosts.filter((h) => statuses[h.id] !== undefined);
@@ -71,8 +58,7 @@ function Chat() {
     toast(ok && say.startsWith("The assistant lives") ? `Starting the assistant on ${name}` : say);
   };
   return (
-    <TabPage title="Chat" tools={[go.tool]}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ flexGrow: 1 }}>
+    <View style={{ flex: 1 }}>
       <OfflineBar said={!known.length} />
       {!known.length ? (
         <Reaching rows={3} label="Connecting" />
@@ -89,8 +75,6 @@ function Chat() {
       ) : (
         <Empty glyph="update" title="Update Observatory first" body="The assistant needs the latest `observatory serve`." />
       )}
-      </ScrollView>
-      {go.sheet}
-    </TabPage>
+    </View>
   );
 }

@@ -4,7 +4,7 @@
 // title over it (TabHeader.tsx).
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import { ScreenStack, ScreenStackHeaderCenterView, ScreenStackItem } from "react-native-screens";
+import { ScreenStack, ScreenStackHeaderCenterView, ScreenStackHeaderSearchBarView, ScreenStackItem, SearchBar } from "react-native-screens";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C } from "@/theme";
@@ -18,11 +18,42 @@ export const FOOT = Platform.OS === "ios" ? 24 : 40;
 export const UNDER_BAR = { contentInsetAdjustmentBehavior: "automatic", scrollToOverflowEnabled: true } as const;
 const IOS = Platform.OS === "ios";
 
+/** iOS's own search field, under the title and away as the page goes up. The
+ *  web preview's pages draw theirs (NATIVE_SEARCH). */
+export interface PageSearch {
+  placeholder: string;
+  onChange(text: string): void;
+}
+export const NATIVE_SEARCH = IOS;
+
 /** `titleView`: drawn in the bar in place of the title, which then stays small. */
-export function TabPage({ title, titleView, tools, children }: { title: string; titleView?: ReactNode; tools: readonly Tool[]; children: ReactNode }) {
+export function TabPage({ title, titleView, tools, search, children }: { title: string; titleView?: ReactNode; tools: readonly Tool[]; search?: PageSearch; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const items = useNativeTools(tools, "screen");
   const large = !titleView;
+  const typed = useRef(search?.onChange);
+  typed.current = search?.onChange;
+  const hint = search?.placeholder;
+  const field = useMemo(
+    () =>
+      hint ? (
+        <ScreenStackHeaderSearchBarView>
+          <SearchBar
+            placeholder={hint}
+            placement="stacked"
+            hideWhenScrolling={false}
+            obscureBackground={false}
+            hideNavigationBar={false}
+            autoCapitalize="none"
+            tintColor={C.accent}
+            textColor={C.text}
+            onChangeText={(e) => typed.current?.(e.nativeEvent.text)}
+            onCancelButtonPress={() => typed.current?.("")}
+          />
+        </ScreenStackHeaderSearchBarView>
+      ) : undefined,
+    [hint],
+  );
   const config = useMemo(
     () => ({
       title: large ? title : "",
@@ -35,9 +66,9 @@ export function TabPage({ title, titleView, tools, children }: { title: string; 
       hideShadow: true,
       largeTitleHideShadow: true,
       headerRightBarButtonItems: items,
-      children: titleView ? <ScreenStackHeaderCenterView>{titleView}</ScreenStackHeaderCenterView> : undefined,
+      children: titleView ? <ScreenStackHeaderCenterView>{titleView}</ScreenStackHeaderCenterView> : field,
     }),
-    [title, large, items, titleView],
+    [title, large, items, titleView, field],
   );
   if (!IOS)
     return (

@@ -1,22 +1,23 @@
 // The web preview's tab bar: the five tabs with drawn glyphs, outlined when
-// idle and filled when on, Decisions badged with the open decisions and Home
-// with what its gear says. It steps aside while the keyboard is up. The
+// idle and filled when on, Decisions badged with the open decisions and
+// Settings with what wants you there. It steps aside while the keyboard is up. The
 // iPhone's is iOS's own (app/(tabs)/_layout.tsx).
 import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { threadsToAnswer } from "@shared/nebula/taskStates";
 import { useWaitingNow } from "@/nebula/decisions";
+import { Glyph as Icon } from "./icons";
 import { Pop } from "./Motion";
-import { useSettingsCount } from "./SettingsButton";
+import { useSettingsCount } from "@/lib/settingsCount";
 import { native, useReduceMotion } from "@/lib/motion";
 import { SPRING } from "@/lib/joy";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, T, TAP } from "@/theme";
 
-type TabId = "index" | "chat" | "tasks" | "decisions" | "projects";
-const LABEL: Record<TabId, string> = { index: "Home", chat: "Chat", tasks: "Tasks", decisions: "Decisions", projects: "Projects" };
+type TabId = "index" | "tasks" | "decisions" | "projects" | "settings";
+const LABEL: Record<TabId, string> = { index: "Home", tasks: "Tasks", decisions: "Decisions", projects: "Projects", settings: "Settings" };
 export const TAB_BAR_HEIGHT = 52;
 /** The tab bar's height over the screen's foot, its safe area included. */
 export const tabBarTop = (insetBottom: number) => TAB_BAR_HEIGHT + Math.max(insetBottom, 12);
@@ -24,7 +25,7 @@ export const tabBarTop = (insetBottom: number) => TAB_BAR_HEIGHT + Math.max(inse
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const keyboard = useKeyboardUp();
   const decisions = useWaitingNow(); // Waiting now only (Decisions round 2)
-  const badges: Partial<Record<TabId, number>> = { decisions, index: useSettingsCount() };
+  const badges: Partial<Record<TabId, number>> = { decisions, settings: useSettingsCount() };
   const bottom = tabBarTop(insets.bottom) - TAB_BAR_HEIGHT;
 
   if (keyboard) return null;
@@ -41,7 +42,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
             <Pressable
               key={route.key}
               accessibilityRole="tab"
-              accessibilityLabel={n > 0 ? `${label}, ${id === "decisions" ? threadsToAnswer(n) : `${n} to look at in Settings`}` : label}
+              accessibilityLabel={n > 0 ? `${label}, ${id === "decisions" ? threadsToAnswer(n) : `${n} to look at`}` : label}
               accessibilityState={{ selected: on }}
               onPress={() => {
                 const e = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
@@ -118,14 +119,7 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
         <View style={{ position: "absolute", top: 15, width: 4, height: 6, borderRadius: 1, backgroundColor: on ? C.night : color }} />
       </View>
     );
-  if (id === "chat")
-    // A speech bubble, its tail one square corner (a turned one has a ragged
-    // edge on iOS): the assistant's chat.
-    return (
-      <View style={{ width: 24, height: 24 }}>
-        <View style={[styles.bubble, line, fill]} />
-      </View>
-    );
+  if (id === "settings") return <Icon id="gear" color={color} size={24} />;
   if (id === "projects")
     return (
       <View style={{ width: 24, height: 24 }}>
@@ -186,7 +180,6 @@ const styles = StyleSheet.create({
     borderColor: C.night,
   },
   badgeText: { color: C.accentInk, fontSize: T.tiny, lineHeight: 13, fontWeight: "700", textAlign: "center", includeFontPadding: false },
-  bubble: { position: "absolute", left: 1, top: 3, width: 22, height: 17, borderRadius: 8, borderBottomLeftRadius: 1.5 },
   cardBack: { position: "absolute", left: 5, top: 2, width: 17, height: 14, borderRadius: 3 },
   cardFront: { position: "absolute", left: 1, top: 7, width: 17, height: 14, borderRadius: 3 },
 });

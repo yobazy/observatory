@@ -39,7 +39,7 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
     haptic.tap();
     const h = hostOfItem(hosts, homeId, i);
     if (h && i.agent) router.push(threadHref(h.id, i.agent));
-    else router.navigate("/tasks");
+    else router.dismissTo("/tasks");
   };
   const rows = (title: string, list: BriefItem[], dot: string) =>
     list.length ? (
@@ -106,7 +106,7 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
           onPress={() => {
             haptic.tap();
             if (next && next.idea.text === top.text) router.push(ideaHref(next));
-            else router.navigate("/tasks");
+            else router.dismissTo("/tasks");
           }}
           style={({ pressed }) => [styles.top, pressed && { backgroundColor: C.press }]}
           accessibilityRole="button"
@@ -128,7 +128,7 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
 const styles = StyleSheet.create({
   card: { marginBottom: 14, backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  kicker: { color: C.accent, fontSize: T.label, fontWeight: "600" },
+  kicker: { color: C.link, fontSize: T.label, fontWeight: "600" },
   close: { minWidth: TAP, minHeight: TAP, alignItems: "flex-end", justifyContent: "center", marginVertical: -12 },
   says: { flexDirection: "row", alignItems: "center", gap: 10 },
   headline: { flex: 1, color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
