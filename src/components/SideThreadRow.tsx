@@ -1,4 +1,4 @@
-// A thread's row under the Active chip, in the same two calm lines as a
+// A thread's row in the Active group and the like, in the same two calm lines as a
 // project's thread rows: its name and age (and a dot for a turn you haven't
 // read), then its project, state word, agent and what it's doing. Only the
 // open thread is shaded; one marked active has the cyan edge. Its `data-agent` lets the hover card (HoverPreview.tsx) find it.
@@ -25,6 +25,7 @@ export function SideThreadRow({
   asks,
   error,
   inProject,
+  mark,
   onOpen,
   onMenu,
   children,
@@ -43,6 +44,8 @@ export function SideThreadRow({
   asks?: string;
   /** The second line in the error color: it stopped with an error. */
   error?: boolean;
+  /** The thread in it that's marked active, when that's another one. */
+  mark?: Agent;
   onOpen?: () => void;
   /** Right-click: the thread's menu (RowMenu.tsx). */
   onMenu?: OpenMenu;
@@ -75,9 +78,9 @@ export function SideThreadRow({
       className={`side-row${selected ? " is-selected" : ""}${active ? " is-active-thread" : ""}`}
       data-agent={agent.id}
       aria-current={selected ? "true" : undefined}
-      onClick={(e) => activeClick(e, agent) || (onOpen ? onOpen() : selectAgent(item?.opens ?? agent))}
+      onClick={(e) => activeClick(e, mark ?? agent) || (onOpen ? onOpen() : selectAgent(item?.opens ?? agent))}
       onContextMenu={onMenu && ((e) => onMenu(e, { Agent: agent }))}
-      onKeyDown={(e) => void threadRowKey(e, agent)}
+      onKeyDown={(e) => void threadRowKey(e, e.key === "a" ? (mark ?? agent) : agent)}
       aria-keyshortcuts={agent.archived ? "F" : "F A P"}
     >
       <span className="side-row-name">
