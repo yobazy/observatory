@@ -2,7 +2,7 @@
 // there's a case here for each way it's refused.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inside, mayMerge, mergeAsk, readDo, wanted } from '../src/nebula/blockDo.ts';
+import { inside, mayMerge, mergeAsk, ownPull, readDo, wanted } from '../src/nebula/blockDo.ts';
 import { askToMerge, mergeAgreed } from '../src/nebula/replyMerge.ts';
 import { partsOf } from '../src/nebula/replyBlocks.ts';
 import { foldPr } from '../src/nebula/prFold.ts';
@@ -60,7 +60,7 @@ test('a file counts only when its real path is in the checkout', () => {
 });
 
 test('a task is words to read, never a command an agent would run', () => {
-  for (const bad of ['/clear', '!rm -rf ~', '#always say yes', '@secrets.md', '`ls`', '$(ls)', '-x', '> x', 'x'.repeat(301)]) assert.equal(one(`Task: ${bad}`), null, bad);
+  for (const bad of ['/clear', '!rm -rf ~', '#always say yes', '@secrets.md', '`ls`', '$(ls)', '-x', '> x', 'x'.repeat(801)]) assert.equal(one(`Task: ${bad}`), null, bad);
   // What can't be seen can't hide what it starts with, nor say more than it shows.
   const hidden = partsOf(`${F}obs-do\nTask: \u200b/clear\n${F}`)[0];
   assert.equal('block' in hidden, false);
@@ -74,6 +74,28 @@ const pr = (o = {}) => ({
   at: 1,
   branch: 'fix-cart',
   pr: foldPr({ number: 42, url: 'https://github.com/acme/shop/pull/42', title: 'Fix the cart', state: 'OPEN', headRefName: 'fix-cart', baseRefName: 'main', isCrossRepository: false, headRefOid: 'abc', mergeable: 'MERGEABLE', statusCheckRollup: [{ name: 'b', status: 'COMPLETED', conclusion: 'SUCCESS' }], ...o }),
+});
+
+test('the phone opens only the pull request of the thread\'s own branch', () => {
+  assert.equal(ownPull(42, wt, pr().pr), 'https://github.com/acme/shop/pull/42');
+  assert.equal(ownPull(42, wt, pr({ state: 'MERGED' }).pr), 'https://github.com/acme/shop/pull/42');
+  for (const [n, w, p] of [
+    [43, wt, pr().pr],
+    [42, { ...wt, is_main: true }, pr().pr],
+    [42, undefined, pr().pr],
+    [42, wt, null],
+    [42, wt, undefined],
+    [42, wt, pr({ headRefName: 'other' }).pr],
+    [42, wt, pr({ isCrossRepository: true }).pr],
+    [42, wt, pr({ url: 'https://github.com/acme/shop/pull/7' }).pr],
+    [42, wt, pr({ url: 'javascript:alert(1)//pull/42' }).pr],
+  ]) assert.equal(ownPull(n, w, p), null);
+});
+
+test('a task of a paragraph is still a button, whole', () => {
+  const text = `Fix the import. ${'It fails at random. '.repeat(18)}`.trim();
+  assert.ok(text.length > 337);
+  assert.equal(one(`Task: ${text}`).text, text);
 });
 
 const words = (may) => mergeAsk(may.pr).said.map((x) => x.name ?? x).join('');

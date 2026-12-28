@@ -10,9 +10,9 @@ import { readCard } from "@shared/nebula/replycard";
 import { waitingFrom, type Decision } from "@shared/nebula/waiting";
 import { editBack, outboxOf } from "@/nebula/outbox";
 import { draftOf, setDraft } from "@/nebula/drafts";
-import { clearTaps, setTaps, tapsOf } from "@/nebula/cardPicks";
+import { clearTaps, sentOf, setTaps, tapsOf } from "@/nebula/cardPicks";
 import { laterOf, sendNow, undoLater, UNDO_MS, UNDO_READER_MS } from "@/nebula/laterSend";
-import { chipPick, holdPicks, noteKey, sendCard, sendSoon, swipeSend, tapOption, undoSoon } from "@/nebula/decisionSend";
+import { askedCard, chipPick, holdPicks, noteKey, pickedOn, sendCard, sendSoon, swipeSend, takePicks, tapOption, undoSoon } from "@/nebula/decisionSend";
 import { mainOf } from "@/nebula/decisionView";
 import { setScreenReader, setSpeaker } from "@/nebula/toast";
 import { agent } from "./fixtures";
@@ -31,6 +31,91 @@ const thread = (id: string) => {
   a = agent(id, "w1");
   return a;
 };
+
+describe("a card whose latest reply asks nothing, with a question an earlier one left open", () => {
+  const LATEST = "**The tests pass**\n\n**🟠 Keep open: waiting on you**";
+  const FIRST = "**Two ways to go**\n\n**Needs you**\n1. Which route?  A old · B new (recommended)\n\n**🟠 Keep open: waiting on you**";
+  const log = () => [said(2, "go", "you"), said(3, FIRST, "claude"), said(4, "and the tests?", "you"), said(5, LATEST, "claude")];
+  const open = (): Decision => ({ ...decision(), id: `pc/${a.id}:5`, w: waitingFrom(a, log())! }) as Decision;
+
+  it("asks that question, and the answer says which reply it's to", async () => {
+    const m = machines("pc");
+    await m.up("pc", [thread("carried")]);
+    m.transcript("carried", log());
+    const d = open();
+    expect(d.w.card!.asks).toHaveLength(0);
+    const { card, carried } = askedCard(d);
+    expect([carried, card.asks.map((q) => [q.n, q.text, q.options.length])]).toEqual([true, [[1, "Which route?", 2]]]);
+    // Its own pick still answers it in one go.
+    expect(swipeSend(d, {})?.label).toBe("Send ★ 1 B");
+    setTaps(d.key, 5, { 1: "A" });
+    expect(sendCard(d)).toBe(true);
+    expect(sentOf(d.key)?.picks).toEqual({ 1: "A" });
+    expect(state()[0][0]).toMatch(/^About your reply that starts ".+": 1 A$/);
+    await m.answer("pc");
+    expect(m.typed("pc").join("")).toContain(": 1 A");
+  });
+
+  it("takes a typed answer as a pick on that question here, against its own reply", async () => {
+    const m = machines("pc");
+    await m.up("pc", [thread("carried-3")]);
+    const first = "**The old store**\n\n**Needs you**\n1. Delete the old database?  A yes, delete · B keep\n\n**🟠 Keep open: waiting on you**";
+    const second = "**The new button**\n\n**Needs you**\n1. Rename the button?  A to Save · B leave it\n\n**🟠 Keep open: waiting on you**";
+    const l = [said(1, "go", "you"), said(2, first, "claude"), said(3, "and the button?", "you"), said(4, second, "claude"), said(5, "and the tests?", "you"), said(6, LATEST, "claude")];
+    m.transcript("carried-3", l);
+    const d = { ...decision(), id: `pc/${a.id}:6`, w: waitingFrom(a, l)! } as Decision;
+    expect(askedCard(d).card.asks.map((q) => q.text)).toEqual(["Rename the button?", "Delete the old database?"]);
+    setDraft(noteKey(d), "2 B");
+    expect(sendCard(d)).toBe(true);
+    expect(state()[0][0]).toBe('About your reply that starts "The old store": 1 B');
+    expect(sentOf(d.key)?.picks).toEqual({ 2: "B" });
+    // Where each has a pick of its own, what's typed is still what goes.
+    const own = l.map((e) => ({ ...e, text: e.text.replace("A yes, delete", "A yes (recommended)").replace("A to Save", "A yes (recommended)") }));
+    const e = { ...d, id: `pc/${a.id}:6b`, w: waitingFrom(a, own)! } as Decision;
+    expect(swipeSend({ ...e, w: { ...e.w, n: 60 } }, {})?.label).toBe("Send ★ 1 A · 2 A");
+    setDraft(noteKey(e), "2 B");
+    expect(swipeSend({ ...e, w: { ...e.w, n: 60 } }, {})?.label).toBe("Send 2 B");
+    expect(pickedOn(e, {}, "2 B").picks).toEqual({ 2: "B" });
+    setDraft(noteKey(e), "");
+  });
+
+  it("sends the latest of a tap and what's typed, and never drops one unseen", async () => {
+    const m = machines("pc");
+    await m.up("pc", [thread("carried-4")]);
+    const ask = (h: string, q: string) => `**${h}**\n\n**Needs you**\n1. ${q}  A yes (recommended) · B no\n\n**🟠 Keep open: waiting on you**`;
+    const l = [said(1, "go", "you"), said(2, ask("The old store", "Delete the old database?"), "claude"), said(3, "and the button?", "you"), said(4, ask("The new button", "Rename the button?"), "claude"), said(5, "and the tests?", "you"), said(6, LATEST, "claude")];
+    m.transcript("carried-4", l);
+    const d = { ...decision(), id: `pc/${a.id}:6`, w: waitingFrom(a, l)! } as Decision;
+    // The reply's picks taken, or an option tapped, then another typed: what's typed.
+    takePicks(d, {}, { 1: "A" });
+    chipPick(d, 2, "A", false);
+    setDraft(noteKey(d), "1 B, 2 B, keep the data");
+    expect(pickedOn(d, tapsOf(d.key)!.picks, "1 B, 2 B, keep the data")).toEqual({ picks: { 1: "B", 2: "B" }, rest: "keep the data" });
+    // Then tapped: that, and the note no longer says otherwise. The rest of it stays.
+    chipPick(d, 2, "A", false);
+    expect([draftOf(noteKey(d)), tapsOf(d.key)?.picks]).toEqual(["1 B, keep the data", { 1: "A", 2: "A" }]);
+    // The same option as typed, tapped, takes it back.
+    chipPick(d, 1, "B", false);
+    expect([draftOf(noteKey(d)), tapsOf(d.key)?.picks]).toEqual(["keep the data", { 2: "A" }]);
+    setDraft(noteKey(d), "1 B, keep the data");
+    expect(swipeSend(d, tapsOf(d.key)!.picks)?.label).toBe("Send 1 B · 2 A + note");
+    expect(sendCard(d)).toBe(true);
+    expect(state()[0][0].split("\n").sort()).toEqual(["", 'About your reply that starts "The new button": 1 B', 'About your reply that starts "The old store": 1 A', "keep the data"].sort());
+  });
+
+  it("puts the pick back when it didn't go and you take Edit", async () => {
+    const m = machines("pc");
+    await m.up("pc", [thread("carried-2")]);
+    m.transcript("carried-2", [...log(), said(6, "more", "claude")]);
+    const d = open();
+    setTaps(d.key, 5, { 1: "A" });
+    sendCard(d);
+    await m.answer("pc");
+    expect(state()[0][1]).toBe("failed");
+    editBack(outboxOf("pc", a.id)[0].id);
+    expect(tapsOf(d.key)).toEqual({ n: 5, picks: { 1: "A" } });
+  });
+});
 
 describe("a Decisions card's answer", () => {
   afterEach(() => {

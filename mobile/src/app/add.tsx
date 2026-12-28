@@ -38,7 +38,7 @@ const ASK = {
 
 export default function AddProject() {
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ clone?: string; host?: string }>();
+  const params = useLocalSearchParams<{ clone?: string; name?: string; host?: string }>();
   const cloneFrom = params.clone;
   const [hostId, setHostId] = useState(() => defaultHost(getApp(), params.host));
   // Opened by a link, before the paired machines are read: picked once they are.
@@ -49,7 +49,7 @@ export default function AddProject() {
   const up = live.socket === "up";
   const daemon = live.world.loaded && live.world.link.state === "connected";
   const c = conn(hostId ?? "");
-  const [mode, setMode] = useState<Mode>(cloneFrom ? "clone" : "folder");
+  const [mode, setMode] = useState<Mode>(cloneFrom ? "clone" : params.name ? "new" : "folder");
   const [home, setHome] = useState<Listing | null>(null);
   const [homeError, setHomeError] = useState("");
   const [tries, setTries] = useState(0);
@@ -57,7 +57,7 @@ export default function AddProject() {
   const [parent, setParent] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [url, setUrl] = useState(cloneFrom ?? "");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(params.name ?? "");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);

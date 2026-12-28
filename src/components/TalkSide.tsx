@@ -59,8 +59,8 @@ export function TalkSide({ lead, entries = NO_ENTRIES }: { lead: LeadEntry; entr
   );
   const handed = useMemo(() => (assistant ? [] : handedOver(entries, state.minute * 60_000 || Date.now())), [assistant, entries, state.minute]);
   const started = useMemo(
-    () => (assistant ? startedHere({ agents, projects, worktrees, machineOf }, lead.machine, entries).reverse() : []),
-    [assistant, entries, lead.machine, agents, projects, worktrees, machineOf],
+    () => (assistant ? startedHere({ agents, projects, worktrees, machineOf, prs: state.prs }, lead.machine, entries).reverse() : []),
+    [assistant, entries, lead.machine, agents, projects, worktrees, machineOf, state.prs],
   );
   // One it started is under its tasks already.
   const others = useMemo(() => working.filter((a) => !started.some((x) => x.agent?.id === a.id)), [working, started]);
