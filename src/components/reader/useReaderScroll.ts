@@ -19,6 +19,13 @@ import { onPhone, reducedMotion } from "../ReaderArrival";
  *  this long, unless you move first. */
 const HOLD_MS = 1500;
 
+/** Where the thread is scrolled: the row at the view's top, and whether it
+ *  was following the end. */
+export interface Spot {
+  at: ReadingAt | null;
+  end: boolean;
+}
+
 /** The rows a place is kept by: each entry's own element in the column. */
 const rowsOf = (el: HTMLElement) => el.querySelectorAll<HTMLElement>(".rd-col > [data-n]");
 /** How far down the thread an element belongs, in the scroller's pixels. Off
@@ -120,6 +127,7 @@ export function useReaderScroll(o: {
     const el = scroller.current;
     stick.current = false;
     gliding.current = false;
+    hold.current = null;
     if (el) prevFromEnd.current = fromEnd(geometryOf(el));
     sync();
   };
@@ -174,6 +182,29 @@ export function useReaderScroll(o: {
   };
   useEffect(() => () => window.clearTimeout(holding.current), []);
 
+  /** Back to `at`, held there while the rows settle. */
+  const holdAt = (at: ReadingAt): boolean => {
+    const el = scroller.current;
+    if (!el || !restore(at)) return false;
+    if (stick.current) return true;
+    hold.current = { at, until: performance.now() + HOLD_MS };
+    // The browser keeping its own place as rows grow (Chromium, Linux's
+    // WebKit) would read as your scroll and end the hold.
+    el.style.overflowAnchor = "none";
+    window.clearTimeout(holding.current);
+    holding.current = window.setTimeout(letGo, HOLD_MS);
+    return true;
+  };
+  /** Where you are now, and going back there after the rows change (Find). */
+  const spot = (): Spot => ({ at: scroller.current && placeOf(scroller.current), end: stick.current });
+  const goTo = (to: Spot) => {
+    if (to.end) {
+      follow();
+      pin();
+    } else if (to.at) holdAt(to.at);
+    sync();
+  };
+
   // Opening, and entries coming in.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -190,15 +221,7 @@ export function useReaderScroll(o: {
         stick.current = false;
         setTop(at);
         prevFromEnd.current = fromEnd(geometryOf(el));
-      } else if (!since && o.place && restore(o.place)) {
-        if (!stick.current) {
-          hold.current = { at: o.place, until: performance.now() + HOLD_MS };
-          // The browser keeping its own place as rows grow (Chromium, Linux's
-          // WebKit) would read as your scroll and end the hold.
-          el.style.overflowAnchor = "none";
-          holding.current = window.setTimeout(letGo, HOLD_MS);
-        }
-      } else pin();
+      } else if (since || !o.place || !holdAt(o.place)) pin();
       place.current = stick.current ? null : placeOf(el);
       prev.current = geometryOf(el);
     } else pin();
@@ -369,5 +392,5 @@ export function useReaderScroll(o: {
     lightTurn();
   };
 
-  return { scroller, stick, behind, toBottom, onScroll, inputs, setTop, pin, leaveEnd, follow, activeTurn, findActiveTurn };
+  return { scroller, stick, behind, toBottom, onScroll, inputs, setTop, pin, leaveEnd, follow, spot, goTo, activeTurn, findActiveTurn };
 }
