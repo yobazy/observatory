@@ -23,6 +23,7 @@ export function SideThreadRow({
   ageTitle,
   text,
   asks,
+  asker,
   error,
   inProject,
   mark,
@@ -42,6 +43,8 @@ export function SideThreadRow({
   text?: string | null;
   /** What it asks you, said as that whatever its stage: for a list of what needs you. */
   asks?: string;
+  /** Which of its threads asks, when it may be another one. */
+  asker?: Agent;
   /** The second line in the error color: it stopped with an error. */
   error?: boolean;
   /** The thread in it that's marked active, when that's another one. */
@@ -105,7 +108,7 @@ export function SideThreadRow({
         {asks !== undefined ? (
           <>
             {/* Its own word, whichever of the work's threads speaks for it: the question beside it is its own. */}
-            <AskWord agent={agent} />
+            <AskWord agent={asker ?? agent} />
             {asks && (
               <>
                 <span className="row-detail-separator" aria-hidden>

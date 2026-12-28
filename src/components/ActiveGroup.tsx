@@ -56,7 +56,6 @@ export function useActiveRows(): Row[] {
 
 export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   useItemFacts();
-  useStandings();
   const rows = useActiveRows();
   const [folded, setFolded] = useRemembered("observatory.sidebar.activeFolded", (raw) => raw === "1", (on) => (on ? "1" : "0"));
   const reorder = useReorder((id, to, ids) => void moveActive(id, to, ids));
@@ -64,7 +63,9 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   // While one is dragged, the order it was picked up in.
   const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : rows;
   const asking = useLeadsAsking();
-  const needs = rows.filter((r) => asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked]).some((t) => standingNow(t))).length;
+  useStandings();
+  // Those whose row says Needs you, so folding it away doesn't change the number.
+  const needs = rows.filter((r) => asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked]).some((t) => standingNow(t) === "needs")).length;
   if (!rows.length) return null;
   return (
     <section className="active-group" aria-label="Active">
@@ -106,6 +107,7 @@ function WorkRow({ item, marked, onMenu }: { item: Item; marked: Agent; onMenu: 
         item={item}
         inProject={chat}
         mark={marked}
+        asker={waits}
         asks={waits ? (statusLine(waits) ?? "") : undefined}
         text={lastPrompt(item.lead)}
         onOpen={() => (chat ? openThread(item.lead.id) : selectAgent(waits ?? item.opens))}

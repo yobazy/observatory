@@ -54,10 +54,10 @@ const from = [
   ['nebula/statusShape', 'stateWord'],
   ['nebula/itemsNow', 'itemOf'],
 ];
-from.push(['components/StateWord.tsx', 'StateWord'], ['components/SideThreadRow.tsx', 'SideThreadRow'], ['components/ChatsList.tsx', 'ChatRows']);
+from.push(['components/StateWord.tsx', 'StateWord'], ['components/SideThreadRow.tsx', 'SideThreadRow'], ['components/ChatsList.tsx', 'ChatRows'], ['components/ActiveGroup.tsx', 'ActiveGroup']);
 writeFileSync(join(dir, 'entry.ts'), from.map(([f, names]) => `export { ${names} } from ${JSON.stringify(join(src, f.endsWith('.tsx') ? f : `${f}.ts`))};`).join('\n'));
 const react = JSON.stringify(resolve('node_modules/react/index.js'));
-writeFileSync(join(dir, 'react.mjs'), `export * from ${react};\nimport React from ${react};\nexport default React;\nexport const useEffect = (f) => void f();\nexport const useSyncExternalStore = (sub, read) => {
+writeFileSync(join(dir, 'react.mjs'), `export * from ${react};\nimport React from ${react};\nexport default React;\nexport const useEffect = (f) => void (globalThis.still || f());\nexport const useSyncExternalStore = (sub, read) => {
   let was = read();
   sub(() => {
     const is = read();
@@ -70,7 +70,11 @@ const { output } = await (
   await rolldown({
     input: join(dir, 'entry.ts'),
     platform: 'node',
+    // The one react-dom draws with, so its hooks work.
+    external: [resolve('node_modules/react/index.js')],
     logLevel: 'silent',
+    // Vite's own worker import has nothing to do here.
+    plugins: [{ name: 'worker', resolveId: (id) => (id.endsWith('?worker') ? '\0worker' : null), load: (id) => (id === '\0worker' ? 'export default class {}' : null) }],
     resolve: { alias: { react: join(dir, 'react.mjs') } },
     moduleTypes: { '.css': 'empty', '.svg': 'text', '.png': 'dataurl' },
     transform: { define: { 'import.meta.env.DEV': 'false' } },
@@ -232,4 +236,32 @@ test('a finished chat with a question open says so on its row, and nothing once 
   mac.keepPutAway('c1', 1);
   await until(() => !listed('c1'), 'the question is put away');
   assert.doesNotMatch(row(), /Needs you|Done/);
+});
+
+test('the Active group counts a finished thread whose question is open, folded or not', async (t) => {
+  await open('g1', ASKED, {}, { prefs: { activeThreads: { g1: T0 } } });
+  await until(() => listed('g1'), 'the question is listed');
+  // Drawn as a page is before its effects run: one that sets state would draw for ever here.
+  globalThis.still = true;
+  t.after(() => (globalThis.still = false));
+  const group = () => text(createElement(mac.ActiveGroup, { onMenu: none }));
+  kept.set('observatory.sidebar.activeFolded', '0');
+  assert.match(group(), /Needs you/);
+  assert.doesNotMatch(group(), /waiting/);
+  kept.set('observatory.sidebar.activeFolded', '1');
+  assert.match(group(), /1 waiting/);
+  mac.keepPutAway('g1', 1);
+  await until(() => !listed('g1'), 'the question is put away');
+  assert.doesNotMatch(group(), /waiting|Needs you/);
+});
+
+test("in the Active group, a reviewer's prompt says Needs you beside it, though its builder is at a limit", async () => {
+  await open('b2', said(['you', 'go'], ['claude', LIMIT]), {}, { prefs: { activeThreads: { b2: T0 } } });
+  await hear(health('b2', atLimit, cont()));
+  mac.setState((s) => ({ agents: { ...s.agents, r2: agent('r2', 'w1', { status: 'needs_feedback', status_changed_at: T0 - MIN }) } }));
+  const [b, r] = [now('b2'), now('r2')];
+  const item = { ...mac.itemOf(mac.getState(), b), threads: [b, r], reviewers: [r], speaks: r };
+  const row = text(createElement(mac.SideThreadRow, { agent: b, item, asker: r, asks: 'Run it?' }));
+  assert.match(row, /Needs you · Run it\?/);
+  assert.doesNotMatch(row, /Limit reached/);
 });
