@@ -1,10 +1,11 @@
 import { useMemo } from "react";
-import { chatThread, openLeadChat, useChatLead, useLeadCalls, useLeadReply } from "../nebula/leadCalls";
+import { chatThread, useChatLead, useLeadCalls, useLeadReply } from "../nebula/leadCalls";
 import { QUIET, type LeadEntry } from "../nebula/leadChat";
 import { asksLine, chatPreview } from "../nebula/projectChat";
 import { useAppState } from "../nebula/store";
 import { isConnecting, notHere } from "../nebula/reach";
 import { LeadAvatar, tintVars } from "./LeadAvatar";
+import { leadClick } from "./leadClick";
 import { LeadDesk } from "./LeadDesk";
 import { LeadTalk } from "./LeadTalk";
 
@@ -35,7 +36,7 @@ export function ChatRow({ lead }: { lead: LeadEntry }) {
       type="button"
       className={`chat-row${top ? " is-top" : ""}${(call.calling && !call.seen) || prompt ? " is-calling" : ""}${(away ? !isConnecting(link && { state: link }) : stopped) ? " is-down" : ""}${on ? " is-on" : ""}`}
       style={tintStyle(lead)}
-      onClick={() => openLeadChat(lead.agentId)}
+      onClick={(e) => leadClick(e, lead.agentId)}
       aria-current={on ? "page" : undefined}
       title={`${name}: ${lead.assistant ? `answers quick questions and starts tasks${lead.where ? `, from ${lead.where}` : ""}` : top ? "the top lead, over every project" : `${lead.name}'s lead`}${lead.model ? ` (${lead.model})` : ""}.${why ? ` ${why}.` : ""}`}
     >
@@ -74,7 +75,7 @@ export function LeadPetButton({ lead }: { lead: LeadEntry }) {
       type="button"
       className={`lead-pet-btn${(call.calling && !call.seen) || prompt ? " is-calling" : ""}${on ? " is-on" : ""}`}
       style={tintStyle(lead)}
-      onClick={() => openLeadChat(lead.agentId)}
+      onClick={(e) => leadClick(e, lead.agentId)}
       aria-label={label}
       aria-pressed={on}
       title={`${label} (⌘L)${lead.model ? `\nThe project's lead, on ${lead.model}.` : ""}`}

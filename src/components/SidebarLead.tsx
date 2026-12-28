@@ -3,12 +3,13 @@
 // lead's "All projects" row, and whether the daemon is connected.
 import { useMemo } from "react";
 import { openSettings, useAppState } from "../nebula/store";
-import { openLeadChat, useAssistantLead, useLeadCalls, useLeads } from "../nebula/leadCalls";
+import { useAssistantLead, useLeadCalls, useLeads } from "../nebula/leadCalls";
 import { ASSISTANT_PET, leadsUnder, petLabel, petOf, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
 import { ASSISTANT_NAME, assistantWhere } from "../nebula/assistantHere";
 import { STARTS_HERE_SHORT } from "../nebula/assistantStatus";
 import { isConnecting, notHere } from "../nebula/reach";
 import { LeadAvatar, tintVars } from "./LeadAvatar";
+import { leadClick } from "./leadClick";
 import { ChatRow } from "./ProjectChat";
 
 /** A project's running leads, after its name, one per machine it has a
@@ -30,9 +31,9 @@ export function LeadMark({ projectId }: { projectId: string }) {
             className={`lead-pet${call.calling && !call.seen ? " is-calling" : ""}`}
             onClick={(e) => {
               e.stopPropagation();
-              openLeadChat(lead.agentId);
+              leadClick(e, lead.agentId);
             }}
-            title={`${leadTitle(lead, call)}\nClick to open its desk.`}
+            title={`${leadTitle(lead, call)}\nClick to open its desk, ⇧-click to mark it active.`}
             aria-label={leadTitle(lead, call)}
             role="img"
           >

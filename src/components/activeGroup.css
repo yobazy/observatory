@@ -1,0 +1,78 @@
+/* Active, over the Inbox and Threads (ActiveGroup.tsx): outside their
+   scroller, and never more than part of the column. */
+.active-group {
+  flex: none;
+  margin: 0 10px 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.active-group h2 {
+  margin: 0;
+}
+.active-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+}
+.active-head:hover {
+  color: var(--text);
+}
+.active-needs {
+  margin-left: auto;
+  color: var(--st-waiting);
+  font-weight: 550;
+}
+.active-rows {
+  max-height: min(42vh, 380px);
+  overflow-y: auto;
+}
+.active-rows ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.active-row {
+  position: relative;
+}
+/* Every row here is marked, so the mark's edge would say nothing. */
+.active-rows .side-row {
+  padding-inline: 10px;
+  border-radius: var(--r-md);
+}
+.active-rows .side-row:not(:focus-visible) {
+  box-shadow: none;
+}
+.active-answer {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  visibility: hidden;
+}
+.active-row:is(:hover, :focus-within, .is-answering) > .active-answer {
+  visibility: visible;
+}
+.active-row.is-waiting:is(:hover, :focus-within, .is-answering) .side-row-age {
+  visibility: hidden;
+}
+/* Which project it's in outlasts what it was asked. */
+.active-rows .row-project {
+  flex: none;
+}
+.active-rows .side-row-name > .feed-kind {
+  margin-left: 6px;
+}
+/* Nor is there room for which agent it is. */
+.active-rows .side-row-agent,
+.active-rows .side-row-agent + .row-detail-separator {
+  display: none;
+}
