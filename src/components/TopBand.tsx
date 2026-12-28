@@ -6,7 +6,7 @@ import { OWN_THREAD } from "../nebula/ownThread";
 import { oneEach } from "../nebula/itemsNow";
 import { useLayoutEffect, useRef, useState } from "react";
 import { projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
-import { statusLabel } from "../nebula/status";
+import { threadLabel, useStandings } from "../nebula/standingNow";
 import { liveThreads } from "../nebula/live";
 import type { Agent } from "../nebula/types";
 import { plateTone } from "./Plate";
@@ -26,6 +26,7 @@ const MORE = 36;
  *  hasn't room for all of them, "+N" opens the whole strip in a popover. */
 export function LivePlates({ current }: { current: string | undefined }) {
   const state = useAppState();
+  useStandings();
   const live = liveThreads(oneEach(state, threadAgents(state).filter((a) => !a.archived)));
   const box = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -48,7 +49,7 @@ export function LivePlates({ current }: { current: string | undefined }) {
   const hidden = live.length - fits;
   const name = (a: Agent) => {
     const project = projectOfWorktree(state, a.worktree_id)?.name;
-    return `${a.name}${project ? `, in ${project}` : ""}: ${statusLabel(a)}`;
+    return `${a.name}${project ? `, in ${project}` : ""}: ${threadLabel(a)}`;
   };
   return (
     <nav ref={box} className="band-live" aria-label="Live threads" style={{ flexBasis: all }}>

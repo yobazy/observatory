@@ -13,7 +13,8 @@ import { flash, setState, useAppState } from "../nebula/store";
 import { send } from "../nebula/client";
 import { setPaneMode } from "../nebula/pane";
 import { dotAction } from "../nebula/statusShape";
-import { harnessLabel, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
+import { threadLabel } from "../nebula/standingNow";
+import { harnessLabel, relativeTime, statusLine, usualHarness } from "../nebula/status";
 import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
@@ -103,7 +104,7 @@ export function AgentRow({
       >
         {/* The icon identifies the builder. The active stage supplies the
             status mark and the word on the second line. */}
-        <AgentDot agent={of} plate={<AgentIcon agent={agent} size={18} />} label={of === agent ? statusLabel(agent) : `Its review: ${statusLabel(of)}`} />
+        <AgentDot agent={of} plate={<AgentIcon agent={agent} size={18} />} label={of === agent ? threadLabel(agent) : `Its review: ${threadLabel(of)}`} />
         <span className="row-main">
           <span className="row-top">
             <span className="row-name">

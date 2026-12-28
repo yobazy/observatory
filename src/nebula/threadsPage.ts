@@ -13,7 +13,7 @@ export type ThreadsSort = "status" | "activity" | "name" | "project" | "branch" 
 
 export const TABS: { id: ThreadsTab; label: string; detail: string }[] = [
   { id: "active", label: "Active", detail: "Every thread that isn't archived" },
-  { id: "needs", label: "Needs you", detail: "Waiting on your answer, and pipelines that failed" },
+  { id: "needs", label: "Needs you", detail: "Waiting on your answer, stopped at a usage limit, and pipelines that failed" },
   { id: "working", label: "Working", detail: "Mid-turn right now" },
   { id: "done", label: "Done", detail: "Finished their turn, newest first" },
   { id: "archived", label: "Archived", detail: "Put away; their history is kept" },
@@ -49,7 +49,7 @@ export interface PageStore {
   twins?: Map<string, string>;
   /** What the state word needs from outside the store: statusReason() and
    *  the ✅ verdict. */
-  extras?: (a: Agent) => Pick<StateExtras, "reason" | "safe">;
+  extras?: (a: Agent) => Pick<StateExtras, "reason" | "safe" | "standing">;
   /** n8n workflows whose last run failed (pipelineFailures.ts, S146): they
    *  need you too, in no project. */
   pipelines?: PipelineFailure[];
@@ -82,13 +82,15 @@ export interface ThreadsFilter {
   project: string | null;
 }
 
-/** Which tab a thread belongs in, besides Active. */
-function inTab(a: Agent, tab: ThreadsTab): boolean {
+/** Which tab a row belongs in, besides Active: by its state word where that
+ *  says it needs you or can't go on, so no tab says Done of one that does. */
+function inTab({ agent: a, kind }: Pick<ThreadRow, "agent" | "kind">, tab: ThreadsTab): boolean {
   if (tab === "archived") return a.archived;
   if (a.archived) return false;
-  if (tab === "needs") return a.status === "needs_feedback";
+  const stopped = a.status === "needs_feedback" || kind === "needs" || kind === "limit";
+  if (tab === "needs") return stopped;
   if (tab === "working") return a.status === "running";
-  if (tab === "done") return a.status === "finished";
+  if (tab === "done") return a.status === "finished" && !stopped;
   return true;
 }
 
@@ -116,7 +118,7 @@ function rowOf(s: PageStore, item: WorkItem<Agent>): ThreadRow {
 
 /** Status, most pressing first: waiting on you, then gone wrong, then busy,
  *  then what's left to look at, then what's at rest. */
-const KIND_ORDER: StateKind[] = ["needs", "failed", "working", "review", "new", "offline", "done"];
+const KIND_ORDER: StateKind[] = ["needs", "limit", "failed", "working", "review", "new", "offline", "done"];
 const PR_ORDER = ["open", "draft", "merged", "closed"];
 const text = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 const newest = (a: ThreadRow, b: ThreadRow) => b.at - a.at || text(a.agent.name, b.agent.name);
@@ -146,7 +148,7 @@ function matching(s: PageStore, filter: ThreadsFilter): ThreadRow[] {
 export function rows(s: PageStore, tab: ThreadsTab, sort: ThreadsSort, filter: ThreadsFilter): ThreadRow[] {
   const by = BY[sort];
   return matching(s, filter)
-    .filter((r) => inTab(r.agent, tab))
+    .filter((r) => inTab(r, tab))
     .sort((a, b) => Number(b.kind === "needs") - Number(a.kind === "needs") || by(a, b) || newest(a, b));
 }
 
@@ -155,7 +157,7 @@ export function rows(s: PageStore, tab: ThreadsTab, sort: ThreadsSort, filter: T
 export function counts(s: PageStore, filter: ThreadsFilter): Record<ThreadsTab, number> {
   const all = matching(s, filter);
   const out = {} as Record<ThreadsTab, number>;
-  for (const { id } of TABS) out[id] = all.filter((r) => inTab(r.agent, id)).length;
+  for (const { id } of TABS) out[id] = all.filter((r) => inTab(r, id)).length;
   out.needs += pipelinesShown(s, filter).length;
   return out;
 }

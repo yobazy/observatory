@@ -119,6 +119,9 @@ export const STATUS_COLOR: Record<AgentStatus, string> = {
   disconnected: C.idle,
 };
 
+/** A label that says more than its status (standing.ts), in its mark's colour. */
+export const STANDING_COLOR = { needs: C.waiting, limit: C.amber } as const;
+
 /** A usage meter's fill, by the desktop's scale (planLimits.ts): green under
  *  80%, yellow from 80, red from 90. */
 export const LEVEL_COLOR: Record<Level, string> = { ok: C.done, warn: C.amber, high: C.error };

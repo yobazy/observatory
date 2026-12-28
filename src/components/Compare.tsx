@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { flash, getState, setState, useAppState, worktreeAgents } from "../nebula/store";
 import { changedFiles } from "../nebula/git";
-import { agentSpec, relativeTime, statusLabel } from "../nebula/status";
+import { threadLabel, useStandings } from "../nebula/standingNow";
+import { agentSpec, relativeTime } from "../nebula/status";
 import { forget, keepAttempt } from "../nebula/fanout";
 import { openReview } from "../nebula/diff";
 import { selectAgent } from "./Sidebar";
@@ -15,6 +16,7 @@ import { Empty } from "./Marks";
  *  changed, and one click to keep the best and drop the rest. */
 export function CompareView() {
   const state = useAppState();
+  useStandings();
   const group = state.compare ? state.fanouts[state.compare] : undefined;
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
   const controls = useRef<HTMLDivElement>(null);
@@ -111,7 +113,7 @@ export function CompareView() {
                 {agent ? (
                   <button className="attempt-status" onClick={() => selectAgent(agent)} title="Open this attempt's terminal">
                     <AgentDot agent={agent} />
-                    <span>{statusLabel(agent)}</span>
+                    <span>{threadLabel(agent)}</span>
                     <span className="git-muted">{relativeTime(agent.status_changed_at)}</span>
                   </button>
                 ) : (

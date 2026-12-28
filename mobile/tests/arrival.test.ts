@@ -105,6 +105,7 @@ vi.mock("expo-router", async () => {
   const { useEffect } = await import("react");
   return { router: { push: () => {} }, useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]), useLocalSearchParams: () => ({}) };
 });
+vi.mock("@/nebula/threadState", () => ({ useThreadWord: (_: string, a: { status: string }) => (a.status === "finished" ? "Done" : a.status) }));
 vi.mock("@/lib/haptics", () => ({ haptic: { tap: () => {}, press: () => m.taps++, heavy: () => {}, ok: () => {}, warn: () => {} } }));
 vi.mock("@/lib/motion", () => ({ native: false, useReduceMotion: () => m.still, layoutNext: () => {} }));
 vi.mock("@/metrics/track", () => ({ track: () => {} }));

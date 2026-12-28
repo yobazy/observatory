@@ -11,6 +11,7 @@ import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { stageLine, type OfItem } from "@shared/nebula/hostItems";
 import { byState, firstLine, type ByState, type IdeaMachine, type NextIdea, type Task, type Why } from "@shared/nebula/taskStates";
 import { continueLine, type AutoContinue } from "@shared/nebula/sessionHealth";
+import { STANDING_WORD } from "@shared/nebula/standing";
 import type { Waiting } from "@shared/nebula/waiting";
 import { keepEach } from "@/lib/same";
 import type { World } from "./reducer";
@@ -36,10 +37,10 @@ export function ideaHref(n: NextIdea) {
 
 /** A task's word, beside its line, where the state alone doesn't say it. */
 export const WHY_WORD: Partial<Record<Why, string>> = {
-  decide: "Decide",
-  prompt: "Prompt",
+  decide: STANDING_WORD.needs,
+  prompt: STANDING_WORD.needs,
   unread: "New",
-  limit: "Usage limit",
+  limit: STANDING_WORD.limit,
   ended: "Ended",
   "cut off": "Lost connection",
   starting: "Starting",

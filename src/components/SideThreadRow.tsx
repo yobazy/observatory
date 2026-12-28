@@ -9,7 +9,7 @@ import { activeClick, isActive, threadRowKey } from "../nebula/organize";
 import type { Item } from "../nebula/itemsNow";
 import { ItemLine, ItemUnread } from "./StageLine";
 import { sameSession, type Agent, type Project } from "../nebula/types";
-import { StateWord, UnreadDot } from "./StateWord";
+import { AskWord, StateWord, UnreadDot } from "./StateWord";
 import { ProjectIcon } from "./ProjectIcon";
 import { RowMeter } from "./HealthParts";
 import { selectAgent } from "./selectAgent";
@@ -101,7 +101,8 @@ export function SideThreadRow({
         )}
         {asks !== undefined ? (
           <>
-            <span className="state-word is-needs">Needs you</span>
+            {/* What it asks, or the limit it stopped at. */}
+            <AskWord agent={item?.speaks ?? agent} />
             {asks && (
               <>
                 <span className="row-detail-separator" aria-hidden>

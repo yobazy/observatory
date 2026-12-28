@@ -61,6 +61,15 @@ test('the Needs you tab lists only threads waiting on you, from both machines', 
   assert.deepEqual(names(rows(mixed(), 'needs', 'activity', { project: null })), ['Cart Sync', 'GPU Thumbs']);
 });
 
+test('a finished thread with a question open, or at its limit, is under Needs you and not under Done', () => {
+  const s = store([agent('q', 'w0', 'Asks', 'finished', 1), agent('l', 'w1', 'At Its Limit', 'finished', 2), agent('d', 'w2', 'Over', 'finished', 3)]);
+  s.extras = (a) => ({ standing: { q: 'needs', l: 'limit' }[a.id] ?? null });
+  assert.deepEqual(names(rows(s, 'needs', 'activity', { project: null })), ['Asks', 'At Its Limit']);
+  assert.deepEqual(names(rows(s, 'done', 'activity', { project: null })), ['Over']);
+  const n = counts(s, { project: null });
+  assert.deepEqual([n.needs, n.done, n.active], [2, 1, 3]);
+});
+
 test('the Archived tab lists only archived threads, by when they were archived', () => {
   const s = mixed();
   s.threads.push(agent('a7', 'w2', 'Older Archive', 'finished', 10, { archived: true, archived_at: NOW - 90 * MIN }));

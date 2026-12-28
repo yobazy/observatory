@@ -1,0 +1,178 @@
+// A thread's label on the Mac, as its row and header say it, from the app's
+// own list of decisions, its limits and its queue (standingNow.ts), bundled
+// with Tauri and React stubbed. What each test does is what the app hears:
+// the thread's log, its status, its machine's word on a limit.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { rolldown } from 'rolldown';
+import { agent, project, worktree } from './hubFixtures.mjs';
+
+const MIN = 60_000;
+const T0 = Date.now();
+const dir = mkdtempSync(join(tmpdir(), 'thread-label-'));
+test.after(() => rmSync(dir, { recursive: true, force: true }));
+const none = () => {};
+const el = () => ({ style: { setProperty: none }, dataset: {}, classList: { add: none, remove: none, toggle: none }, setAttribute: none, appendChild: none, addEventListener: none, querySelector: () => null, querySelectorAll: () => [] });
+const kept = new Map();
+let logs = {};
+Object.assign(globalThis, {
+  window: globalThis,
+  addEventListener: none,
+  removeEventListener: none,
+  // The app's polls: nothing here waits for one.
+  setInterval: () => 0,
+  localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) },
+  matchMedia: () => ({ matches: false, addEventListener: none }),
+  location: { search: '', href: 'http://x/', hash: '' },
+  document: { ...el(), documentElement: el(), body: el(), head: el(), createElement: el, hidden: false, hasFocus: () => true },
+  __TAURI_INTERNALS__: {
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
+    transformCallback: none,
+    invoke: async (cmd, args) => (cmd === 'thread_transcript' ? { entries: logs[args.session.replace(/^s-/, '')] ?? [], dropped: 0, turnEndedAt: null } : null),
+  },
+});
+const src = resolve(import.meta.dirname, '../src');
+const from = [
+  ['nebula/standingNow', 'standingNow, threadLabel, labelTone, useStandings'],
+  ['nebula/decisions', 'useWaiting, recheck, keepPutAway'],
+  ['nebula/laterStore', 'putOff'],
+  ['nebula/healthLoad', 'hear'],
+  ['nebula/store', 'setState, getState'],
+  ['nebula/statusShape', 'stateWord'],
+];
+writeFileSync(join(dir, 'entry.ts'), from.map(([f, names]) => `export { ${names} } from ${JSON.stringify(join(src, `${f}.ts`))};`).join('\n'));
+const react = JSON.stringify(resolve('node_modules/react/index.js'));
+writeFileSync(join(dir, 'react.mjs'), `export * from ${react};\nimport React from ${react};\nexport default React;\nexport const useEffect = (f) => void f();\nexport const useSyncExternalStore = (sub, read) => {
+  let was = read();
+  sub(() => {
+    const is = read();
+    if (is !== was) globalThis.drawn.push(typeof is);
+    was = is;
+  });
+  return was;
+};`);
+const { output } = await (
+  await rolldown({
+    input: join(dir, 'entry.ts'),
+    platform: 'node',
+    logLevel: 'silent',
+    resolve: { alias: { react: join(dir, 'react.mjs') } },
+    moduleTypes: { '.css': 'empty', '.svg': 'text', '.png': 'dataurl' },
+    transform: { define: { 'import.meta.env.DEV': 'false' } },
+  })
+).generate({ format: 'esm', codeSplitting: false });
+writeFileSync(join(dir, 'app.mjs'), output[0].code);
+// What was drawn again, by what it read: the list of decisions, or the
+// limits' own clock (a string).
+globalThis.drawn = [];
+const mac = await import(pathToFileURL(join(dir, 'app.mjs')).href);
+
+const CARD = '**Done.**\n\n**Needs you**\n1. Ship it?  A today · B Monday\n\n🟠 Keep open: waiting on you';
+const said = (...pairs) => pairs.map(([kind, text], i) => ({ n: i, kind, text, at: (T0 - (pairs.length - i) * MIN) / 1000 }));
+const ASKED = said(['you', 'go'], ['claude', CARD]);
+const now = (id) => mac.getState().agents[id];
+/** Its label as the header has it, and its word as the row does. */
+const label = (id) => {
+  const a = now(id);
+  const row = mac.stateWord(a, { reason: null, pr: null, standing: mac.standingNow(a) }).text;
+  return row === mac.threadLabel(a) ? row : `${row} / ${mac.threadLabel(a)}`;
+};
+const put = (id, over) => mac.setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents[id], ...over } } }));
+async function until(ok, what) {
+  for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(ok(), what);
+}
+const listed = (id) => !!mac.useWaiting()?.some((w) => w.agent.id === id);
+/** One thread, with its log, as the app has it once it's been read. */
+async function open(id, log, over = {}, more = {}) {
+  logs = { [id]: log };
+  mac.setState({ loaded: true, link: { state: 'connected' }, queue: {}, limits: {}, machineOf: {}, projects: { p1: project('p1', 'shop') }, worktrees: { w1: worktree('w1', 'p1', 'fix') }, agents: { [id]: agent(id, 'w1', { status_changed_at: T0 - MIN, ...over }) }, ...more });
+  mac.useStandings();
+}
+
+test('a question answered in the app or on the phone: Needs you, then Working, then Done', async () => {
+  await open('a1', ASKED);
+  await until(() => listed('a1'), 'the question is listed');
+  assert.equal(label('a1'), 'Needs you');
+  assert.equal(mac.labelTone(now('a1')), 'needs_feedback');
+  put('a1', { status: 'running', status_changed_at: T0 });
+  assert.equal(label('a1'), 'Working');
+  logs.a1 = [...ASKED, ...said(['you', '1 A']), ...said(['claude', 'Shipped.'])].map((e, n) => ({ ...e, n }));
+  put('a1', { status: 'finished', status_changed_at: T0 + 1 });
+  await until(() => !listed('a1'), 'the question is off the list');
+  assert.equal(label('a1'), 'Done');
+});
+
+test('a question answered in the terminal, by a turn too quick to show, is dropped once the log is read', async () => {
+  await open('a2', ASKED);
+  await until(() => listed('a2'), 'the question is listed');
+  logs.a2 = [...ASKED, ...said(['you', '1 A']), ...said(['claude', 'Shipped.'])].map((e, n) => ({ ...e, n }));
+  globalThis.drawn = [];
+  mac.recheck(['a2']);
+  await until(() => !listed('a2'), 'the question is off the list');
+  assert.equal(label('a2'), 'Done');
+  assert.ok(globalThis.drawn.length, 'the label is drawn again by itself');
+});
+
+test('put off with Later it still needs you; put away it does not', async () => {
+  await open('a3', ASKED);
+  await until(() => listed('a3'), 'the question is listed');
+  mac.putOff('a3:1', '2099-01-01', 'a3');
+  assert.equal(label('a3'), 'Needs you');
+  mac.keepPutAway('a3', 1);
+  await until(() => !listed('a3'), 'the question is put away');
+  assert.equal(label('a3'), 'Done');
+});
+
+test('working again with an old question still open says Working, and needs you again if that is how it ends', async () => {
+  await open('a4', ASKED);
+  await until(() => listed('a4'), 'the question is listed');
+  put('a4', { status: 'running', status_changed_at: T0 });
+  assert.equal(label('a4'), 'Working');
+  put('a4', { status: 'finished', status_changed_at: T0 + 1 });
+  await until(() => listed('a4'), 'still open');
+  assert.equal(label('a4'), 'Needs you');
+});
+
+const LIMIT = "You've hit your session limit";
+const health = (id, limit, cont) => ({ agent: id, context: null, compactions: [], continue: cont ?? null, limit, noCompact: false, noContinue: false });
+const hear = async (h) => {
+  mac.hear(h);
+  await new Promise((r) => setTimeout(r, 150));
+};
+const cont = (over) => ({ stopAt: T0 - MIN, text: LIMIT, resetAt: Date.now() + 300, at: Date.now() + MIN, state: 'scheduled', fullAt: T0, ...over });
+const atLimit = { at: T0 - MIN, text: LIMIT, full: true, until: null, menu: false, odd: null };
+
+test('a limit that continues by itself: Limit reached until it is working again, and never Done between', async () => {
+  await open('a5', said(['you', 'go'], ['claude', LIMIT]));
+  await hear(health('a5', atLimit, cont()));
+  assert.equal(label('a5'), 'Limit reached');
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(label('a5'), 'Limit reached', 'reset, its continue still to go');
+  await hear(health('a5', atLimit, cont({ state: 'sent', sentAt: Date.now() })));
+  assert.equal(label('a5'), 'Limit reached', 'sent, not taken up yet');
+  put('a5', { status: 'running', status_changed_at: Date.now() });
+  await hear(health('a5', null, cont({ state: 'sent', sentAt: Date.now() })));
+  assert.equal(label('a5'), 'Working');
+});
+
+test('a limit nothing continues lets go as it resets, with nothing else happening', async () => {
+  await open('a6', said(['you', 'go'], ['claude', LIMIT]));
+  await hear(health('a6', atLimit, cont({ state: 'skipped', resetAt: Date.now() + 600 })));
+  assert.equal(label('a6'), 'Limit reached');
+  globalThis.drawn = [];
+  await until(() => globalThis.drawn.includes('string'), 'drawn again at the reset');
+  assert.equal(label('a6'), 'Done');
+});
+
+test('a thread on a machine that is away: cut off says Offline, and what Decisions still lists needs you', async () => {
+  await open('a7', ASKED, {}, { machineOf: { a7: 'pc' } });
+  await until(() => listed('a7'), 'the question is listed');
+  assert.equal(label('a7'), 'Needs you');
+  put('a7', { status: 'disconnected' });
+  assert.equal(label('a7'), 'Offline');
+});
