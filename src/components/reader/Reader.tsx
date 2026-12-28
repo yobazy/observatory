@@ -34,7 +34,6 @@ import type { Choice, Question } from "../../nebula/screen";
 import { Compacting } from "./Compacting";
 import { ContinueOffers } from "./LimitCard";
 import { ReaderFind } from "../ReaderFind";
-import { BackToPlace } from "./BackToPlace";
 import { useFind } from "./useFind";
 import { Sending, Working, onPhone, reducedMotion, useReducedMotion } from "../ReaderArrival";
 import { useGlide } from "../useGlide";
@@ -241,7 +240,6 @@ export function Reader({
     requestAnimationFrame(() => {
       const el = scroller.current?.querySelector<HTMLElement>(`${which}[data-n="${n}"]`);
       if (!el) return;
-      scroll.leavePlace();
       scroll.leaveEnd();
       el.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
       el.classList.remove("is-flash");
@@ -295,7 +293,7 @@ export function Reader({
     box,
     pastes: reply.pastes,
     queue,
-    follow: () => (scroll.leaveForEnd(), scroll.follow()),
+    follow: scroll.follow,
     morphFrom: (el) => glideRef.current?.morphFrom(el),
     showReply,
   });
@@ -326,7 +324,7 @@ export function Reader({
     closeFind: () => find.close(true),
     find: find.open,
     unfold,
-    unfoldAll: () => (scroll.leavePlace(), setUnfolded(true)),
+    unfoldAll: () => setUnfolded(true),
     toBottom: scroll.toBottom,
     send: () => (gate.blocked ? goNext() : void send(!!nextUp)),
     goNext,
@@ -423,7 +421,6 @@ export function Reader({
           {/* Out of reach under a subagent's sheet, still in view. */}
           <div className="rd-under" inert={sheets.shown !== null}>
             {finding && <ReaderFind find={find} scroll={scroll} version={t?.entries} />}
-            {scroll.left && !finding && <BackToPlace onBack={scroll.goBack} onStay={scroll.forgetPlace} />}
             <LinkPeek scroller={scroller} />
             {turns.length >= 3 && <TurnRail turns={turns} active={scroll.activeTurn} preview={turnPreview} onPick={(n) => showReply(n, ".rd-you")} />}
             <div

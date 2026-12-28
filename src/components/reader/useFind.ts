@@ -55,7 +55,6 @@ export function useFind(o: {
   };
   const close = (back: boolean) => {
     next.current = (back && from.current) || scroll.spot();
-    if (!back && from.current && !from.current.end) scroll.leavePlace(from.current.at);
     base.current = null;
     setFinding(false);
     scroll.scroller.current?.focus({ preventScroll: true });
