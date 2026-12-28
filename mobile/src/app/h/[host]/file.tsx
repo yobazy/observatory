@@ -59,7 +59,7 @@ export default function FileScreen() {
         </ScrollView>
       ) : file ? (
         <ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ minWidth: "100%" }} showsHorizontalScrollIndicator={false}>
-          <View>
+          <View style={{ flexGrow: 1 }}>
           <Widest lines={lines} path={path} />
           <FlatList
             data={lines}

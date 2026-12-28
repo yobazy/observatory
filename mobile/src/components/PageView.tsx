@@ -56,16 +56,19 @@ const Web = WebView as unknown as ComponentType<{
  *  what it says on to the app. */
 const BRIDGE = `(function(){window.addEventListener("message",function(e){var d=e.data;if(!d||d.observatory!==true||d.type==="pins"||d.type==="mode")return;try{window.ReactNativeWebView.postMessage(JSON.stringify(d))}catch(_){}});})();true;`;
 
-export function PageView({ uri, headers, base, pins, onPick }: PageProps) {
+export function PageView({ uri, headers, base, pins, onPick, media }: PageProps) {
   const web = useRef<WebHandle>(null);
   const sendPins = useCallback(
     () => web.current?.injectJavaScript(`window.postMessage(${JSON.stringify({ observatory: true, type: "pins", pins })}, "*");true;`),
     [pins],
   );
   useEffect(sendPins, [sendPins]);
-  const [state, setState] = useState<"loading" | "shown" | { why: string }>("loading");
+  // iOS hands a video to its player and never says its load ended, so only a
+  // page is covered while it opens.
+  const first = media ? "shown" : "loading";
+  const [state, setState] = useState<"loading" | "shown" | { why: string }>(first);
   const again = () => {
-    setState("loading");
+    setState(first);
     web.current?.reload();
   };
   return (

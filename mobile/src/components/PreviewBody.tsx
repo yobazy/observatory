@@ -170,7 +170,7 @@ export function TextView({
   const width = String(lines.length).length;
   return (
     <ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ minWidth: "100%" }} showsHorizontalScrollIndicator={false}>
-      <View>
+      <View style={{ flexGrow: 1 }}>
       <Widest lines={lines} path={path} />
       <FlatList
         data={lines}
