@@ -8,6 +8,7 @@
 // ↑ in an empty box brings back what you sent before (promptHistory.ts).
 // Esc shuts a picker, then a pasted text's preview, then drops what you
 // quoted, pointed at or tapped, and only then stops the turn, as ⌃C does.
+import { ReplyContext } from "./ReplyContext";
 import type { Along } from "../blocks/useAlong";
 import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { withoutToken } from "../../nebula/drafts";
@@ -25,7 +26,7 @@ import type { Gate } from "../../nebula/offlineThread";
 import { AskDetail, AskSteps } from "../AskDetail";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
-import { QuickButton } from "../QuickMenu";
+import { ChatTools, chatHint } from "../ChatTools";
 import { StripMenus } from "./StripMenus";
 import { ReplyBox } from "./ReplyBox";
 import { AskWithWords } from "./Answered";
@@ -207,14 +208,7 @@ export function Composer(p: {
       ) : (
         <>
           {p.pointed && (
-            <span className="rd-picked rd-pointed" title={p.pointed.shot ?? "No screenshot"}>
-              <span className="rd-quote">
-                {p.pointed.passage ? "On" : "About"} “{p.pointed.quote}”
-              </span>
-              <button className="link-btn" onClick={p.unpoint} aria-label="Stop pointing at that reply">
-                ×
-              </button>
-            </span>
+            <ReplyContext key={p.pointed.entry} pointed={p.pointed} remove={p.unpoint} resume={() => box.current?.focus({ preventScroll: true })} />
           )}
           {p.tappedText && (
             <span className="rd-picked" title={p.tappedText}>
@@ -242,7 +236,7 @@ export function Composer(p: {
               box.current?.focus();
             }}
           />
-          <QuickButton session={{ Agent: agent.id }} reading className="rd-quick" />
+          <ChatTools text={d.words} box={box} agentId={agent.id} disabled={!!blocked} />
           <ReplyBox
             box={box}
             root={p.root}
@@ -270,8 +264,8 @@ export function Composer(p: {
                       ? "Say what it's for, or just send"
                       : isIdle(agent)
                         ? p.messageTo
-                          ? `Message ${p.messageTo}`
-                          : `Reply to ${agent.name}`
+                          ? chatHint(`Message ${p.messageTo}`)
+                          : chatHint(`Reply to ${agent.name}`)
                         : canSend
                           ? `Reply to ${agent.name}. Its agents keep working`
                           : agent.status === "needs_feedback"

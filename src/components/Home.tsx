@@ -5,6 +5,7 @@
 // It greets each launch of the app; picking a thread anywhere leaves it.
 // Words to think out loud with start a chat, in no project; a model or an
 // effort in the words is what it starts on (startOn.ts).
+import { ChatTools, chatHint } from "./ChatTools";
 import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
@@ -339,7 +340,7 @@ export function Home<C>({
               rows={3}
               value={text}
               readOnly={busy}
-              placeholder={chatting ? "Think out loud" : "A task, a question, a list, or a thought"}
+              placeholder={chatting ? chatHint("Think out loud") : "A task, a question, a list, or a thought"}
               aria-labelledby="home-ask"
               aria-describedby="home-line"
               data-drop-task
@@ -348,6 +349,7 @@ export function Home<C>({
             />
             <div className="home-foot">
               <AttachMenu agent={null} />
+              {(chatting || chat) && <ChatTools text={text} box={box} disabled={busy} />}
               <div className="home-line" id="home-line" role="status">
                 {chat ? (
                   <span className="task-run home-run">

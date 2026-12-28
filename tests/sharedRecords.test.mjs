@@ -102,6 +102,28 @@ test('a paste sent from one window goes from the other, but not one still saving
   assert.deepEqual(main((m) => m.pastesFor('b')), [saving]);
 });
 
+test("passages kept in two windows are all kept, and one removed doesn't come back", async () => {
+  const [main, thread] = await inBoth('keptStore');
+  const clip = (text, saved) => ({ entry: 4, sourceAt: 1, fingerprint: 9, text, saved, note: '' });
+  const texts = (w) => w((m) => m.keptFor('a').map((c) => c.text));
+  // Both have read it before either writes, as two mounted readers have.
+  assert.deepEqual([texts(main), texts(thread)], [[], []]);
+  let heard = 0;
+  main((m) => m.onKept(() => heard++));
+  main((m) => m.keepPassage('a', clip('A', 1)));
+  thread((m) => m.keepPassage('a', clip('B', 2)));
+  assert.equal(heard, 2);
+  assert.deepEqual([texts(main), texts(thread)], [['B', 'A'], ['B', 'A']]);
+  // On the disk too, not only in the thread window's own copy.
+  assert.equal(JSON.parse(disk.get('observatory.kept')).a.length, 2);
+  main((m) => m.notePassage('a', clip('A', 1), 'check this'));
+  thread((m) => m.removePassage('a', clip('B', 2)));
+  assert.deepEqual(main((m) => m.keptFor('a')), [{ ...clip('A', 1), note: 'check this' }]);
+  // A reminder typed on one the other window removed doesn't bring it back.
+  main((m) => m.notePassage('a', clip('B', 2), 'late'));
+  assert.deepEqual(texts(thread), ['A']);
+});
+
 test("picks you haven't sent are there in the other window", async () => {
   const [main, thread] = await inBoth('keptPicks');
   const picks = (w) => w((m) => m.keptPicks('observatory.picks.latest', (x) => !x.length));

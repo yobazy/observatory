@@ -72,7 +72,7 @@ export const PAGES: Page[] = [
   { id: "usage", label: "Usage", words: ["usage", "agent usage"], go: { view: "usage" } },
   { id: "activity", label: "Activity", words: ["activity"], go: { view: "activity" } },
   { id: "metrics", label: "Metrics", words: ["metrics"], go: { view: "metrics" } },
-  { id: "dispatch", label: "Dispatch board", words: ["dispatch board", "dispatch"], go: { view: "dispatch" } },
+  { id: "dispatch", label: "Dispatch board", words: ["dispatch board", "dispatch", "capacity", "available resources", "machine capacity"], go: { view: "dispatch" } },
   { id: "map", label: "Map", words: ["map", "the map"], go: { map: true } },
 ];
 
