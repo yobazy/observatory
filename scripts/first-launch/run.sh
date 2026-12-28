@@ -45,17 +45,18 @@ front() { osa -e 'tell application "Observatory" to activate'; sleep 1; }
 sleep 3; shot first-screen
 front; echo "== a task with no project"
 ax focus "What needs doing"; typed "Add a line to the readme saying hi"; shot typed-no-project
-ax press "Start"; sleep 6; shot started-no-project
+key 'key code 36'; sleep 6; shot started-no-project
 key 'key code 53'; sleep 1; key 'key code 53'; sleep 1
 echo "== add a project"
 git init -q ~/hello; (cd ~/hello; echo '# hello' >README.md; git add .; git -c user.name=a -c user.email=a@example.com commit -qm first)
 front; key 'keystroke "o" using command down'; sleep 3; ax press "Browse folder"; sleep 4
-key 'keystroke "g" using {command down, shift down}'; sleep 2; typed "$HOME/hello"; key 'key code 36'; sleep 2; shot picker; key 'key code 36'; sleep 6; shot project-added
+key 'keystroke "g" using {command down, shift down}'; sleep 2; typed "$HOME/hello"; key 'key code 36'; sleep 2; shot picker; key 'key code 36'; sleep 6; shot project-added; git -C ~/hello status --short --untracked-files=all; git -C ~/hello diff
 echo "== a task in it"
 front; key 'keystroke "n" using command down'; sleep 4; shot new-task
 typed "Add a line to the readme saying hi"; shot new-task-typed
 key 'key code 36 using command down'; sleep 15; shot task-started; sleep 30; shot task-later
 ps ax | grep -iE '[n]ebula|[c]laude' | cut -c1-160
+git -C ~/hello status --short --untracked-files=all
 log show --last 5m --predicate 'process CONTAINS[c] "observatory"' --style compact 2>/dev/null | grep -iE 'error|fault|denied' | tail -20 >"$out/log.txt"
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null
 exit 0
