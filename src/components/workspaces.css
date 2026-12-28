@@ -1,0 +1,605 @@
+/* Workspaces: the plan (WorkspacePlan.tsx), the bar over a thread
+   (WorkspaceBar.tsx), the page (Workspace.tsx), the dialogs and Home's
+   sections (HomeWorkspaces.tsx). */
+
+/* ---------- the plan ---------- */
+.ws-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: stretch;
+  min-width: 0;
+}
+.ws-steps,
+.ws-threads {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ws-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+.ws-step > input {
+  margin: 5px 0 0;
+  accent-color: var(--accent);
+}
+.ws-step-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 0;
+}
+.ws-step-text {
+  padding: 1px 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.ws-step-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ws-step.is-done .ws-step-text {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+/* Quiet until you're at the step, and always there for a finger. */
+.ws-step-more {
+  opacity: 0;
+}
+.ws-step:is(:hover, :focus-within) .ws-step-more,
+.ws-step-more[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ws-step-more {
+    opacity: 1;
+  }
+}
+.ws-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ws-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 7px 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+}
+.ws-ref:not(:disabled):hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.ws-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ws-input {
+  box-sizing: border-box;
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  outline: none;
+  resize: none;
+  background: var(--night);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+}
+textarea.ws-input {
+  width: 100%;
+  flex: none;
+}
+.ws-input:focus {
+  border-color: var(--accent);
+}
+.ws-about {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ws-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 4px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* ---------- over a conversation ---------- */
+.ws-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding: 4px 10px 3px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--night);
+  font-size: 12.5px;
+}
+.ws-bar button {
+  font: inherit;
+}
+.ws-bar-name,
+.ws-bar-thread {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+}
+.ws-bar-name {
+  flex: 0 1 auto;
+  max-width: 34%;
+  color: var(--text);
+  font-weight: 600;
+}
+.ws-bar-thread {
+  flex: 0 1 180px;
+  min-width: 72px;
+}
+.ws-bar-name:hover,
+.ws-bar-thread:hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.ws-bar-thread.is-on {
+  background: var(--raised);
+  color: var(--text);
+}
+.ws-bar-threads {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ws-bar-threads > .icon-btn {
+  flex: none;
+}
+.ws-bar-name > span,
+.ws-bar-thread > span:last-child,
+.ws-ref > span:last-child,
+.ws-pick-name,
+.ws-tile-name,
+.ws-tile-says {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-bar > .band-tab {
+  flex: none;
+}
+.ws-count {
+  margin-left: 5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.ws-glyph {
+  flex: none;
+  color: var(--muted);
+}
+
+/* ---------- its page ---------- */
+.workspace .usage-head h1 {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  outline: none;
+}
+.ws-where {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  max-width: 40%;
+}
+.ws-page {
+  container-type: inline-size;
+}
+.ws-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+  width: min(1080px, 100%);
+}
+@container (max-width: 720px) {
+  .ws-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ws-page h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ws-page h2 > small {
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+.ws-page h2 > .link-btn {
+  margin-left: auto;
+  font-size: 12px;
+}
+.ws-threads > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.ws-threads > li > .icon-btn {
+  flex: none;
+  margin-top: 5px;
+}
+.ws-thread {
+  flex: 1;
+  min-width: 0;
+}
+.ws-thread > p {
+  display: -webkit-box;
+  margin: 0 8px 6px;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ws-archived {
+  margin-left: 6px;
+  color: var(--faint);
+}
+.ws-lost {
+  flex: 1;
+  margin: 0;
+  padding: 8px;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.ws-none {
+  margin: 0;
+  padding: 2px 8px 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.ws-others {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px 12px;
+  width: min(1080px, 100%);
+}
+
+/* ---------- the dialogs ---------- */
+.ws-field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.ws-field > .setting-input,
+.ws-picks > .setting-input {
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--text);
+}
+.ws-picks {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ws-picks > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.ws-picks-list {
+  display: grid;
+  max-height: min(280px, 40vh);
+  overflow-y: auto;
+}
+.ws-pick,
+.ws-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.ws-option {
+  width: 100%;
+}
+.ws-pick:hover,
+.ws-option:hover,
+.ws-option[aria-pressed="true"] {
+  background: var(--shade-hover);
+}
+.ws-pick > input {
+  flex: none;
+  accent-color: var(--accent);
+}
+:is(.ws-pick, .ws-option, .ws-project-row) > small {
+  flex: none;
+  max-width: 50%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-option.is-new {
+  color: var(--accent);
+}
+
+/* ---------- on Home ---------- */
+.ws-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 8px;
+}
+.ws-cards > .group-more {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.ws-tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.ws-tile-open {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 3px 8px;
+  padding: 9px 12px 5px;
+  border: 0;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.ws-tile-open:hover {
+  background: var(--shade-hover);
+}
+.ws-tile-name {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ws-tile-age {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.ws-tile-line {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.ws-tile-line .machine-tag {
+  margin-left: 0;
+}
+.ws-tile-says {
+  grid-column: 1 / -1;
+}
+.ws-tile-says > b {
+  color: var(--text);
+  font-weight: 500;
+}
+.ws-is.is-waiting {
+  color: var(--st-waiting);
+}
+.ws-is.is-unread {
+  color: var(--st-done);
+}
+.ws-is.is-running {
+  color: var(--st-running);
+}
+.ws-tile-more {
+  padding: 4px 12px 8px;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.ws-tile-more:hover {
+  color: var(--accent);
+}
+.ws-project-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.ws-project-row:hover {
+  background: var(--shade-hover);
+}
+.ws-project-row[aria-expanded="false"] > .group-chev {
+  transform: none;
+}
+.ws-project-in {
+  padding: 2px 0 8px 24px;
+}
+.ws-project-acts {
+  display: flex;
+  gap: 14px;
+  margin: 6px 8px 0;
+  font-size: 12px;
+}
+
+/* Projects in the sidebar keep their usual branches under the workspace shortcuts. */
+.ws-side {
+  display: grid;
+  min-width: 0;
+  padding: 1px 0 3px 14px;
+}
+.ws-side > button:not(.group-more) {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  border: 0;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.ws-side > button:hover, .ws-side > button[aria-current] {
+  background: var(--shade-hover);
+}
+.ws-side small, .ws-side .ws-glyph {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ws-side button[aria-current] .ws-glyph {
+  color: var(--accent);
+}
+.ws-tile-more {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.ws-tile-more progress {
+  width: 42px;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  accent-color: var(--accent);
+}
+.ws-open-label {
+  margin-left: auto;
+  color: var(--accent);
+}
+
+/* The conversation and the work are the same mounted views at every size. */
+.ws-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1 0 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 2px 0;
+}
+.ws-tools button {
+  flex: none;
+  padding: 5px 8px;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ws-tools button:hover { color: var(--text); background: var(--shade-hover); }
+.ws-tools button[aria-pressed="true"], .ws-tools .ws-keep {
+  color: var(--accent);
+  background: var(--raised);
+}
+.ws-item { display: flex; align-items: center; background: var(--raised); border-radius: 7px; }
+.ws-item button:first-child {
+  max-width: 136px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.column-terminal[data-workspace-preview="away"] > .fpv { display: none; }
+.column-terminal:is([data-workspace-preview="wide"], [data-workspace-preview="side"]) > .pane {
+  flex: 1 1 0;
+  min-width: min(360px, 50%);
+}
+.column-terminal[data-workspace-preview] > .fpv.is-beside {
+  flex: 0 1 47%;
+  min-width: 0;
+  /* Fit the terminal once. Only the preview fades at its new size. */
+  animation: fade var(--t-micro) var(--ease-smooth);
+}
+.column-terminal[data-workspace-preview="wide"] > .fpv.is-beside {
+  flex-basis: 66%;
+  animation-name: ws-enlarge;
+}
+@keyframes ws-enlarge {
+  from { opacity: .68; }
+}
+.ws-kept { margin-top: 24px; }
+.ws-kept > div { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.ws-kept .link-btn { overflow-wrap: anywhere; text-align: left; min-width: 0; }

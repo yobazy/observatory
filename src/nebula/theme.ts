@@ -36,6 +36,7 @@ import type { NotePrefs } from "./branchNotes";
 import type { HiddenPrefs } from "./hiddenProjects";
 import type { PushPrefKeys } from "./pushPrefs";
 import type { ReadDetail } from "./readDetail";
+import type { WorkspacePrefs } from "./workspaces";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -79,6 +80,7 @@ export interface DesktopPrefs
     IntentModelPrefs,
     NotePrefs,
     HiddenPrefs,
+    WorkspacePrefs,
     PushPrefKeys {
   mode?: Mode;
   /** The theme, a palettes.ts LOOKS id; Night watch when unset. */

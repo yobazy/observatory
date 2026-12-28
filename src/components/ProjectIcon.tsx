@@ -1,3 +1,4 @@
+import { askWorkspace } from "../nebula/workspaceStore";
 import { useEffect, useRef, useState } from "react";
 import { IS_WEB, isPreview, request } from "../nebula/client";
 import {
@@ -227,6 +228,7 @@ export function useProjectMenu() {
       label: "Lead…",
       run: () => openLeadSettings(project.id),
     });
+    items.push({ label: "New workspace…", run: () => askWorkspace({ kind: "new", project: project.id }) });
     // Its main branch, when the last sync skipped it (S87).
     const sync = syncActions(syncOf(project.repo_path));
     if (sync.syncNow) items.push({ label: "Sync now", run: () => void syncNow(project), separated: true });

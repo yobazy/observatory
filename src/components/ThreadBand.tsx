@@ -46,6 +46,7 @@ import { noteOf } from "../nebula/branchNotes";
 import { READ_DETAILS, readDetailOf } from "../nebula/readDetail";
 import { isActive, setThreadDetail, toggleActive } from "../nebula/organize";
 import { ViewOffer } from "./ViewOffer";
+import { askWorkspace, canLinkThread, workspaceFor } from "../nebula/workspaceStore";
 import { useIsPhone } from "../web/phone";
 import { PhoneTitle } from "../web/PhoneTitle";
 
@@ -111,6 +112,7 @@ export function ThreadBand({
   // The Read view says these itself: its context and permissions under the
   // reply box, and what its last reply said about closing it.
   const saidBelow = shown.read && !phone;
+  const ws = workspaceFor(state, agent);
   const shelved = (agent && state.shelf[agent.id]) ?? [];
   // How much of the work its Read view shows, for this thread only (S137).
   const detail = agent && canRead ? readDetailOf(state.prefs, agent.id) : null;
@@ -121,6 +123,7 @@ export function ThreadBand({
   const more: MenuItem[] = [
     ...(live ? [{ label: isActive(state, agent) ? "Clear active mark" : "Mark active", keys: "⇧⌘A", run: () => void toggleActive(agent) }] : []),
     ...(live && project && !phone ? [{ label: "Show in the list", run: () => showInList(project.id, agent.id) }] : []),
+    ...(live && canLinkThread(project) && !lead ? [{ label: ws ? `Workspace: ${ws.name}…` : "Add to a workspace…", run: () => askWorkspace({ kind: "pick", thread: agent.id }) }] : []),
     ...(live && project && !lead ? [{ label: "Move to project…", run: move }] : []),
     ...(shelved.length ? [{ label: `Files it showed (${shelved.length})…`, run: () => setFilesAt(actions.current?.getBoundingClientRect() ?? null) }] : []),
     ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), separated: !!live || shelved.length > 0, run: () => setNoting(true) }] : []),
