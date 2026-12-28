@@ -7,6 +7,7 @@ import type { DesktopPrefs } from "./theme";
 import type { SettingsTab } from "./settingsRows";
 import type { Cards } from "./cards";
 import type { UpdateState } from "./updates";
+import { appSizeId } from "./appSize.ts";
 import { lookOf } from "./palettes.ts";
 import { termFont } from "./termfont.ts";
 import { setLimit } from "./machineLoad.ts";
@@ -75,7 +76,9 @@ const MODE_WORDS: Record<string, string> = {
 
 function appearance(prefs: DesktopPrefs): string {
   const mode = MODE_WORDS[prefs.mode ?? "system"] ?? MODE_WORDS.system;
-  return `${lookOf(prefs.look).label} theme, ${mode}; terminal text at ${termFont(prefs).size} pt.`;
+  const size = appSizeId(prefs);
+  const drawn = size === "medium" ? "" : `, drawn ${size}`;
+  return `${lookOf(prefs.look).label} theme, ${mode}${drawn}; terminal text at ${termFont(prefs).size} pt.`;
 }
 
 const TIMEOUT_WORDS: Record<string, string> = { "1m": "a minute", "5m": "5 minutes", "15m": "15 minutes", "30m": "30 minutes", "1h": "an hour" };

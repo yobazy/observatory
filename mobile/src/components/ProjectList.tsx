@@ -14,7 +14,7 @@
 // search opens every match for as long as it lasts. S82: a fold, and Show N
 // more, ease open and shut. S97: a project opens as a channel (its chat,
 // tasks and notes) from its header; the chevron folds it. The assistant's
-// own project isn't one: it's the Chat tab.
+// own project isn't one: it's at the top of Home.
 import type { OfItem } from "@shared/nebula/hostItems";
 import { useFoldRows, useItemPrs } from "@/nebula/items";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -23,7 +23,8 @@ import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/ne
 import { Reaching } from "@/components/Reaching";
 import { Empty } from "./Empty";
 import { TabHeader } from "./TabHeader";
-import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { layoutNext } from "@/lib/motion";
+import { useSteady } from "@/lib/steady";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { groupThreads, type HostThread } from "@shared/nebula/projectThreads";
@@ -35,6 +36,7 @@ import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { matches, needsYou } from "@/nebula/home";
 import { projectSettingsHref, threadHref } from "@/nebula/routes";
 import { isAssistant } from "@shared/nebula/assistant";
+import { rowSwipes } from "@/nebula/rowSwipes";
 import { threadActions } from "@/nebula/threadActions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
@@ -42,6 +44,7 @@ import { ThreadRow } from "./ThreadRow";
 import { ProjectHead } from "./ProjectHead";
 import { MoreButton } from "./MoreButton";
 import { RowCard } from "./RowCard";
+import { SwipeRow } from "./SwipeRow";
 import { keepEach, sameProps } from "@/lib/same";
 import { ToTop } from "@/lib/toTop";
 import { useMinute } from "@/lib/useMinute";
@@ -96,6 +99,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   }, []);
   const fold = (next: Set<string>) => {
     layoutNext();
+    yours();
     setFolded(next);
     void AsyncStorage.setItem(FOLDED, JSON.stringify([...next])).catch(() => {});
   };
@@ -113,7 +117,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   // A project that says what it said is the one it was, and all of them the
   // same list: then nothing below is drawn.
   const kept = useRef<readonly Section[]>([]);
-  const sections = useMemo(() => {
+  const made = useMemo(() => {
     const q = query.trim();
     const hide = leadKeys(leads);
     const made = groups
@@ -142,8 +146,9 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   // A project just added, or opened from elsewhere: scroll to it once it's
   // in the list (once its machine's projects have come), mark it a while.
   // A project joining or leaving the list: the rows close up or make room.
-  // Not for each keystroke of a search, nor while the tab is out of sight.
-  useLayoutOnChange(sections.map((x) => `${x.key}:${x.data?.length ?? 0}`).join(" "), !query.trim() && shown);
+  // Not for each keystroke of a search, nor while the tab is out of sight, nor
+  // under your finger (steady.ts).
+  const { rows: sections, yours, list: steady } = useSteady(made, made.map((x) => `${x.key}:${x.data.map((r) => r.key).join(",")}`).join(" "), !query.trim() && shown);
   const focusAt = focus ? sections.findIndex((x) => x.first && x.group.locations.some((l) => l.hostId === focus.hostId && l.projectId === focus.projectId)) : -1;
   const focusKey = focusAt >= 0 ? sections[focusAt].group.key : null;
   const toFocus = useCallback(() => {
@@ -233,6 +238,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   const onMore = useCallback((key: string) => {
     haptic.tap();
     layoutNext();
+    yours();
     setShowAll((s) => new Set(s).add(key));
   }, []);
 
@@ -248,6 +254,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     () => (
       <SectionList
         ref={list}
+        {...steady}
         // The dev web build's list never renders past its first batch: all at once there.
         initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
         // Not laid out yet: jump near it by the rows' average height, then again.
@@ -288,7 +295,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
           </View>
         }
         renderSectionHeader={({ section }) => <Head section={section} fixed={searching} note={section.first && section.group.key === focusKey ? focusNote : null} onFold={onFold} onMenu={onMenu} />}
-        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} onHold={onHold} />}
+        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} onHold={onHold} yours={yours} />}
         renderSectionFooter={({ section }) => <Foot section={section} searching={searching} onMore={onMore} onStart={startIn} />}
         ListEmptyComponent={
           query ? (
@@ -311,7 +318,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sections, now, query, pulling, onRefresh, title, head, bottom, groups.length > 0, anyLoaded, awayNames, focusKey, focusNote, toFocus],
+    [sections, steady.maintainVisibleContentPosition, now, query, pulling, onRefresh, title, head, bottom, groups.length > 0, anyLoaded, awayNames, focusKey, focusNote, toFocus],
   );
 
   return (
@@ -398,10 +405,13 @@ const Foot = memo(function Foot({ section, searching, onMore, onStart }: { secti
 
 /** A thread's row in its project's card. Compared by value: every event
  *  works the rows out afresh, and most say what they said. */
-const Line = memo(function Line({ row, now, first, last, onOpen, onHold }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; onHold(r: Row): void }) {
+const Line = memo(function Line({ row, now, first, last, onOpen, onHold, yours }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; onHold(r: Row): void; /** Told as a swipe takes it from the list. */ yours(): void }) {
+  const swipes = rowSwipes(row.hostId, row.item.lead, row.item.members, yours);
   return (
     <RowCard first={first} last={last}>
-      <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={() => onHold(row)} />
+      <SwipeRow swipes={swipes}>
+        <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={() => onHold(row)} swipes={swipes} />
+      </SwipeRow>
     </RowCard>
   );
 }, sameProps);

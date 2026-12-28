@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
+import { toPoints } from "../nebula/appSize";
+import { appZoom } from "../nebula/appZoom";
 import { overlaps, type Box } from "../nebula/browserText";
 import { standIn, type StandIn } from "../nebula/standIn";
 
@@ -21,9 +23,16 @@ function coveredAt(box: Box): boolean {
   return false;
 }
 
-const boundsOf = (el: HTMLElement): Box => {
+/** Where `el` is on the page, for what's drawn over it there. */
+const boxOf = (el: HTMLElement): Box => {
   const r = el.getBoundingClientRect();
-  return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
+};
+
+/** And in the window, for the webview: the app may be drawn at its own size. */
+const boundsOf = (el: HTMLElement): Box => {
+  const { x, y, w, h } = toPoints(boxOf(el), appZoom());
+  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
 };
 
 export interface NativeView {
@@ -79,7 +88,7 @@ export function useNativeView(stage: React.RefObject<HTMLDivElement | null>, vie
     const el = stage.current;
     if (!el || isPreview()) return;
     const bounds = boundsOf(el);
-    const covered = shown && coveredAt(bounds);
+    const covered = shown && coveredAt(boxOf(el));
     const visible = shown && !covered && bounds.w > 0 && bounds.h > 0;
     if (covered && !covering.current) {
       // Freeze it as it is, then hide the live page under the picture.

@@ -2455,10 +2455,10 @@ As a user, I want the review one click from the work, so that I can read the ver
 
 Notes:
 - Pointing at a row shows Review at its end; a click opens the latest review.
-- An open thread that's part of a piece of work has a line under its header: every stage by name with the current one marked, and Builder, Review 1, Review 2 to switch between. In a narrow window only the current stage is named. The phone has the same line.
+- An open thread that's part of a piece of work says its stage in its top band. A click opens every stage by name with the current one marked, and Builder, Review 1, Review 2 to switch between. The phone has a line of its own under its header. (Until 2026-12-27 the Mac had that line too; the user wasn't using it.)
 
 Acceptance criteria:
-- Given an open builder with two reviews, then its line has all three, the open one marked, and a click opens the other (checked in the preview).
+- Given an open builder with two reviews, then its stage opens a list of all three, the open one marked, and a click opens the other (checked in the preview).
 
 Status: in review
 
@@ -3251,5 +3251,103 @@ Acceptance criteria:
 - Given nothing open, then the talk has the page and the pane is narrower.
 - Given Reduce motion, then nothing slides (browser test).
 - Given a talk of 600 messages, then typing and sending are no slower than before.
+
+Status: in review
+
+## A chat can start its own project (S202)
+
+From a marked moment, 2026-12-25: "the chat should be able to create the new project, either by passing to assistant or elsewise".
+
+### S202: A new project, offered by a chat or made from New task
+Type: feature · Risk: medium (untrusted text names a folder or an address) · Blocked by: S186, S196
+As a user, I want a chat to offer the project its work needs, so that I don't leave it to add one and then move the chat by hand.
+
+Notes:
+- One more action in `obs-do`, `Project:` (`blockDo.ts`): a folder name, or a repository on a git host. It only fills in Add a project (S88), on the chat's own machine; you press Create or Clone.
+- Then the chat moves there as "Move to project…" does, in New task for you to start. A thread that isn't a chat stays put.
+- New chats are told of it (`chatLine.ts`). One already going can still get there: New task's project list ends in New project… and Clone from URL….
+- Not through the assistant: it can only write to its own folder, and the button does it without a second thread.
+- On the phone the block is text, as S186's are.
+
+Acceptance criteria:
+- Given a name that's a path, a command or an option, or an address with a password, a port or a query, or on anything but https or ssh, then there's no button (unit tests).
+- Given Create pressed, then the chat moves to the project just made; given Esc, or a thread that isn't a chat, then nothing moves (browser tests).
+- Given New project… picked in New task, then it's the project picked, and what was typed is still there (sandbox).
+- Given the list filtered to one machine and the project made on another, then New task names that project and Start uses it, from the picker or a chat's button (browser tests).
+- Given a project made on one machine that another has a copy of, then its task starts in the one just made, wherever the last one ran (browser tests).
+- Given Add a project over New task, however it was opened, then Tab and ⇧Tab can't reach New task's Start, nor while a project is being made or cloned (browser tests).
+
+Status: in review
+
+## A failed review reaches its builder (S203)
+
+Asked 2026-12-26: a reviewer that didn't merge only left a comment on GitHub, so #644, #664, #667 and #669 sat for hours before anyone noticed.
+
+### S203: The thread that built a pull request is told when its review fails
+Type: feature · Risk: medium (a message to the wrong thread, or sent twice) · Blocked by: none
+As a user, I want a failed review to go to the thread that built the pull request, so that it's fixed without me passing it on.
+
+Notes:
+- The verdict is the reviewer's comment on GitHub, posted while it was at work, never what its reply says. `prVerdict.ts` knows more of the ways reviewers have put it, and a last line `VERDICT: FAIL`; the prompt for a moment's review and CLAUDE.md now ask for `Review: FAIL` as the first line.
+- The builder is a thread in a checkout of the pull request's own branch, there before the review: the one that asked for the review, else the only one there, for an app that sees every machine. Never a lead, another reviewer, or a guess between several.
+- One message, in the app's name, with the number, the comment's address and how it opens, quoted as data. It waits for a builder at work and wakes one that's asleep.
+- Once per comment, by a record beside the review's machine's other ones (`reviewFailed.ts`), whichever apps and servers are open. Reviews that ended before a copy first ran this are left alone.
+- Nobody to tell (archived, stopped with an error, not found, several, or it won't take the message): the project's lead hears, else the review is flagged for follow-up with a notice. A review you started, of a pull request no thread here built, is yours to read.
+- A builder on another machine is told by an app that has both machines. While that app waits for a builder at work, the review's machine leaves it to it; with every app closed, it messages only the thread that asked for the review, and otherwise tells its lead, naming the thread on the branch if there's one.
+- Not covered: a second pull request named late in one review's prompt, and a verdict worded in a way `prVerdict.ts` doesn't know.
+
+Acceptance criteria:
+- Given a review that left a FAIL, then its builder gets one message, after a restart and with two apps and a server open too (tests).
+- Given a pass, a merged pull request or no verdict, then nothing is sent (tests).
+- Given a builder asleep, then it's woken; at work, then it's told when its turn ends (tests).
+- Given a thread on another branch, in another project, started after the review, or a fork's branch of the same name, then it isn't told (tests).
+- Given the builder archived, or none, then the lead or you hear it (tests).
+
+Status: in review
+
+## A failed review by something that isn't a thread (S204)
+
+Asked 2026-12-26, after S203: the job that reviews pull requests on pc isn't a thread, and it left failing comments on #644, #664 and #667.
+
+### S204: A comment that keeps a pull request out reaches its builder
+Type: feature · Risk: medium (a public repo: anyone can comment) · Blocked by: S203
+As a user, I want the thread that built a pull request to hear when a review's comment keeps it out, whoever left it, so that it's fixed without me passing it on.
+
+Notes:
+- No new polling: the app already looks up each branch's pull request, with the last verdict in its comments (`prs.ts`). Its comments are read once when that's a FAIL.
+- Only the repo owner's own account counts, by its login, and only what it said since the newest commit; a comment whose first line says it's of an older commit is left. A commit made before the review but pushed after it can't be told apart unless the comment names its commit.
+- The same message, record and fallbacks as S203, so a comment a review's thread left is passed on once, by whichever sees it. While that thread is still to be looked at, the comment waits for it: who asked for the review says more.
+- With no thread to have asked, the builder is the only one in a checkout of the branch, which takes an app that sees every machine. With every app closed, or its window hidden, pc's server tells the lead after 8 minutes, naming the thread.
+- A pull request no thread here built, or a fork's, sends nothing. A repo an organisation owns isn't covered: it has no account of its own.
+
+Acceptance criteria:
+- Given the comments left on #644, #664 and #667, then each is a verdict, and only until a newer commit or a pass (tests).
+- Given a FAIL by anyone but the owner, then nothing is sent (tests).
+- Given a FAIL by the owner on the newest commit, then the builder gets one message, over a restart and with a review's thread that left it too (tests).
+- Given the builder archived, or several on the branch, then the lead hears it once (tests).
+
+Status: in review
+
+## One box, and the model said or picked (S205)
+
+Asked for 2026-12-27: "there's no way for me to choose the model or the effort in the task start. i think we should just combine chat and task. ideally you just specify it using your voice or the text … or it's an option but we don't need two separate ones", and a phone Home that shows it, after a study of Claude Duet.
+
+### S205: Home is one box, and a task starts on the model you say or pick
+Type: feature · Risk: medium (the phone's first screen; the assistant's tab goes) · Blocked by: S172, S196, S200
+As a user, I want one box that takes a task, a question or a thought, and to say or pick its model and effort, so that I never choose a mode first and each task gets the model it's worth.
+
+Notes:
+- No Task/Chat switch on the phone or the Mac. `homeRoute.ts` sends words that ask to think out loud to a chat, unless they name a project; when it isn't clear, "Just chat" is among the picks.
+- `saidStart.ts` reads the agent, model and effort in the words; `startOn.ts` puts together what was picked, said and in Settings, for both apps. A pick by hand wins. They're for that thread only.
+- On the phone: the box is at the foot, with a pill for the model and effort (`StartOnSheet.tsx`); the model lists are each machine's own (`models.ts`). New task has a Model row. No server change.
+- The assistant's chat is opened from the top of Home, not a tab: `/chat` still works for notes and the assistant itself.
+- From Duet: one place to say anything, work that starts at once with Undo, and each waiting row with its actual question. Duet keeps the model in Settings; here it's per task.
+
+Acceptance criteria:
+- Given "fix the badge with Sonnet on low effort", then the thread starts on Sonnet at low effort, on the phone and the Mac (unit tests, phone web build).
+- Given words that only mention a model, a level or an agent, then nothing changes (unit tests).
+- Given an agent said that isn't on there, then the box says so and what it starts on instead (unit tests).
+- Given "let's brainstorm names", then a chat starts and opens; naming a project, it's that project's task (unit tests, phone web build).
+- Given "go to tasks" in the assistant's chat, then the tab opens and Back returns to the chat (phone web build).
 
 Status: in review

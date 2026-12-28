@@ -1,13 +1,15 @@
 // The next steps a reply offers as buttons, and what may stand behind each.
 // The reply is untrusted text: it names one of these actions and what it's
 // about, and that's looked up in what the app knows. A file has to be in the
-// thread's own checkout, a pull request has to be its branch's own, and a
-// task only fills in New task. Pure, so each refusal has a test.
+// thread's own checkout, a pull request has to be its branch's own, a task
+// only fills in New task, and a project only Add a project. Pure, so each
+// refusal has a test.
+import { cloneSource, nameProblem } from "./addSource.ts";
 import { oneLine, seen } from "./blockText.ts";
 import type { PrState } from "./prs.ts";
 import { mergeStep } from "./prReview.ts";
 
-export type Act = { act: "preview"; path: string } | { act: "task"; text: string } | { act: "merge"; number: number };
+export type Act = { act: "preview"; path: string } | { act: "task"; text: string } | { act: "merge"; number: number } | { act: "project"; name: string; url: string | null };
 export interface Do {
   kind: "do";
   acts: Act[];
@@ -17,10 +19,26 @@ const MOST = 4;
 /** Short enough to be read whole beside its button. */
 const LONGEST_TASK = 300;
 
+/** A repository on a git host, in plain characters: never a file, a folder,
+ *  a port or a name to sign in with. */
+const REPO = /^(?:https:\/\/[a-z0-9][a-z0-9.-]*\/|git@[a-z0-9][a-z0-9.-]*:)?\w[\w.-]*(?:\/\w[\w.-]*)+$/i;
+/** A folder's name that reads as one: it starts with a letter or a digit. */
+const FOLDER = /^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,59}$/u;
+
+/** A new project: a name to make it under, or a repository to clone. */
+function readProject(said: string): Act | null {
+  if (REPO.test(said)) {
+    const from = cloneSource(said);
+    return "url" in from ? { act: "project", name: from.name, url: from.url } : null;
+  }
+  return FOLDER.test(said) && !nameProblem(said) ? { act: "project", name: said, url: null } : null;
+}
+
 function readAct(line: string): Act | null {
-  const m = /^(?:[-*] )?(Preview|Task|Merge): (\S.*)$/.exec(line.trim());
+  const m = /^(?:[-*] )?(Preview|Task|Merge|Project): (\S.*)$/.exec(line.trim());
   if (!m) return null;
-  const said = m[1] === "Task" ? oneLine(m[2]) : m[2];
+  const said = m[1] === "Task" || m[1] === "Project" ? oneLine(m[2]) : m[2];
+  if (m[1] === "Project") return readProject(said);
   if (m[1] === "Merge") return /^#[1-9]\d{0,8}$/.test(said) ? { act: "merge", number: Number(said.slice(1)) } : null;
   if (m[1] === "Preview") {
     const path = said.replace(/^`([^`]+)`$/, "$1");

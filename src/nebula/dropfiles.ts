@@ -5,6 +5,7 @@
 // (with real paths) as its own event, not as an HTML drop.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { appZoom } from "./appZoom";
 import { isPreview, sendInput } from "./client";
 import { attachToDraft, picturesIn, shellQuote } from "./drafts";
 import { fromHere } from "./carryFiles";
@@ -157,12 +158,14 @@ export function useFileDrop() {
         const p = e.payload;
         if (p.type === "leave") return setOver(null);
         // Labeled physical, but on macOS wry reports the view's own points,
-        // which are CSS pixels already (wry wkwebview/drag_drop.rs).
-        const at = "position" in p ? sessionAt(p.position.x, p.position.y) : null;
+        // which are CSS pixels at its medium size (wry wkwebview/drag_drop.rs).
+        // At another app size they're that many times a page's (appZoom.ts).
+        const by = 1 / appZoom();
+        const at = "position" in p ? sessionAt(p.position.x * by, p.position.y * by) : null;
         const key = at ? ("Agent" in at ? `a:${at.Agent}` : `t:${at.Terminal}`) : null;
         if (p.type === "enter" || p.type === "over") return setOver(key);
         setOver(null);
-        if (p.type === "drop") dropFiles(p.position.x, p.position.y, p.paths);
+        if (p.type === "drop") dropFiles(p.position.x * by, p.position.y * by, p.paths);
       });
       if (cancelled) off();
       else unlisten = off;

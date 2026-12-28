@@ -26,7 +26,7 @@ import { PdfView } from "./PdfView";
 import { HtmlView } from "./HtmlView";
 import { CsvView } from "./CsvView";
 import { drawDiagrams } from "../nebula/mermaid";
-import { BrowserView, browserTabName, GlobeGlyph, WIDTHS, type Width } from "./Browser";
+import { BrowserView, browserTabName, GlobeGlyph, SCREENS, sizeOf, type Screen, type ScreenSize } from "./Browser";
 import { pageKey } from "../nebula/browserText";
 import { CameraGlyph, markUp } from "./Markup";
 import { TextView, useText } from "./PreviewText";
@@ -39,7 +39,7 @@ export function PreviewPane() {
   const { preview, prefs } = useAppState();
   const beside = besideThread(preview, prefs.previewPlacement);
   const root = useRef<HTMLElement>(null);
-  const [width, setWidth] = useState<Width>("full");
+  const [screen, setScreen] = useState<Screen>("full");
   const file = preview ? preview.files[preview.active] : undefined;
   const [commenting, setCommenting] = useState(false);
   const [picked, setPicked] = useState<{ target: Target; spot: Spot } | null>(null);
@@ -186,16 +186,16 @@ export function PreviewPane() {
           {dirName(file.path)}
         </span>
         {file.kind === "html" && (
-          <div className="segmented segmented-sm" role="radiogroup" aria-label="Width">
-            {WIDTHS.map((w) => (
+          <div className="segmented segmented-sm" role="radiogroup" aria-label="Screen size">
+            {SCREENS.map((s) => (
               <button
-                key={w.id}
+                key={s.id}
                 role="radio"
-                aria-checked={width === w.id}
-                className={width === w.id ? "is-on" : ""}
-                onClick={() => setWidth(w.id)}
+                aria-checked={screen === s.id}
+                className={screen === s.id ? "is-on" : ""}
+                onClick={() => setScreen(s.id)}
               >
-                {w.label}
+                {s.label}
               </button>
             ))}
           </div>
@@ -219,7 +219,7 @@ export function PreviewPane() {
           file={file}
           rev={rev}
           steps={steps}
-          width={WIDTHS.find((w) => w.id === width)!.px}
+          size={sizeOf(screen)}
           commenting={commenting}
           onPick={onPick}
           onEscape={stopCommenting}
@@ -298,10 +298,10 @@ export interface Picking {
 
 type Steps = { at: number; n: number; go: (by: number) => void };
 
-function FileView({ file, rev, width, steps, ...picking }: { file: PreviewFile; rev: number; width: number; steps: Steps } & Picking) {
+function FileView({ file, rev, size, steps, ...picking }: { file: PreviewFile; rev: number; size: ScreenSize; steps: Steps } & Picking) {
   switch (file.kind) {
     case "html":
-      return <HtmlView file={file} rev={rev} width={width} {...picking} />;
+      return <HtmlView file={file} rev={rev} size={size} {...picking} />;
     case "markdown":
       return <MarkdownView path={file.path} machine={file.machine} from={file.from} rev={rev} {...picking} />;
     case "image":

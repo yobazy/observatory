@@ -17,6 +17,7 @@ writeFileSync(
     ['review', 'saveReview, loadReviews, useReviews, shownReviews'],
     ['triageRunner', 'queueOf'],
     ['reviewRunner', 'useReviewRunner'],
+    ['reviewFailedRunner', 'useReviewFailedRunner'],
     ['leadRunner', 'useLeadRunner, setLeadLevel, setLeadMaxTasks, answerLeadAsk, startProjectLead, startTopLead'],
     ['leadCalls', 'useLeadCallRunner, noteReply'],
     ['store', 'getState, setState'],
@@ -144,10 +145,10 @@ export const HEAD = 'a'.repeat(40);
  *  shares. `serve`, the lead's machine's server (`pcServe`): with it an app
  *  tells it of its leads and asks whether it acts; `hand` starts the server's
  *  own copy of the rules instead of an app. `dispatch` runs its Dispatch.
- *  `review` runs its check before done, and `queue` its queues and its watch
+ *  `review` runs its check before done, `failed` its passing on of failed reviews, and `queue` its queues and its watch
  *  for usage limits; `subagents` its watch on those still out; `machine(cmd, args, app)` answers a
  *  command first, unless it gives undefined. */
-export async function start({ hand = false, dispatch = false, review = false, queue = false, subagents = false, machine = () => undefined, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
+export async function start({ hand = false, dispatch = false, review = false, failed = false, queue = false, subagents = false, machine = () => undefined, level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null, records = null, leadId = 'L', beside = null, serve = beside?.serve ?? null } = {}) {
   const clock = beside?.clock ?? { ahead: 0 };
   if (!beside) waits = new Set();
   Date.now = () => realNow() + clock.ahead;
@@ -199,7 +200,7 @@ export async function start({ hand = false, dispatch = false, review = false, qu
   if (hand) globalThis.observatoryHand = true;
   m = await import(`${pathToFileURL(join(dir, 'app.mjs')).href}?run=${runs++}`);
   delete globalThis.observatoryHand;
-  const lead = { id: 'L', name: 'Lead shop', worktree_id: 'w0', kind: 'claude', session_id: 'lead', status: 'running', status_changed_at: 1, archived: false, alive: true, unseen: false };
+  const lead = { id: 'L', name: 'Lead shop', worktree_id: 'w0', kind: 'claude', session_id: 'lead', status: 'running', status_changed_at: 1, archived: false, alive: true, unseen: false, recent_prompts: [] };
   const main = { id: 'w0', project_id: 'p', path: '/r', branch: 'main', is_main: true };
   m.setState({ loaded: true, link: { state: 'connected' }, projects: { p: { id: 'p', name: 'shop', repo_path: '/r' } }, worktrees: { w0: main, ...worktrees }, agents: { L: lead, ...agents }, prs, git, ...state });
   m.notePrefsIn();
@@ -213,6 +214,7 @@ export async function start({ hand = false, dispatch = false, review = false, qu
   }
   if (dispatch) m.useBatchRunner();
   if (review) m.useReviewRunner();
+  if (failed) m.useReviewFailedRunner();
   if (queue) {
     m.useQueueRunner();
     m.useLimitWatch();
@@ -245,7 +247,7 @@ export async function start({ hand = false, dispatch = false, review = false, qu
       }
       clock.ahead += Math.max(0, end - Date.now());
       // What it does every few seconds, where a test has a server or Dispatch.
-      if (!app.dead && (serve || dispatch || review || queue || subagents)) for (const f of app.every) f();
+      if (!app.dead && (serve || dispatch || review || failed || queue || subagents)) for (const f of app.every) f();
       await settled();
       m.setState({});
       await settled();

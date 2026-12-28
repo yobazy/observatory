@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withoutAdded, withoutAddedLine } from '../src/nebula/addedLines.ts';
+import { CHAT_LINE_BEFORE, withChatLine } from '../src/nebula/chatLine.ts';
 import { askLine, withAskLine } from '../src/nebula/leadAsk.ts';
 import { sentParts } from '../src/nebula/sentParts.ts';
 import { buildStartingPrompt } from '../src/nebula/startingPrompt.ts';
@@ -21,6 +22,13 @@ const kept = (text) => {
 
 test('a sent message reads without the ask line, whichever lead it names', () => {
   for (const ask of ASKS) assert.equal(sentParts(withAskLine(SAID, ask)).text, SAID);
+});
+
+test('a chat reads without its line, as it is now and as chats already going have it', () => {
+  for (const sent of [withChatLine(SAID), `${SAID}\n\n${CHAT_LINE_BEFORE}`]) {
+    assert.equal(withoutAdded(sent), SAID);
+    assert.equal(withoutAddedLine(kept(sent)), SAID);
+  }
 });
 
 test("a lead's task reads without the app's rules, and keeps its own paragraphs, details and plan line", () => {

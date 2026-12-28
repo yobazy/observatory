@@ -12,6 +12,7 @@ import { setHand } from "./leadHandNow";
 import { laterUnderWay } from "./leadLater";
 import { levelOf } from "./leadLevel";
 import { reviewsUnderWay } from "./reviewBook";
+import { passingOn } from "./reviewFailedRunner";
 import { underWay } from "./leadRunner";
 import { tellingNow } from "./leadTell";
 import { getState, setState, subscribe } from "./store";
@@ -94,7 +95,7 @@ async function beat() {
   // Off, it starts no more of them.
   const starting = waiting().filter((t) => got!.on || t.state === "launching").length;
   // Switched off, it's only stopped once none of this is left (lead_hand/host.rs).
-  const left = Object.values(s.queue).reduce((n, q) => n + q.length, starting + underWay() + laterUnderWay() + tellingNow() + reviewsUnderWay());
+  const left = Object.values(s.queue).reduce((n, q) => n + q.length, starting + underWay() + laterUnderWay() + tellingNow() + reviewsUnderWay() + passingOn());
   await invoke("lead_hand_beat", { beat: { leads, left } });
 }
 

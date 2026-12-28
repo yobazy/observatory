@@ -27,6 +27,7 @@ import { threadActions } from "@/nebula/threadActions";
 import { AskPanel } from "@/components/AskPanel";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { useLayoutOnChange } from "@/lib/motion";
+import { useSettled } from "@/lib/settled";
 import { Composer } from "@/components/Composer";
 import { MarkOf } from "@/components/ThreadMark";
 import { OfflineBar } from "@/components/OfflineBar";
@@ -101,7 +102,10 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
-  const { transcript, error: unread, again } = useTranscriptRead(hostId, agent);
+  // Read at once, shown once the screen has slid in (settled.ts).
+  const read = useTranscriptRead(hostId, agent);
+  const { error: unread, again } = read;
+  const transcript = useSettled() ? read.transcript : undefined;
   // What its terminal asks while it's on screen (S78): answered here. Read
   // every 2 s while it works, for the live line too (round 1).
   // Not OpenCode's line: it draws the whole screen, with no last line to

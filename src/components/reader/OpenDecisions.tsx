@@ -2,6 +2,7 @@
 import { DECLINE } from "../../nebula/replycard";
 import { type openDecisions } from "../../nebula/openDecisions";
 import { AskText, OptionText, SomethingElse } from "../CardAsks";
+import { DockFold } from "./DockFold";
 
 export type Undecided = ReturnType<typeof openDecisions>[number];
 
@@ -32,13 +33,7 @@ export function OpenDecisions({
 }) {
   const count = open.reduce((k, d) => k + d.asks.length, 0);
   return (
-    <details className="rd-open" open={unfolded}>
-      {/* Stays at the top while the list scrolls, with Hide at the right to
-          fold it from wherever you are. */}
-      <summary>
-        <span>{count === 1 ? "1 earlier decision still open" : `${count} earlier decisions still open`}</span>
-        <span className="rd-open-fold" aria-hidden />
-      </summary>
+    <DockFold unfolded={unfolded} line={<span>{count === 1 ? "1 earlier decision still open" : `${count} earlier decisions still open`}</span>}>
       {open.map((d) => (
         <div key={d.entry} className="rd-open-reply">
           <div className="rd-open-head">
@@ -67,6 +62,6 @@ export function OpenDecisions({
           ))}
         </div>
       ))}
-    </details>
+    </DockFold>
   );
 }

@@ -63,6 +63,9 @@ run on their own: `CLAUDE.md`, `.claude/`, `package.json` scripts, `src-tauri/bu
 `scripts/` and `.github/workflows/`. Then build it in a throwaway worktree and run it only
 against the sandbox.
 
+Open the comment with your verdict with the line `Review: PASS` or `Review: FAIL`. When you don't
+merge, the app passes that on to the thread that built the PR (S203).
+
 Once your verdict is posted, remove the throwaway copy you made: from outside it, `git worktree remove
 <its exact path>`, never with `--force`. If git refuses because something in it changed, leave it and
 say so. Never remove a copy you didn't make, a thread's own worktree, or one with commits that aren't

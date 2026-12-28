@@ -1801,9 +1801,31 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--shade-hover);
   color: var(--text);
 }
-/* Its status and tags show whole; the name gives way for them. */
+/* Its status and tags show whole or not at all: the title's own width, not
+   the band's, says which there's room for beside the name (below). */
+.app:not(.is-phone) .thread-band .pane-title {
+  container: thread-title / inline-size;
+}
+/* The name gives way to 96px, or its own length when that's less; then what
+   follows it goes, whole: the row is one line high, and what doesn't fit
+   wraps out of sight. The empty first item keeps that line full height. */
+.app:not(.is-phone) .thread-band .pane-name {
+  flex: 0 1000000 auto;
+  min-width: min(96px, var(--name-ch, 96px));
+}
 .app:not(.is-phone) .thread-band .pane-meta {
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  row-gap: 24px;
+  height: 24px;
+  overflow: clip;
+}
+.app:not(.is-phone) .thread-band .pane-meta::before {
+  content: "";
+  width: 0;
+  height: 24px;
+  margin-right: -8px;
 }
 /* Six plates and "+N", which opens the rest: the name needs the room more. */
 .app:not(.is-phone) .thread-band .band-live {
@@ -1936,21 +1958,48 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 /* Short of room, the band drops what's said elsewhere; its rare actions
    are in its "…" either way. */
 @container band (max-width: 860px) {
-  .band-project,
   .band-where,
   .band-wide {
     display: none;
   }
-  /* The same on the phone, with its where-line gone. */
-  .thread-band .pane-meta {
+  /* On the phone, its tags show whole with its where-line gone. */
+  .app.is-phone .thread-band .pane-meta {
     flex: none;
   }
 }
-/* Narrower still, the thread's name outlasts its status chip (the plate's
-   mark says the same), then the live plates. The phone's band keeps the
-   chip: its name has a row of its own. */
-@container band (max-width: 640px) {
-  .app:not(.is-phone) .thread-band .pane-meta > .pill {
+/* What the title drops first as it narrows, so little is left to wrap: the
+   stage's words, the context in figures and its rules, its project, its
+   status (the plate's mark says the same), and its machine. The name and the
+   stage's track stay. */
+@container thread-title (max-width: 700px) {
+  .stage-chip .stage-words {
+    display: none;
+  }
+}
+@container thread-title (max-width: 620px) {
+  .ctx-meter-text,
+  .care-mark,
+  .band-wide {
+    display: none;
+  }
+}
+@container thread-title (max-width: 460px) {
+  .band-project {
+    display: none;
+  }
+}
+@container thread-title (max-width: 400px) {
+  .pane-meta > .pill {
+    display: none;
+  }
+}
+@container thread-title (max-width: 270px) {
+  .pane-meta > :is(.machine-tag, .ctx-meter) {
+    display: none;
+  }
+}
+@container thread-title (max-width: 240px) {
+  .stage-chip .stage-name {
     display: none;
   }
 }
@@ -1966,7 +2015,8 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   .app:not(.is-phone) .thread-band .pane-actions { flex-wrap: wrap; }
 }
 @container band (min-width: 561px) {
-  .app:not(.is-phone) .thread-band .pane-title { flex: 1 1 140px; }
+  /* Room for its plate, 96px of name and the stage's track; short of that, the buttons take a second row. */
+  .app:not(.is-phone) .thread-band .pane-title { flex: 1 1 200px; }
 }
 @container band (max-width: 740px) {
   .app:not(.is-phone) .thread-band .band-live { display: none; }
@@ -2761,6 +2811,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .moment-actions select,
 .moment-agent select {
   min-width: 0;
+  color: var(--text);
   background: var(--night);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -3982,7 +4033,7 @@ td.task-last {
 /* Settings takes the list's place as well as the threads': its own sections
    are the only list on screen. What it covers stays mounted, as it was. */
 .settings {
-  --lights-pad: 30px;
+  --lights-pad: var(--lights-past-rail, 30px);
   grid-column-start: 2;
   display: flex;
   flex-direction: column;
@@ -7304,7 +7355,7 @@ button.pr-chip:focus-visible {
 }
 .rd-steps[open] summary::before,
 .rd-fold[open] > summary::before,
-.rd-open[open] > summary::before,
+.rd-open.is-open > summary::before,
 .inbox-earlier[open] > summary::before {
   content: "›";
   transform: rotate(90deg);
@@ -8466,8 +8517,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   animation: fade var(--dur-quick) var(--ease-quick) both;
 }
 .rd-fold[open] > .rd-md,
-.rd-steps[open] > ul,
-.rd-open[open] > .rd-open-reply {
+.rd-steps[open] > ul {
   animation: rise var(--dur-fold) var(--ease-fold);
 }
 /* A thread fades in as it opens, rather than replacing the last at once. */
@@ -8554,7 +8604,6 @@ button.rd-sub:focus-visible .rd-sub-open {
   .rd-reply.is-new .rd-card > *,
   .rd-fold[open] > .rd-md,
   .rd-steps[open] > ul,
-  .rd-open[open] > .rd-open-reply,
   .rd-col,
   .rd-working,
   .rd-you.is-queued,
@@ -9945,6 +9994,8 @@ button.attempt-status:hover span:nth-child(2) {
 }
 .fpv-stage .fpv-frame[style] {
   flex: none;
+  align-self: center;
+  max-height: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
 }
 .fpv-image {
@@ -10397,52 +10448,6 @@ th:last-child > .col-grip {
   vertical-align: 2px;
 }
 
-/* The files a task has shown (shelf.ts), above its terminal. */
-.shelf-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 16px 4px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--night);
-  font-size: 12px;
-}
-.shelf-strip ul {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.shelf-strip li {
-  display: flex;
-  align-items: center;
-  flex: none;
-  border-radius: var(--r-sm);
-}
-.shelf-strip li:is(:hover, :focus-within) {
-  background: var(--raised);
-}
-.shelf-chip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 200px;
-  padding: 2px 4px 2px 10px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: 500 12px var(--ui);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shelf-strip li:is(:hover, :focus-within) .shelf-chip {
-  color: var(--text);
-}
 .shelf-mark {
   color: var(--accent);
   font-size: 11px;
@@ -10450,43 +10455,8 @@ th:last-child > .col-grip {
 .shelf-mark.is-pin {
   display: inline-grid;
 }
-/* A file's × waits for the pointer or the keyboard; on touch it's there. */
-@media (hover: hover) {
-  .shelf-strip li:not(:hover, :focus-within) .shelf-x {
-    opacity: 0;
-  }
-}
-.shelf-x {
-  padding: 2px 9px 2px 4px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1;
-}
-.shelf-x:hover {
-  color: var(--text);
-}
-.shelf-strip ul {
-  flex: 1;
-}
-.shelf-all {
-  flex: none;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  white-space: nowrap;
-}
-.shelf-all:hover,
-.shelf-all[aria-expanded="true"] {
-  color: var(--text);
-  background: var(--raised);
-}
 
-/* Every file a task has shown, under the Files row's "All" (Files.tsx). */
+/* Every file a task has shown, from its band's "…" (Files.tsx). */
 .files-panel {
   position: fixed;
   z-index: 35;
@@ -12088,7 +12058,7 @@ button.board-main:hover .board-title {
 .rd-open-fold::after {
   content: "Show";
 }
-.rd-open[open] .rd-open-fold::after {
+.rd-open.is-open .rd-open-fold::after {
   content: "Hide ▴";
 }
 .rd-open > summary:hover .rd-open-fold {
@@ -12097,6 +12067,10 @@ button.board-main:hover .board-title {
 .rd-open[open] {
   max-height: 40vh;
   overflow: auto;
+}
+/* Folding (DockFold.tsx): no scrollbar comes and goes on the way. */
+.rd-open[data-moving] {
+  overflow: hidden;
 }
 .rd-open-reply {
   display: flex;
@@ -15489,6 +15463,8 @@ button.status-row:focus-visible {
 }
 .browser-page.is-framed {
   flex: none;
+  align-self: center;
+  max-height: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
 }
 .browser-frozen,

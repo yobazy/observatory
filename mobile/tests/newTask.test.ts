@@ -22,6 +22,14 @@ describe("starting a task from the phone", () => {
     });
   });
 
+  it("a model and effort picked for the task go over Settings', each on its own", () => {
+    const settings = { claude_model: "opus", claude_effort: "high" };
+    const body = (picked: { model?: string; effort?: string }) => createAgentBody({ worktree: "w", kind: "claude", settings, prompt: "x", taken: [], picked });
+    expect(body({ model: "sonnet", effort: "low" })).toMatchObject({ model: "sonnet", effort: "low" });
+    expect(body({ effort: "max" })).toMatchObject({ model: "opus", effort: "max" });
+    expect(body({})).toMatchObject({ model: "opus", effort: "high" });
+  });
+
   it("a model set to default sends none, and an unknown harness falls back to Claude Code", () => {
     const body = createAgentBody({ worktree: "w", kind: defaultKind({ quick_prompt_kind: "nope", claude_model: "default" }), settings: { claude_model: "default" }, prompt: "", taken: [] });
     expect(body).toMatchObject({ kind: "claude", model: null, starting_prompt: null, name: "agent-1" });

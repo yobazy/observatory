@@ -7,6 +7,8 @@ import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
+import { zoomOf, type AppSize } from "./appSize";
+import { setAppZoom } from "./appZoom";
 import { isPreview } from "./client";
 import { WINDOW_LABEL } from "./ownThread";
 import { keysOf, prefsWrite, saveFailedNotice } from "./prefsWrite";
@@ -114,6 +116,8 @@ export interface DesktopPrefs
   projectOrder?: string[];
   /** Where a preview opens: unset puts desktop pictures beside the thread and other files over it. */
   previewPlacement?: "over" | "beside";
+  /** How big the whole app is drawn (appSize.ts); medium when unset. */
+  appSize?: AppSize;
   /** The Read view's text size; medium when unset. */
   readerText?: "small" | "large";
   /** The Read view's column: a reading width when unset, or the pane's. */
@@ -432,6 +436,11 @@ function apply() {
   if (getState().mode !== mode) setState({ mode });
 }
 
+/** The app's size on this window; Quick entry's box is a fixed size, so it keeps its own. */
+function applySize() {
+  if (new URLSearchParams(location.search).get("view") !== "quick") void setAppZoom(zoomOf(getState().prefs));
+}
+
 /** The shared accent lives in nebula's settings, which the TUI may change. */
 async function loadTheme() {
   setState({ theme: themeName((await loadSettings().catch(() => ({}) as Record<string, unknown>)).theme) });
@@ -463,8 +472,10 @@ export function useTheme() {
         last = key;
         apply();
       }
+      applySize();
     });
     apply();
+    applySize();
     const others = isPreview() ? null : listen<string>("prefs://saved", (e) => e.payload !== WINDOW_LABEL && reloadSoon());
     const m = media();
     const onOs = () => apply();

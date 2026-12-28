@@ -48,7 +48,7 @@ export function MomentCard() {
   const [boxes, setBoxes] = useState<MomentBox[]>([]);
   const [drawing, setDrawing] = useState(false);
   const [pinnedTop, setTop] = useState(false);
-  // The agent and model for this one's task; Settings' until picked.
+  // The agent, model and effort for this one's task; Settings' until picked.
   const [agent, setAgent] = useState<MomentAgent | null>(null);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const kind = agent?.kind ?? defaultKind(settings);
@@ -257,7 +257,7 @@ export function MomentCard() {
               ))}
             </select>
           )}
-          <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} card={top && (drawing || moved) ? "down" : "up"} />
+          <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} card={top && (drawing || moved) ? "down" : "up"} apart />
         </div>
         <div className="moment-actions">
           <select

@@ -43,6 +43,10 @@ import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "@/nebula/newTask";
 import { startTask, StartError, type StartWhat } from "@/nebula/startTask";
 import { startDeps } from "@/nebula/startDeps";
+import { onWords, startOn, type Hand } from "@shared/nebula/startOn";
+import { useAgents } from "@/nebula/models";
+import { StartOnSheet } from "@/components/StartOnSheet";
+import { saidStart } from "@shared/nebula/saidStart";
 import { setHomeDraft } from "@/nebula/homeDesk";
 import { afterStart, draftOf, habitOf, openOn, placeFor, runFor, type At, type DraftText } from "@/nebula/taskMemory";
 import { flushDraft, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
@@ -65,7 +69,6 @@ import { useInSight } from "@/lib/inSight";
 import { Chevron } from "@/components/icons/Chevron";
 import { Empty } from "@/components/Empty";
 
-type Settings = Record<string, unknown>;
 type Run = AgentKind | "terminal";
 type Row = "project" | "runOn" | "where" | "base" | "agent";
 const NEW = "new";
@@ -75,7 +78,7 @@ const placeOf = (l: At): At => ({ hostId: l.hostId, projectId: l.projectId });
 
 export default function NewTask() {
   // S96: Tasks' Up next opens it with an idea written in (`task`).
-  const params = useLocalSearchParams<{ project?: string; host?: string; task?: string; home?: string }>();
+  const params = useLocalSearchParams<{ project?: string; host?: string; task?: string; home?: string; kind?: string; model?: string; effort?: string }>();
   const insets = useSafeAreaInsets();
   const groups = useProjectGroups();
   const machines = useMachines();
@@ -107,7 +110,8 @@ export default function NewTask() {
   const allTrees = useMemo(() => Object.values(world?.worktrees ?? {}), [world]);
   const trees = useMemo(() => (at ? checkouts(allTrees, at.projectId) : []), [allTrees, at]);
 
-  const [settingsBy, setSettingsBy] = useState<Record<string, Settings>>({});
+  // That machine's Settings › Agents, and the models each agent there has.
+  const agents = useAgents(at?.hostId, !!at?.online);
   const [localBy, setLocalBy] = useState<Record<string, string[]>>({});
   // The project's draft, when the form opens with the memory in.
   // An idea brought in stands in for it: the form is on that idea, not the draft.
@@ -116,7 +120,10 @@ export default function NewTask() {
   const [where, setWhere] = useState<string | null>(first?.worktree ?? null);
   const [typed, setTyped] = useState(first?.branch ?? "");
   const [base, setBase] = useState<string | null>(null);
-  const [run, setRun] = useState<Run | null>(null);
+  const [run, setRun] = useState<Run | null>((params.kind as AgentKind) ?? null);
+  // A model and effort for this thread only, as picked on Home or here.
+  const [hand, setHand] = useState<Hand>(() => (params.kind && (params.model || params.effort) ? { model: { kind: params.kind as AgentKind, model: params.model, effort: params.effort } } : {}));
+  const [picking, setPicking] = useState(false);
   const [task, setTask] = useState(params.task ?? first?.task ?? "");
   // A worktree a failed Start made: picked for the retry, and kept with the draft.
   const [made, setMade] = useState<string | null>(first?.worktree ?? null);
@@ -127,17 +134,7 @@ export default function NewTask() {
   const owner = useRef<At | null>(first?.at ?? null);
 
   const atKey = at ? `${at.hostId}\n${at.projectId}` : "";
-  // Each machine's Settings › Agents, and the project's branches there.
-  useEffect(() => {
-    if (!at?.online || settingsBy[at.hostId]) return;
-    const id = at.hostId;
-    void conn(id)
-      .invoke<Settings>("read_settings")
-      .then(
-        (s) => setSettingsBy((m) => ({ ...m, [id]: s ?? {} })),
-        () => {},
-      );
-  }, [at?.hostId, at?.online, settingsBy]);
+  // The project's branches there.
   useEffect(() => {
     if (!at?.online) return;
     const key = atKey;
@@ -171,9 +168,13 @@ export default function NewTask() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, group?.key, atKey]);
 
-  const settings = (at && settingsBy[at.hostId]) ?? {};
+  const settings = agents.settings ?? {};
   const kinds = kindsOffered(settings);
-  const chosen: Run = run ?? runFor(habit, kinds);
+  // The agent, model and effort picked here, else asked for in the task's words.
+  const spoken = useMemo(() => saidStart(task, agents.codex, agents.models("claude")), [task, agents]);
+  const saidKind = spoken?.kind && kinds.includes(spoken.kind) ? spoken.kind : null;
+  const chosen: Run = run ?? saidKind ?? runFor(habit, kinds);
+  const on = startOn({ hand: { ...hand, kind: chosen === "terminal" ? undefined : chosen }, said: spoken, kinds: agents.kinds, usual: undefined, settings: agents.settings, models: agents.models });
   const local = localBy[atKey] ?? [];
   const nameOf = useTreeNames();
   const main = trees.find((t) => t.is_main);
@@ -303,15 +304,18 @@ export default function NewTask() {
         {
           hostId: at.hostId,
           hostName: at.hostName,
-          settings: settingsBy[at.hostId] ?? null,
+          settings: agents.settings,
           branches: checkout ? [] : (localBy[atKey] ?? null),
           repo: at.path,
           what: (settingsNow, localNow): StartWhat => {
-            const runNow: Run = run ?? runFor(habit, kindsOffered(settingsNow));
+            const has = kindsOffered(settingsNow);
+            const runNow: Run = run ?? has.find((k) => k === spoken?.kind) ?? runFor(habit, has);
+            // Worked out again: Settings may not have been in when it was shown.
+            const now = startOn({ hand: { ...hand, kind: runNow === "terminal" ? undefined : runNow }, said: spoken, kinds: has, usual: undefined, settings: settingsNow, models: agents.models });
             return {
               project: at.projectId,
               where: checkout ? { worktree: checkout.id } : { branch: freeBranch(wantedBranch(task, typed), allTrees, at.projectId, localNow), base: baseFor(settingsNow, base) },
-              run: runNow === "terminal" ? "terminal" : { kind: runNow },
+              run: runNow === "terminal" ? "terminal" : { kind: runNow, picked: now.picked },
               prompt: said,
             };
           },
@@ -397,7 +401,7 @@ export default function NewTask() {
   const startLabel = hosts.length > 1 ? `Start on ${at.hostName}` : "Start";
   // Until Settings › Agents are in, the agent Start would use isn't known
   // (a guess could differ): said as pending rather than guessed.
-  const agentKnown = !!run || chosen === "terminal" || !!settingsBy[at.hostId];
+  const agentKnown = !!run || chosen === "terminal" || !!agents.settings;
   const agentLabel = chosen === "terminal" ? "Terminal only" : agentKnown ? KIND_LABEL[chosen] : "Your default agent…";
   // Said in place of the error, and on the keyboard bar.
   const goneNote = gone ? `${group.name} is gone from ${at.hostName}. Pick another project to start in.` : "";
@@ -407,7 +411,7 @@ export default function NewTask() {
     group.name,
     hosts.length > 1 ? at.hostName : null,
     checkout ? (checkout.is_main ? "main checkout" : nameOf(at.hostId, checkout)) : "new worktree",
-    chosen === "terminal" ? "terminal" : agentLabel,
+    chosen === "terminal" ? "terminal" : agentKnown ? onWords(on, agents.models(chosen)) : agentLabel,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -546,10 +550,17 @@ export default function NewTask() {
           ))}
           <Option label="Terminal only" detail="A shell in the checkout, no agent" on={chosen === "terminal"} onPress={() => (setRun("terminal"), setOpen(null))} />
         </PickRow>
+        {chosen !== "terminal" && agentKnown && (agents.models(chosen).length || on.launch.model) ? <PickRow label="Model" value={onWords(on, agents.models(chosen))} open={false} onPress={busy ? undefined : () => setPicking(true)} /> : null}
       </PickGroup>
 
+      {agents.settings && !run && spoken?.kind && !saidKind ? (
+        <Text style={styles.muted}>
+          {KIND_LABEL[spoken.kind]} isn't on {at.hostName}, so it starts on {agentLabel}.
+        </Text>
+      ) : null}
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
     </ScrollView>
+    <StartOnSheet open={picking} onClose={() => setPicking(false)} on={on} models={agents.models} hand={hand} onHand={setHand} />
     <StartBar summary={summary} problem={problem} a11y={startLabel} ready={ready} busy={busy} onStart={() => void start()} />
     </View>
   );

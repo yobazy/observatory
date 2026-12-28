@@ -366,6 +366,11 @@ export function dispatchedLine(s: Summary, waits: ReadonlyMap<string, Wait>): st
     .join(" · ");
 }
 
+/** Whether one of a batch's tasks can be dismissed from its own row. A batch
+ *  leaves the board whole, so only when that task is all there is: others
+ *  that failed too would go without being named. */
+export const dismissable = (b: Pick<Batch, "tasks">): boolean => b.tasks.length === 1;
+
 /** Whether a batch's summary banner fires now, and what to save so it
  *  fires once: once each time the batch settles, and not again for the
  *  same words (a session that only blinked out and back). */

@@ -24,6 +24,8 @@ import { useArrival, waitingDots } from "@/nebula/useArrival";
 import { track } from "@/metrics/track";
 import type { Picks } from "@/nebula/replyCards";
 import { haptic } from "@/lib/haptics";
+import { stillNow } from "@/lib/motion";
+import { NewestButton, useReadBack } from "@/lib/readBack";
 import { same } from "@/lib/same";
 import { EntryView } from "./Entry";
 import { ReplyEntry, typeInto } from "./ReplyEntry";
@@ -98,7 +100,16 @@ export const ThreadChat = memo(function ThreadChat({
   // The waiting bubble, and its size for the reply that grows out of it.
   const dots = useLinger(going && waitingDots(arrival, list ?? []), lastN);
   const dotsSize = useRef<Size>(DOTS_SIZE);
-  const { glider, Provider } = useGlide();
+  // Reading back, a reply or a step of your send leaves your place alone.
+  const at = useRef<FlatList<Row>>(null);
+  const { reading, news, list: place } = useReadBack(newestOf(list?.at(-1)));
+  const { glider, Provider } = useGlide(reading);
+  // What you send yourself is at the foot, and you're there for it.
+  const outCount = useRef(out.length);
+  useEffect(() => {
+    if (out.length > outCount.current && reading.current) at.current?.scrollToOffset({ offset: 0, animated: !stillNow() });
+    outCount.current = out.length;
+  }, [out.length, reading]);
   const frameAt = useCallback((n: unknown) => glider.frame(n as Parameters<typeof glider.frame>[0]), [glider]);
   // Your message's own copy takes the place of the one on its way.
   const outWas = useRef(out);
@@ -152,7 +163,9 @@ export const ThreadChat = memo(function ThreadChat({
   const shownList = useMemo(
     () => (
       <FlatList
+        ref={at}
         inverted
+        {...place}
         data={rows}
         keyExtractor={rowKey}
         // A screenful at once, then a few at a time either side, so a long
@@ -170,7 +183,7 @@ export const ThreadChat = memo(function ThreadChat({
         ListEmptyComponent={unread ? <View><Skeleton rows={4} kind="bubbles" label="Reading" /></View> : <Text style={styles.state}>Nothing said yet.</Text>}
       />
     ),
-    [rows, renderItem, unread],
+    [rows, renderItem, unread, place.maintainVisibleContentPosition],
   );
   const onSize = useCallback((size: Size) => (dotsSize.current = size), []);
   const since = arrival.since ?? agent.status_changed_at;
@@ -187,6 +200,7 @@ export const ThreadChat = memo(function ThreadChat({
         <FootContext.Provider value={foot}>
           <View style={styles.frame} ref={frameAt}>
             {shownList}
+            {news ? <NewestButton list={at} /> : null}
           </View>
           <GlidePlayer />
         </FootContext.Provider>
@@ -268,6 +282,9 @@ function Foot() {
 }
 
 const FOOT = <Foot />;
+/** What tells the newest thing said from another, or from itself with more
+ *  written. Not your own on its way: that's no news to you. */
+const newestOf = (e: Entry | undefined) => e && `${e.n}:${e.text.length}`;
 const rowKey = (e: Row) => ("out" in e ? e.out.id : String(e.n));
 
 interface ChatRowProps {

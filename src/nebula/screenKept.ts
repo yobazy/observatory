@@ -32,7 +32,9 @@ const HELD = 48_000;
 const SHARED = 1_000;
 
 export function drawsInPlace(data: Uint8Array): boolean {
-  const text = new TextDecoder("latin1").decode(data);
+  // A character a byte, without TextDecoder: the phone's has no latin1.
+  let text = "";
+  for (let i = 0; i < data.length; i += 8192) text += String.fromCharCode(...data.subarray(i, i + 8192));
   // eslint-disable-next-line no-control-regex
   const move = /\x1b\[\d+;\d+H/g;
   let n = 0;

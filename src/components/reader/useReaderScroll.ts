@@ -21,7 +21,19 @@ const HOLD_MS = 1500;
 
 /** The rows a place is kept by: each entry's own element in the column. */
 const rowsOf = (el: HTMLElement) => el.querySelectorAll<HTMLElement>(".rd-col > [data-n]");
-const contentTop = (el: HTMLElement, row: HTMLElement) => row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+/** How far down the thread an element belongs, in the scroller's pixels. Off
+ *  its box on screen, which counts the column's text size (its zoom), less any
+ *  glide it's still on: an opening reply starts a little out of place. */
+const contentTop = (el: HTMLElement, row: HTMLElement) => {
+  let top = row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+  for (let at: HTMLElement | null = row; at && at !== el; at = at.parentElement) {
+    const { transform } = getComputedStyle(at);
+    if (transform === "none") continue;
+    // A glide is in the element's own pixels: the zoom makes them the scroller's.
+    top -= new DOMMatrixReadOnly(transform).m42 * (at.offsetWidth ? at.getBoundingClientRect().width / at.offsetWidth : 1);
+  }
+  return top;
+};
 
 /** The first row reaching below the view's top, and how far into it. The
  *  rows go down the page in order, so it halves its way there: a long
@@ -37,7 +49,7 @@ function placeOf(el: HTMLElement): ReadingAt | null {
     else lo = mid + 1;
   }
   const row = rows[lo];
-  return row ? { n: Number(row.dataset.n), offset: top - row.getBoundingClientRect().top } : null;
+  return row ? { n: Number(row.dataset.n), offset: el.scrollTop - contentTop(el, row) } : null;
 }
 
 /** Nested scroll areas (a long code block, a picker) keep a gesture until
@@ -128,7 +140,9 @@ export function useReaderScroll(o: {
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
 
-  /** Back to `at`, by its row, or the first row after it. */
+  /** Back to `at`, by its row, or the first row after it. A reply still being
+   *  drawn can be too short to reach it yet: that isn't the end, so nothing
+   *  follows it, and the hold tries again as the reply grows. */
   const restore = (at: ReadingAt): boolean => {
     const el = scroller.current;
     if (!el) return false;
@@ -136,12 +150,29 @@ export function useReaderScroll(o: {
     const row = rows.find((r) => Number(r.dataset.n) === at.n) ?? rows.find((r) => Number(r.dataset.n) > at.n);
     if (!row) return false;
     stick.current = false;
-    setTop(contentTop(el, row) + (Number(row.dataset.n) === at.n ? at.offset : 0));
+    const top = contentTop(el, row) + (Number(row.dataset.n) === at.n ? at.offset : 0);
+    setTop(top);
     const g = geometryOf(el);
-    stick.current = nearEnd(g, REARM_PX);
+    const short = top - (g.scrollHeight - g.clientHeight) > REARM_PX;
+    stick.current = !short && nearEnd(g, REARM_PX);
     prevFromEnd.current = fromEnd(g);
     return true;
   };
+
+  // The hold is over. A reply that stayed too short for its place (it was cut
+  // or folded since) leaves you at the end, so following takes up again.
+  const holding = useRef(0);
+  const letGo = () => {
+    const el = scroller.current;
+    if (!el) return;
+    el.style.overflowAnchor = "";
+    if (!hold.current) return;
+    hold.current = null;
+    if (!nearEnd(geometryOf(el), REARM_PX)) return;
+    follow();
+    seenAll();
+  };
+  useEffect(() => () => window.clearTimeout(holding.current), []);
 
   // Opening, and entries coming in.
   useLayoutEffect(() => {
@@ -160,7 +191,13 @@ export function useReaderScroll(o: {
         setTop(at);
         prevFromEnd.current = fromEnd(geometryOf(el));
       } else if (!since && o.place && restore(o.place)) {
-        if (!stick.current) hold.current = { at: o.place, until: performance.now() + HOLD_MS };
+        if (!stick.current) {
+          hold.current = { at: o.place, until: performance.now() + HOLD_MS };
+          // The browser keeping its own place as rows grow (Chromium, Linux's
+          // WebKit) would read as your scroll and end the hold.
+          el.style.overflowAnchor = "none";
+          holding.current = window.setTimeout(letGo, HOLD_MS);
+        }
       } else pin();
       place.current = stick.current ? null : placeOf(el);
       prev.current = geometryOf(el);
@@ -221,7 +258,11 @@ export function useReaderScroll(o: {
       cancelAnimationFrame(keeping.current);
       const el = scroller.current;
       if (lastN.current === null) return;
-      setReadingAt(thread, stick.current ? null : ((el?.isConnected && placeOf(el)) || place.current));
+      const at = (el?.isConnected && placeOf(el)) || place.current;
+      // Not moved since it opened: the same place again. WebKit cuts a scroll
+      // to whole pixels, so one read back would slip a little each visit.
+      const same = at && o.place && at.n === o.place.n && Math.abs(at.offset - o.place.offset) < 2;
+      setReadingAt(thread, stick.current ? null : same ? o.place! : at);
     },
     [],
   );

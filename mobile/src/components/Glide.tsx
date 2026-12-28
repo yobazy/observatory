@@ -209,13 +209,15 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now): 
 
 const Ctx = createContext<Glider | null>(null);
 
-/** The chat's glider, played once each of its renders has laid out. */
-export function useGlide(): { glider: Glider; Provider: typeof Ctx.Provider } {
+/** The chat's glider, played once each of its renders has laid out. `held`:
+ *  you're reading back, where the list keeps your place itself (readBack.tsx),
+ *  so the rows only note theirs. */
+export function useGlide(held?: { readonly current: boolean }): { glider: Glider; Provider: typeof Ctx.Provider } {
   const still = useReduceMotion();
   const stillRef = useRef(still);
   stillRef.current = still;
   const glider = useRef<Glider | null>(null);
-  glider.current ??= makeGlider(() => stillRef.current);
+  glider.current ??= makeGlider(() => stillRef.current || !!held?.current);
   useLayoutEffect(() => glider.current!.soon());
   return { glider: glider.current, Provider: Ctx.Provider };
 }

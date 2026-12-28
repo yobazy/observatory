@@ -196,12 +196,30 @@ export function facetsFor<T extends OnMachine>(list: readonly T[], f: Filter, na
 /** How far a card goes before letting go acts on it, in points. */
 export const SWIPE = 110;
 
-/** What letting go of a swipe does: past SWIPE, or a flick that has gone
- *  half of it (a flick alone, as a scroll can start, does nothing). Right
- *  only when the card has an answer to send. */
-export function swipeAct(dx: number, vx: number, canRight: boolean): "left" | "right" | null {
-  if (dx < -SWIPE || (vx < -0.9 && dx < -SWIPE / 2)) return "left";
-  if (canRight && (dx > SWIPE || (vx > 0.9 && dx > SWIPE / 2))) return "right";
+/** How far back it has to come, once past SWIPE, before letting go no longer
+ *  acts: a finger resting near the line is never the difference. */
+const SWIPE_BACK = 28;
+
+export type Side = "left" | "right";
+
+/** What letting go now would do, by how far the card is, `was` before this
+ *  move. It buzzes as this turns to a side, and only then, and letting go
+ *  does what it last said. Right only when the card has an answer to send. */
+export function swipeSide(was: Side | null, dx: number, canRight: boolean): Side | null {
+  "worklet";
+  const side = dx < 0 ? "left" : "right";
+  if (side === "right" && !canRight) return null;
+  return Math.abs(dx) > (was === side ? SWIPE - SWIPE_BACK : SWIPE) ? side : null;
+}
+
+/** What letting go of a swipe does: what it had come to (swipeSide), or a
+ *  flick that has gone half of SWIPE (a flick alone, as a scroll can start,
+ *  does nothing). */
+export function swipeAct(side: Side | null, dx: number, vx: number, canRight: boolean): Side | null {
+  "worklet";
+  if (side) return side;
+  if (vx < -0.9 && dx < -SWIPE / 2) return "left";
+  if (canRight && vx > 0.9 && dx > SWIPE / 2) return "right";
   return null;
 }
 

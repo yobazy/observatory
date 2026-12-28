@@ -53,8 +53,9 @@ const wakes = new Wakes();
 /** The thread being woken: one at a time, for a machine short of memory. */
 let waking: { at: number } | null = null;
 
-let untaken: (agent: Agent, item: Queued, why: string) => void = () => {};
-/** Called once for a lead's message its thread didn't take, with why. */
+let untaken: (agent: Pick<Agent, "id" | "name">, item: Queued, why: string, dropped?: boolean) => void = () => {};
+/** Called once for a lead's message its thread didn't take, with why;
+ *  `dropped` when it went with the queue of a thread that was archived or deleted. */
 export function onUntaken(fn: typeof untaken) {
   untaken = fn;
 }
@@ -574,6 +575,7 @@ export function useQueueRunner() {
         if (!a || a.archived) {
           write(id, []);
           flash(`Dropped ${items.length} queued ${items.length === 1 ? "prompt" : "prompts"}: ${a ? `${a.name} was archived` : "its task is gone"}`);
+          for (const q of items) if (q.from) untaken(a ?? { id, name: "The thread" }, q, `it was ${a ? "archived" : "deleted"} before the message went in`, true);
         } else void sendNext(id);
       }
     }, 5_000);

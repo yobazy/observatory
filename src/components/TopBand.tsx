@@ -4,9 +4,7 @@
 // right end, and a "…" menu for the actions that don't fit beside them.
 import { OWN_THREAD } from "../nebula/ownThread";
 import { oneEach } from "../nebula/itemsNow";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { POP_EXIT, useExit } from "./useExit";
+import { useLayoutEffect, useRef, useState } from "react";
 import { projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
 import { statusLabel } from "../nebula/status";
 import { liveThreads } from "../nebula/live";
@@ -14,6 +12,7 @@ import type { Agent } from "../nebula/types";
 import { plateTone } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { AgentIcon } from "./AgentIcon";
+import { BandPopover } from "./BandPopover";
 import { selectAgent } from "./Sidebar";
 import { ContextMenu, type MenuItem } from "./Menu";
 
@@ -78,7 +77,7 @@ export function LivePlates({ current }: { current: string | undefined }) {
         </button>
       )}
       {open && hidden > 0 && (
-        <LivePopover anchor={more.current} onClose={() => setOpen(false)}>
+        <BandPopover anchor={more.current} label="Live threads" className="live-pop" onClose={() => setOpen(false)}>
           {live.map((a) => (
             <button
               key={a.id}
@@ -94,57 +93,9 @@ export function LivePlates({ current }: { current: string | undefined }) {
               <span className="lens-name">{a.name}</span>
             </button>
           ))}
-        </LivePopover>
+        </BandPopover>
       )}
     </nav>
-  );
-}
-
-/** The full Live strip, under its "+N", kept inside the window. Esc or a
- *  click elsewhere closes it. */
-function LivePopover({ anchor, onClose, children }: { anchor: HTMLElement | null; onClose: () => void; children: React.ReactNode }) {
-  const pop = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  useExit(pop, "live-pop", POP_EXIT);
-  useLayoutEffect(() => {
-    const el = pop.current;
-    if (!el || !anchor) return;
-    const a = anchor.getBoundingClientRect();
-    const w = el.getBoundingClientRect().width;
-    setAt({ left: Math.max(8, Math.min(a.right - w, window.innerWidth - w - 8)), top: a.bottom + 6 });
-    el.focus();
-  }, [anchor]);
-  useEffect(() => {
-    const away = (e: Event) => {
-      if (!pop.current?.contains(e.target as Node) && !anchor?.contains(e.target as Node)) onClose();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      onClose();
-      anchor?.focus();
-    };
-    window.addEventListener("mousedown", away, true);
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("resize", onClose);
-    return () => {
-      window.removeEventListener("mousedown", away, true);
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("resize", onClose);
-    };
-  }, [anchor, onClose]);
-  return createPortal(
-    <div
-      ref={pop}
-      className="live-pop"
-      role="dialog"
-      aria-label="Live threads"
-      tabIndex={-1}
-      style={at ? { left: at.left, top: at.top } : { visibility: "hidden" }}
-    >
-      {children}
-    </div>,
-    document.body,
   );
 }
 

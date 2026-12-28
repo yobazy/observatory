@@ -20,6 +20,7 @@ const {
   boardRows,
   clearableBatches,
   decideSummary,
+  dismissable,
   dispatchedLine,
   groupOf,
   groupRows,
@@ -476,4 +477,11 @@ test("a running session's line is its latest message or tool call, not the input
   assert.equal(activityLine(['✻ Thinking… (3s)', '> ']), 'Thinking… (3s)');
   assert.equal(activityLine(['building the index', '> ']), 'building the index');
   assert.equal(activityLine(['> ', '']), null);
+});
+
+test('a stuck task is dismissed from its own row only when its batch is just that task', () => {
+  const failed = (id) => ({ id, text: id, state: 'failed', note: 'disk full', context: [], sourceItemIds: [] });
+  assert.equal(dismissable({ tasks: [failed('a')] }), true);
+  // All of them failed: × on one would take the others with it, unnamed.
+  assert.equal(dismissable({ tasks: [failed('a'), failed('b')] }), false);
 });

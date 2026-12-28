@@ -2,7 +2,7 @@
 // the paired machines read from the keychain at start. A machine's thread,
 // terminal, changes and files sit on this stack, above the tab bar.
 import { useEffect } from "react";
-import { View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -35,7 +35,7 @@ export default function Layout() {
       <ThemeProvider value={theme}>
         <StatusBar style={isLight ? "dark" : "light"} />
         {/* A touch anywhere since you wrote: the assistant leaves the screen be (S175). */}
-        <View style={{ flex: 1, backgroundColor: C.night }} onStartShouldSetResponderCapture={() => (noteTouch(), false)}>
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: C.night }} onStartShouldSetResponderCapture={() => (noteTouch(), false)}>
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: C.night },
@@ -54,9 +54,12 @@ export default function Layout() {
             <Stack.Screen name="h/[host]/file" options={{ title: "" }} />
             <Stack.Screen name="h/[host]/preview" options={{ title: "" }} />
             <Stack.Screen name="usage" options={{ title: "Usage" }} />
+            {/* S205: opened from Home. One of it at most: a note, or the assistant itself, can ask for it again. */}
+            <Stack.Screen name="chat" dangerouslySingular options={{ title: "Assistant" }} />
+            <Stack.Screen name="chats" options={{ title: "Chats" }} />
             <Stack.Screen name="week" options={{ title: "Your week" }} />
             {/* S95: the settings for every thread, a project's, and the list of projects. */}
-            <Stack.Screen name="every" options={{ title: "Every thread" }} />
+            <Stack.Screen name="every" options={{ title: "Thread defaults" }} />
             <Stack.Screen name="projects-settings" options={{ title: "Projects" }} />
             <Stack.Screen name="project-settings" options={{ title: "" }} />
             {/* S98: quiet hours, what pushes at once, check-ins and the brief. */}
@@ -75,7 +78,7 @@ export default function Layout() {
           {/* A screenshot, or Settings › Report a bug: the report sheet. */}
           <BugReport />
           <Toast />
-        </View>
+        </GestureHandlerRootView>
       </ThemeProvider>
     </SafeAreaProvider>
   );

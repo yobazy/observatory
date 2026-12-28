@@ -266,7 +266,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
   project it's for. The line in the box says where your words will go before you send them, going by
   each project's name and what its threads have been on; click any part of it to change the project,
-  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
+  checkout, agent or model. Say the model or effort in the task ("fix the badge with Sonnet on low effort") and
+  that's what it starts on, for that thread only. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
@@ -278,15 +279,22 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   asleep when nothing does, and a task that starts crosses as a shooting star. The far stars drift and twinkle, and
   by day clouds go over; under Reduce motion they keep still. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
-- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. Switch
-  Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
+- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. There's no
+  mode to pick: start with "let's brainstorm…", "brain dump:" or "think through…" in Home's box, or pick **A chat,
+  in no project** where the box says where it goes (or New chat, in `⌘K` or at the top of the list). It starts at
   once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
   offers that as a task, and you pick the project. **Move to project…**, over an open chat or in its right-click
   menu, carries the whole chat on in a project: a new thread starts there with what you both said, the latest
-  16,000 characters of it. They live in `~/.local/share/observatory/chats` on your
-  assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
-  under the box.
+  16,000 characters of it. When it needs a project you don't have yet, the chat offers one, to make or to clone:
+  press the button, check the name, and the chat goes on there. Where New task lets you pick the project, its list
+  ends in **New project…** and **Clone from URL…** too. Chats live in `~/.local/share/observatory/chats` on your
+  assistant's machine, or on this Mac when that's away. The iPhone app has your chats in Recent on its Home, and
+  all of them behind **All chats**.
+- **The iPhone's Home** has the same one box at its foot: a task, a question or a thought, typed or dictated. The line
+  over the words says where they go, and the pill under them which model and effort they start on; tap either to change
+  it, or say it. Over the box, the assistant with the last thing it said, what needs you, and what moved last, tasks
+  and chats together. New task has the model and effort too.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
@@ -337,6 +345,15 @@ search, ⌘K and the phone.
   branch; the phone shows it. A thread started on another machine with `observatory spawn` shows as
   before. A push that waited isn't sent more than an hour after its thread finished, or a day after
   it stopped; the lists still have it.
+- **A failed review goes to the thread that built the pull request.** When a review thread ends without
+  merging and its comment on GitHub says why, the builder gets one message from Observatory with the
+  number, the comment's address and how it opens. It's woken if it's asleep; at work, it's told when
+  its turn ends. When the builder is archived, has stopped or can't be found, the project's lead
+  hears so; with no lead, the review is flagged for follow-up with a notice. A builder on another
+  machine is told while the app is open on one that has both; with every app closed, the lead hears.
+  The same goes for a review that isn't a thread here, such as a job that reviews pull requests: a
+  comment by the repo owner's own account that keeps the newest commit out is passed on, and nobody
+  else's is.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a
   review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
@@ -547,7 +564,7 @@ search, ⌘K and the phone.
   absolute, `~/`, or relative to the task's checkout, and a long path the agent's CLI broke across
   lines still counts, spaces and all.
 - **The preview opens over the terminal, or beside it** (Settings › Reading & previews). HTML
-  mockups render with their own CSS, images and scripts, at phone, tablet or full width; Markdown
+  mockups render with their own CSS, images and scripts, at a phone's or tablet's screen size or filling the pane; Markdown
   renders Mermaid diagrams. When the agent edits the file, the preview updates on its own. **Open in its app**
   accepts files in projects, temporary folders or Observatory's own folder. Programs and
   installers are refused.
@@ -756,6 +773,7 @@ search, ⌘K and the phone.
 - **Dispatch** (`⇧⌘N`): paste a to-do list, and one headless call to your agent CLI routes each
   item to a project. Edit the plan, then dispatch it a few tasks at a time, and follow them on one
   board. Save an item for later in Ideas or tick **Stop for my OK on its plan**.
+  Tasks that couldn't start are listed under the box with why, to **Retry** or dismiss.
   On the board, approve the plan, redirect the task or cancel it.
 - **Dispatch board** tracks the queue and work in progress. Set a session limit and choose
   isolated worktrees or a shared checkout per project. Route personal items to yourself or
@@ -817,6 +835,8 @@ search, ⌘K and the phone.
   running, for up to 12 hours after its turn, while the app or the machine's server is on. If its
   session closes on them all the same, its lead is told (besides that it finished or stalled), and
   once it's started again the Read view shows them as stopped.
+- **A lead reads your notes without asking.** Your Obsidian vault and Claude's memory notes are open to
+  it, as they are to threads. It never changes them, and anything else outside its project still asks.
 - **A lead hears when a thread didn't take its message.** A NUDGE or REPLY to a thread that's asleep
   with messages already waiting starts the thread, and says it's waiting rather than sent. A thread
   that doesn't start in 20 seconds, or starts no turn within a minute, is said once, with why; one
@@ -1200,8 +1220,10 @@ or install Claude Code status hooks for more precise wait detection. Session set
 idle timeouts and prewarming. **Remember the last
 agent**, under Terminal app, carries a session's agent and model to the next one there.
 
-Each Settings page starts with a summary. Reading settings include text size, width, chat
-bubbles and whether to preselect a recommended answer.
+Each Settings page starts with a summary. **App size**, under Appearance, makes the whole app
+smaller or larger in every window but Quick entry's: text, icons and spacing. Reading settings
+include text size, width, chat bubbles and whether to preselect a recommended answer; a short
+sample under Text size shows what you pick.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
 **↺** beside it (on hover, or when you're on it) puts it back. A section with one has the
@@ -1285,7 +1307,7 @@ was on) and a picture of the window to a folder under `moments/` beside the log,
 folder's path. A card in the corner takes a line on what you saw, and the app stays yours to use
 meanwhile. Click its picture to fill the window with it and drag to box what you mean (⌘Z takes a
 box back, and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
-screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent and a model (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
+screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent, a model and an effort (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
 own worktree and open a PR for a second agent to review and merge. Those tasks wait in
 Dispatch's queue with the rest and run two at a time, so you can mark as many as you like. The
 minute is kept in memory whether or not the log is on, and only written when you press it. The

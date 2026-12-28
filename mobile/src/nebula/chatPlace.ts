@@ -39,14 +39,16 @@ async function make(name: string, deps: ChatDeps): Promise<string> {
   return created.Project;
 }
 
-export async function chatPlace(at: { hostId: string; hostName: string }, deps: ChatDeps): Promise<ChatPlace> {
+/** `run`: the agent picked for it, when that machine has it; else its default. */
+export async function chatPlace(at: { hostId: string; hostName: string }, deps: ChatDeps, run?: AgentKind | null): Promise<ChatPlace> {
   try {
     await deps.whenReady();
   } catch (e) {
     throw new Error(`Couldn't reach ${at.hostName}: ${e instanceof Error ? e.message : String(e)}`);
   }
   const settings = (await deps.invoke<Settings | null>("read_settings", {})) ?? {};
-  const kind = kindsOffered(settings)[0];
+  const has = kindsOffered(settings);
+  const kind = has.find((k) => k === run) ?? has[0];
   let project = Object.values<Project>(deps.world().projects).find(isChats)?.id;
   if (!project) {
     const going = making.get(at.hostId) ?? make(at.hostName, deps).finally(() => making.delete(at.hostId));

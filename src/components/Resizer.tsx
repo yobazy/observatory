@@ -17,6 +17,8 @@ export const SIDEBAR: ColumnSpec = { key: "sidebar", label: "Resize projects sid
 export const RIVER: ColumnSpec = { key: "river", label: "Resize sidebar", initial: 320, min: 260, max: 560 };
 /** The app rail at the window's left edge (AppRail.tsx), beside the list. */
 export const RAIL_WIDTH = 40;
+/** Room beside the rail for the traffic lights, which reach past it (appZoom.ts). */
+export const LIGHTS_PAD = "var(--lights-past-rail, 30px)";
 export const SESSIONS: ColumnSpec = { key: "sessions", label: "Resize tasks column", initial: 340, min: 280, max: 640 };
 /** Not a column: the height of a turn's details above the terminal. */
 export const TURN_STRIP: ColumnSpec = { key: "turnStrip", label: "Resize the turn's details", initial: 260, min: 96, max: 1200 };

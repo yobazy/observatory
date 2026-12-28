@@ -3,17 +3,23 @@
 // the bottom, and Cancel. A tap above it or Cancel closes it. S82: the dim
 // fades while the sheet slides up and settles, and back down on closing
 // (interruptible: opened again mid-way, it turns round); under Reduce
-// Motion it fades in place. Its grabber drags it: let go far enough down, or flung, it
-// goes on down from the finger's speed; else it springs back up.
+// Motion it fades in place. Its grabber and its rows drag it (lib/sheetDrag.ts),
+// caught wherever it is, on its way or not: let go far enough down, or flung, it goes on down from the
+// finger's speed; else it springs back up. The dim is as deep as the sheet is
+// in, so it goes with it however it goes.
 // Closed, it draws nothing: a list with five sheets pays for none of them
 // when something comes in. Closing, it keeps what it said (the caller may
 // have let go of what it was about). Taller than the screen, its rows
 // scroll and Cancel stays in reach.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { GestureDetector, GestureHandlerRootView, useNativeGesture } from "react-native-gesture-handler";
+import Animated, { Easing, interpolate, ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { FullWindowOverlay } from "react-native-screens";
-import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
-import { native, stillNow, useReduceMotion } from "@/lib/motion";
+import { DUR, SPRING } from "@/lib/joy";
+import { stillNow, useReduceMotion } from "@/lib/motion";
+import { UNDER, useSheetDrag } from "@/lib/sheetDrag";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, LH, R, T, TAP } from "@/theme";
 import { haptic } from "@/lib/haptics";
@@ -34,8 +40,8 @@ export interface SheetAction {
   onPress(): void;
 }
 
-/** Reduce Motion: a short fade where it would slide. */
-const FADE_MS = 150;
+/** Reduce Motion: a short fade where it would slide. Its own, so not one iOS's switch turns off. */
+const FADE = { duration: 150, reduceMotion: ReduceMotion.Never };
 
 interface SheetProps {
   open: boolean;
@@ -66,79 +72,90 @@ export function Sheet(props: SheetProps) {
 }
 
 function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true, above = false, held = false }: SheetProps & { onGone(): void }) {
-  const up = useKeyboardHeight();
-  const keyboard = lift ? up : 0;
+  const keyboard = useKeyboardHeight(true, lift);
   const insets = useSafeAreaInsets();
   const still = useReduceMotion();
   const { height: screen } = useWindowDimensions();
-  // 1 in place, 0 below the edge, where it starts.
-  const t = useRef(new Animated.Value(0)).current;
+  // How far under its place it is, in points; it starts out of sight.
+  const y = useSharedValue(screen + UNDER);
+  // How much of it there is, for Reduce Motion, which moves nothing.
+  const fade = useSharedValue(0);
   // Not known until it's laid out, and it waits below the edge till then.
-  const [height, setHeight] = useState(0);
-  const measured = height > 0;
-  // The finger's drag, on top of where the sheet is.
-  const drag = useRef(new Animated.Value(0)).current;
-  const close = useRef(onClose);
-  close.current = onClose;
-  const stays = useRef(held);
-  stays.current = held;
-  const tall = useRef(height);
-  tall.current = height;
-  const grab = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-        onStartShouldSetPanResponder: () => false,
-        // Down 1:1; up it gives a little and no more.
-        onPanResponderMove: (_, g) => drag.setValue(g.dy > 0 ? g.dy : g.dy * 0.2),
-        onPanResponderRelease: (_, g) => {
-          const away = !stays.current && (g.dy > tall.current * 0.3 || g.vy > 0.6);
-          // Reduce Motion: no fling down or spring back; it closes, or is back, at once.
-          if (stillNow()) {
-            // Closing, it fades from where the finger left it.
-            if (away) close.current();
-            else drag.setValue(0);
-            return;
-          }
-          Animated.spring(drag, {
-            toValue: away ? tall.current + 40 : 0,
-            velocity: releaseVelocity(g.vy),
-            ...(away ? SPRING.gesture : SPRING.flung),
-            overshootClamping: away,
-            useNativeDriver: native,
-          }).start(({ finished }) => finished && away && close.current());
-        },
-        onPanResponderTerminate: () => {
-          if (stillNow()) drag.setValue(0);
-          else Animated.spring(drag, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start();
-        },
-      }),
-    [drag],
-  );
+  const [measured, setMeasured] = useState(false);
+  const tall = useSharedValue(0);
+  const placed = useRef(false);
+  const now = useRef({ open, onClose, onGone });
+  now.current = { open, onClose, onGone };
+  /** Let go and on its way down already: closing has nothing to add. */
+  const flying = useRef(false);
+  /** What the finger goes by, on the UI thread. */
+  const by = useSharedValue({ open, held, still });
+  useLayoutEffect(() => by.set({ open, held, still }), [by, open, held, still]);
+  /** How far its rows are scrolled: they come first, the sheet after. */
+  const scrolled = useSharedValue(0);
+  // Let go to close. It says so as it's let go, not once it's out of sight;
+  // under Reduce Motion that's all: it fades from where the finger left it.
+  const letGo = useCallback(() => {
+    flying.current = !stillNow();
+    if (now.current.open) now.current.onClose();
+  }, []);
+  const landed = useCallback(() => {
+    flying.current = false;
+    // Whoever has it open kept it open.
+    if (now.current.open) y.set(withSpring(0, SPRING.sheet));
+    else now.current.onGone();
+  }, [y]);
+  const drag = { y, tall, by, scrolled, letGo, landed };
+  const handle = useSheetDrag(drag);
+  const list = useNativeGesture({});
+  const rows = useSheetDrag(drag, list);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrolled.value = e.contentOffset.y;
+  });
   useEffect(() => {
     if (open) {
       if (!measured) return;
-      drag.setValue(0);
-      if (still) Animated.timing(t, { toValue: 1, duration: FADE_MS, useNativeDriver: native }).start();
-      else Animated.spring(t, { toValue: 1, ...SPRING.sheet, useNativeDriver: native }).start();
-    } else {
-      Animated.timing(t, { toValue: 0, duration: still ? FADE_MS : DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && onGone());
+      flying.current = false;
+      if (still) {
+        y.set(0);
+        fade.set(withTiming(1, FADE));
+      } else {
+        fade.set(1);
+        // From just under the edge; opened again half way down, from there.
+        if (!placed.current) y.set(tall.get() + UNDER);
+        y.set(withSpring(0, SPRING.sheet));
+      }
+      placed.current = true;
+    } else if (!flying.current) {
+      const gone = (finished?: boolean) => {
+        "worklet";
+        if (finished) scheduleOnRN(onGone);
+      };
+      if (still) fade.set(withTiming(0, FADE, gone));
+      else y.set(withTiming(tall.get() + UNDER, { duration: DUR.base, easing: Easing.in(Easing.quad) }, gone));
     }
-  }, [open, measured, still, t, drag, onGone]);
+  }, [open, measured, still, y, fade, tall, onGone]);
   const bottom = keyboard ? keyboard + 12 : Math.max(insets.bottom, 12);
-  const y = t.interpolate({ inputRange: [0, 1], outputRange: [(height || screen) + 40, 0] });
+  const dim = useAnimatedStyle(() => ({ opacity: by.value.still ? fade.value : interpolate(y.value, [0, tall.value + UNDER], [1, 0], "clamp") }));
+  const place = useAnimatedStyle(() => ({ opacity: by.value.still ? fade.value : 1, transform: [{ translateY: y.value }] }));
   const body = (
     <>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: t }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, dim]}>
         <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
       </Animated.View>
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View
-        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        style={[styles.sheet, { maxHeight: screen - insets.top - 12, paddingBottom: bottom, ...(still ? { opacity: t } : null), transform: [{ translateY: still ? drag : Animated.add(y, drag) }] }]}
+        onLayout={(e) => {
+          tall.set(e.nativeEvent.layout.height);
+          setMeasured(true);
+        }}
+        style={[styles.sheet, { maxHeight: screen - insets.top - 12, paddingBottom: bottom }, place]}
         accessibilityViewIsModal
       >
-        <View style={styles.handle} {...grab.panHandlers}>
+        {/* What shows under it as it springs a little past its place. */}
+        <View style={styles.under} pointerEvents="none" />
+        <GestureDetector gesture={handle}>
+        <View style={styles.handle} collapsable={false}>
           <View style={styles.grabber} />
           {title ? (
             <Text style={styles.title} numberOfLines={1}>
@@ -146,10 +163,15 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
             </Text>
           ) : null}
         </View>
+        </GestureDetector>
         {children}
         {groups?.some((g) => g.length) ? (
           // Its rows at their own height, until there's no room for them all.
-          <ScrollView style={styles.rows} contentContainerStyle={styles.rowsIn} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
+          // Pulled down from its first row, the sheet comes along.
+          <GestureDetector gesture={rows}>
+          <View style={styles.rows} collapsable={false}>
+          <GestureDetector gesture={list}>
+          <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={styles.rowsIn} bounces={false} keyboardShouldPersistTaps="handled">
             {groups
               .filter((g) => g.length)
               .map((g, i) => (
@@ -183,7 +205,10 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
                   ))}
                 </View>
               ))}
-          </ScrollView>
+          </Animated.ScrollView>
+          </GestureDetector>
+          </View>
+          </GestureDetector>
         ) : null}
         {groups && (
           <Pressable onPress={onClose} accessibilityRole="button" style={({ pressed }) => [styles.group, styles.row, styles.cancel, pressed && { backgroundColor: C.press }]}>
@@ -193,10 +218,12 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
       </Animated.View>
     </>
   );
-  if (above && Platform.OS === "ios") return <FullWindowOverlay>{body}</FullWindowOverlay>;
+  // A window of its own has touches of its own.
+  const root = <GestureHandlerRootView style={{ flex: 1 }}>{body}</GestureHandlerRootView>;
+  if (above && Platform.OS === "ios") return <FullWindowOverlay>{root}</FullWindowOverlay>;
   return (
     <Modal visible transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      {body}
+      {root}
     </Modal>
   );
 }
@@ -211,6 +238,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: C.line,
   },
+  under: { position: "absolute", top: "100%", left: 0, right: 0, height: 120, backgroundColor: C.panel },
   handle: { minHeight: TAP, justifyContent: "center", paddingVertical: 10, gap: 8 },
   grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: C.faint },
   title: { color: C.muted, fontSize: T.note, textAlign: "center", fontWeight: "600" },
