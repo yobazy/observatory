@@ -1046,6 +1046,21 @@ each machine, and says so when something waits.
   disk has under 5 GB free. Any other heavy command can join with
   `observatory heavy -- <command>`; `observatory heavy` alone lists the turns; and
   `OBSERVATORY_HEAVY=off` skips them. Other agents' threads can use the command if it's on their PATH.
+- **On Linux, test runs, dev servers and browsers wait for room too.** In a Claude Code thread, a
+  JavaScript test run (`npm test`, `vitest`, `jest`, `playwright test`, `node --test`, and the same
+  through npx, pnpm, yarn or bun) takes one of two turns of its own, one on a machine with under
+  24 GB, so it never waits behind a build. A dev server (`vite`, `next dev`, `npm run dev`) or a
+  browser (Chrome, or a Node script that opens Playwright or Puppeteer) waits only for memory and
+  holds no turn once it's up. Each needs what counts as low above to stay free, plus 2 GB while a
+  build or test run is under way and 1 GB for each server or browser started in the last minute. The
+  thread sees "waiting: memory is low on pc (2 GB of 31 GB free)", and the 20 minutes, the exit code
+  75 and `OBSERVATORY_HEAVY=off` are the same. Installs, linting, builds, `--version` and a single
+  `node --test` file aren't held. What a test run starts doesn't wait, except a full Rust build, which
+  takes its own turn.
+- **Not covered:** Codex and other agents' threads, whose PATH Observatory doesn't set; browsers an
+  MCP server opens; Python's Playwright; and code piped into `node`. Put
+  `observatory heavy --kind start --` before a server or a browser, or `--kind test --` before a test
+  run, to have it wait.
 - **Finished threads clean up after themselves.** When a worktree is removed, the servers its
   threads started are stopped. When its PR merged but it stays (it has a `.env`, say), its servers
   are stopped and its build output (`target`, `dist`, `.next` and the like, where git ignores them)

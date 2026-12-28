@@ -6,7 +6,8 @@
 //!   task may start there (src/nebula/machineLoad.ts has the rules).
 //! - `observatory heavy` (turns.rs, heavy_cli.rs): full builds, test runs and
 //!   the sandbox app take turns, through locks the kernel drops when their
-//!   owner ends.
+//!   owner ends. A dev server or a browser only waits for memory to start.
+//!   sort.rs tells which JavaScript command is which.
 //! - `worktree_sweep` (sweep.rs, procs.rs): what a finished thread left
 //!   running or built, once its PR merged or its worktree went.
 
@@ -18,6 +19,9 @@ pub(crate) mod procs;
 #[cfg(test)]
 mod procs_tests;
 mod shim;
+mod sort;
+#[cfg(test)]
+mod sort_tests;
 pub mod sweep;
 #[cfg(test)]
 mod sweep_tests;
@@ -26,7 +30,7 @@ mod turns;
 mod turns_tests;
 
 pub use heavy_cli::{cli_entry, command_in, past_turn};
-pub use shim::install as install_cargo;
+pub use shim::{install as install_cargo, install_js};
 pub use sweep::worktree_sweep;
 
 use serde::Serialize;

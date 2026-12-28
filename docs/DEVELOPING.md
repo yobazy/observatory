@@ -174,6 +174,29 @@ or use `observatory heavy -- <command>`. A direct call to a toolchain binary or 
 CI runs outside this queue. A Linux sandbox without an installed Observatory or a thread's
 command exits 75. Update the installed server first when upgrading the shim.
 
+On Linux a thread also finds `node`, `npm`, `npx`, `pnpm`, `yarn`, `bun`, Chrome and Firefox in that
+folder, each only where the machine has the real one. They're links to one script
+(`load/js-shim.sh`), which asks `observatory heavy --as-needed`; `load/sort.rs` reads the command, and
+the script in `package.json` behind it, and says what it is:
+
+- A **test run** takes a `test` turn: two at a time with 24 GB or more, else one. It's apart from the
+  build's turn because a run is short and small beside a build, and would wait minutes behind one.
+- A **dev server or a browser** (`start`) waits in line for memory, then `heavy` becomes it by `exec`:
+  the same PID, and no turn held.
+- **Anything else** is run as it was typed. `node` starts most programs here, so its link asks only
+  about `--test`, the known tools and code that names Playwright or Puppeteer.
+
+Inside a test run, servers, browsers and more test runs go at once, and `cargo` takes the build's turn.
+Nothing holding that turn, or the sandbox app's, waits for a test run's, so they can't wait for each
+other. If no installed Observatory knows `--as-needed`, these run without waiting, where `cargo`
+refuses. A tool that isn't in `TOOLS` in `sort.rs` isn't held: add it there. To try it with little
+memory, give one shell a `/proc/meminfo` of its own instead of filling the machine:
+
+```sh
+sed 's/^MemAvailable:.*/MemAvailable: 2000000 kB/' /proc/meminfo >/tmp/low
+sudo unshare -m sh -c 'mount --bind /tmp/low /proc/meminfo; exec sudo -u '"$USER"' -i'
+```
+
 On pc, `~/.config/observatory/turns/systemd-limits` is an empty opt-in file. With a user systemd
 manager (tested with 255), it puts each guarded build in a scope with 6 GiB MemoryHigh, 8 GiB
 MemoryMax and 1 GiB MemorySwapMax. This also bounds programs started by `cargo run`. If a scope
@@ -259,7 +282,8 @@ landed instead.
   on another machine (docs/SERVE.md).
 - `src-tauri/src/team/`: `observatory team`, threads on one machine starting teammates and trading
   mail (docs/SERVE.md); `src/nebula/team.ts` and `reader/TeamRoster.tsx` show a thread's team.
-- `src-tauri/src/load/`: a machine's CPU, memory and disk, `observatory heavy` (turns at full builds) and
+- `src-tauri/src/load/`: a machine's CPU, memory and disk, `observatory heavy` (turns at full builds and
+  test runs, and servers and browsers waiting for memory) and
   the sweep of what finished threads leave behind. `src/nebula/machineLoad.ts` and `launchOrder.ts`
   decide from the first what starts.
 - `src-tauri/src/settings.rs`: writes nebula's settings the way the TUI does.

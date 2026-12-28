@@ -1,11 +1,17 @@
-//! The cargo on a thread's PATH. The Linux sandbox uses the same file.
+//! The cargo on a thread's PATH, and on Linux its node, npm, npx, browsers and
+//! the like (js-shim.sh). The Linux sandbox uses the same cargo.
 //! A Linux run compiles in a turn, then Cargo execs our runner to release it
 //! before starting the application (Tauri watches and restarts that PID).
 
+use super::sort::{BROWSERS, RUNNERS, TOOLS};
 use crate::scope_guard::quote;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const SCRIPT: &str = include_str!("cargo-shim.sh");
+const JS_SCRIPT: &str = include_str!("js-shim.sh");
+/// The one script; each name is a link to it. js-shim.sh knows a folder of
+/// these by it.
+const JS_FILE: &str = "observatory-js";
 
 pub fn script(exe: &str) -> String {
     SCRIPT.replace("@APP@", &quote(exe))
@@ -42,10 +48,49 @@ pub fn install_for(dir: &Path, exe: &Path, has: bool) -> Result<(), String> {
     crate::spawn_on::put_script(&file, &script(&exe.to_string_lossy()))
 }
 
+/// Put them in `dir`, for `exe`, on Linux. A Mac's threads keep their own.
+pub fn install_js(dir: &Path, exe: &Path) -> Result<(), String> {
+    if !cfg!(target_os = "linux") {
+        return Ok(());
+    }
+    let home = crate::scope_guard::home();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    dirs.extend([".bun/bin", ".local/share/pnpm", ".local/bin"].map(|d| home.join(d)));
+    dirs.extend(["/usr/local/bin".into(), "/usr/bin".into()]);
+    install_js_for(dir, exe, &dirs)
+}
+
+/// A name for each program that's in one of `dirs`, and none for the rest.
+pub fn install_js_for(dir: &Path, exe: &Path, dirs: &[PathBuf]) -> Result<(), String> {
+    let text = JS_SCRIPT
+        .replace("@TOOLS@", &TOOLS.join(" "))
+        .replace("@APP@", &quote(&exe.to_string_lossy()));
+    crate::spawn_on::put_script(&dir.join(JS_FILE), &text)?;
+    for name in RUNNERS.iter().chain(&BROWSERS).chain(&TOOLS) {
+        let link = dir.join(name);
+        let ours = std::fs::read_link(&link).is_ok_and(|to| to == Path::new(JS_FILE));
+        let real = |d: &PathBuf| d != dir && !d.join(JS_FILE).exists() && d.join(name).is_file();
+        let has = dirs.iter().any(real);
+        let done = match (has, ours) {
+            (true, false) => std::os::unix::fs::symlink(JS_FILE, &link),
+            (false, true) => std::fs::remove_file(&link),
+            _ => Ok(()),
+        };
+        // Two sessions starting together: the other one did it.
+        if let Err(e) = done {
+            use std::io::ErrorKind::{AlreadyExists, NotFound};
+            if !matches!(e.kind(), AlreadyExists | NotFound) {
+                return Err(e.to_string());
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use std::process::{Command, Stdio};
     use std::time::Duration;
 
