@@ -62,10 +62,10 @@ The iPhone app keeps its Decisions tab: it has no Inbox beside it, so nothing th
 - **Answers going to the wrong place.** That code took many reviews. None of the steps touches it, and a review
   should fail one that does.
 
-## To decide
+## Decisions
 
-1. With the cards open, does the Inbox stay beside them (suggested), or hide as it does now?
-2. Does clicking a row under Asking you open its card (suggested, the thread is one click further), or its thread as
+1. With the cards open, the Inbox stays beside them (decided 2026-12-28).
+2. Still open: does clicking a row under Asking you open its card (suggested, the thread is one click further), or its thread as
    now?
 
 ## How we'd know
