@@ -7,6 +7,7 @@
 import { allLanded } from "./landed";
 import { useEffect } from "react";
 import type { Terminal } from "@xterm/xterm";
+import { pruneKept } from "./keptStore";
 import { onOtherWindow } from "./ownStorage";
 import { getState, setState, subscribe } from "./store";
 import { findPaths, logicalLine, rowIn, WORTH, type Row } from "./pathtext";
@@ -102,7 +103,7 @@ onOtherWindow(KEY, () => setState({ shelf: loadShelf() }));
 onOtherWindow(OPENED_KEY, () => setState({ fileOpened: loadOpened() }));
 
 /** Mount once: loads the shelves, and drops those of agents the daemon no
- *  longer has. */
+ *  longer has, with the passages kept from their replies (keptStore.ts). */
 export function useShelf() {
   useEffect(() => {
     setState({ shelf: loadShelf(), fileOpened: loadOpened() });
@@ -111,6 +112,7 @@ export function useShelf() {
       const s = getState();
       if (s.snapshots === snapshots || !allLanded(s)) return;
       snapshots = s.snapshots;
+      pruneKept(s.agents);
       const kept = Object.fromEntries(Object.entries(s.shelf).filter(([id]) => id in s.agents));
       if (Object.keys(kept).length !== Object.keys(s.shelf).length) {
         setState({ shelf: kept });

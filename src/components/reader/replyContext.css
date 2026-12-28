@@ -1,0 +1,40 @@
+.rd-review {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.rd-review:hover {
+  color: var(--accent);
+}
+.rd-picked.rd-pointed:has(.rd-review[aria-expanded="true"]) {
+  flex-basis: 100%;
+  max-width: 100%;
+  align-items: flex-start;
+}
+.rd-review[aria-expanded="true"] {
+  flex: 1;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.rd-review[aria-expanded="true"] .rd-quote {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  max-height: min(22vh, 12em);
+  overflow-y: auto;
+}
+.rd-unsent {
+  display: block;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+}

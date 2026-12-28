@@ -3,6 +3,12 @@
 // within each Shared project's own limit, and not while spend is over a
 // budget (budgetHold.ts). Sent only while the app is open; pending tasks
 // wait in localStorage across launches.
+import { checkProviders, conditions } from "./dispatchConditions";
+import { confirmDependency, observeOutcomes } from "./outcomes";
+import { recommend } from "./adaptive";
+import { askModels, localModels } from "./models";
+import { localChoice } from "./dispatchPolicy";
+import { enabledKinds } from "./harnesses";
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp } from "./actions";
 import { readSettings, request } from "./client";
@@ -77,7 +83,9 @@ async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
     createWorktree: async (project, branch) => {
       reserved.add(`${project}/${branch}`);
       // The project's base, else Settings', else origin's default (startFrom.ts).
-      return newWorktree(project, branch, workBase(cardFor(project), base).ref);
+      const id = await newWorktree(project, branch, workBase(cardFor(project), base).ref);
+      updateTask(batchId, taskId, { createdBranch: branch });
+      return id;
     },
     takenBranches: async (project) => {
       const taken = await takenBranches(project);
@@ -123,7 +131,7 @@ async function launch(batchId: string, t: BatchTask) {
   if (cancellingStart(t.id)) return;
   // Saved before anything goes out: the next tick, or the next launch of
   // the app, sees it taken.
-  updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined });
+  updateTask(batchId, t.id, { state: "launching", launchingAt: Date.now(), note: undefined, routedKind: undefined });
   inflight.add(t.id);
   let outcome: Outcome;
   try {
@@ -131,7 +139,23 @@ async function launch(batchId: string, t: BatchTask) {
     const mine = await mayLaunch(t, batchId).catch(() => null);
     if (mine === false) return;
     if (mine === null) return updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
-    outcome = await launchTask(t, await deps(batchId, t.id));
+    const d = await deps(batchId, t.id);
+    if (!(await confirmDependency(batchId, t).catch(() => false))) {
+      updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
+      return;
+    }
+    if (t.policy?.provider && localChoice(t)) {
+      const current = await readSettings().then(enabledKinds, () => []);
+      // Saved with no wait between, so the next launch's pick counts this one.
+      const { kind, model, reason } = recommend(t, t.policy.learn ? allBatches().flatMap(b => b.tasks) : [], getState().agents,
+        { ...conditions(), enabled: current }, localModels, Date.now());
+      if (!kind || getState().machineOf[t.projectId!]) {
+        updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
+        return;
+      }
+      updateTask(batchId, t.id, { routedKind: kind, routeReason: t.policy.learn ? reason : undefined });
+      outcome = await launchTask({ ...t, kind, launch: model ? { model } : undefined }, d);
+    } else outcome = await launchTask(t, d);
   } catch (e) {
     outcome = { state: "failed", note: errText(e) };
   } finally {
@@ -181,6 +205,7 @@ function tick() {
   const cards = allCards();
   const sig = homeSignature(cards);
 
+  observeOutcomes();
   const claimed = new Set(allBatches().flatMap((b) => b.tasks.map((t) => t.agentId).filter((x): x is string => !!x)));
   for (const b of allBatches()) {
     for (const t of b.tasks) {
@@ -200,6 +225,10 @@ function tick() {
   // Under a budget, not before what's been spent on every machine is known. A
   // serve goes by its own rule, and says so (leadStarts.ts handMay).
   if (pending.length && (handNow() || !budgeted(s.prefs, cards) || !stillAdding(s, performance.now()))) {
+    if (pending.some(({ t }) => t.policy?.provider)) checkProviders();
+    if (pending.some(({ t }) => t.policy?.learn)) {
+      for (const k of conditions().enabled) askModels(k, null);
+    }
     const limits = limitsNow({ ...s, prefs: { ...s.prefs, dispatchCap: s.prefs.dispatchCap ?? prefsLoaded.dispatchCap } }, cards);
     // What's free moves by itself, so it's read again while tasks wait.
     for (const m of new Set(pending.map((x) => limits.room!.ofTask(x.t)))) void readLoad(m, READ_MS);

@@ -4,6 +4,7 @@
 // Pure, with what it needs to know of the machines passed in: launchRoom.ts
 // has that, and batchRunner.ts acts on it.
 // Value imports name their .ts files: the tests load this module in Node.
+import { schedule, type Conditions } from "./dispatchPolicy.ts";
 import { HOME_LANE, type BatchTask } from "./batch.ts";
 import { homeCard, type Cards } from "./cards.ts";
 import { GROWING_MS, setLimit, UNKNOWN_LIMIT } from "./machineLoad.ts";
@@ -54,6 +55,7 @@ export interface Limits {
   /** Pending tasks that wait anyway: a budget holds them (budgetHold.ts). */
   held?: (t: BatchTask) => boolean;
   room?: Room;
+  conditions?: Conditions;
 }
 
 /** What a pending task waits for. */
@@ -62,7 +64,17 @@ export interface Wait {
   why: string;
   /** Its project's own limit, which Start anyway doesn't lift. */
   own: boolean;
+  /** The thread holding the machine for heavy work, once it has one. */
+  by?: string;
 }
+
+/** Whether a task needs its machine's one turn at heavy work. */
+const isHeavy = (t: BatchTask) => !!(t.policy?.heavy || t.policy?.gpuGB);
+/** One waiting on you isn't building anything, and could wait all night: the
+ *  next goes by what the machine reads. One that's only disconnected may
+ *  still be at work there, so it keeps its turn. */
+const waitsOnYou = (t: BatchTask, agents: Record<string, Agent>) =>
+  t.state === "launched" && !!t.agentId && agents[t.agentId]?.status === "needs_feedback";
 
 /** Everything on one machine, with nothing known of it but the cap. */
 const oneMachine = (cap: number): Room => ({
@@ -107,9 +119,25 @@ export function launchPlan(
     if (t.lane) add(inLane, t.lane);
     if (now - Math.max(t.launchingAt ?? 0, t.launchedAt ?? 0) < GROWING_MS) add(growing, machine);
   }
+  const { ordered, blocked } = schedule(tasks, limits.conditions ?? { enabled: [], awayUntil: 0, report: null }, now);
+  /** Who has each machine's turn at heavy work. */
+  const heavy = new Map<string | null, BatchTask>();
   for (const t of tasks) {
+    if (isHeavy(t) && occupies(t, agents, now) && !waitsOnYou(t, agents)) heavy.set(room.ofTask(t), t);
+  }
+  for (const t of ordered) {
     if (t.state !== "pending" || limits.held?.(t)) continue;
     const machine = room.ofTask(t);
+    const reason = blocked.get(t.id);
+    if (reason) {
+      waits.set(t.id, { why: reason, own: true });
+      continue;
+    }
+    const holder = isHeavy(t) && !t.loadOverride ? heavy.get(machine) : undefined;
+    if (holder) {
+      waits.set(t.id, { why: `“${holder.text.slice(0, 60)}” has this machine’s turn for heavy work`, own: false, by: holder.agentId });
+      continue;
+    }
     const lane = t.lane ? (inLane.get(t.lane) ?? 0) : 0;
     const n = running.get(machine) ?? 0;
     const cap = t.lane ? Math.max(1, limits.laneCap(t.lane)) : 0;
@@ -128,6 +156,7 @@ export function launchPlan(
         continue;
       }
     }
+    if (isHeavy(t)) heavy.set(machine, t);
     launch.push(t);
     add(running, machine);
     add(growing, machine);

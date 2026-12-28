@@ -210,6 +210,7 @@ export function landingEntry(entries: { n: number; kind: string; text: string; a
 /** Open a thread's Read view at a match: find `query` there, starting at
  *  the turn said nearest `at`. */
 export interface Jump {
+  exact?: { entry: number; sourceAt: number; fingerprint: number };
   agentId: string;
   query: string;
   at: number;
