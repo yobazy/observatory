@@ -21,6 +21,7 @@ const saved = {
   review: null,
   reviewFrom: null,
   compare: null,
+  workspace: null,
   layout: { worktree: 'w1', arrangement: { root: { kind: 'split', dir: 'row', ratio: 0.4, a: { kind: 'card', id: 'c1', view: 'read' }, b: { kind: 'card', id: 'c2', view: 'terminal' } }, focus: 'c2' } },
   inspector: { open: true, tab: 'files', width: 340 },
   preview: { files: [{ path: '/r/a.html', kind: 'html' }], active: 0 },
@@ -51,6 +52,12 @@ test("a bad field costs only itself: a view this build doesn't know opens the th
   assert.deepEqual(read.scroll, { c2: { end: true } });
   assert.equal(read.layout, null);
   assert.equal(read.selectedProject, 'p1');
+});
+
+test("a workspace's page comes back as the same one, and without saying which as the threads", () => {
+  const read = readCheckpoint({ ...saved, view: 'workspace', workspace: 'w7' }, T);
+  assert.deepEqual([read.view, read.workspace], ['workspace', 'w7']);
+  assert.equal(readCheckpoint({ ...saved, view: 'workspace' }, T).view, 'sessions');
 });
 
 test('a Read view at its end is saved as the end; scrolled up, as the first entry in view and its offset', () => {

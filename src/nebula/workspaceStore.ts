@@ -109,12 +109,17 @@ const listen = (l: () => void) => {
 
 /** The workspace whose page is up, or was last. */
 export const useShownWorkspace = () => useSyncExternalStore(listen, () => shown);
+export const shownWorkspace = () => shown;
+/** Which page it is, without going to it: a relaunch puts the view back itself. */
+export function showWorkspace(id: string) {
+  shown = id;
+  tell();
+}
 export const useOpened = () => useSyncExternalStore(listen, () => opened);
 
 /** Its page: the whole plan, and its threads. */
 export const openWorkspace = mainOnly("workspace", (id: string) => {
-  shown = id;
-  tell();
+  showWorkspace(id);
   setState({ view: "workspace" });
 });
 

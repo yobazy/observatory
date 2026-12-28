@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { isChats } from "../nebula/chats";
 import { showInspectorTab } from "../nebula/inspectorStore";
 import { oneEach } from "../nebula/itemsNow";
-import { statusLabel } from "../nebula/status";
+import { threadLabel, useStandings } from "../nebula/standingNow";
 import { flash, getState, listedProject, projectOfWorktree, threadAgents, useAppState, type State } from "../nebula/store";
 import type { Agent, Project } from "../nebula/types";
 import { canJoin, cleanName, left, NAME_MAX, projectOf, renamed, workspaceOf, type Workspace } from "../nebula/workspaces";
@@ -196,6 +196,7 @@ function AddThreads({ ws }: { ws: Workspace }) {
 /** Threads to tick. One in another workspace says so: ticked, it moves. */
 function Picks({ threads, picked, onPick }: { threads: Agent[]; picked: ReadonlySet<string>; onPick: (next: ReadonlySet<string>) => void }) {
   const list = useWorkspaces();
+  useStandings();
   const [find, setFind] = useState("");
   if (!threads.length) return <p className="dialog-note">No other open threads in this project. You can start one from the workspace.</p>;
   const q = find.trim().toLowerCase();
@@ -220,7 +221,7 @@ function Picks({ threads, picked, onPick }: { threads: Agent[]; picked: Readonly
                 }}
               />
               <span className="ws-pick-name">{a.name}</span>
-              <small>{other ? `Moves from ${other.name}` : statusLabel(a)}</small>
+              <small>{other ? `Moves from ${other.name}` : threadLabel(a)}</small>
             </label>
           );
         })}
