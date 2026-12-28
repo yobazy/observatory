@@ -59,6 +59,12 @@ function placeOf(el: HTMLElement): ReadingAt | null {
   return row ? { n: Number(row.dataset.n), offset: el.scrollTop - contentTop(el, row) } : null;
 }
 
+/** Whether the view is within half a screen of `at`. */
+const near = (el: HTMLElement, at: ReadingAt) => {
+  const row = el.querySelector<HTMLElement>(`.rd-col > [data-n="${at.n}"]`);
+  return !!row && Math.abs(contentTop(el, row) + at.offset - el.scrollTop) < el.clientHeight / 2;
+};
+
 /** Nested scroll areas (a long code block, a picker) keep a gesture until
  *  they can't move any further its way. */
 function reachesThread(target: EventTarget, thread: HTMLElement, way: number): boolean {
@@ -140,11 +146,17 @@ export function useReaderScroll(o: {
     setBehind(false);
   };
   /** A jump is taking you from where you're reading (or from `at`): it's kept
-   *  for "Back to my place", unless you were at the end. */
+   *  for "Back to my place", unless you were at the end or are still there. */
   const leavePlace = (at?: ReadingAt | null) => {
     const el = scroller.current;
     const last = latest.current?.[latest.current.length - 1]?.n;
-    if (!el || last === undefined || (!at && stick.current)) return;
+    if (!el || last === undefined || (at && near(el, at))) return;
+    // From the end there's nothing to keep, and moving about there wasn't
+    // reading somewhere else: the place already kept stays.
+    if (!at && stick.current) {
+      moved.current = false;
+      return;
+    }
     const from = at ?? placeOf(el);
     if (from) setLeft((kept) => placeLeft(kept, from, last, moved.current));
     moved.current = false;
@@ -297,8 +309,7 @@ export function useReaderScroll(o: {
       const el = scroller.current;
       if (el) place.current = stick.current ? null : placeOf(el);
       // Scrolled back there yourself: there's nowhere to go back to.
-      const row = el && left && moved.current && el.querySelector<HTMLElement>(`.rd-col > [data-n="${left.n}"]`);
-      if (row && Math.abs(contentTop(el, row) + left.offset - el.scrollTop) < el.clientHeight / 2) setLeft(null);
+      if (el && left && moved.current && near(el, left)) setLeft(null);
       lightTurn();
     });
   };
