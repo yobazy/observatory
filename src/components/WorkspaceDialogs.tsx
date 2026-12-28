@@ -10,8 +10,9 @@ import { threadLabel, useStandings } from "../nebula/standingNow";
 import { flash, getState, listedProject, projectOfWorktree, threadAgents, useAppState, type State } from "../nebula/store";
 import type { Agent, Project } from "../nebula/types";
 import { canJoin, cleanName, left, NAME_MAX, projectOf, renamed, workspaceOf, type Workspace } from "../nebula/workspaces";
-import { askWorkspace, canLinkThread, changeWorkspaces, heldAs, joinWorkspace, makeWorkspace, openWorkspace, takesWorkspaces, ungroup, useWorkspaceAsk, useWorkspaces, workspaceFor } from "../nebula/workspaceStore";
+import { askWorkspace, canLinkThread, changeWorkspaces, heldAs, joinWorkspace, makeWorkspace, openWorkspace, takesWorkspaces, ungroup, useWorkspaceAsk, useWorkspaces, workspaceFor, type WorkspaceAsk } from "../nebula/workspaceStore";
 import { ConfirmDialog, TextDialog, useEscape } from "./Dialogs";
+import { DraftDialog } from "./PlanDraft";
 import { Scrim } from "./Scrim";
 import "./workspaces.css";
 
@@ -21,16 +22,21 @@ const FILTER_FROM = 8;
 
 export function WorkspaceDialogs() {
   const ask = useWorkspaceAsk();
+  if (!ask) return null;
+  return ask.kind === "draft" ? <DraftDialog key={ask.key} lead={ask.lead} askKey={ask.key} /> : <Asked ask={ask} />;
+}
+
+function Asked({ ask }: { ask: Exclude<WorkspaceAsk, { kind: "draft" }> }) {
   const list = useWorkspaces();
   const state = useAppState();
-  const ws = ask && "id" in ask ? list.find((w) => w.id === ask.id) : undefined;
-  const asked = ask && "thread" in ask && ask.thread ? state.agents[ask.thread] : undefined;
+  const ws = "id" in ask ? list.find((w) => w.id === ask.id) : undefined;
+  const asked = "thread" in ask && ask.thread ? state.agents[ask.thread] : undefined;
   // What it was about has gone (ungrouped elsewhere, a thread deleted).
-  const lost = !!ask && ("id" in ask ? !ws : !!ask.thread && !asked);
+  const lost = "id" in ask ? !ws : !!ask.thread && !asked;
   useEffect(() => {
     if (lost) close();
   }, [lost]);
-  if (!ask || lost) return null;
+  if (lost) return null;
   if (ask.kind === "new") return <NewWorkspace key={ask.thread ?? ask.project ?? ""} thread={asked && heldAs(state, asked)} listed={ask.project} />;
   if (ask.kind === "pick") return <PickWorkspace thread={heldAs(state, asked!)} />;
   if (ask.kind === "threads") return <AddThreads ws={ws!} />;

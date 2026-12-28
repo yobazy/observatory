@@ -724,7 +724,12 @@ You can type or dictate first. Choosing **Just chat** keeps your words in the bo
   reports tick them off, each with a line on what came of it (Claude Code and Codex). If it asks something, fails a
   step, stops without a report or is gone, it's your turn. On a step of your own, say what you decided and choose
   **Done**, or **Ask for changes** to put a fix and a check before it. **Stop following this turn** lets you send the
-  steps again. Agents see only the steps you send.
+  steps again. Threads see only the steps you send.
+- **The lead can draft one.** At **Suggest** or above, a project's lead can suggest a bigger task, with its goal and
+  steps, and later a step for one that's there. It's a draft: under the project in the sidebar, on the workspace's
+  page, and among the lead's questions on its desk and in the Inbox. **Add it**, **Change…** it first, or say **No
+  thanks**; nothing is in a plan until you add it, and the lead hears which. The lead can read its project's plans
+  and how far each has got.
 - **Keep it in sight.** Its row under the project says the next step and whose turn it is ("Your turn · Try it").
   Sending its first step puts it in the **Active** group as one row, and it leaves when every step is done. Mark or
   clear it by hand from its right-click or ⋯ menu, or with ⇧-click. Its threads don't get rows of their own there

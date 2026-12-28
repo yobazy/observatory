@@ -4,7 +4,9 @@
 import { useEffect, useReducer } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createAgent, followUp } from "./actions";
+import { allCards } from "./cards";
 import { isPreview } from "./client";
+import { leadIds } from "./lead";
 import { heldNow, reports } from "./sharedTaskStore";
 import { statusLine } from "./status";
 import { getState, type State } from "./store";
@@ -47,9 +49,10 @@ export function useTurnClock() {
 export function takers(s: State, w: Workspace, all: readonly Workspace[]): Agent[] {
   const project = projectOf(s, w);
   const placed = new Set(all.flatMap((x) => (x.id === w.id ? [] : x.threads)));
+  const leads = leadIds(allCards(), s.prefs.topLead);
   const mine = (a: Agent) => Number(w.threads.includes(a.id));
   return Object.values(s.agents)
-    .filter((a) => !a.archived && a.role === "worker" && reports(a.kind) && !placed.has(a.id) && s.worktrees[a.worktree_id]?.project_id === project?.id)
+    .filter((a) => !a.archived && a.role === "worker" && !leads.has(a.id) && reports(a.kind) && !placed.has(a.id) && s.worktrees[a.worktree_id]?.project_id === project?.id)
     .sort((a, b) => mine(b) - mine(a) || b.status_changed_at - a.status_changed_at);
 }
 

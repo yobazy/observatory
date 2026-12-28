@@ -17,6 +17,7 @@ import { ContextMenu } from "./Menu";
 import { MachineTag } from "./MachineTag";
 import { Empty } from "./Marks";
 import { useOverlayKeys } from "./Overlay";
+import { StepDrafts } from "./PlanDraft";
 import { ProjectIcon } from "./ProjectIcon";
 import { SideThreadRow } from "./SideThreadRow";
 import { planWords, WorkspacePlan } from "./WorkspacePlan";
@@ -115,6 +116,7 @@ function Page({ ws }: { ws: Workspace }) {
               Plan <small>{planWords(ws)}</small>
             </h2>
             <WorkspacePlan ws={ws} />
+            <StepDrafts workspace={ws.id} />
             {!!ws.items?.length && (
               <section className="ws-kept" aria-label="Kept in this workspace">
                 <h2>Kept here</h2>

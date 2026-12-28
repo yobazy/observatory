@@ -91,6 +91,58 @@
   font: inherit;
   font-size: 12px;
 }
+/* What the lead suggests: a draft until you add it. */
+.ws-draft {
+  margin: 14px 0;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--amber-fill) 55%, transparent);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--amber-fill) 10%, transparent);
+  line-height: 1.5;
+}
+.ws-draft > p {
+  margin: 2px 0 0;
+}
+.ws-draft small,
+.ws-draft-plan small {
+  color: var(--muted);
+}
+.ws-draft-why {
+  color: var(--muted);
+}
+.ws-draft > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ws-draft-plan {
+  line-height: 1.5;
+}
+.ws-draft-plan ol {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.ws-change {
+  width: min(620px, calc(100vw - 40px));
+}
+.ws-draft-steps {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ws-draft-steps > div {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.ws-draft-steps > div > input {
+  flex: 1;
+  min-width: 0;
+}
+.ws-draft-steps > div > select {
+  flex: none;
+  width: auto;
+}
 .ws-goal {
   margin: 0;
   padding: 0 6px 2px;

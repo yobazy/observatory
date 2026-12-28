@@ -143,7 +143,9 @@ export type WorkspaceAsk =
   | { kind: "new"; thread?: string; project?: string }
   /** Which workspace a thread goes in. */
   | { kind: "pick"; thread: string }
-  | { kind: "threads" | "rename" | "ungroup"; id: string };
+  | { kind: "threads" | "rename" | "ungroup"; id: string }
+  /** What a lead suggests, to change before it's added (PlanDraft.tsx). */
+  | { kind: "draft"; lead: string; key: string };
 
 export const useWorkspaceAsk = () => useSyncExternalStore(listen, () => ask);
 export function askWorkspace(next: WorkspaceAsk | null) {
