@@ -94,7 +94,9 @@ export function ThreadTerm({ agent, focused, onFocus }: { agent: Agent; focused:
       end = stop;
     });
     const offExit = onExit(ref, () => setExited(true));
-    void send("Attach", { session: ref, from_seq: null, cols: t.cols, rows: t.rows });
+    // Archived, nebula refuses it: it's attached once restored.
+    const attach = !agent.archived;
+    if (attach) void send("Attach", { session: ref, from_seq: null, cols: t.cols, rows: t.rows });
     noteSize(agent.id, t.cols, t.rows);
 
     const observer = new ResizeObserver(() => refit.current());
@@ -119,14 +121,14 @@ export function ThreadTerm({ agent, focused, onFocus }: { agent: Agent; focused:
       t.textarea?.removeEventListener("focus", focusIn);
       offPty();
       offExit();
-      void send("Detach", { session: ref }).catch(() => {});
+      if (attach) void send("Detach", { session: ref }).catch(() => {});
       unlink();
       files.dispose();
       t.dispose();
       term.current = null;
       refit.current = () => {};
     };
-  }, [agent.id, agent.worktree_id, connected, epoch]);
+  }, [agent.id, agent.worktree_id, agent.archived, connected, epoch]);
 
   // Follow the type picked in Settings, or ⌘+/⌘−.
   const font = gridFont(prefs);
