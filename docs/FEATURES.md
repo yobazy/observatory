@@ -690,6 +690,32 @@ search, ⌘K and the phone.
 
 ## Organizing
 
+### Workspaces
+
+A **workspace** is a named group of one project's threads with a plan of your own beside them.
+You can still chat, use Home’s box and open any thread directly.
+
+- **Make one** from Home (**New workspace**), a project's right-click menu, ⌘K, or the thread you're in: **Add to
+  a workspace…** in its ⋯ or right-click menu, and in the inspector's Plan tab. Give it a name and tick the threads
+  that go in. It holds threads of one project on one machine, so a copy of the project on pc has its own. A thread is
+  in one workspace at most, and stays where it was in the list and in search.
+- **From a quick chat**, choose **Add to a workspace…** to link the conversation to a project on the
+  same machine. The chat stays in Chats. Linking it doesn't send its contents to other agents.
+- **Open a plan** by clicking the workspace under its project in the sidebar or **Open plan** on Home.
+  Add steps, check them off, edit their wording, reorder them and link them to threads. The plan tops the
+  inspector's **Plan** tab, over the thread's own task list, and stays put as you go from thread to thread. **Plan**
+  on the workspace's bar shuts it to leave the conversation alone; **Expand** gives it a page. No agent reads
+  it or acts on it. **Keep in workspace plan** copies a thread’s task list and its current checkmarks.
+  Later replies don’t overwrite your edits.
+- **The bar** under a thread's band shows while it's in a workspace: the others to switch to, **+** for a new thread
+  in it, and how far along the plan is.
+- **Home** has the workspaces you were in last, each with its next step, what needs you and what was last said. Click
+  one to go back to the thread you had open there. **Projects**, at the foot, opens each project to its workspaces and
+  the threads in none.
+- **Ungroup…** on its page takes the group and its plan away and leaves the threads. **Undo** puts it back.
+
+They're kept with the app's other settings on that machine (`desktop.json`), and nebula's terminal app doesn't show them.
+
 - Pin projects and set their icons and colours from the project menu. Collapse or expand
   all projects there too.
 - **Folders, names and tags for projects**, from a project's right-click menu. Folders fold away

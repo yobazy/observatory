@@ -56,6 +56,7 @@ import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
 import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
 import { WeekNote } from "./WeekView";
+import { HomeProjects, RecentWorkspaces } from "./HomeWorkspaces";
 import "./home.css";
 
 /** Rows under the box: what needs you, and the threads you had open last. */
@@ -537,6 +538,7 @@ function Below() {
   const row = (agent: Agent, item: (typeof recent)[number]["item"], to = agent) => <SideThreadRow key={item.key} agent={agent} item={item} onOpen={() => openThread(to.id)} />;
   return (
     <div className="home-below">
+      <RecentWorkspaces />
       {needs.length + leads.length > 0 && (
         <section aria-labelledby="home-needs" ref={needsList}>
           <h3 id="home-needs">
@@ -567,6 +569,7 @@ function Below() {
           {recent.map(({ item, found }) => row(item.lead, item, found[0]))}
         </section>
       )}
+      <HomeProjects />
     </div>
   );
 }

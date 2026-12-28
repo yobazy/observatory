@@ -52,7 +52,7 @@ export interface State {
   /** What Stages shows: its branches (unset too), the task board, or only your steps. */
   stagePage?: "branches" | "tasks" | "mine";
   /** Which main view fills the space right of the sidebar. */
-  view: "home" | "sessions" | "usage" | "activity" | "automations" | "pipelines" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics" | "matrix" | "stages" | "threads";
+  view: "home" | "sessions" | "usage" | "activity" | "automations" | "pipelines" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics" | "matrix" | "stages" | "threads" | "workspace";
   /** The checkout the review view shows (Review.tsx). */
   review: string | null;
   /** The thread a review was opened from, whose turn tops it. */

@@ -39,6 +39,7 @@ import { PreviewHost, usePreviewSlot } from "./PreviewHost";
 import { ProjectChat } from "./ProjectChat";
 import { useWindowWidth } from "./Resizer";
 import { TerminalPane } from "./TerminalPane";
+import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import "./threadTabs.css";
 
 /** Room for the traffic lights, which lie over the band's left end. */
@@ -158,6 +159,7 @@ export function ThreadWindow() {
       </div>
       <HoverCard />
       <MarkupHost />
+      <WorkspaceDialogs />
       <Notice />
       <DaemonGate />
     </div>

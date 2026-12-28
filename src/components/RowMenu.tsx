@@ -39,6 +39,7 @@ import { ContinueDialog, type ContinueAsk } from "./Continue";
 import { NoteDialog, noteLabel } from "./BranchNote";
 import { noteOf } from "../nebula/branchNotes";
 import { isDetached } from "../nebula/branches";
+import { askWorkspace, canLinkThread, workspaceFor } from "../nebula/workspaceStore";
 
 export type Seed = { task: string; kind: AgentKind };
 
@@ -146,6 +147,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, 
       apart: { tab: !phone && !OWN_THREAD, window: HAS_WINDOWS && !phone },
       elsewhere: !inPlace && !phone && !!wt,
       hasIssue: !!a.issue_url,
+      workspace: canLinkThread(wt && s.projects[wt.project_id]) ? (workspaceFor(s, a)?.name ?? null) : undefined,
       priority: (s.prefs.taskPriorities?.[a.id] as Priority | undefined) ?? null,
       care: care ? careLabel(care) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`,
     };
@@ -213,6 +215,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, 
         }),
       duplicate: () => onDuplicate(a.worktree_id, { task: withoutAddedLine(a.recent_prompts[0]?.text ?? ""), kind: a.kind }),
       move: () => void attempt(moveThread(a)),
+      workspace: () => askWorkspace({ kind: "pick", thread: a.id }),
       color: () => setDialog({ kind: "task-color", agent: a }),
       tags: () => setDialog({ kind: "thread-tags", agents: [a] }),
       "priority:none": () => prioritize(null),

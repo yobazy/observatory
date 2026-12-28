@@ -18,7 +18,7 @@ import type { SettingEntry } from "../nebula/settingsRows";
 import type { Agent } from "../nebula/types";
 import { openInList, turnListTo } from "./showInList";
 
-export type Group = "Do" | "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Made" | "Projects" | "Settings";
+export type Group = "Do" | "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Workspaces" | "Made" | "Projects" | "Settings";
 
 export interface Item {
   id: string;
