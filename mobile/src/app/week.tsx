@@ -18,6 +18,7 @@ import { Unpaired } from "@/components/Empty";
 import { Reaching } from "@/components/Reaching";
 import { EDGE } from "@/lib/edge";
 import { ReadNotice } from "@/components/ReadNotice";
+import { olderWords, tooOld } from "@/nebula/olderServer";
 import { haptic } from "@/lib/haptics";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
 
@@ -70,7 +71,12 @@ export default function YourWeek() {
       {!week && !error ? (
         host ? <Reaching hosts={[host]} rows={5} label="Reading your week" /> : <Unpaired />
       ) : !week ? (
-        <ReadNotice subject={`your week on ${name}`} error={error} hint={null} onAgain={() => void readWeekAgain()} />
+        tooOld(error) ? (
+          // Trying again won't help: it's that machine that needs an update.
+          <ReadNotice subject="your week" title={`Your week needs a newer Observatory on ${name}`} error={olderWords(name).how} hint={null} />
+        ) : (
+          <ReadNotice subject={`your week on ${name}`} error={error} hint={null} onAgain={() => void readWeekAgain()} />
+        )
       ) : (
         <>
           <View style={styles.top}>

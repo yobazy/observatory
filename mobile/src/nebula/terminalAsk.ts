@@ -191,7 +191,8 @@ export const isHintLine = (line: string) => {
 
 /** What a question is about, without the rules a CLI draws round a command:
  *  on a card, three lines of one were a name, a note and a rule, and never
- *  the command itself. On a card without its blank lines too. */
+ *  the command itself. On a card one blank line at
+ *  most: with none, a note under a command read as more of it. */
 const FRAME = /^\s*[─━╌╍┄┅┈┉]{3,}\s*$/;
 
 /** The CLI's own words over what it asks about ("Bash command", and what it's
@@ -208,7 +209,7 @@ export function detailHead(detail: string[]): { head: string[]; rest: string[] }
 
 export function shownDetail(detail: string[], compact: boolean): string {
   const rows = detail.filter((l) => !FRAME.test(l));
-  return (compact ? rows.filter((l) => l.trim()) : rows).join("\n").trim();
+  return (compact ? rows.filter((l, i) => l.trim() || rows[i - 1]?.trim()) : rows).join("\n").trim();
 }
 
 /** A prompt's last rows for its box: without key hints, and on a card
