@@ -10,7 +10,7 @@ import type { Why } from "@shared/nebula/taskStates";
 import { StatusDot } from "../StatusDot";
 import { C } from "@/theme";
 
-export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder" | "file" | "bug" | "up" | "down" | "right" | "more" | "check" | "close" | "copy" | "gear" | "filter";
+export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "keys" | "search" | "folder" | "file" | "bug" | "up" | "down" | "right" | "more" | "check" | "close" | "copy" | "gear" | "filter";
 
 /** A glyph `size` points square, drawn in `color`; `bg` is what it sits on
  *  (the moon's shadow is cut from it). */
@@ -164,6 +164,22 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
           <View style={{ width: s * 0.26, height: s * 0.26, marginTop: -s * 0.12, borderBottomWidth: w * 1.2, borderRightWidth: w * 1.2, borderColor: color, transform: [{ rotate: "45deg" }] }} />
           <View style={{ width: s * 0.8, height: w * 1.2, borderRadius: w, backgroundColor: color }} />
           <View style={{ width: s * 0.8, height: w * 1.2, borderRadius: w, backgroundColor: color }} />
+        </View>
+      );
+    case "keys":
+      // A keyboard: two rows of keys and its space bar.
+      return (
+        <View style={box}>
+          <View style={{ width: s, height: s * 0.68, borderRadius: s * 0.14, borderWidth: w, borderColor: color, alignItems: "center", justifyContent: "space-evenly" }}>
+            {[0, 1].map((r) => (
+              <View key={r} style={{ flexDirection: "row", gap: s * 0.1 }}>
+                {[0, 1, 2, 3].map((k) => (
+                  <View key={k} style={{ width: s * 0.09, height: s * 0.09, backgroundColor: color }} />
+                ))}
+              </View>
+            ))}
+            <View style={{ width: s * 0.42, height: s * 0.09, backgroundColor: color }} />
+          </View>
         </View>
       );
     case "phone":
