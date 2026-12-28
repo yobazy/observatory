@@ -15,6 +15,7 @@ import { SCROLLBACK, screenStart } from "@shared/nebula/tallPrompt";
 import { createKept, drawsInPlace, type History } from "@shared/nebula/screenKept";
 import { markPicked } from "@shared/nebula/openCodeAsk";
 import { markStep } from "@shared/nebula/claudeAsk";
+import { aboutOf } from "./answerGate";
 import { conn } from "./client";
 import { decodeBase64 } from "@/lib/base64";
 import { errText } from "./hostClient";
@@ -83,7 +84,8 @@ async function look(hostId: string, agent: Agent, maxBytes: number, sure: boolea
 }
 
 /** The thread's screen as plain lines; null when it has no live terminal,
- *  none of them when it can't be read. `sure`: for a key about to be
+ *  none of them when it can't be read. It throws when the machine doesn't
+ *  answer: that says nothing of the thread. `sure`: for a key about to be
  *  pressed, so it goes by nothing kept from before, and throws where the end
  *  of the output alone may not say it all. */
 export async function readScreen(hostId: string, agent: Agent, maxBytes = END, sure = false): Promise<string[] | null> {
@@ -149,7 +151,7 @@ async function fromEnd(hostId: string, agent: Agent, tail: { cols?: number; rows
 export async function answer(hostId: string, agent: Agent, q: Question, choice: Choice): Promise<void> {
   const lines = await readScreen(hostId, agent, undefined, true);
   const now = lines && questionOf(lines);
-  const at = now && now.prompt === q.prompt && now.about === q.about ? now.choices.findIndex((c) => c.key === choice.key && c.label === choice.label) : -1;
+  const at = now && aboutOf(now) === aboutOf(q) ? now.choices.findIndex((c) => c.key === choice.key && c.label === choice.label) : -1;
   if (!now || at < 0) throw new Error(`${agent.name} isn't asking that any more`);
   const same = now.choices[at];
   const moves = same.keys?.slice(0, -1) ?? [];
@@ -159,9 +161,9 @@ export async function answer(hostId: string, agent: Agent, q: Question, choice: 
   const until = Date.now() + LANDED_MS;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, LANDED_EVERY_MS));
-    const again = await readScreen(hostId, agent);
+    const again = await readScreen(hostId, agent).catch(() => null);
     const q2 = again && questionOf(again);
-    const on = q2 && q2.prompt === now.prompt && q2.about === now.about ? q2.choices[at] : undefined;
+    const on = q2 && aboutOf(q2) === aboutOf(now) ? q2.choices[at] : undefined;
     if (on?.selected && on.label === same.label) return conn(hostId).sendInput(ref, same.keys![same.keys!.length - 1]);
   }
   throw new Error(`"${same.label}" wasn't ticked. Try again.`);

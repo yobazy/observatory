@@ -39,9 +39,12 @@ import { PutAway } from "./putAway";
 import { keepAwayIn, tellAway } from "./awaySync";
 import { track } from "@/metrics/track";
 import { sendingTo } from "./outbox";
+import { wentAway } from "./answersAway";
+import { beforeAway } from "./beforeAway";
+import { settled as repliesIn } from "./outboxAway";
 import { inLanes, ThreadReads } from "./decisionReads";
 import { FOUND_KEY, packFound, unpackFound, type Found } from "./foundCache";
-import { BACK_MS, dropLater, heldWords, keeps, laterOf, markUnsent, onHeld, pauseAll, pausedOnes, resume, undoLater, UNDO_READER_MS, type Keep } from "./laterSend";
+import { BACK_MS, dropLater, heldWords, keeps, laterOf, markUnsent, onHeld, pauseAll, pausedOnes, resume, sendNow, undoLater, UNDO_READER_MS, type Keep } from "./laterSend";
 import { announce, screenReaderOn } from "./toast";
 import { nextStay, triage } from "./decisionView";
 import { answering, setTaps, tapsOf } from "./cardPicks";
@@ -331,8 +334,19 @@ function leaveUnsent(ks: readonly Keep[]) {
   markUnsent(ks.map((k) => k.id));
 }
 
-// Away, what's held waits (iOS may suspend the app mid-countdown, and
-// sending it then would take Undo away); back, it counts down again.
+/** The phone's put away: what's held goes now, to each machine that's there,
+ *  rather than wait for you to be back (decided 2026-12-27). Undo ends with it. */
+function sendHeld() {
+  for (const k of keeps()) {
+    if (!online(getApp(), hostOfKey(k.key))) continue;
+    wentAway(k, laterOf(k.id)?.label ?? "");
+    sendNow(k.id);
+  }
+}
+// The sockets stay for it as they do for a reply that was on its way.
+beforeAway(() => (sendHeld(), repliesIn()));
+
+// One whose machine is out of reach waits; back, it counts down again.
 /** How long coming back waits for a held answer's machine; one not back
  *  by then goes back on its card as Not sent. */
 export const BACK_WAIT_MS = 15_000;
@@ -392,6 +406,7 @@ function settleHeld() {
 RNAppState.addEventListener("change", (st) => {
   if (st === "background") {
     stopBack();
+    sendHeld();
     pauseAll();
     for (const p of pausedOnes()) if (p.keep && !turnAway.has(p.id)) turnAway.set(p.id, turnOf(p.keep.key));
     settled.clear();
@@ -497,13 +512,12 @@ export function useDecisions(): Decisions {
 }
 
 /** What the thread by `key` asks you, where the list has it. */
-export function useAsks(key: string): "prompt" | "card" | null {
-  const pick = () => {
-    const d = snap.list.find((x) => x.key === key);
-    return d ? (d.w.prompt ? "prompt" : "card") : null;
-  };
-  return useGated(listen, pick);
+export function asksOf(key: string): "prompt" | "card" | null {
+  const d = snap.list.find((x) => x.key === key);
+  return d ? (d.w.prompt ? "prompt" : "card") : null;
 }
+export const useAsks = (key: string) => useGated(listen, () => asksOf(key));
+export { listen as onDecisions };
 
 /** Waiting now, outside a component, for the app's icon (push/icon.ts); null
  *  while a paired machine is still being reached or read, when a number
@@ -560,13 +574,14 @@ export function answered(d: Decision) {
 
 /** Put away, as the desktop's Put away: it stays away (kept on the phone)
  *  until its thread asks something new. */
-export function putAway(d: Decision) {
+export function putAway(d: Decision): string[] {
   // An answer held with Undo doesn't go once its card is put away.
   undoLater(d.id);
   const keys = putAwayKeys(d.key, d.w);
   void away.add(keys);
   tellAway(keys);
   track("action", "decision.put_away", { kind: d.w.prompt ? "prompt" : "card" }, d.hostId);
+  return keys;
 }
 
 /** Put these away at once ("older than a day"); the keys, for Undo. */

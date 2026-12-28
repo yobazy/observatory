@@ -3,7 +3,7 @@
 // the machine says it has dictation (`/hello` features.dictation): the
 // machine the reply or task is for.
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { transcribe } from "@/api/api";
 import { errText } from "@/nebula/client";
@@ -25,14 +25,28 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
   const [, tick] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // The words come back seconds later: they go to what's typed by then.
+  const say = useRef(onText);
+  say.current = onText;
+
+  // Left while recording: it ends there, and says so.
+  const recording = useRef(false);
   useEffect(
     () => () => {
       if (timer.current) clearInterval(timer.current);
+      if (!recording.current) return;
+      recording.current = false;
+      void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+      toast("The recording ended when you left. Nothing was kept.");
     },
     [],
   );
 
   useEffect(() => onBusy?.(state !== "idle"), [state]);
+  // Gone mid-way, nothing is held up for it.
+  const busy = useRef(onBusy);
+  busy.current = onBusy;
+  useEffect(() => () => busy.current?.(false), []);
 
   // Getting ready takes a moment: a second tap meanwhile isn't another start.
   const starting = useRef(false);
@@ -49,34 +63,50 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
     const p = await requestRecordingPermissionsAsync();
     if (!p.granted) {
       haptic.warn();
-      return toast("The mic is off for Observatory in Settings.");
+      return toast("The mic is off for Observatory.", 5_000, undefined, { label: "Open Settings", run: () => void Linking.openSettings() });
     }
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     recorder.record();
+    recording.current = true;
     haptic.press();
     setSince(Date.now());
     setState("rec");
     timer.current = setInterval(() => tick((n) => n + 1), 500);
   };
 
+  /** The recording's words. One that couldn't be read is kept to try again. */
+  const hear = async (uri: string) => {
+    try {
+      const host = hostOf(getApp(), hostId);
+      if (!host) throw new Error("That machine isn't paired any more.");
+      const blob = await (await fetch(uri)).blob();
+      const text = await transcribe(host, blob, audioType(uri, blob.type));
+      if (!text) return toast("Nothing heard");
+      haptic.ok();
+      say.current(text);
+    } catch (e) {
+      haptic.warn();
+      toast(`Not turned into words: ${errText(e)}`, 20_000, undefined, { label: "Try again", keep: true, run: () => void again(uri) });
+    }
+  };
+  const again = async (uri: string) => {
+    setState("busy");
+    await hear(uri);
+    setState("idle");
+  };
+
   const stop = async (keep: boolean) => {
+    recording.current = false;
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
     setState(keep ? "busy" : "idle");
     try {
       await recorder.stop();
       await setAudioModeAsync({ allowsRecording: false });
-      const uri = recorder.uri;
-      const host = hostOf(getApp(), hostId);
-      if (!keep || !uri || !host) return;
+      if (!keep || !recorder.uri) return;
       haptic.tap();
-      const blob = await (await fetch(uri)).blob();
-      const text = await transcribe(host, blob, audioType(uri, blob.type));
-      if (text) {
-        haptic.ok();
-        onText(text);
-      } else toast("Nothing heard");
+      await hear(recorder.uri);
     } catch (e) {
       haptic.warn();
       toast(errText(e));

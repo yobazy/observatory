@@ -26,7 +26,7 @@
 // (held.ts), with the phone locked too. An older machine can't: there Start
 // waits for them.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { byName } from "@shared/nebula/byName";
@@ -44,11 +44,12 @@ import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "@/ne
 import { startTask, StartError, type StartWhat } from "@/nebula/startTask";
 import { startDeps } from "@/nebula/startDeps";
 import { onWords, startOn, type Hand } from "@shared/nebula/startOn";
+import { layoutNext } from "@/lib/motion";
 import { useAgents } from "@/nebula/models";
 import { StartOnSheet } from "@/components/StartOnSheet";
 import { saidStart } from "@shared/nebula/saidStart";
 import { setHomeDraft } from "@/nebula/homeDesk";
-import { afterStart, draftOf, habitOf, openOn, placeFor, runFor, type At, type DraftText } from "@/nebula/taskMemory";
+import { afterStart, draftOf, habitOf, openOn, placeFor, runFor, type At, draftPicks, type DraftPicks, type DraftText } from "@/nebula/taskMemory";
 import { flushDraft, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
 import { Reaching } from "@/components/Reaching";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
@@ -64,6 +65,7 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { markStarted } from "@/lib/joy";
 import { C, MONO, R, T, TAP } from "@/theme";
+import { BranchPick } from "@/components/BranchPick";
 import { StartBar } from "@/components/StartBar";
 import { useInSight } from "@/lib/inSight";
 import { Chevron } from "@/components/icons/Chevron";
@@ -119,10 +121,10 @@ export default function NewTask() {
   // null: the habit's (the main checkout, or a new worktree).
   const [where, setWhere] = useState<string | null>(first?.worktree ?? null);
   const [typed, setTyped] = useState(first?.branch ?? "");
-  const [base, setBase] = useState<string | null>(null);
-  const [run, setRun] = useState<Run | null>((params.kind as AgentKind) ?? null);
+  const [base, setBase] = useState<string | null>(first?.picks?.base ?? null);
+  const [run, setRun] = useState<Run | null>((params.kind as AgentKind) ?? (first?.picks?.run as Run) ?? null);
   // A model and effort for this thread only, as picked on Home or here.
-  const [hand, setHand] = useState<Hand>(() => (params.kind && (params.model || params.effort) ? { model: { kind: params.kind as AgentKind, model: params.model, effort: params.effort } } : {}));
+  const [hand, setHand] = useState<Hand>(() => (params.kind && (params.model || params.effort) ? { model: { kind: params.kind as AgentKind, model: params.model, effort: params.effort } } : (first?.picks?.hand ?? {})));
   const [picking, setPicking] = useState(false);
   const [task, setTask] = useState(params.task ?? first?.task ?? "");
   // A worktree a failed Start made: picked for the retry, and kept with the draft.
@@ -164,7 +166,7 @@ export default function NewTask() {
     setTyped(d?.branch ?? "");
     setWhere(d?.worktree ?? null);
     setMade(d?.worktree ?? null);
-    setBase(null);
+    setPicks(d?.picks);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, group?.key, atKey]);
 
@@ -191,7 +193,8 @@ export default function NewTask() {
     if (form && at && !busy) moveForm(form, form, at.hostId);
   }, [form, at?.hostId, busy]);
   const ready = !!at && at.online && !busy && !gone && (!isNew || !!branch);
-  const toggle = (r: Row) => setOpen((o) => (o === r || (r === "where" && o === "base") ? null : r));
+  // What opens would be under the keyboard.
+  const toggle = (r: Row) => (Keyboard.dismiss(), layoutNext(), setOpen((o) => (o === r || (r === "where" && o === "base") ? null : r)));
   const others = group ? hosts.filter((h) => !group.locations.some((l) => l.hostId === h.id)) : [];
 
   const touch = () => {
@@ -208,20 +211,34 @@ export default function NewTask() {
   // What's typed is kept until Start, so leaving the form loses nothing:
   // with the project and machine it's for, as shown. Only on a key or a
   // pick: opening the form, or picking with nothing typed, writes nothing.
+  const picksOf = (p: Partial<Parameters<typeof draftPicks>[0]> = {}) => draftPicks({ base, run, hand, ...p });
+  const setPicks = (p?: DraftPicks) => (setBase(p?.base ?? null), setRun((params.kind as AgentKind) ?? (p?.run as Run) ?? null), p?.hand && setHand(p.hand));
+  /** One of them picked: kept with what's typed. */
+  const choose = (p: { base?: string | null; run?: Run; hand?: Hand }) => {
+    touch();
+    if (p.base !== undefined) setBase(p.base);
+    if (p.run) setRun(p.run);
+    if (p.hand) setHand(p.hand);
+    if (task.trim() || typed.trim()) keep({ task, branch: typed, worktree: keptTree, picks: picksOf(p) });
+  };
   const keep = (d: DraftText, to: At | null = at, g: ProjectGroup | undefined = group) => {
     if (!to || !g) return;
-    keepDraft(placeOf(to), d, clearFor(g, to));
+    keepDraft(placeOf(to), { picks: picksOf(), ...d }, clearFor(g, to));
     owner.current = placeOf(to);
   };
   const typeTask = (t: string) => {
     touch();
     setTask(t);
+    // Home's words, brought here: they're the same ones when you go back.
+    if (params.home) setHomeDraft(t);
     keep({ task: t, branch: typed, worktree: keptTree });
   };
   // One Start at a time: the header's and the keyboard bar's, tapped twice
   // before the spinner shows, would start two. While it runs nothing is
   // picked: the form stays on the place it's starting in.
   const starting = useRef(false);
+  /** The mic is on, or its words are on their way: it doesn't start without them. */
+  const [hearing, setHearing] = useState(false);
   // The keyboard and the bar over it take their room from the form.
   const sight = useInSight();
   // A checkout picked: the made worktree stays with the draft only while it's the one.
@@ -248,11 +265,12 @@ export default function NewTask() {
       setTyped(theirs.branch);
       setWhere(theirs.worktree ?? null);
       setMade(theirs.worktree ?? null);
+      setPicks(theirs.picks);
       return;
     }
     setWhere(null);
     if (group) moveForm(formKey(group.key), formKey(g.key), to.hostId);
-    if (task.trim() || typed.trim()) keep({ task, branch: typed }, to, g);
+    if (task.trim() || typed.trim()) keep({ task, branch: typed, picks: picksOf({ base: null }) }, to, g);
   };
 
   // A Start that ends after you've left the form (Back, the tab bar) says
@@ -459,7 +477,7 @@ export default function NewTask() {
           />
           {dictation && (
             <View style={styles.mic}>
-              <Mic hostId={at.hostId} size={36} onText={(heard) => !busy && typeTask(withHeard(task, heard))} />
+              <Mic hostId={at.hostId} size={36} onBusy={setHearing} onText={(heard) => !busy && typeTask(withHeard(task, heard))} />
             </View>
           )}
           <View style={styles.attach}>
@@ -523,14 +541,7 @@ export default function NewTask() {
                 <Chevron open={open === "base"} size={13} />
               </Pressable>
               {open === "base" ? (
-                <View>
-                  <Option label={defaultBase} detail="The default" on={!base} onPress={() => (setBase(null), setOpen("where"))} />
-                  {local
-                    .filter((b) => b !== defaultBase)
-                    .map((b) => (
-                      <Option key={b} label={b} on={base === b} onPress={() => (setBase(b), setOpen("where"))} />
-                    ))}
-                </View>
+                <BranchPick main={defaultBase} branches={local} base={base} onPick={(b) => (choose({ base: b }), setOpen("where"))} />
               ) : null}
             </View>
           ) : null}
@@ -540,9 +551,9 @@ export default function NewTask() {
         </PickRow>
         <PickRow label="Agent" value={agentLabel} open={open === "agent"} onPress={busy ? undefined : () => toggle("agent")}>
           {kinds.map((k, i) => (
-            <Option key={k} label={KIND_LABEL[k]} detail={i === 0 ? "Your default" : undefined} on={chosen === k} onPress={() => (setRun(k), setOpen(null))} />
+            <Option key={k} label={KIND_LABEL[k]} detail={i === 0 ? "Your default" : undefined} on={chosen === k} onPress={() => (choose({ run: k }), setOpen(null))} />
           ))}
-          <Option label="Terminal only" detail="A shell in the checkout, no agent" on={chosen === "terminal"} onPress={() => (setRun("terminal"), setOpen(null))} />
+          <Option label="Terminal only" detail="A shell in the checkout, no agent" on={chosen === "terminal"} onPress={() => (choose({ run: "terminal" }), setOpen(null))} />
         </PickRow>
         {chosen !== "terminal" && agentKnown && (agents.models(chosen).length || on.launch.model) ? <PickRow label="Model" value={onWords(on, agents.models(chosen))} open={false} onPress={busy ? undefined : () => setPicking(true)} /> : null}
       </PickGroup>
@@ -554,8 +565,8 @@ export default function NewTask() {
       ) : null}
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
     </ScrollView>
-    <StartOnSheet open={picking} onClose={() => setPicking(false)} on={on} models={agents.models} hand={hand} onHand={setHand} />
-    <StartBar summary={summary} problem={problem} a11y={startLabel} ready={ready} busy={busy} onStart={() => void start()} />
+    <StartOnSheet open={picking} onClose={() => setPicking(false)} on={on} models={agents.models} hand={hand} onHand={(h) => choose({ hand: h })} />
+    <StartBar summary={summary} problem={problem} a11y={startLabel} ready={ready && !hearing} busy={busy} onStart={() => void start()} />
     </View>
   );
 }

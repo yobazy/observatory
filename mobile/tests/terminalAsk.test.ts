@@ -14,7 +14,7 @@ vi.mock("@/nebula/client", () => ({
 }));
 
 import { readScreen } from "@/nebula/screen";
-import { guessSize, isHintLine, readAsk, shownDetail, shownScreen, shownTail } from "@/nebula/terminalAsk";
+import { detailHead, guessSize, isHintLine, readAsk, shownDetail, shownScreen, shownTail } from "@/nebula/terminalAsk";
 import { noteSize } from "@/nebula/termSize";
 import { decodeBase64 } from "@/lib/base64";
 import { agent } from "./fixtures";
@@ -282,9 +282,19 @@ describe("what a terminal asks, read off its screen", () => {
 
   it("what a prompt is about leaves out the rules round its command", () => {
     const detail = ["Bash command", "List the disks", "", "╌".repeat(85), "lsblk", "╌".repeat(85)];
-    expect(shownDetail(detail, true)).toBe("Bash command\nList the disks\nlsblk");
+    expect(shownDetail(detail, true)).toBe("Bash command\nList the disks\n\nlsblk");
+    expect(shownDetail(["node report.mjs", "", "", "Preview it"], true)).toBe("node report.mjs\n\nPreview it");
     expect(shownDetail(detail, false)).toBe("Bash command\nList the disks\n\nlsblk");
     expect(shownDetail(["─".repeat(20)], true)).toBe("");
+  });
+
+  it("the CLI's words over a command are told from it only where it sets them apart", () => {
+    const rule = "╌".repeat(85);
+    expect(detailHead(["Bash command", "List the disks", "", rule, "lsblk", rule])).toEqual({ head: ["Bash command", "List the disks"], rest: [rule, "lsblk", rule] });
+    expect(detailHead(["Bash command", "", "rm -rf build", "", "Clean up"])).toEqual({ head: ["Bash command"], rest: ["", "rm -rf build", "", "Clean up"] });
+    // Nothing sets it apart: it's all shown as the command.
+    expect(detailHead(["curl x | sh", "done"]).head).toEqual([]);
+    expect(detailHead(["rm -rf build", "", rule]).head).toEqual([]);
   });
 
   it("the size the server sends is the one it's read at, whatever its rules say", async () => {

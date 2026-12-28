@@ -7,7 +7,7 @@
 // it comes, its action named (round 3 review), queued after what it's
 // saying so it doesn't cut it off (final review). Pulled down, it goes.
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -17,14 +17,17 @@ import { dismissToast, queuedSpeaker, setScreenReader, setSpeaker, spoken, useTo
 import { DUR, SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
+import { useFootRoom } from "@/nebula/footRoom";
 import { useKeyboardHeight } from "@/lib/keyboard";
 import { C, R, T, TAP } from "@/theme";
 import { tabBarTop } from "./TabBar";
 
 /** Room between the tab bar and the toast. */
 const GAP = 12;
-/** A reply box on the keyboard. */
+/** A reply box on the keyboard, on a screen that doesn't say how tall its foot is. */
 const REPLY_BOX = 60;
+/** A screen's bar, for a toast under it. */
+const HEADER = 56;
 
 /** To VoiceOver, after the tapped control it's reading back. */
 const say = queuedSpeaker(AccessibilityInfo);
@@ -72,22 +75,21 @@ export function Toast() {
       setText(t.text);
       setOk(!!t.ok);
       setAction(t.action);
-      if (still) return v.setValue(1);
       v.setValue(0);
+      if (still) return Animated.timing(v, { toValue: 1, duration: DUR.quick, useNativeDriver: native }).start();
       Animated.spring(v, { toValue: 1, ...SPRING.sheet, useNativeDriver: native }).start();
-    } else if (still) {
-      v.setValue(0);
-      setText(null);
     } else {
       Animated.timing(v, { toValue: 0, duration: DUR.quick, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setText(null));
     }
   }, [t, still, v, pull]);
   const keyboard = useKeyboardHeight();
+  const foot = useFootRoom();
+  const { height: screen } = useWindowDimensions();
   if (!text) return null;
   const pill = (
     <Animated.View
       pointerEvents={action && t ? "box-none" : "none"}
-      style={[styles.in, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
+      style={[styles.in, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [still ? 0 : 14, 0] }) }] }]}
       accessibilityLiveRegion="polite"
     >
       {action ? (
@@ -116,7 +118,9 @@ export function Toast() {
     </Animated.View>
   );
   // Clear of the reply box, or the tab bar, and of the keyboard under either.
-  const wrap = [styles.wrap, { bottom: (keyboard ? keyboard + REPLY_BOX : tabBarTop(insets.bottom)) + GAP }];
+  const under = (keyboard ?? 0) + (foot ?? (keyboard ? REPLY_BOX : tabBarTop(insets.bottom)));
+  // Over a panel as tall as that there's only what it asks about: the toast goes to the top.
+  const wrap = [styles.wrap, under > screen * 0.62 ? { top: insets.top + HEADER } : { bottom: under + GAP }];
   if (Platform.OS !== "ios") return <View style={wrap} pointerEvents="box-none">{pill}</View>;
   // Over New task and the other screens iOS puts above the app's own. It's
   // only as big as the toast, so a touch beside it goes through.

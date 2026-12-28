@@ -110,6 +110,11 @@ export const attachedTo = (hostId: string) => [...new Set(items.filter((a) => a.
 /** What waits in the reply box of `hostId/agentId`, not yet taken by a message. */
 export const unsentOf = (key: string) => items.filter((a) => draftKey(a.hostId, a.agentId) === key && a.owner === null);
 
+/** What's in the boxes and New task's forms and hasn't gone, to write down (keep.ts). */
+export type KeptFile = Picked & Pick<Attachment, "hostId" | "agentId">;
+export const boxFiles = (): KeptFile[] =>
+  items.filter((a) => a.owner === null).map(({ uri, name, kind, size, hostId, agentId }) => ({ uri, name, kind, size, hostId, agentId }));
+
 /** These attachments, those still here, in order. */
 export const attachmentsOf = (ids: readonly string[]) => ids.map((id) => items.find((a) => a.id === id)).filter((a): a is Attachment => !!a);
 

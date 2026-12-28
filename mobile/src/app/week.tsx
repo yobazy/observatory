@@ -2,6 +2,7 @@
 // week has it (WeekView.tsx). What the review found worth fixing, what each
 // rests on and the number it should move, then the week's numbers and the
 // reviews before. You pick; it starts nothing.
+import { UNDER_BAR } from "@/components/TabPage";
 import { useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -12,7 +13,12 @@ import { readWeekAgain, useWeek, weekDo } from "@/metrics/week";
 import { metricsHost } from "@/metrics/phone";
 import { useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
+import { Button as Shared } from "@/components/Button";
+import { Unpaired } from "@/components/Empty";
+import { Reaching } from "@/components/Reaching";
+import { EDGE } from "@/lib/edge";
 import { ReadNotice } from "@/components/ReadNotice";
+import { olderWords, tooOld } from "@/nebula/olderServer";
 import { haptic } from "@/lib/haptics";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
 
@@ -48,7 +54,7 @@ export default function YourWeek() {
   const lines = week ? weekLines(week.lines) : [];
   const fixes = week ? fixesUnderWay(week) : [];
   return (
-    <ScrollView
+    <ScrollView {...UNDER_BAR}
       contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 40 }]}
       refreshControl={
         <RefreshControl
@@ -62,8 +68,15 @@ export default function YourWeek() {
         />
       }
     >
-      {!week ? (
-        <ReadNotice subject={`your week on ${name}`} error={error} hint={null} onAgain={() => void readWeekAgain()} />
+      {!week && !error ? (
+        host ? <Reaching hosts={[host]} rows={5} label="Reading your week" /> : <Unpaired />
+      ) : !week ? (
+        tooOld(error) ? (
+          // Trying again won't help: it's that machine that needs an update.
+          <ReadNotice subject="your week" title={`Your week needs a newer Observatory on ${name}`} error={olderWords(name).how} hint={null} />
+        ) : (
+          <ReadNotice subject={`your week on ${name}`} error={error} hint={null} onAgain={() => void readWeekAgain()} />
+        )
       ) : (
         <>
           <View style={styles.top}>
@@ -209,13 +222,7 @@ const marked = (sign: string, text: string) =>
     .map((l) => `${sign} ${l}`)
     .join("\n");
 
-function Button({ label, quiet, disabled, onPress }: { label: string; quiet?: boolean; disabled?: boolean; onPress: () => void }) {
-  return (
-    <Pressable disabled={disabled} onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.button, !quiet && styles.main, (pressed || disabled) && { opacity: 0.6 }]}>
-      <Text style={[styles.buttonText, !quiet && { color: C.accentInk }]}>{label}</Text>
-    </Pressable>
-  );
-}
+const Button = ({ quiet, ...rest }: { label: string; quiet?: boolean; disabled?: boolean; onPress(): void }) => <Shared small kind={quiet ? "plain" : "accent"} style={styles.button} {...rest} />;
 
 const styles = StyleSheet.create({
   page: { padding: 16, gap: 14 },
@@ -226,7 +233,7 @@ const styles = StyleSheet.create({
   body: { color: C.text, fontSize: T.body, lineHeight: LH.body },
   note: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   link: { color: C.link, fontSize: T.small, lineHeight: LH.small },
-  card: { backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 8 },
+  card: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 8 },
   fact: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
   what: { flex: 1, color: C.text, fontSize: T.label, lineHeight: LH.label },
   value: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600", fontVariant: ["tabular-nums"] },
@@ -234,7 +241,5 @@ const styles = StyleSheet.create({
   diff: { gap: 6 },
   code: { fontFamily: MONO, fontSize: T.note, lineHeight: LH.note },
   acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
-  button: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 14, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, alignSelf: "flex-start" },
-  main: { backgroundColor: C.accent, borderColor: C.accent },
-  buttonText: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
+  button: { alignSelf: "flex-start" },
 });

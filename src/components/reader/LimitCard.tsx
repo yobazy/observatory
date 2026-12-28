@@ -13,8 +13,7 @@ import { flash, useStore, type State } from "../../nebula/store";
 import { setThreadHealth, useThreadHealth } from "../../nebula/healthLoad";
 import { cardOffers } from "../../nebula/cardOffers";
 import { continuedIn } from "../../nebula/continuation";
-import { limitOf } from "../../nebula/continueThread";
-import { rateLimitHits } from "../../nebula/statusHooksRunner";
+import { shownLimit } from "../../nebula/limitShown";
 import {
   autoFor,
   canContinue,
@@ -39,14 +38,10 @@ import "./context.css";
 /** setTimeout's longest wait. */
 const LONGEST = 2 ** 31 - 1;
 
-/** A limit the store knows of for a thread with no log to say it (Cursor's
- *  screen, a hook's report), as "at|text". */
-function shownLimit(s: State, a: Agent): string | null {
-  const text = limitOf(s, a);
-  if (!text) return null;
-  const held = s.limits[a.id];
-  const at = held ? (held.seenAt ?? held.since) : (rateLimitHits().find((h) => h.agent === a.id && h.text === text)?.at ?? a.status_changed_at);
-  return `${at}|${text}`;
+/** shownLimit, for a thread with no log to say it, as "at|text". */
+function shownKeyOf(s: State, a: Agent): string | null {
+  const l = shownLimit(s, a);
+  return l && `${l.at}|${l.text}`;
 }
 
 async function send(agent: Agent, text: string, opts: { turnEndedAt?: number | null; notBefore?: number }, what: string) {
@@ -78,7 +73,7 @@ export interface Offers {
 export function ContinueOffers(p: Offers) {
   const { agent } = p;
   const working = agent.status === "running" && !p.atPrompt;
-  const shownKey = useStore((s) => (p.limit ? null : shownLimit(s, agent)));
+  const shownKey = useStore((s) => (p.limit ? null : shownKeyOf(s, agent)));
   const stop = useMemo(() => {
     const at = shownKey ? shownKey.indexOf("|") : -1;
     return limitStop(p.limit, shownKey ? { at: Number(shownKey.slice(0, at)), text: shownKey.slice(at + 1) } : null);

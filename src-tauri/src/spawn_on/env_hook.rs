@@ -43,6 +43,8 @@ pub fn run_cli() -> i32 {
         let _ = install_script(&bin_dir(), &exe);
         // Its full builds take turns with other threads' (S153).
         let _ = crate::load::install_cargo(&bin_dir(), &exe);
+        // And its test runs, servers and browsers wait for room.
+        let _ = crate::load::install_js(&bin_dir(), &exe);
     }
     match token() {
         Ok(t) => {

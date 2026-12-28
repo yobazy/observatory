@@ -11,16 +11,16 @@
 // when something comes in. Closing, it keeps what it said (the caller may
 // have let go of what it was about). Taller than the screen, its rows
 // scroll and Cancel stays in reach.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { GestureDetector, GestureHandlerRootView, useNativeGesture } from "react-native-gesture-handler";
-import Animated, { Easing, interpolate, ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, interpolate, ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { FullWindowOverlay } from "react-native-screens";
 import { DUR, SPRING } from "@/lib/joy";
 import { stillNow, useReduceMotion } from "@/lib/motion";
 import { UNDER, useSheetDrag } from "@/lib/sheetDrag";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, LH, R, T, TAP } from "@/theme";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardHeight } from "@/lib/keyboard";
@@ -50,6 +50,8 @@ interface SheetProps {
   title?: string;
   groups?: SheetAction[][];
   onClose(): void;
+  /** Once it's out of sight and iOS may show something else. */
+  onGone?(): void;
   children?: ReactNode;
   /** Sits on the keyboard while it's up; off for one that makes its own room. */
   lift?: boolean;
@@ -61,17 +63,51 @@ interface SheetProps {
   held?: boolean;
 }
 
+/** What a sheet's own scrolling list pulls it by. */
+const Pull = createContext<{ rows: ReturnType<typeof useSheetDrag>; list: ReturnType<typeof useNativeGesture>; scrolled: SharedValue<number> } | null>(null);
+
+/** The scrolling part of a sheet that brings its own: pulled down from its
+ *  top, the sheet comes along, as with its rows. One a sheet, and none of
+ *  `groups` beside it. */
+export function SheetScroll({ style, children, ...rest }: ScrollViewProps) {
+  const pull = use(Pull);
+  const own = useSharedValue(0);
+  const scrolled = pull?.scrolled ?? own;
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrolled.value = e.contentOffset.y;
+  });
+  const list = (
+    <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} bounces={false} {...rest} style={style}>
+      {children}
+    </Animated.ScrollView>
+  );
+  if (!pull) return list;
+  return (
+    <GestureDetector gesture={pull.rows}>
+      <View style={{ flexShrink: 1 }} collapsable={false}>
+        <GestureDetector gesture={pull.list}>{list}</GestureDetector>
+      </View>
+    </GestureDetector>
+  );
+}
+
 export function Sheet(props: SheetProps) {
   // Kept on screen while it slides away.
   const [shown, setShown] = useState(props.open);
   if (props.open && !shown) setShown(true);
   const last = useRef(props);
   if (props.open) last.current = props;
-  const gone = useCallback(() => setShown(false), []);
+  const gone = useCallback(() => {
+    setShown(false);
+    last.current.onGone?.();
+  }, []);
   if (!props.open && !shown) return null;
   const { title, groups, children } = last.current;
   return <OpenSheet {...props} title={title} groups={groups} onGone={gone}>{children}</OpenSheet>;
 }
+
+/** A tab's insets count its bar, which a sheet is over: the phone's own room. */
+const HOME_BAR = initialWindowMetrics?.insets.bottom ?? Infinity;
 
 function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true, above = false, held = false }: SheetProps & { onGone(): void }) {
   const keyboard = useKeyboardHeight(true, lift);
@@ -111,6 +147,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
   const handle = useSheetDrag(drag);
   const list = useNativeGesture({});
   const rows = useSheetDrag(drag, list);
+  const pull = useMemo(() => ({ rows, list, scrolled }), [rows, list, scrolled]);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrolled.value = e.contentOffset.y;
   });
@@ -137,7 +174,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
       else y.set(withTiming(tall.get() + UNDER, { duration: DUR.base, easing: Easing.in(Easing.quad) }, gone));
     }
   }, [open, measured, still, y, fade, tall, onGone]);
-  const bottom = keyboard ? keyboard + 12 : Math.max(insets.bottom, 12);
+  const bottom = keyboard ? keyboard + 12 : Math.max(Math.min(insets.bottom, HOME_BAR), 12);
   const dim = useAnimatedStyle(() => ({ opacity: by.value.still ? fade.value : interpolate(y.value, [0, tall.value + UNDER], [1, 0], "clamp") }));
   const place = useAnimatedStyle(() => ({ opacity: by.value.still ? fade.value : 1, transform: [{ translateY: y.value }] }));
   const body = (
@@ -166,7 +203,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
           ) : null}
         </View>
         </GestureDetector>
-        {children}
+        <Pull.Provider value={pull}>{children}</Pull.Provider>
         {groups?.some((g) => g.length) ? (
           // Its rows at their own height, until there's no room for them all.
           // Pulled down from its first row, the sheet comes along.

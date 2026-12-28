@@ -275,3 +275,84 @@ The same reviewer put that at 7.6. What it named next, and what changed:
 |A thread read once its screen had opened|Read as your finger lands on its row|
 
 [Held, search, times](ui-rounds/held-dark.webp) · [Dark](ui-rounds/shell-dark.webp) · [Light](ui-rounds/shell-light.webp) · [Menus](ui-rounds/shell-menus.webp)
+
+## Nothing lost, nothing silent, 2026-12-27
+
+A fresh reviewer put the last round at 7.8, and marked it down for lost words and screens that say nothing. What it named, and what changed:
+
+|Seen|Now|
+|:--|:--|
+|Words typed while a recording was being read were wiped|What was said goes after what's typed by then|
+|Home's words, changed in New task, came back as they were|They're the same words in both|
+|The line for your own answer behind the keyboard, under a tall prompt|The prompt gives way and scrolls|
+|Add project's button behind the keyboard|On top of it|
+|A terminal blank for good once iOS had ended its page, or when it couldn't attach|It attaches again; or it says why, with Try again|
+|Notes "Reading…" for ever, a file search that failed without a word, a white page for one that won't load|Each says so, and reads again|
+|An outline round Yes for an `rm -rf`|No answer is lit when it can't be undone|
+|Restart from a thread's settings, unasked|Asked, like everywhere; so are removals, in iOS's own alert|
+|A held project, machine or decision: nothing, or a sheet|iOS's menu, as for threads|
+|Two sheets gone at once, others that moved only by the grabber|All slide out, and come along when their list is pulled down|
+|Home's box a slab over the list|Glass, with the list going on under it|
+
+[Home, Decisions, Notifications](ui-rounds/glass-light.webp)
+
+## What you began is still yours, 2026-12-27
+
+A fresh reviewer put the last round at 8.0. What it named, and what changed:
+
+|Seen|Now|
+|:--|:--|
+|A line typed for one question went to the next one that came up|It isn't typed: it says so and keeps your words|
+|A recording that couldn't be read was thrown away|It's kept, with Try again|
+|Start, and Home's arrow, went without the words still being read|They wait for them|
+|A lead's question took the box from under your thumbs|It waits over the box, as in a thread|
+|Photos in a box, or in a message not sent, gone with the app|They're there again, and go up again|
+|A machine paired again was a second one|The same one, with its drafts|
+|Put away, with no way back|Undo|
+|"Reading" for ever on Your week and a file while its machine is away; "Nothing needs you" before anything was read|They say it can't be reached|
+|Messages over Home's box, and over a question|Above what's at the foot; over a tall question, at the top|
+|Every branch of a repo in New task, one under the other|The first few, and a box to find one|
+|A picker's list behind the keyboard|The keyboard goes|
+|"2 ›"|"Next · 2", and a title that stops short of it|
+|What a command is, in the command's own type|Its name over it; the command alone in its box|
+|The keys squashed under a tall question|The question gives way|
+
+[A question that changed, New task, Home](ui-rounds/yours-dark.webp)
+
+## A Yes goes to what you read, 2026-12-27
+
+Another fresh reviewer put that at 7.7: it found a Yes that could land on a command you hadn't seen. What it named, and what changed:
+
+|Seen|Now|
+|:--|:--|
+|Yes, y and a typed line checked the words of a question, not the command under them|They check both, and press nothing when it's another|
+|A machine that didn't answer read as "isn't asking that any more", and took the question away|The question stays, and it says the machine didn't answer|
+|A line half typed, gone when its panel went|It's there when the panel is back|
+|The keyboard's Send on an empty line pressed Enter|It does nothing; ⏎ beside it does|
+|An `rm -rf` marked only by what wasn't lit|"You may not be able to undo this."|
+|A reply on its way, cut off by the phone put away|It has the few seconds iOS gives to finish|
+|New task forgot its agent, model and branch|Kept with its words|
+|Home's box, a third of the screen with nothing in it|One line, until you write|
+|Long errors gone in 2.4 s|They stay as long as they take to read|
+|Words at 16 pt, terminal keys at 36|iOS's 17, and 44|
+
+[Home at rest, and writing](ui-rounds/rest-dark.webp)
+
+## Put it away and it still happens, 2026-12-27
+
+A fresh reviewer put the round before at 7.6, and looked hardest at what happens when the phone is pocketed or a machine is asleep:
+
+|Seen|Now|
+|:--|:--|
+|Go ahead and Yes went to the thread whatever it had said since|They read it again first, as picks do, and stay Not sent if it moved on|
+|An answer in its Undo time waited for you to come back|It goes as the phone is put away, and it says so when you're back|
+|A task couldn't be sent to a machine that's away|It starts once the machine is back; Cancel gives the words back|
+|The app closed while tasks waited: their words came back as one draft|Each comes back as its own row, going where it was|
+|Pocketed while a worktree was being made, a task failed|It goes on in that worktree once the machine is back|
+|Trying a failed task again made a second worktree|Retry, or the next task there, starts in the first|
+|A machine that removed this phone was waited for|It says to pair again|
+|A command and the note under it read as one|A blank line between them|
+|Notifications offered in a card a quarter of the screen high|One row|
+|Your week said Try again to an older Observatory|It says how to update it|
+
+[Pocketed mid-answer, and back](ui-rounds/pocket-dark.webp) · [A task for a machine that's away](ui-rounds/away-dark.webp)

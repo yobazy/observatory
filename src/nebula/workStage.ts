@@ -23,7 +23,8 @@ export const STAGE_LABEL: Record<WorkStage, string> = {
  *  Closed isn't one: it ends the line where it was. */
 export const STAGE_ORDER: WorkStage[] = ["building", "review", "fixing", "checks", "merged", "cleared"];
 
-type Thread = { status: AgentStatus; status_changed_at: number };
+/** `limited`: its label says Limit reached (standing.ts), whatever its status. */
+type Thread = { status: AgentStatus; status_changed_at: number; limited?: boolean };
 
 /** What a stage goes by of the pull request. */
 export type StagePull = Pick<PullRequest, "number" | "state" | "checks" | "failing" | "conflicts" | "review" | "threads"> &
@@ -87,11 +88,12 @@ function passed(pr: StagePull, committed: number | undefined): boolean | null {
 export function stageOf(f: StageFacts): StageNow | null {
   const { pr, builder } = f;
   const last = f.reviewers[f.reviewers.length - 1];
-  const building = builder?.status === "running";
+  const building = builder?.status === "running" && !builder.limited;
   if (pr?.state === "merged") return { stage: f.cleared ? "cleared" : "merged", words: `#${pr.number}` };
   if (pr?.state === "closed") return { stage: "closed", words: `#${pr.number} closed without merging` };
 
-  if (awake(last)) {
+  if (last?.limited && !(pr?.verdict && pr.verdict.at >= last.status_changed_at)) return { stage: "review", words: "its reviewer is at a usage limit" };
+  if (awake(last) && !last?.limited) {
     if (last!.status === "needs_feedback") return { stage: "review", words: "its reviewer is waiting on you" };
     if (last!.status === "fresh") return { stage: "review", words: "a reviewer is starting" };
     return { stage: "review", words: f.reviewers.length > 1 ? `${NTH[f.reviewers.length] ?? ""}review under way` : "a reviewer is reading it" };

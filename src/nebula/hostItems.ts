@@ -2,7 +2,7 @@
 // of threads and tasks with one row per piece of work, titled by the
 // builder, and where each stands in a line (workStage.ts). Pure, so its
 // tests run under Node.
-import type { HostThread, ThreadWorld } from "./projectThreads.ts";
+import { threadKey, type HostThread, type ThreadWorld } from "./projectThreads.ts";
 import type { PullRequest } from "./prFold.ts";
 import { type Task, type Why } from "./taskStates.ts";
 import type { Agent } from "./types.ts";
@@ -30,16 +30,20 @@ export interface OfItem {
   shown: Agent;
 }
 
-/** Where a group's work stands, from the machine's world. */
-export function hostStage(hostId: string, w: ThreadWorld, groups: ReadonlyMap<string, WorkGroup>, g: WorkGroup, prOf: PrOf): StageNow | null {
+const NONE: ReadonlySet<string> = new Set();
+
+/** Where a group's work stands, from the machine's world. `limited`: the
+ *  threads whose label says Limit reached, by threadKey. */
+export function hostStage(hostId: string, w: ThreadWorld, groups: ReadonlyMap<string, WorkGroup>, g: WorkGroup, prOf: PrOf, limited: ReadonlySet<string> = NONE): StageNow | null {
   if (w.worktrees[g.worktree]?.is_main !== false) return null;
   const isOpen = (x: WorkGroup) => [x.builder, ...x.reviewers].some((id) => id && w.agents[id] && !w.agents[id].archived);
   const here = [...new Set(groups.values())].filter((x) => x.worktree === g.worktree);
   const open = here.filter(isOpen);
   if (primaryOf(g.worktree, open.length ? open : here) !== g) return null;
+  const staged = (id: string) => w.agents[id] && { ...w.agents[id], limited: limited.has(threadKey(hostId, id)) };
   return stageOf({
-    builder: (g.builder && w.agents[g.builder]) || null,
-    reviewers: g.reviewers.map((id) => w.agents[id]).filter((a): a is Agent => !!a),
+    builder: (g.builder && staged(g.builder)) || null,
+    reviewers: g.reviewers.map(staged).filter((a) => !!a),
     pr: prOf(hostId, g.worktree),
     cleared: !open.includes(g),
   });
@@ -56,12 +60,12 @@ export interface HostWorld {
 type GroupsOf = (hostId: string) => ReadonlyMap<string, WorkGroup>;
 
 /** What to say of an item on a row that shows `shown`. */
-function said(m: HostWorld, groups: ReadonlyMap<string, WorkGroup>, item: WorkItem<Agent>, shown: Agent, prOf: PrOf): OfItem {
-  return { stage: hostStage(m.hostId, m.world, groups, item.group, prOf), fromReview: item.lead.id !== shown.id && item.group.reviewers.includes(shown.id), members: item.threads, lead: item.lead, shown };
+function said(m: HostWorld, groups: ReadonlyMap<string, WorkGroup>, item: WorkItem<Agent>, shown: Agent, prOf: PrOf, limited?: ReadonlySet<string>): OfItem {
+  return { stage: hostStage(m.hostId, m.world, groups, item.group, prOf, limited), fromReview: item.lead.id !== shown.id && item.group.reviewers.includes(shown.id), members: item.threads, lead: item.lead, shown };
 }
 
 /** Rows with each piece of work once, where its first thread stood. */
-export function foldRows<T extends HostThread>(rows: readonly T[], machines: readonly HostWorld[], groupsOf: GroupsOf, prOf: PrOf): (T & { item: OfItem })[] {
+export function foldRows<T extends HostThread>(rows: readonly T[], machines: readonly HostWorld[], groupsOf: GroupsOf, prOf: PrOf, limited?: ReadonlySet<string>): (T & { item: OfItem })[] {
   const at = new Map(rows.map((r, i) => [r.key, i]));
   return machines
     .flatMap((m) => {
@@ -71,7 +75,7 @@ export function foldRows<T extends HostThread>(rows: readonly T[], machines: rea
         const agent = asOne(item);
         const of = (id: string) => mine.find((r) => r.agent.id === id)!;
         const first = Math.min(...item.threads.map((t) => at.get(of(t.id).key)!));
-        return { first, row: { ...of(agent.id), agent, item: said(m, groups, item, item.speaks, prOf) } };
+        return { first, row: { ...of(agent.id), agent, item: said(m, groups, item, item.speaks, prOf, limited) } };
       });
     })
     .sort((a, b) => a.first - b.first)
@@ -84,7 +88,7 @@ const LOUD: Why[] = ["decide", "prompt", "limit", "ended", "working", "starting"
 
 /** Tasks with each piece of work once. What's archived gives way to what's
  *  still open. */
-export function foldTasks(tasks: readonly Task[], machines: readonly HostWorld[], groupsOf: GroupsOf, prOf: PrOf): (Task & { item: OfItem })[] {
+export function foldTasks(tasks: readonly Task[], machines: readonly HostWorld[], groupsOf: GroupsOf, prOf: PrOf, limited?: ReadonlySet<string>): (Task & { item: OfItem })[] {
   return machines.flatMap((m) => {
     const mine = tasks.filter((t) => t.hostId === m.hostId);
     const open = mine.filter((t) => !t.agent.archived);
@@ -100,7 +104,7 @@ export function foldTasks(tasks: readonly Task[], machines: readonly HostWorld[]
       // A tap opens what asks; a review only at work, or read, opens the builder.
       const opens = weigh(loud) <= LOUD.indexOf("ended") || (loud.why === "unread" && !lead.agent.unseen) ? loud : lead;
       const agent = { ...loud.agent, id: opens.agent.id, worktree_id: opens.agent.worktree_id, name: item.lead.name, unseen: item.threads.some((t) => t.unseen) };
-      return { ...loud, key: opens.key, worktree: opens.worktree, project: opens.project, agent, item: said(m, groups, item, loud.agent, prOf) };
+      return { ...loud, key: opens.key, worktree: opens.worktree, project: opens.project, agent, item: said(m, groups, item, loud.agent, prOf, limited) };
     });
   });
 }

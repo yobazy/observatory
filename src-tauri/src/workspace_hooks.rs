@@ -119,19 +119,19 @@ pub(crate) fn exclude_log_dir(worktree: &Path) {
 }
 
 /// Add `pattern` to the repo's shared `info/exclude` (under a `# note` line)
-/// unless it's there already.
-pub(crate) fn exclude(worktree: &Path, pattern: &str, note: &str) {
+/// unless it's there already. Whether it was added.
+pub(crate) fn exclude(worktree: &Path, pattern: &str, note: &str) -> bool {
     let Ok(common) = crate::git::git(
         worktree,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     ) else {
-        return;
+        return false;
     };
     let exclude = Path::new(common.trim()).join("info/exclude");
     let now = std::fs::read_to_string(&exclude).unwrap_or_default();
     let bare = pattern.trim_start_matches('/');
     if now.lines().any(|l| l.trim() == pattern || l.trim() == bare) {
-        return;
+        return false;
     }
     if let Some(dir) = exclude.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -141,7 +141,7 @@ pub(crate) fn exclude(worktree: &Path, pattern: &str, note: &str) {
     } else {
         "\n"
     };
-    let _ = std::fs::write(&exclude, format!("{now}{sep}# {note}\n{pattern}\n"));
+    std::fs::write(&exclude, format!("{now}{sep}# {note}\n{pattern}\n")).is_ok()
 }
 
 fn tail(s: &str, n: usize) -> String {

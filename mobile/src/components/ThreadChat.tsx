@@ -17,6 +17,7 @@ import type { Deliver, OutItem } from "@/nebula/outbox";
 import type { ThreadCards } from "@/nebula/useCards";
 import type { ThreadFiles } from "@/nebula/previewFiles";
 import type { LiveLine } from "@/nebula/liveLine";
+import { useThreadWord } from "@/nebula/threadState";
 import { onItsWay, restWord } from "@/nebula/threadWords";
 import { terminalHref } from "@/nebula/routes";
 import { entryDividers } from "@/nebula/chatDividers";
@@ -81,7 +82,8 @@ export const ThreadChat = memo(function ThreadChat({
   const { arrival, going, fresh } = useArrival(agent, list, transcript?.turnEndedAt, out);
 
   // Your message is on its way: the last turn's "Done" isn't about it.
-  const rest = restWord(agent.status, onItsWay(agent.status, arrival.phase, out));
+  const label = useThreadWord(hostId, agent);
+  const rest = restWord(label, onItsWay(agent.status, arrival.phase, out));
 
   // While it works: the step its log is on, else its spinner's words, and
   // the last line its terminal printed, under the pill.

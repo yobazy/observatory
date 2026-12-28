@@ -61,6 +61,10 @@
 .app.is-phone .column-terminal .thread-band .pane-title {
   padding-right: 40px;
 }
+/* "Limit reached" is long: the meter keeps its ring and gives the thread's name its text's room. */
+.app.is-phone .thread-band .pill-needs_feedback ~ .ctx-meter .ctx-meter-text {
+  display: none;
+}
 /* Its sheet has what the band's own "…" had. */
 .app.is-phone .thread-band .band-more {
   display: none;

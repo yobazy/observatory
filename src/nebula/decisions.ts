@@ -255,6 +255,13 @@ export function useWaiting(): Waiting[] | null {
   return useSyncExternalStore(listen, () => list);
 }
 
+/** What the list has thread `id` down for: a question in its reply (or on a
+ *  lead's desk), or a prompt in its terminal. Null when it isn't listed. */
+export function listedFor(id: string): "card" | "prompt" | null {
+  const w = list?.find((x) => x.agent.id === id);
+  return w ? (w.prompt ? "prompt" : "card") : null;
+}
+
 /** Whether `agent`'s latest reply waits on you to decide something, as
  *  Decisions has it: null until its turn as it stands has been read. One
  *  Decisions doesn't read (quiet two weeks, an answer queued) asks nothing. */

@@ -15,7 +15,8 @@ import { same } from "@/lib/same";
 /** `read` turns the screen into what the caller draws, so a read that says
  *  the same draws nothing; it's also handed what the read before it said.
  *  `screen`: undefined until the first read; null when it has no live
- *  terminal. Under another screen the last read stays (round 3), so coming
+ *  terminal. A read that fails changes nothing: what was read stays, and is
+ *  checked again before anything answers it. Under another screen the last read stays (round 3), so coming
  *  back from the thread's terminal shows its question at once while it's
  *  read again; `fresh` is false until that read lands, and what answers it
  *  waits for it (another question may be up by now). Another thread, or
@@ -43,7 +44,7 @@ export function useScreen<T>(hostId: string, agent: Agent | undefined, on: boole
     let t: ReturnType<typeof setTimeout>;
     const look = async () => {
       const asked = Date.now();
-      const lines = AppState.currentState === "active" ? await readScreen(hostId, agent).catch(() => null) : undefined;
+      const lines = AppState.currentState === "active" ? await readScreen(hostId, agent).catch(() => undefined) : undefined;
       if (!live) return;
       if (lines !== undefined) {
         observeScreen(hostId, agent.id, lines, asked);

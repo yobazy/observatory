@@ -11,7 +11,7 @@ import { isObservatory } from "@shared/nebula/lead";
 import { isOnline } from "@shared/hub/fleet";
 import { conn } from "@/nebula/conns";
 import { useMachines } from "@/nebula/fleet";
-import { statusWord } from "@/nebula/home";
+import { useThreadWord } from "@/nebula/threadState";
 import { threadHref } from "@/nebula/routes";
 import { useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
@@ -99,7 +99,7 @@ function Fix({ alert, onStart }: { alert: ErrorAlert; onStart?: () => void }) {
   return (
     <>
       <Text style={styles.line} numberOfLines={2}>
-        <Text style={{ color: C.text }}>{thread.name}</Text> · {thread.archived ? "Done" : statusWord(thread.status)}
+        <Text style={{ color: C.text }}>{thread.name}</Text> · {thread.archived ? "Done" : <ThreadWord hostId={hostId} thread={thread} />}
       </Text>
       <View style={styles.acts}>
         {link("Open fix", () => {
@@ -110,6 +110,10 @@ function Fix({ alert, onStart }: { alert: ErrorAlert; onStart?: () => void }) {
       </View>
     </>
   );
+}
+
+function ThreadWord({ hostId, thread }: { hostId: string; thread: Parameters<typeof useThreadWord>[1] }) {
+  return <>{useThreadWord(hostId, thread)}</>;
 }
 
 const styles = StyleSheet.create({

@@ -135,13 +135,14 @@ export class HostClient {
   }
 
   /** The end of a live session's output without attaching to it; null when
-   *  it has no live terminal, or no answer in 5 s. */
+   *  it has no live terminal. No answer in 5 s is an error: the machine's,
+   *  not the thread's. */
   tailOutput(session: SessionRef, maxBytes: number): Promise<Tail> {
     const req_id = this.nextReqId++;
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       this.tails.set(req_id, resolve);
       const drop = () => {
-        if (this.tails.delete(req_id)) resolve(null);
+        if (this.tails.delete(req_id)) reject(new Error("Its machine didn't answer"));
       };
       this.send("TailOutput", { req_id, session, max_bytes: maxBytes, after_seq: null }).catch(drop);
       setTimeout(drop, 5_000);
