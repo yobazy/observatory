@@ -131,7 +131,7 @@ export function withAssistant(ids: Set<string>, s: Partial<AssistantWorld> & { p
 /** `Started fix-login in garden.`, as its CLAUDE.md has it say, and with what
  *  it runs on after it: "…in garden, on Codex gpt-6.3 at medium effort." Only
  *  an agent or a model ends the project's name: it can have ", with" in it. */
-const STARTED = /^\s*(?:[-*•]\s+)?Started\s+`?([\w./-]+?)`?\s+in\s+`?([^`\n]+?)`?(?:,?\s+(?:on|with|using)\s+(?:[Cc]laude|[Cc]odex|[Oo]pen[Cc]ode|[Cc]ursor|[Gg]rok|[Pp]i|[Mm]use|[Ff]able|[Oo]pus|[Ss]onnet|[Hh]aiku|(?:gpt|GPT)-)[^\n]*?|,\s+at\s+\w+\s+effort)?\s*\.?\s*$/;
+const STARTED = /^\s*(?:[-*•]\s+)?Started\s+`?([\w./-]+?)`?\s+in\s+`?([^`\n]+?)`?(?:(?:,?\s+on|,\s+(?:with|using))\s+(?:the\s+default\s+agent|[Cc]laude|[Cc]odex|[Oo]pen[Cc]ode|[Cc]ursor|[Gg]rok|[Pp]i|[Mm]use|[Ff]able|[Oo]pus|[Ss]onnet|[Hh]aiku|(?:gpt|GPT|GLM)[- ])[^\n]*?|,\s+at\s+\w+\s+effort)?\s*\.?\s*$/;
 
 /** The tasks a reply says it started, by branch and project. */
 export function startedIn(text: string): { branch: string; project: string }[] {

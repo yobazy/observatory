@@ -26,7 +26,7 @@ import { replyDeliver, useOutbox } from "@/nebula/outbox";
 import { useHost } from "@/nebula/store";
 import { liveAsks, quickReplies } from "@/nebula/replyCards";
 import { mainOf, recommendedOf } from "@/nebula/decisionView";
-import { askedCard, chipPick, noteKey, sendCard, sendSoon, takePicks, undoSoon } from "@/nebula/decisionSend";
+import { askedCard, chipPick, noteKey, pickedOn, sendCard, sendSoon, takePicks, undoSoon } from "@/nebula/decisionSend";
 import { sendNow, useLater, useUnsent } from "@/nebula/laterSend";
 import { sent as sentToast } from "@/nebula/toast";
 import { Inline, ReplyCard } from "./ReplyCard";
@@ -95,7 +95,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   // The one main button, saying what it sends.
   // A form goes from the opened card, whole and in view; folded, it says there's one.
   const beside = noteBeside(note, form);
-  const main = form && !open ? null : mainOf(card, picks, !!beside.trim(), alongWith(id, card, beside, form).names);
+  const said = pickedOn(d, picks, beside);
+  const main = form && !open ? null : mainOf(card, said.picks, !!said.rest.trim(), alongWith(id, card, beside, form).names);
   const home: BlockHome = { hostId: d.hostId, agentId: d.agent.id, id, live: !out, latest: !out, waits: out?.state === "failed", asks: card.asks, picks: shown, pick: onPick, said: out?.text ?? null };
   const onMain = () => {
     if (!main) return;

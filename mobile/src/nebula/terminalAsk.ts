@@ -219,32 +219,56 @@ const RULE = /(?:^|[\r\n]|\x1b\[1?G|\x1b\[\d*(?:;1?)?H)(?:\x1b\[[\d;]*[mK])*((?:
 /** What a full-width line ends in: ─ ━ ╮ ┐ ╌. */
 const RULE_END = /(?:\xe2\x94[\x80\x81\x90]|\xe2\x95[\xae\x8c])$/;
 const MOVE = /\x1b\[(\d+);(\d+)[Hf]/g;
-/** A title or a link (skipped whole), a jump, any other sequence, a line's end,
- *  or words. */
-const PART = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[([\d;?]*)[ -/]*([@-~])|\x1b[^[\]]?|[\r\n]|[^\x00-\x1f\x7f]+/g;
+const COLUMN = /\x1b\[(?:\d+;)?(\d+)[HfG]/g;
+/** The furthest column jumped to. A move past the edge stops at it: some CLIs
+ *  send one to get there. */
+const furthest = (s: string) => [...s.matchAll(COLUMN)].reduce((n, m) => (Number(m[1]) <= MOST_COLS ? Math.max(n, Number(m[1])) : n), 0);
 
-/** The furthest column drawn in place: jumped to, or reached by the words
- *  after a jump, which a program that places its rows never runs past the
- *  edge. Words that follow a line's end may wrap, so they say nothing. */
-function furthest(s: string): number {
-  let most = 0;
+/** A title, a link or the like (skipped whole), any other sequence, a line's
+ *  end, or words. */
+const PART = /\x1b[\]P_^X][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[([0-?]*)[ -/]*([@-~])|\x1b[^[]?|[\r\n]|[^\x00-\x1f\x7f]+/g;
+/** Characters two columns wide: an emoji, or East Asian (U+3000 to U+9FFF,
+ *  Hangul, full-width forms), by their first bytes. */
+const WIDE = /\xf0\x9f|[\xe3-\xe9][\x80-\xbf]{2}|[\xeb-\xec][\x80-\xbf]{2}|\xef\xbc[\x80-\xbf]/g;
+
+/** Whether `s` can have been drawn `cols` wide, by what comes after each jump.
+ *  Words that run past the edge wrap onto the rows below, as Claude Code lets a
+ *  paragraph do; but a program that places its rows knows how many that
+ *  takes. Where its next jump is to a row the words had spilled onto, or what
+ *  spilled is a row's own padding, the edge was further out, and replayed at
+ *  `cols` the end of that row would be written over and lost. */
+function fits(s: string, cols: number): boolean {
+  let row = 0;
+  // Null after a line's end: where that leaves it isn't known.
   let col: number | null = null;
+  let from = 0;
+  let padded = false;
+  const spilled = () => row > from && padded;
   for (const [part, args, kind] of s.matchAll(PART)) {
-    if (kind === "H" || kind === "f" || kind === "G") {
-      const to = Number(args.split(";")[kind === "G" ? 0 : 1] || 1);
-      // A move past the edge stops at it: some CLIs send one to get there.
-      col = to <= MOST_COLS ? to - 1 : null;
-      if (col !== null) most = Math.max(most, to);
-    } else if (kind === "C" && col !== null) col += Number(args || 1);
+    if (kind === "H" || kind === "f") {
+      const [r, c] = args.split(";").map((n) => Number(n || 1));
+      if (col !== null && (spilled() || (r > from && r <= row))) return false;
+      if ((c ?? 1) > cols && (c ?? 1) <= MOST_COLS) return false;
+      [row, from, col, padded] = [r || 1, r || 1, Math.min(c ?? 1, cols) - 1, false];
+    } else if (kind === "G") {
+      const c = Number(args || 1);
+      if (c > cols && c <= MOST_COLS) return false;
+      if (col !== null) col = Math.min(c, cols) - 1;
+    } else if (kind === "C" && col !== null) col = Math.min(cols - 1, col + Number(args || 1));
     else if (kind === "D" && col !== null) col = Math.max(0, col - Number(args || 1));
-    else if (part === "\r" || part === "\n") col = null;
-    else if (col !== null && part[0] !== "\x1b") {
-      // One column a character, an emoji two.
-      col += part.replace(/[\x80-\xbf]/g, "").length + (part.match(/\xf0\x9f/g)?.length ?? 0);
-      if (col <= MOST_COLS) most = Math.max(most, col);
+    else if (part === "\r" || part === "\n") {
+      if (col !== null && spilled()) return false;
+      col = null;
+    } else if (col !== null && part[0] !== "\x1b") {
+      const at: number = col + part.replace(/[\x80-\xbf]/g, "").length + (part.match(WIDE)?.length ?? 0);
+      // A row filled to its edge hasn't wrapped yet.
+      const down = Math.max(0, Math.ceil(at / cols) - 1);
+      row += down;
+      col = at - down * cols;
+      if (col < cols) padded = part.endsWith("  ");
     }
   }
-  return most;
+  return col === null || !spilled();
 }
 
 /** How wide a rule is, with what's written into it: null when it doesn't
@@ -267,19 +291,22 @@ function ruleWidth(dashes: string, rest: string): number | null {
  *  so the last one gives the width; a full-screen program's cursor moves
  *  (since its last clear) give the height. Null where they don't say, and
  *  for a width it has since drawn past (the pane was made wider). `past`: the
- *  furthest column it drew to, which its width is at least. */
-export function guessSize(bytes: Uint8Array): { cols: number | null; rows: number | null; past: number } {
+ *  furthest column it jumped to, which its width is at least; `takes`: whether
+ *  what it drew fits a width known some other way. */
+export function guessSize(bytes: Uint8Array): { cols: number | null; rows: number | null; past: number; takes: (cols: number) => boolean } {
   let data = "";
   for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192));
   let cols: number | null = null;
   let at = 0;
   for (const m of data.matchAll(RULE)) {
     const width = ruleWidth(m[1], m[2]);
+    // The last thing sent may be a rule still being drawn.
+    if (cols && m.index + m[0].length === data.length) continue;
     if (width && width >= MIN_RULE) [cols, at] = [width, m.index + m[0].length];
   }
-  if (cols && furthest(data.slice(at)) > cols) cols = null;
+  if (cols && !fits(data.slice(at), cols)) cols = null;
   let rows: number | null = null;
   const clear = Math.max(data.lastIndexOf("\x1b[2J"), data.lastIndexOf("\x1b[H\x1b[J"));
   for (const m of data.slice(Math.max(0, clear)).matchAll(MOVE)) rows = Math.max(rows ?? 0, Number(m[1]));
-  return { cols: cols && cols <= MOST_COLS ? cols : null, rows: rows && rows >= 10 && rows <= 200 ? rows : null, past: furthest(data) };
+  return { cols: cols && cols <= MOST_COLS ? cols : null, rows: rows && rows >= 10 && rows <= 200 ? rows : null, past: furthest(data), takes: (n) => fits(data, n) };
 }

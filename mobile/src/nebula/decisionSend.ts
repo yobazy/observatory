@@ -64,6 +64,17 @@ export function askedCard(d: Decision): { card: Card; carried: boolean } {
   return all ? { card: carriedCard(d.w.card!, all), carried: true } : { card: d.w.card!, carried: false };
 }
 
+/** What's picked on the card, and what's left of `note`: under questions from
+ *  earlier replies, "2 A" typed is a pick on the second one here, since sent as
+ *  written the thread would guess whose 2 is meant. A tap wins over it, and it
+ *  over the reply's own pick. */
+export function pickedOn(d: Decision, tapped: Picks, note: string): { picks: Picks; rest: string } {
+  const all = note.trim() ? carriedOf(d) : null;
+  if (!all) return { picks: tapped, rest: note };
+  const typed = typedAnswers(carriedCard(d.w.card!, all), note);
+  return { picks: { ...typed.picks, ...tapped }, rest: typed.rest };
+}
+
 /** Send the card's picks as tapped now, and the note typed in it, with what's
  *  been put in its forms and lists (`all`: every form as it stands): false
  *  when there's nothing to send, or it's already answered from here. */
@@ -82,10 +93,7 @@ export function sendCard(d: Decision, all = false): boolean {
   }
   const note = noteBeside(typed, all);
   const carried = carriedOf(d);
-  // "2 A" typed under earlier replies' questions is a pick on the second one
-  // here: sent as written, the thread would guess whose 2 is meant.
-  const read = carried ? typedAnswers(carriedCard(card, carried), note) : { picks: {}, rest: note };
-  const [picked, text]: [Picks, string] = [{ ...read.picks, ...tapped }, read.rest];
+  const { picks: picked, rest: text } = pickedOn(d, tapped, note);
   const along = alongWith(blocksId(d.hostId, d.agent, d.w.n), card, text, all);
   const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said && !text.trim()) return false;
@@ -218,12 +226,13 @@ export function takePicks(d: Decision, current: Picks, picks: Picks) {
 /** What a right swipe on this card does now, if anything: its main answer
  *  (your picks, else the reply's when they answer it all), held with Undo.
  *  Nothing once it's answered from here or already held. */
-export function swipeSend(d: Decision, picks: Picks): { label: string; go(): void } | null {
+export function swipeSend(d: Decision, tapped: Picks): { label: string; go(): void } | null {
   if (!d.w.card || d.w.prompt || answeringD(d) || laterOf(d.id)) return null;
   // A form is filled in and sent from the opened card, in full view.
   if (hasForm(d.w.card)) return null;
+  const { picks, rest } = pickedOn(d, tapped, draftOf(noteKey(d)));
   const line = picksLine(picks);
-  const plus = `${namesOf(d).map((n) => ` · ${n}`).join("")}${draftOf(noteKey(d)).trim() ? " + note" : ""}`;
+  const plus = `${namesOf(d).map((n) => ` · ${n}`).join("")}${rest.trim() ? " + note" : ""}`;
   if (line) return { label: `Send ${line}${plus}`, go: () => sendSoon(d, picks, "swipe", false) };
   const rec = recommendedOf(askedCard(d).card);
   return rec.complete ? { label: `Send ★ ${picksLine(rec.picks)}${plus}`, go: () => sendSoon(d, rec.picks, "swipe", true) } : null;

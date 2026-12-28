@@ -12,6 +12,8 @@ test('nothing now, and what happens without you, asks you nothing', () => {
   for (const note of [
     'Nothing now. The reviewer on pc merges it once its review passes.',
     "Nothing. I'm watching the checks.",
+    'Nothing now. The reviewer will merge it after CI.',
+    'Nothing now. A reviewer on pc merges it once the checks are green.',
     'Nothing for now. CI is running. Once it passes, the reviewer picks it up.',
     'None needed. It’s on its way to main.',
   ]) {
@@ -40,6 +42,15 @@ test('one that leaves something to you still asks', () => {
     "Nothing now. I'll wait for a go-ahead before deleting the old table.",
     'Nothing. The PR is labelled hold, so it waits for a manual try on the phone.',
     'Nothing now. The old table is still there.',
+    'Nothing now. Once this merges, update the phone app.',
+    'Nothing now. Once it lands, run `scripts/release.sh` on the Mac.',
+    'Nothing now. The PR is ready to merge.',
+    'Nothing now. When CI is green, merge it.',
+    'Nothing now. The migration runs against prod, so review the SQL first.',
+    'Nothing now. The checks are green, ready for review.',
+    'Nothing now. This still has to be checked on the iPhone by hand, then merged.',
+    'Nothing now. It is running on port 3000, so open it and take a look.',
+    'Nothing now. CI is running, so merge it after.',
   ]) {
     assert.equal(emptyNote(note), false, note);
     assert.equal(asksYou(card(note)), true, note);

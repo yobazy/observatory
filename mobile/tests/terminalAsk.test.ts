@@ -246,7 +246,7 @@ describe("what a terminal asks, read off its screen", () => {
   });
 
   it("a prompt drawn in place at a width nothing says offers no buttons, rather than ones run together", async () => {
-    expect(guessSize(placed(false))).toMatchObject({ cols: null, past: 118 });
+    expect(guessSize(placed(false))).toMatchObject({ cols: null, past: 112 });
     tail = placed(false);
     expect(await waits()).toEqual([]);
     // Nor for a key about to be pressed.
@@ -267,7 +267,7 @@ describe("what a terminal asks, read off its screen", () => {
     const a = () => agent("wide", "w1", { alive: true, status: "needs_feedback" });
     for (const before of ["", `\x1b[3;1H${"─".repeat(80)}`, `\x1b[3;1H${"─".repeat(60)}`, `\x1b[3;1H┌${"─".repeat(25)}┬${"─".repeat(25)}┐`]) {
       tail = bytes(before + drawn);
-      expect(guessSize(tail)).toMatchObject({ cols: null, past: 140 });
+      expect(guessSize(tail)).toMatchObject({ cols: null });
       noteSize("pc", "wide", 60, 40);
       expect(await readScreen("pc", a())).toEqual([]);
     }

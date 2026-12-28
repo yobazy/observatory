@@ -12,7 +12,7 @@ import { editBack, outboxOf } from "@/nebula/outbox";
 import { draftOf, setDraft } from "@/nebula/drafts";
 import { clearTaps, sentOf, setTaps, tapsOf } from "@/nebula/cardPicks";
 import { laterOf, sendNow, undoLater, UNDO_MS, UNDO_READER_MS } from "@/nebula/laterSend";
-import { askedCard, chipPick, holdPicks, noteKey, sendCard, sendSoon, swipeSend, tapOption, undoSoon } from "@/nebula/decisionSend";
+import { askedCard, chipPick, holdPicks, noteKey, pickedOn, sendCard, sendSoon, swipeSend, tapOption, undoSoon } from "@/nebula/decisionSend";
 import { mainOf } from "@/nebula/decisionView";
 import { setScreenReader, setSpeaker } from "@/nebula/toast";
 import { agent } from "./fixtures";
@@ -69,6 +69,16 @@ describe("a card whose latest reply asks nothing, with a question an earlier one
     expect(sendCard(d)).toBe(true);
     expect(state()[0][0]).toBe('About your reply that starts "The old store": 1 B');
     expect(sentOf(d.key)?.picks).toEqual({ 2: "B" });
+    // Where each has a pick of its own, what's typed is still what goes.
+    const own = l.map((e) => ({ ...e, text: e.text.replace("A yes, delete", "A yes (recommended)").replace("A to Save", "A yes (recommended)") }));
+    const e = { ...d, id: `pc/${a.id}:6b`, w: waitingFrom(a, own)! } as Decision;
+    expect(swipeSend({ ...e, w: { ...e.w, n: 60 } }, {})?.label).toBe("Send ★ 1 A · 2 A");
+    setDraft(noteKey(e), "2 B");
+    expect(swipeSend({ ...e, w: { ...e.w, n: 60 } }, {})?.label).toBe("Send 2 B");
+    expect(pickedOn(e, {}, "2 B").picks).toEqual({ 2: "B" });
+    // A tap wins.
+    expect(pickedOn(e, { 2: "A" }, "2 B").picks).toEqual({ 2: "A" });
+    setDraft(noteKey(e), "");
   });
 
   it("puts the pick back when it didn't go and you take Edit", async () => {

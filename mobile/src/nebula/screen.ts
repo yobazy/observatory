@@ -117,7 +117,7 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = END, s
 async function fromEnd(hostId: string, agent: Agent, tail: { cols?: number; rows?: number; data: Uint8Array }, asked: boolean, cut: boolean): Promise<string[]> {
   const noted = notedSize(hostId, agent.id);
   const guess = guessSize(tail.data);
-  const known = tail.cols || guess.cols || (noted && noted.cols >= guess.past ? noted.cols : 0);
+  const known = tail.cols || guess.cols || (noted && noted.cols >= guess.past && guess.takes(noted.cols) ? noted.cols : 0);
   const inPlace = asked && drawsInPlace(tail.data);
   if (!known && inPlace) return [];
   const cols = known || Math.max(DEFAULT_SIZE.cols, guess.past);

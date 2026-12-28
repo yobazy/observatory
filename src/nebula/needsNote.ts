@@ -14,19 +14,28 @@ export const onlyWait = (note: string) => /^[-*•\s]*(nothing|none)\b(?![^.\n]*
 export const emptyNote = (note: string) => !note.trim() || /^[-*•\s]*(nothing|none|n\/a|—|-)[\s.!:;)—-]*$/i.test(note.trim()) || goesOn(note);
 
 const NOTHING_NOW = /^[-*•\s]*(?:nothing|none)(?:\s+(?:(?:right |for )?now|yet|from you|needed|to do))*\s*[.!]\s+/i;
-/** A sentence about something that gets on by itself. What isn't plainly one
- *  still asks: a question hidden is worse than a "nothing" shown. */
-const ELSEWHERE = /^(?:the|it|its|it's|i'm|i'll|this|that|once|when|ci|#\d+|pr)\b.*\b(?:merges?|merged|running|runs|watching|check(?:s|ing)|picks? (?:it|this|that) up|on (?:its|the) way|goes (?:in|out)|lands?|carr(?:y|ies) on|keep(?:s)? going)\b/i;
-/** Words that make the rest yours: said to you, a question, a condition, or
- *  something it can't get past alone. */
-const YOURS =
-  /\b(?:you|your|yours|you're|you've|you'd|please|unless|but|except|or|needs?|needed|requires?|waits?|waiting|until|without|after|blocked|stuck|fail\w*|approv\w*|sign\w*|log(?:s|ged)? in|tell|ask\w*|go-ahead|hold|held|manual\w*|try|someone|somebody|anyone|person|decid\w*|decision|answer\w*|confirm\w*|choos\w*|can't|cannot|can not|won't|not|no|key|token|password)\b|\?/i;
+const WORK = String.raw`(?:(?:the|its|your|all|all the|these|both|other)\s+)*(?:ci|review|reviews|checks?|tests?|build|run)`;
+const PASSED = String.raw`(?:it|they|${WORK})\s+(?:pass(?:es)?|finish(?:es)?|(?:is|are)\s+(?:green|done|in))`;
+/** The sentences that say work gets on by itself, whole: someone or something
+ *  named, what it does, and at most what sets it off. A list of what may be
+ *  said, since one of what may not always misses some: a question hidden is
+ *  worse than a "nothing" shown. */
+const BY_ITSELF = new RegExp(
+  String.raw`^(?:(?:once|when|after)\s+${PASSED},\s+)?(?:` +
+    String.raw`(?:the|a)\s+(?:reviewer|lead)(?:\s+(?:agent|on\s+(?:the\s+)?pc))*\s+(?:will\s+)?(?:merges?|picks?|takes?|reviews?|checks?)\s+(?:it|them|this|#\d+)(?:\s+(?:up|in|from here))?` +
+    String.raw`|${WORK}\s+(?:is|are)\s+(?:still\s+)?running` +
+    String.raw`|(?:i'm|i am)\s+(?:still\s+)?watching\s+(?:it|them|${WORK})` +
+    String.raw`|(?:it's|it is|#\d+ is)\s+on\s+(?:its|the)\s+way(?:\s+to\s+main)?` +
+    String.raw`|(?:it|#\d+)\s+(?:merges|goes in)\s+by\s+itself` +
+    String.raw`)(?:\s+(?:once|when|after)\s+(?:${PASSED}|ci))?[.!]?$`,
+  "i",
+);
 function goesOn(note: string): boolean {
   const said = note.replace(/\*\*|__/g, "").replace(/’/g, "'").trim();
   const m = NOTHING_NOW.exec(said);
   if (!m) return false;
   const rest = said.slice(m[0].length);
-  return !/\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s|```|~~~/.test(rest) && !YOURS.test(rest) && rest.split(/(?<=[.!])\s+/).every((s) => ELSEWHERE.test(s));
+  return !/\n\s*\n|\n\s*(?:[-*•]|\d+[.)])\s|```|~~~/.test(rest) && rest.split(/(?<=[.!])\s+/).every((s) => BY_ITSELF.test(s.trim()));
 }
 
 const DONE = /^\s*(?:[-*•]\s+)?[`*_]*DONE[`*_]*\s+(done|blocked|failed):\s*(\S.*?)[`*_]*\s*$/i;
