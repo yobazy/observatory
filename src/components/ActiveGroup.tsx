@@ -1,19 +1,24 @@
 // What you're working on now: the threads, chats and leads you marked active,
+// and the workspaces whose plan is under way (S207), each as one row,
 // over the Inbox and Threads alike. It stands above the list's scroller, so
 // switching between the two or scrolling one leaves it where it is, and a row
 // keeps its place while its state changes. The Inbox lists the rest.
 import { useEffect, useMemo, useState } from "react";
-import { activeOrder } from "../nebula/activeGroup";
+import { activeOrder, allMarks, moveMark } from "../nebula/activeGroup";
 import { isChats } from "../nebula/chats";
 import { itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
 import { useAssistantLead, useLeads } from "../nebula/leadCalls";
 import type { LeadEntry } from "../nebula/leadChat";
 import { openThread } from "../nebula/miniBoardBridge";
-import { isFollowUp, moveActive, threadRowKey } from "../nebula/organize";
+import { isFollowUp, retimeActive, threadRowKey } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
 import { standingNow, useStandings } from "../nebula/standingNow";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
-import { machineFilterOf, projectOfWorktree, useAppState } from "../nebula/store";
+import { getState, machineFilterOf, projectOfWorktree, useAppState, type State } from "../nebula/store";
+import { isShared, nextLine } from "../nebula/workspacePlan";
+import { turnNow, useTurnClock } from "../nebula/workspaceRun";
+import { progress, projectOf, workspacesIn, type Workspace } from "../nebula/workspaces";
+import { changeWorkspaces, useShownWorkspace, workspaceFor } from "../nebula/workspaceStore";
 import { sameSession, type Agent } from "../nebula/types";
 import { Fold } from "./Fold";
 import { PreviewArea } from "./HoverPreview";
@@ -27,11 +32,27 @@ import { SideThreadRow } from "./SideThreadRow";
 import type { OpenMenu } from "./SessionRow";
 import { StateWord } from "./StateWord";
 import { selectAgent } from "./selectAgent";
+import { useWorkspaceMenu } from "./ProjectWorkspaces";
+import { folderName } from "./Workspace";
+import { WorkspaceGlyph } from "./WorkspaceBar";
 import { reorderKey, useReorder } from "./useReorder";
 import "./activeGroup.css";
 
-/** One row: a lead, or a piece of work by the thread in it that's marked. */
-type Row = { id: string; marked: Agent; lead?: LeadEntry; item?: Item };
+/** One row: a workspace, a lead, or a piece of work by the thread in it that's marked. */
+type Row = { id: string; ws: Workspace; marked?: undefined; lead?: undefined; item?: undefined } | { id: string; ws?: undefined; marked: Agent; lead?: LeadEntry; item?: Item };
+
+/** What's marked, whichever machine it's on. */
+const marksOf = (s: State) => allMarks(s.prefs.activeThreads, workspacesIn(s.prefs), (t) => workspaceFor(s, s.agents[t])?.id);
+
+/** Put a row at place `to` of the group, whose rows on screen are `shown`. */
+function moveRow(id: string, to: number, shown: string[]) {
+  const s = getState();
+  const was = marksOf(s);
+  const times = moveMark(was, shown, id, to);
+  if (Object.keys(s.prefs.activeThreads ?? {}).some((t) => t in times && times[t] !== was[t])) void retimeActive(times);
+  const late = (w: Workspace) => w.active !== undefined && w.id in times && times[w.id] !== w.active;
+  if (workspacesIn(s.prefs).some(late)) void changeWorkspaces((list) => (list.some(late) ? list.map((w) => (late(w) ? { ...w, active: times[w.id] } : w)) : list));
+}
 
 /** What the group lists, in its order. */
 export function useActiveRows(): Row[] {
@@ -39,14 +60,21 @@ export function useActiveRows(): Row[] {
   const leads = useLeads();
   const assistant = useAssistantLead();
   return useMemo(() => {
-    const marks = state.prefs.activeThreads ?? {};
+    const marks = marksOf(state);
+    const going = new Map(workspacesIn(state.prefs).map((w) => [w.id, w]));
     const filter = machineFilterOf(state);
     const byId = new Map([...leads, ...(assistant ? [assistant] : [])].map((l) => [l.agentId, l]));
-    const marked = activeOrder(Object.keys(marks), marks)
+    const order = activeOrder(Object.keys(marks), marks);
+    const marked = order
       .map((id) => state.agents[id])
       .filter((a): a is Agent => !!a && !a.archived && onMachine(filter, state.machineOf[a.id] ?? null));
     const items = new Map(itemsHolding(state, marked.filter((a) => !byId.has(a.id))).map(({ item, found }) => [found[0].id, item]));
-    return marked.flatMap((a): Row[] => {
+    const shown = new Map(marked.map((a) => [a.id, a]));
+    return order.flatMap((id): Row[] => {
+      const ws = going.get(id);
+      if (ws) return onMachine(filter, ws.machine) ? [{ id, ws }] : [];
+      const a = shown.get(id);
+      if (!a) return [];
       const lead = byId.get(a.id);
       const item = items.get(a.id);
       return lead ? [{ id: a.id, marked: a, lead }] : item ? [{ id: a.id, marked: a, item }] : [];
@@ -57,19 +85,22 @@ export function useActiveRows(): Row[] {
 export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   useItemFacts();
   useStandings();
+  useTurnClock();
+  const state = useAppState();
+  const wsMenu = useWorkspaceMenu();
   const rows = useActiveRows();
   const [folded, setFolded] = useRemembered("observatory.sidebar.activeFolded", (raw) => raw === "1", (on) => (on ? "1" : "0"));
-  const reorder = useReorder((id, to, ids) => void moveActive(id, to, ids));
+  const reorder = useReorder((id, to, ids) => moveRow(id, to, ids));
   const ids = rows.map((r) => r.id);
   // While one is dragged, the order it was picked up in.
   const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : rows;
   const asking = useLeadsAsking();
-  const needs = rows.filter((r) => asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked]).some((t) => standingNow(t))).length;
+  const needs = rows.filter((r) => r.ws ? !!wantsYou(state, r.ws) : asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked!]).some((t) => standingNow(t))).length;
   if (!rows.length) return null;
   return (
     <section className="active-group" aria-label="Active">
       <h2>
-        <button type="button" className="active-head" aria-expanded={!folded} onClick={() => setFolded(!folded)} title={`${folded ? "Show" : "Fold away"} what you marked active. ⇧-click a thread, a chat or a lead, or press ⇧⌘A with it open, to mark it or clear it. Drag to reorder.`}>
+        <button type="button" className="active-head" aria-expanded={!folded} onClick={() => setFolded(!folded)} title={`${folded ? "Show" : "Fold away"} what you marked active, and the workspaces under way. ⇧-click a thread, a chat, a lead or a workspace, or press ⇧⌘A with it open, to mark it or clear it. Drag to reorder.`}>
           Active <span className="projects-count">{rows.length}</span>
           {folded && needs > 0 && <span className="active-needs">{needs} waiting</span>}
         </button>
@@ -78,14 +109,43 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
         <PreviewArea className="active-rows">
           <ul ref={reorder.list}>
             {shown.map((r, i) => (
-              <li key={r.id} {...reorder.item(r.id)} onKeyDown={(e) => reorderKey(e, i, shown.length, (to) => void moveActive(r.id, to, ids))}>
-                {r.lead ? <LeadRow lead={r.lead} agent={r.marked} asking={asking.find((a) => a.lead.agentId === r.id)} /> : <WorkRow item={r.item!} marked={r.marked} onMenu={onMenu} />}
+              <li key={r.id} {...reorder.item(r.id)} onKeyDown={(e) => reorderKey(e, i, shown.length, (to) => moveRow(r.id, to, ids))}>
+                {r.ws ? <WorkspaceRow ws={r.ws} row={wsMenu.row(r.id)} /> : r.lead ? <LeadRow lead={r.lead} agent={r.marked} asking={asking.find((a) => a.lead.agentId === r.id)} /> : <WorkRow item={r.item!} marked={r.marked} onMenu={onMenu} />}
               </li>
             ))}
           </ul>
         </PreviewArea>
       </Fold>
+      {wsMenu.menu}
     </section>
+  );
+}
+
+/** Whether a workspace waits on you: its step does, or a thread in it asks. */
+function wantsYou(s: State, w: Workspace): string | null {
+  if (nextLine(w, turnNow(s, w).turn)?.you) return "Your turn";
+  return w.threads.some((t) => s.agents[t] && !s.agents[t].archived && standingNow(s.agents[t])) ? "Needs you" : null;
+}
+
+function WorkspaceRow({ ws, row }: { ws: Workspace; row: ReturnType<ReturnType<typeof useWorkspaceMenu>["row"]> }) {
+  const state = useAppState();
+  const open = useShownWorkspace() === ws.id && state.view === "workspace";
+  const { done, all } = progress(ws.plan);
+  const you = wantsYou(state, ws);
+  const next = nextLine(ws, turnNow(state, ws).turn);
+  return (
+    <button type="button" className={`side-row${open ? " is-selected" : ""}`} aria-current={open ? "page" : undefined} title={next?.text} {...row}>
+      <span className="side-row-name">{ws.name}</span>
+      <span className="side-row-sub">
+        <WorkspaceGlyph />
+        <span className="side-row-text">
+          {projectOf(state, ws)?.name ?? folderName(ws)}
+          {all > 0 && ` · ${done} of ${all}`}
+          {(you || next) && " · "}
+          {you ? <span className="state-word is-needs">{you}</span> : next && (isShared(ws) ? next.who : `Next: ${next.text}`)}
+        </span>
+      </span>
+    </button>
   );
 }
 

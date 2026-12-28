@@ -48,6 +48,8 @@ export interface Workspace {
   goal?: string;
   plan: PlanStep[];
   run?: PlanRun;
+  /** In the Active group since then (activeGroup.ts), while it's going. */
+  active?: number;
   items?: WorkspaceItem[];
   /** When it was made or last changed (ms). */
   at: number;
@@ -128,7 +130,7 @@ export function workspacesIn(prefs: { workspaces?: unknown }): Workspace[] {
     const items = readItems(r.items, machine);
     const plan = readPlan(r.plan, threads);
     const goal = typeof r.goal === "string" ? cleanStep(r.goal) : "";
-    return [{ id: r.id, name, machine, repo: r.repo, threads, plan, at, ...(goal && { goal }), ...readRun(r.run, plan), ...(items.length && { items }) }];
+    return [{ id: r.id, name, machine, repo: r.repo, threads, plan, at, ...(goal && { goal }), ...readRun(r.run, plan), ...(typeof r.active === "number" && { active: r.active }), ...(items.length && { items }) }];
   });
   last = { raw, read };
   return read;
@@ -208,10 +210,23 @@ const inPlan = (list: Workspace[], id: string, at: number, change: (plan: PlanSt
     return plan === w.plan ? w : withPlan(w, plan);
   });
 
-/** `w` with another plan; the turn sent for its steps is over with the last of them. */
-export function withPlan({ run, ...w }: Workspace, plan: PlanStep[]): Workspace {
-  return { ...w, plan, ...goingOn(run, plan) };
+/** `w` with another plan; the turn sent for its steps is over with the last of
+ *  them, and it leaves Active when the plan's last step gets done. */
+export function withPlan({ run, active, ...w }: Workspace, plan: PlanStep[]): Workspace {
+  const open = (s: PlanStep) => !s.done;
+  const finished = w.plan.some(open) && !plan.some(open);
+  return { ...w, plan, ...goingOn(run, plan), ...(active !== undefined && !finished && { active }) };
 }
+
+/** In the Active group from now on, or out of it; no newer for that. */
+export const setActive = (list: Workspace[], id: string, on: number | null): Workspace[] =>
+  list.some((w) => w.id === id && (w.active !== undefined) !== (on !== null))
+    ? list.map((w) => {
+        if (w.id !== id) return w;
+        const { active: _, ...rest } = w;
+        return on === null ? rest : { ...rest, active: on };
+      })
+    : list;
 
 /** Whether a thread is at work on a step: until it's done, or you stop
  *  following that turn, it stays where it is and as it's worded. */

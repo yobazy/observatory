@@ -2,7 +2,7 @@
 // for an agent's steps, and what its reports tick.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { goalSaid, stepDone, stepGone, stepMoved, stepOwned, stepSaid, workspacesIn } from '../src/nebula/workspaces.ts';
+import { goalSaid, setActive, stepAdded, stepDone, stepGone, stepMoved, stepOwned, stepSaid, workspacesIn } from '../src/nebula/workspaces.ts';
 import { changesAsked, jobFor, laterWord, letBe, nextLine, sent, stepAnswered, tookReports, turnOf } from '../src/nebula/workspacePlan.ts';
 
 const step = (id, owner, more = {}) => ({ id, text: `Do ${id}`, ...(owner && { owner }), ...more });
@@ -115,6 +115,22 @@ test("a list that's all yours only says what's next", () => {
   assert.deepEqual(nextLine(both, turnOf(both, null, false)), { who: 'Your turn', you: true, text: 'Do a' });
 });
 
+test('it goes in Active with its first step sent, and leaves when every step is done or you clear it', () => {
+  const list = out();
+  assert.equal(list[0].active, 5);
+  // Sent again later, it keeps its place.
+  const more = tookReports(list, 'w', 'TASK-tok 3 done: x\nTASK-tok 4 done: y', 6);
+  assert.equal(more[0].active, 5);
+  assert.equal('active' in stepAnswered(more, 'w', 'e', 'Good', 7)[0], false);
+  assert.equal('active' in setActive(list, 'w', null)[0], false);
+  // Marked by hand once it's all done, it stays until cleared.
+  const done = setActive([ws([step('a', undefined, { done: true })])], 'w', 9);
+  assert.equal(done[0].active, 9);
+  assert.equal(stepAdded(done, 'w', 'More', 10)[0].active, 9);
+  assert.equal(setActive(done, 'w', 12), done);
+  assert.deepEqual(workspacesIn({ workspaces: done }), done);
+});
+
 test('a goal is said, reworded and taken away', () => {
   const list = goalSaid([ws([])], 'w', ' Nobody  waits ', 6);
   assert.equal(list[0].goal, 'Nobody waits');
@@ -127,7 +143,7 @@ test('a plan from before owners reads as it did, and a garbled turn or owner is 
   const [whole] = out();
   assert.deepEqual(workspacesIn({ workspaces: [whole] }), [whole]);
   const bad = { ...whole, goal: 7, plan: [{ id: 'c', text: 'x', owner: 'toString', note: 4, thread: '' }], run: { ...whole.run, from: -1 } };
-  assert.deepEqual(workspacesIn({ workspaces: [bad] }), [ws([{ id: 'c', text: 'x' }], { threads: ['t1'], at: whole.at })]);
+  assert.deepEqual(workspacesIn({ workspaces: [bad] }), [ws([{ id: 'c', text: 'x' }], { threads: ['t1'], at: whole.at, active: 5 })]);
   // Nothing of it is open any more.
   assert.equal(workspacesIn({ workspaces: [{ ...whole, plan: whole.plan.map((s) => ({ ...s, done: true })) }] })[0].run, undefined);
 });

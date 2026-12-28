@@ -13,7 +13,7 @@ import { openThread } from "./miniBoardBridge";
 import { flash, getState, projectOfWorktree, setState, subscribe, useAppState, type State } from "./store";
 import { loadPrefs, savePrefs } from "./theme";
 import type { Agent, Project } from "./types";
-import { canJoin, joined, made, newId, placeOfProject, projectOf, putBack, readOpened, resumesAt, ungrouped, workspaceOf, workspacesIn, type Opened, type Workspace } from "./workspaces";
+import { canJoin, setActive, joined, made, newId, placeOfProject, projectOf, putBack, readOpened, resumesAt, ungrouped, workspaceOf, workspacesIn, type Opened, type Workspace } from "./workspaces";
 import { workspaceWriter, type Change } from "./workspaceWrite";
 
 const write = workspaceWriter({
@@ -76,6 +76,14 @@ export function joinWorkspace(id: string, threads: string[]): Promise<boolean> {
     const w = list.find((x) => x.id === id);
     return w ? joined(list, id, threads.filter((t) => s.agents[t] && canJoin(s, w, s.agents[t])), Date.now()) : list;
   });
+}
+
+/** Put it in the Active group, or take it out, and say which. */
+export async function toggleWorkspaceActive(id: string) {
+  const w = workspaceNow(id);
+  const on = w?.active === undefined;
+  if (!w || !(await changeWorkspaces((list) => setActive(list, id, on ? Date.now() : null)))) return;
+  flash(on ? `Marked ${w.name} active` : `${w.name} is no longer marked active`);
 }
 
 /** The group goes and its threads stay; Undo puts it back, plan and all. */

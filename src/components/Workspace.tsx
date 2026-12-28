@@ -10,7 +10,7 @@ import { setState, useAppState } from "../nebula/store";
 import { useThreadIndex, type ThreadIndex } from "../nebula/threadIndex";
 import type { Agent } from "../nebula/types";
 import { byRecent, left, missing, projectOf, resumesAt, samePlace, usedAt, type Workspace } from "../nebula/workspaces";
-import { askWorkspace, changeWorkspaces, goToThread, newThreadIn, openWorkspace, resumeWorkspace, useOpened, useShownWorkspace, useWorkspaces } from "../nebula/workspaceStore";
+import { askWorkspace, changeWorkspaces, goToThread, newThreadIn, openWorkspace, resumeWorkspace, toggleWorkspaceActive, useOpened, useShownWorkspace, useWorkspaces } from "../nebula/workspaceStore";
 import { itemKey, itemLocation, setItem } from "../nebula/workspaceItems";
 import { openItem } from "../nebula/workspaceDock";
 import { ContextMenu } from "./Menu";
@@ -186,6 +186,7 @@ function Page({ ws }: { ws: Workspace }) {
           items={[
             { label: "Rename…", run: () => askWorkspace({ kind: "rename", id: ws.id }) },
             { label: "Add threads…", run: () => askWorkspace({ kind: "threads", id: ws.id }) },
+            { label: ws.active === undefined ? "Mark active" : "Clear active mark", run: () => void toggleWorkspaceActive(ws.id) },
             { label: "Ungroup…", destructive: true, separated: true, run: () => askWorkspace({ kind: "ungroup", id: ws.id }) },
           ]}
           {...menu}

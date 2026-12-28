@@ -51,12 +51,14 @@ export function jobFor(w: Workspace, token: string): Job {
   return { prompt, run: { token, from, ids: w.plan.slice(from, end).map((s) => s.id) } };
 }
 
-/** With a job on its way in `thread`, which is in the workspace from now on. */
+/** With a job on its way in `thread`, which is in the workspace from now on;
+ *  and it's going, so it's in Active. */
 export const sent = (list: Workspace[], id: string, job: Job, thread: string, at: number) =>
   change(joined(list, id, [thread], at), id, at, (w) => ({
     ...w,
     plan: w.plan.map(({ failed, ...s }) => (job.run.ids.includes(s.id) && !s.done ? { ...s, thread } : { ...s, ...(failed && { failed }) })),
     run: { ...job.run, thread, at },
+    active: w.active ?? at,
   }));
 
 /** The turn isn't followed any more: its open steps can be sent again. */
