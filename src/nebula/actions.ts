@@ -152,9 +152,11 @@ export async function followUp(agent: Agent, text: string, opts: { select?: bool
     // Attaching is what wakes it. The terminal attaches the thread it
     // shows, but a lead's chat (or any view without that terminal) shows
     // none, so it would never wake: attach it here until the prompt is in.
+    // So too when one shows it but it's still asleep: nebula may have refused
+    // that attach (the thread was archived then), or its CLI has since ended.
     const session = { Agent: agent.id };
     await new Promise((r) => setTimeout(r, 200));
-    const held = !isAttached(session);
+    const held = !isAttached(session) || !getState().agents[agent.id]?.alive;
     if (held) void send("Attach", { session, from_seq: null, ...sizeFor(agent.id) }).catch(() => {});
     try {
       const deadline = Date.now() + 20_000;
