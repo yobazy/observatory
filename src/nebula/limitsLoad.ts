@@ -80,5 +80,3 @@ export function useLimitsPolling() {
     };
   }, []);
 }
-
-export const currentLimits = () => state.error ? null : state.report;

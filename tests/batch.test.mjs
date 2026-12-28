@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { afterThrow, refusedAway } from '../src/nebula/unsent.ts';
 
 /** A localStorage stand-in: what's saved survives a "reload" of the store. */
 function stubStorage() {
@@ -220,6 +221,33 @@ test('a Shared project launches into its main checkout, even when the plan said 
   assert.equal(out.state, 'launched');
   assert.equal(calls.find((c) => c[0] === 'createWorktree'), undefined);
   assert.equal(calls.find((c) => c[0] === 'createAgent')[1], 'w-career-main');
+});
+
+// ---- a machine that goes away as a task starts ----
+
+test('a start refused before it was sent waits for its machine; one cut off while it was out, and a follow-up, fail', () => {
+  const [t] = makeBatch({ tasks: [planTask(1)], at: NOW }, [], cards).tasks;
+  const refused = new Error(refusedAway('pc'));
+  assert.equal(afterThrow(t, refused).state, 'pending');
+  assert.equal(afterThrow(t, refusedAway('pc')).state, 'pending', 'an invoke rejects with a string');
+  assert.equal(afterThrow(t, new Error('Lost the connection to Observatory on pc.')).state, 'failed', 'it may have started');
+  assert.equal(afterThrow(t, new Error("The daemon didn't answer in time.")).state, 'failed');
+  assert.equal(afterThrow({ ...t, mode: 'existing_chat' }, refused).state, 'failed', 'it may be half typed');
+});
+
+test('tried again, a task starts in the worktree its first try made, unless that has gone', async () => {
+  const [t] = makeBatch({ tasks: [planTask(1)], at: NOW }, [], cards).tasks;
+  const again = { ...t, createdWorktreeId: 'w-tried' };
+  const there = world();
+  there.worktrees = { ...there.worktrees, 'w-tried': { id: 'w-tried', project_id: t.projectId, is_main: false } };
+  const kept = stubDeps(there);
+  assert.equal((await launchTask(again, kept.deps)).state, 'launched');
+  assert.equal(kept.calls.find((c) => c[0] === 'createWorktree'), undefined);
+  assert.equal(kept.calls.find((c) => c[0] === 'createAgent')[1], 'w-tried');
+
+  const gone = stubDeps(world());
+  await launchTask(again, gone.deps);
+  assert.ok(gone.calls.find((c) => c[0] === 'createWorktree'));
 });
 
 // ---- follow-ups ----
