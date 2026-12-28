@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { openPage, src } from './support/page.mjs';
+import { openPage, pause, src, still } from './support/page.mjs';
 
 const ASK = '**Two things**\n\n**Needs you**\n\n1. Send the invoices?  A Tonight · B Wait\n2. Merge the fix?  A Yes · B No\n3. Tell the team?  A Yes · B No';
 
@@ -95,7 +95,8 @@ test('older lines are not drawn again as you type', { timeout: 90_000 }, async (
     window.say(...Array.from({ length: 60 }, (_, i) => (i % 2 ? ['claude', `Answer ${i}`] : ['you', `Question ${i}`])));
   });
   await page.getByText('Answer 59').waitFor();
-  await page.waitForTimeout(400);
+  // Whatever they draw late isn't the typing's.
+  await pause(page, 400);
   assert.ok(await page.evaluate(() => window.drawn) > 30, 'the lines were drawn');
   await page.evaluate(() => (window.drawn = 0));
   await page.locator('textarea').last().focus();
@@ -125,7 +126,8 @@ test('an answer of your own can be typed in the strip over the box, and its card
   await page.evaluate((ask) => window.say(['you', 'What now?'], ['claude', ask], ['you', 'And the rest?'], ['claude', Array.from({ length: 40 }, (_, i) => `Line ${i}`).join('\n\n')]), ASK);
   const strip = page.locator('.rd-open');
   // The strip is for questions scrolled out of sight.
-  await page.waitForTimeout(1200);
+  await page.locator('.chat-log').getByText('Line 39').waitFor();
+  await still(page);
   await page.locator('.chat-log').evaluate((el) => (el.scrollTop = el.scrollHeight));
   await strip.waitFor();
   if (!(await strip.evaluate((el) => el.open))) await strip.locator('summary').click();

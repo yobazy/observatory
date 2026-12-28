@@ -3,7 +3,7 @@
 // as if they weren't there.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openPage, src } from './support/page.mjs';
+import { openPage, pause, src } from './support/page.mjs';
 
 const PAGE = `
 import { createRoot } from "react-dom/client";
@@ -37,7 +37,7 @@ test("a moment's note keeps the keys through its pickers", { timeout: 90_000 }, 
   assert.ok(await inNote(), 'the note lost the focus to a menu that closed');
 
   // A press this soon after a menu closed is taken as the one that closed it.
-  await page.waitForTimeout(120);
+  await pause(page, 120);
   await page.getByRole('button', { name: 'Project: alpha' }).click();
   await page.getByRole('menuitemradio', { name: 'beta' }).click();
   await page.getByRole('button', { name: 'Project: beta' }).waitFor();
