@@ -72,6 +72,15 @@ export async function unarchiveThread(hostId: string, agent: Agent): Promise<voi
   if (ok) toast(`Unarchived ${agent.name}`, 2_400, true);
 }
 
+export async function restartThread(hostId: string, agent: Agent): Promise<void> {
+  try {
+    await conn(hostId).request("RestartAgent", { id: agent.id });
+    toast(`Restarted ${agent.name}`, 2_400, true);
+  } catch (e) {
+    toast(`Couldn't restart ${agent.name}: ${errText(e)}`, 5_000);
+  }
+}
+
 /** Don't compact it while idle, or don't auto-continue it (`set_thread_health`). */
 export async function setThreadFlag(hostId: string, agent: Agent, flag: "noCompact" | "noContinue", on: boolean): Promise<void> {
   try {

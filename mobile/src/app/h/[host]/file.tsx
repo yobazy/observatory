@@ -1,6 +1,6 @@
 // A file from a thread's checkout, to read: numbered, coloured lines that
 // scroll sideways; Markdown can be read as Markdown.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,7 +8,7 @@ import { useLive } from "@/nebula/store";
 import { useHostId } from "@/nebula/routes";
 import { errText } from "@/nebula/client";
 import { readFile } from "@/nebula/changes";
-import { CodeLine, Widest } from "@/components/CodeLine";
+import { CodeLine } from "@/components/CodeLine";
 import { Markdown } from "@/components/Markdown";
 import { Skeleton } from "@/components/Motion";
 import { ReadNotice } from "@/components/ReadNotice";
@@ -27,11 +27,10 @@ export default function FileScreen() {
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"read" | "source">("read");
 
-  const read = useCallback(() => {
+  useEffect(() => {
     if (!root || !up || !path) return;
-    readFile(hostId, root, path).then((f) => (setFile(f), setError("")), (e) => setError(errText(e)));
+    readFile(hostId, root, path).then(setFile, (e) => setError(errText(e)));
   }, [hostId, root, path, up]);
-  useEffect(read, [read]);
 
   const lines = useMemo(() => {
     const t = file?.text ?? "";
@@ -52,15 +51,13 @@ export default function FileScreen() {
           <Segmented<"read" | "source"> value={mode} onChange={setMode} options={[{ id: "read", label: "Read" }, { id: "source", label: "Source" }]} />
         </View>
       )}
-      {error && !file ? <View style={{ paddingHorizontal: 16 }}><ReadNotice subject="this file" error={error} hint={null} onAgain={read} /></View> : !file ? <Skeleton rows={8} label="Reading the file" /> : null}
+      {error ? <View style={{ paddingHorizontal: 16 }}><ReadNotice subject="this file" error={error} hint={null} /></View> : !file ? <Skeleton rows={8} label="Reading the file" /> : null}
       {file && markdown && mode === "read" ? (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}>
           <Markdown text={file.text} />
         </ScrollView>
       ) : file ? (
         <ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ minWidth: "100%" }} showsHorizontalScrollIndicator={false}>
-          <View style={{ flexGrow: 1 }}>
-          <Widest lines={lines} path={path} />
           <FlatList
             data={lines}
             keyExtractor={(_, i) => String(i)}
@@ -69,7 +66,6 @@ export default function FileScreen() {
             contentContainerStyle={{ paddingVertical: 8, paddingBottom: insets.bottom + 24 }}
             renderItem={({ item, index }) => <CodeLine n={index + 1} text={item} path={path} width={String(lines.length).length} />}
           />
-          </View>
         </ScrollView>
       ) : null}
     </View>

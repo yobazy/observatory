@@ -36,8 +36,6 @@ export default function FilesScreen() {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<QuickMatch[] | null>(null);
   const [error, setError] = useState("");
-  /** Why the last search has no answer. */
-  const [missed, setMissed] = useState("");
   const root = wt?.path;
 
   useEffect(() => {
@@ -46,15 +44,14 @@ export default function FilesScreen() {
   }, [hostId, root, dir, up]);
 
   useEffect(() => {
-    setMissed("");
     if (!root || !query.trim()) return setFound(null);
     let live = true;
-    const t = setTimeout(() => quickOpen(hostId, root, query.trim()).then((m) => live && (setFound(m), setMissed("")), (e) => live && (setFound([]), setMissed(errText(e)))), 150);
+    const t = setTimeout(() => quickOpen(hostId, root, query.trim()).then((m) => live && setFound(m), () => {}), 150);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [hostId, root, query, up]);
+  }, [hostId, root, query]);
 
   const rows = useMemo(
     () => (entries ?? []).filter((e) => !e.ignored).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)),
@@ -122,7 +119,7 @@ export default function FilesScreen() {
           keyExtractor={(m) => m.path}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 20 }}
-          ListEmptyComponent={missed ? <ReadNotice subject="the matches" error={missed} hint={null} /> : <Text style={styles.none}>No file matches.</Text>}
+          ListEmptyComponent={<Text style={styles.none}>No file matches.</Text>}
           renderItem={({ item: m, index }) => {
             const name = m.path.split("/").pop()!;
             const off = m.path.length - name.length;

@@ -56,7 +56,7 @@ describe("Go to in the iPhone app", () => {
       ],
       ["New", [["Fix the login redirect", "New · pc"]]],
       [
-        "Projects",
+        "Channels",
         [
           // garden is on both machines, so it names neither.
           ["nebula-desktop", "pc"],
@@ -76,7 +76,7 @@ describe("Go to in the iPhone app", () => {
   it("finds a channel by a word inside its name, and threads by their project and branch", () => {
     const { rows } = fleet();
     expect(show(goToSections("desktop", rows))).toEqual([
-      ["Projects", [["nebula-desktop", "pc"]]],
+      ["Channels", [["nebula-desktop", "pc"]]],
       [
         "Tasks and threads",
         [

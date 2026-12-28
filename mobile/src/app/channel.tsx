@@ -28,7 +28,6 @@ import { Segmented } from "@/components/Segmented";
 import { HeaderTools } from "@/components/tools";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Empty } from "@/components/Empty";
-import { isOnline } from "@shared/hub/fleet";
 import { SwipeRow } from "@/components/SwipeRow";
 import { ThreadHold } from "@/components/ThreadHold";
 import { layoutNext } from "@/lib/motion";
@@ -251,12 +250,10 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
   const settings = useMachineSettings();
   const live = useApp((s) => s.live);
   const hostIds = useMemo(() => [...new Set(group.locations.map((l) => l.hostId))], [group.locations]);
-  // The ones reached: read as each comes up.
-  const up = hostIds.filter((id) => isOnline(live[id])).join(",");
   useFocusEffect(
     useCallback(() => {
-      if (up) void loadMachines(up.split(","));
-    }, [up]), // eslint-disable-line react-hooks/exhaustive-deps
+      void loadMachines(hostIds);
+    }, [hostIds.join(",")]), // eslint-disable-line react-hooks/exhaustive-deps
   );
   const many = hostIds.length > 1;
   const about = group.locations.flatMap((l) => {
@@ -277,7 +274,6 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
       });
   });
   const loaded = hostIds.some((id) => settings[id]);
-  const none = up ? "Reading…" : `Not reached. ${many ? "These show once a machine is" : "This shows once the machine is"}.`;
   return (
     <ScrollView contentContainerStyle={[styles.notes, { paddingBottom: bottom + 40 }]}>
       <Text style={styles.label}>What lives here</Text>
@@ -295,7 +291,7 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
         </Pressable>
       ) : (
         <View style={styles.note}>
-          <Text style={styles.noteFaint}>{none}</Text>
+          <Text style={styles.noteFaint}>Reading…</Text>
         </View>
       )}
       <Text style={styles.label}>Branch notes</Text>
@@ -311,7 +307,7 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
         ))
       ) : (
         <View style={styles.note}>
-          <Text style={styles.noteFaint}>{loaded ? "No branch notes" : none}</Text>
+          <Text style={styles.noteFaint}>{loaded ? "No branch notes" : "Reading…"}</Text>
         </View>
       )}
     </ScrollView>
