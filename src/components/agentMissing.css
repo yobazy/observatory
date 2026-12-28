@@ -1,0 +1,44 @@
+/* The agent a task would start on isn't installed (AgentMissing.tsx). */
+.agent-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.agent-missing p {
+  margin: 0;
+}
+.agent-missing strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.agent-missing-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-missing-line code {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.agent-missing-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.agent-missing-still {
+  color: var(--amber);
+}

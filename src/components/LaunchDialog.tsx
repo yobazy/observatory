@@ -22,6 +22,7 @@ import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
 import { issueBranch, issuePrompt } from "../nebula/issues";
 import { NotSetUp, PushHint, RunOnOffline, useRunOn, useSettingsOn } from "./RunOnField";
 import { settingsThere } from "../nebula/harnesses";
+import { AgentMissing } from "./AgentMissing";
 import { useFrom } from "./StartFrom";
 import { NewTree, useTaken } from "./launch/NewTree";
 import { PickTitle } from "./launch/PickTitle";
@@ -462,6 +463,8 @@ export function LaunchDialog({
         ) : (
           <h2 id="launch-title">New task in {project.name}</h2>
         )}
+
+        {loaded && !runOn.machine && <AgentMissing kind={startKind} onUse={(k, s) => (setSettings(s), setPreset(""), setKind(k), setKinds([k]))} />}
 
         <textarea
           ref={taskBox}
