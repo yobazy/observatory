@@ -33,7 +33,9 @@ import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
 import { Compacting } from "./Compacting";
 import { ContinueOffers } from "./LimitCard";
-import { ReaderFind, useLanding } from "../ReaderFind";
+import { ReaderFind } from "../ReaderFind";
+import { BackToPlace } from "./BackToPlace";
+import { useFind } from "./useFind";
 import { Sending, Working, onPhone, reducedMotion, useReducedMotion } from "../ReaderArrival";
 import { useGlide } from "../useGlide";
 import { EarlierTurns, useUnfold } from "../useUnfold";
@@ -181,8 +183,8 @@ export function Reader({
     if ((!at || at === document.body || at.closest(".band-tabs")) && !scroller.current?.closest(".canvas:not(.is-lone) .card:not(.is-focused)"))
       scroller.current?.focus({ preventScroll: true });
   }, []);
-  const [finding, setFinding] = useState(false);
-  const landing = useLanding(agent.id, t?.entries, foldTo, setUnfolded, setFinding);
+  const find = useFind({ agentId: agent.id, entries: t?.entries, foldTo, setUnfolded, scroll });
+  const { finding } = find;
   const readerEl = useRef<HTMLDivElement>(null);
   const dockEl = useRef<HTMLDivElement>(null);
   useDockInset(readerEl, dockEl, scroller);
@@ -239,6 +241,7 @@ export function Reader({
     requestAnimationFrame(() => {
       const el = scroller.current?.querySelector<HTMLElement>(`${which}[data-n="${n}"]`);
       if (!el) return;
+      scroll.leavePlace();
       scroll.leaveEnd();
       el.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
       el.classList.remove("is-flash");
@@ -292,7 +295,7 @@ export function Reader({
     box,
     pastes: reply.pastes,
     queue,
-    follow: scroll.follow,
+    follow: () => (scroll.leaveForEnd(), scroll.follow()),
     morphFrom: (el) => glideRef.current?.morphFrom(el),
     showReply,
   });
@@ -319,12 +322,11 @@ export function Reader({
     sheetOpen: sheets.shown !== null,
     folded: foldTo !== null,
     waiting,
-    find: () => {
-      setUnfolded(true);
-      setFinding(true);
-    },
+    finder: find.box,
+    closeFind: () => find.close(true),
+    find: find.open,
     unfold,
-    unfoldAll: () => setUnfolded(true),
+    unfoldAll: () => (scroll.leavePlace(), setUnfolded(true)),
     toBottom: scroll.toBottom,
     send: () => (gate.blocked ? goNext() : void send(!!nextUp)),
     goNext,
@@ -420,17 +422,8 @@ export function Reader({
         >
           {/* Out of reach under a subagent's sheet, still in view. */}
           <div className="rd-under" inert={sheets.shown !== null}>
-            {finding && (
-              <ReaderFind
-                scroller={scroller}
-                version={t?.entries}
-                start={landing}
-                onClose={() => {
-                  setFinding(false);
-                  scroller.current?.focus();
-                }}
-              />
-            )}
+            {finding && <ReaderFind find={find} scroll={scroll} version={t?.entries} />}
+            {scroll.left && !finding && <BackToPlace onBack={scroll.goBack} onStay={scroll.forgetPlace} />}
             <LinkPeek scroller={scroller} />
             {turns.length >= 3 && <TurnRail turns={turns} active={scroll.activeTurn} preview={turnPreview} onPick={(n) => showReply(n, ".rd-you")} />}
             <div

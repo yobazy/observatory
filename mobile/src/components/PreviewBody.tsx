@@ -6,10 +6,10 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { MockComment, Target } from "@shared/nebula/commentText";
-import { parseBlocks, type Block } from "@/lib/markdown";
+import { blockWords, parseBlocks } from "@/lib/markdown";
 import { blockTarget, lineTarget, parseCsv, rowTarget, spotTarget } from "@/nebula/previewFiles";
 import { BlockView, Markdown } from "./Markdown";
-import { CodeLine } from "./CodeLine";
+import { CodeLine, Widest } from "./CodeLine";
 import { C, MONO, R, T } from "@/theme";
 
 /** Which comments are on `t`, by their numbers. */
@@ -108,8 +108,6 @@ export function ImageView({
   );
 }
 
-const blockText = (b: Block) => ("spans" in b ? b.spans.map((s) => s.text).join("") : b.kind === "code" ? b.text : "");
-
 /** A Markdown doc as the app reads replies; in comment mode each block takes a tap. */
 export const DocView = memo(function DocView({
   text,
@@ -134,7 +132,7 @@ export const DocView = memo(function DocView({
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: bottom, gap: 8 }}>
       {blocks.map((b, i) => {
-        const t = blockTarget({ kind: b.kind, level: b.kind === "heading" ? b.level : undefined, text: blockText(b) });
+        const t = blockTarget({ kind: b.kind, level: b.kind === "heading" ? b.level : undefined, text: blockWords(b) });
         return (
           <Pressable
             key={i}
@@ -172,6 +170,8 @@ export function TextView({
   const width = String(lines.length).length;
   return (
     <ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ minWidth: "100%" }} showsHorizontalScrollIndicator={false}>
+      <View style={{ flexGrow: 1 }}>
+      <Widest lines={lines} path={path} />
       <FlatList
         data={lines}
         keyExtractor={(_, i) => String(i)}
@@ -188,6 +188,7 @@ export function TextView({
           );
         }}
       />
+      </View>
     </ScrollView>
   );
 }
@@ -209,15 +210,18 @@ export function CsvView({
   bottom: number;
 }) {
   const rows = useMemo(() => parseCsv(text, tab), [text, tab]);
-  const cols = Math.max(0, ...rows.map((r) => r.length));
+  const cols = useMemo(() => rows.reduce((n, r) => Math.max(n, r.length), 0), [rows]);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: bottom }}>
-        {rows.map((r, i) => {
+      <FlatList
+        data={rows}
+        keyExtractor={(_, i) => String(i)}
+        initialNumToRender={40}
+        contentContainerStyle={{ padding: 12, paddingBottom: bottom }}
+        renderItem={({ item: r, index: i }) => {
           const t = rowTarget(r);
           return (
             <Pressable
-              key={i}
               disabled={!commenting || i === 0}
               onPress={() => onPick(t)}
               style={({ pressed }) => [styles.row, i === 0 && styles.head, pressed && { backgroundColor: C.press }]}
@@ -230,8 +234,8 @@ export function CsvView({
               <Pins on={numbersOn(comments, t)} />
             </Pressable>
           );
-        })}
-      </ScrollView>
+        }}
+      />
     </ScrollView>
   );
 }

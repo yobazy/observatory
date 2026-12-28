@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withoutPicks } from '../src/nebula/replyPicks.ts';
+import { noteAround, withoutPicks } from '../src/nebula/replyPicks.ts';
 import { answerText, isCard, pointerText, readAsk, readCard, readChips, replyQuote, suggested } from '../src/nebula/replycard.ts';
 
 const reply = `**Yes. The Read view already exists, so cards are a small step.**
@@ -767,4 +767,27 @@ test('a line that only repeats the marked picks goes, and one that says more sta
   assert.equal(note("I'd pick **1A**, because it's seen first."), "I'd pick **1A**, because it's seen first.");
   // There's no D to mark, so it's only said here.
   assert.equal(note("I'd pick 1D."), "I'd pick 1D.");
+});
+
+test('options together on the line under the question, only the first letter in bold', () => {
+  const c = readCard(`**Fixed.**
+
+**Needs you**
+
+These are the same questions as before:
+1. Is it good to merge? - you asked to see pictures first
+   **A** merge it (my pick) · B change something first
+   Picture: \`/tmp/after.png\`
+2. Should the Inbox stay?
+   - **A** stay · **B** hide it, as now`);
+  assert.deepEqual(c.asks.map((a) => a.options.map((o) => `${o.letter} ${o.label}`)), [['A merge it (my pick)', 'B change something first'], ['A stay', 'B hide it, as now']]);
+  assert.equal(c.asks[0].text, 'Is it good to merge? - you asked to see pictures first Picture: `/tmp/after.png`');
+  assert.equal(c.asks[1].text, 'Should the Inbox stay?');
+  assert.deepEqual(suggested(c), { 1: 'A' });
+  assert.deepEqual(noteAround(c), { before: 'These are the same questions as before:', after: '' });
+});
+
+test('a note under the questions stays under them, with what its colon leads into', () => {
+  const around = (note) => noteAround(readCard(`**Needs you**\n1. Ship?  A today · B Monday\n\n${note}`));
+  for (const note of ['Then run:\n\n```\nnpm test\n```', 'Also:\n- restart it', 'I need this today.']) assert.deepEqual(around(note), { before: '', after: note });
 });

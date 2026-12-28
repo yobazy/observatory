@@ -22,6 +22,7 @@ import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
 import { issueBranch, issuePrompt } from "../nebula/issues";
 import { NotSetUp, PushHint, RunOnOffline, useRunOn, useSettingsOn } from "./RunOnField";
 import { settingsThere } from "../nebula/harnesses";
+import { AgentMissing } from "./AgentMissing";
 import { useFrom } from "./StartFrom";
 import { NewTree, useTaken } from "./launch/NewTree";
 import { PickTitle } from "./launch/PickTitle";
@@ -76,7 +77,7 @@ export function LaunchDialog({
   onSaveIdea?: (text: string, projectId: string | null) => void;
   /** The task to start with, in this project: an idea being started. */
   initial?: { task: string; projectId: string | null; ideaId: string } | null;
-  /** Once the idea's agent exists: its id. */
+  /** The first thread started for an idea, Home or a workspace. */
   onStarted?: (agentId: string | null) => void;
   /** The thread being moved here (moveThread.ts): archived once this starts, unless kept. */
   moving?: { agentId: string; name: string; origin?: Origin } | null;
@@ -237,12 +238,14 @@ export function LaunchDialog({
 
   /** The idea this starts ("" for Home's words), until something has: "Start another" is a task of its own. */
   const idea = useRef(initial?.ideaId);
-  const tellIdea = (as: string | null) => idea.current !== undefined && onStarted?.(as);
+  const firstStart = useRef(true);
+  const tellSource = (as: string | null) => firstStart.current && onStarted?.(as);
 
   /** Started: forget the draft, and close, or clear for the next one. */
   function started() {
     draft.used(extras.another);
     idea.current = undefined;
+    firstStart.current = false;
     if (!extras.another) return onClose();
     setTask("");
     // Back to the agent it was on before the offer, once: a later pick here stays.
@@ -292,7 +295,7 @@ export function LaunchDialog({
       allCards(),
     );
     remember();
-    tellIdea("dispatch");
+    tellSource("dispatch");
     kickBatches();
     flash(`Queued in ${project?.name}${full ? `: ${full}` : ""}. It's on the Dispatch board until it starts.`, 6000);
     started();
@@ -343,7 +346,7 @@ export function LaunchDialog({
         runOn.remember();
         if (failed.length) flash(`Started ${group.worktrees.length} of ${attempts.length}. ${failed.join("; ")}`);
         draft.used();
-        if (!idea.current) tellIdea(null); // Home's words have started.
+        if (!idea.current) tellSource(null); // Home's words have started.
         onClose();
         if (group.worktrees.length > 1) openCompare(group.id); else setState({ view: "sessions" });
         return;
@@ -394,7 +397,7 @@ export function LaunchDialog({
         const wt = await worktreeRow((agent && getState().agents[agent]?.worktree_id) || worktree);
         if (wt) await setBranchNote(wt.path, extras.note.trim());
       }
-      tellIdea(agent);
+      tellSource(agent);
       // Where it went, when that's somewhere new: a worktree just made, or another machine.
       if (agent && !moving && !extras.another && (plan || runOn.machine)) flash(`Started${into}${on}`, 3000);
       if (moving) {
@@ -462,6 +465,8 @@ export function LaunchDialog({
         ) : (
           <h2 id="launch-title">New task in {project.name}</h2>
         )}
+
+        {loaded && !runOn.machine && <AgentMissing kind={startKind} onUse={(k, s) => (setSettings(s), setPreset(""), setKind(k), setKinds([k]))} />}
 
         <textarea
           ref={taskBox}

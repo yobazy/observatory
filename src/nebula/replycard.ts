@@ -8,12 +8,14 @@
 
 export { answersIn, DECLINE } from "./replyAnswers.ts";
 export { ENDS_MARKED, MARKED, suggested } from "./replyPicks.ts";
+export { emptyNote };
 import { saysRunning } from "./checkin.ts";
 import { saysOther, answerInWords, limited, plainly, speaksFor, type Words } from "./replyWords.ts";
 import { answersIn, DECLINE, GOES_ON, leadingAnswers, OPENER, SPOKEN, TAKES_BACK, THEN_NOT } from "./replyAnswers.ts";
 import { textCache } from "./textCache.ts";
 import { OPTION, boldWhole, detailUnder, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
 import { imagesIn } from "./replyImages.ts";
+import { emptyNote, onlyWait, takeReport } from "./needsNote.ts";
 import { asksForm, fenceAt, shotsIn, shuts, withFormsApart, withoutShots } from "./replyBlocks.ts";
 
 export type { Option } from "./askOptions.ts";
@@ -272,6 +274,8 @@ function parseCard(text: string): Card {
   // The verdict on the last line comes off before anything else reads it,
   // unless it's all the reply says.
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  // What a task tells its lead there goes in Details.
+  const report = takeReport(lines);
   const verdict = lines.length > 1 ? verdictOf(lines[lines.length - 1]) : null;
   if (verdict) lines.pop();
   // Split into the part before any section, and the sections by name.
@@ -364,12 +368,18 @@ function parseCard(text: string): Card {
     }
     const item = ITEM.exec(line);
     const opt = open && readOptionLine(line);
+    // The options can sit together on the line under the question, "   A x
+    // (recommended) · B y", also with only the first in bold: "   **A** x · B y".
+    const joined = open && !open.options.length && (opt || /^\s{2,}\S/.test(line)) ? readAsk(open.n, `${open.text}  ${line.trim().replace(/^[-*]\s+/, "")}`) : null;
     if (item) {
       // Bold that opened before the number closes after the question; drop it.
       const text = item[1] ? item[3].replace(item[1], "") : item[3];
       asks.push((open = readAsk(Number(item[2]), text)));
       optLine = "";
       if (leadIn) listed.set(open, { at: note.length, lines: [line] });
+    } else if (open && joined?.options.length) {
+      Object.assign(open, joined);
+      listed.get(open)?.lines.push(line);
     } else if (open && opt && opt.letter === String.fromCharCode(65 + open.options.length)) {
       open.options.push(opt);
       lined.set(open, [...(lined.get(open) ?? []), line]);
@@ -379,11 +389,7 @@ function parseCard(text: string): Card {
       lined.get(open)!.push(line);
       listed.get(open)?.lines.push(line);
     } else if (open && /^\s{2,}\S/.test(line)) {
-      // The options can sit together on the indented line under the
-      // question: "   A x (recommended) · B y · C z".
-      const joined = open.options.length ? null : readAsk(open.n, `${open.text}  ${line.trim()}`);
-      if (joined?.options.length) Object.assign(open, joined);
-      else open.text += ` ${line.trim()}`;
+      open.text += ` ${line.trim()}`;
       listed.get(open)?.lines.push(line);
     } else {
       if (line.trim()) {
@@ -414,7 +420,7 @@ function parseCard(text: string): Card {
     asks.splice(asks.indexOf(a), 1);
   }
 
-  const inDetails = withFormsApart(sections.details.join("\n").trim());
+  const inDetails = withFormsApart([sections.details.join("\n").trim(), ...report].filter(Boolean).join("\n\n"));
   // A block's pictures are named by it, spaces and all.
   const images = [...new Set([...imagesIn(withoutShots(text)), ...shotsIn(text)])];
   // A form asks you something wherever it's written, so it's under Needs you.
@@ -559,8 +565,6 @@ export function typedAnswers(card: Pick<Card, "asks"> | null, text: string, word
   return Object.keys(got.picks).length && known ? withMore(card!.asks, got) : { picks: {}, rest: text };
 }
 
-
-
 /** What "Catch me up" sends: a fresh card restating every decision still
  *  open in the thread, so the earlier ones it replaces can be put away. */
 export const CATCH_UP =
@@ -578,15 +582,6 @@ export function askedBefore(entries: { n: number; kind: string; text: string }[]
 export const asksYou = (card: Card) =>
   card.asks.length > 0 ||
   (!emptyNote(card.asksNote) && card.verdict?.tone !== "done" && !(saysRunning(card.verdict) && onlyWait(card.asksNote)));
-
-/** A Needs you that opens on there being nothing to do yet ("Nothing until
- *  it finishes. I'm watching the run…"), with no "but" or "unless" after it
- *  in that sentence. Only read so while the work it waits on is running:
- *  "Nothing until you've tried it" asks you something. */
-const onlyWait = (note: string) => /^[-*•\s]*(nothing|none)\b(?![^.\n]*\b(but|unless|except|other than|apart from)\b)/i.test(note.trim());
-
-/** A Needs you that says there's nothing: "Nothing.", "- None", "n/a". */
-export const emptyNote = (note: string) => !note.trim() || /^[-*•\s]*(nothing|none|n\/a|—|-)[\s.!:;)—-]*$/i.test(note.trim());
 
 /** A message that only answers decisions: "1 A, 2 B", or lines said
  *  against earlier replies. */

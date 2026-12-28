@@ -11,6 +11,7 @@ import type { LeadEntry } from "../nebula/leadChat";
 import { openThread } from "../nebula/miniBoardBridge";
 import { isFollowUp, moveActive, threadRowKey } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
+import { standingNow, useStandings } from "../nebula/standingNow";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
 import { machineFilterOf, projectOfWorktree, useAppState } from "../nebula/store";
 import { sameSession, type Agent } from "../nebula/types";
@@ -55,6 +56,7 @@ export function useActiveRows(): Row[] {
 
 export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   useItemFacts();
+  useStandings();
   const rows = useActiveRows();
   const [folded, setFolded] = useRemembered("observatory.sidebar.activeFolded", (raw) => raw === "1", (on) => (on ? "1" : "0"));
   const reorder = useReorder((id, to, ids) => void moveActive(id, to, ids));
@@ -62,7 +64,7 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   // While one is dragged, the order it was picked up in.
   const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : rows;
   const asking = useLeadsAsking();
-  const needs = rows.filter((r) => asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked]).some((t) => t.status === "needs_feedback")).length;
+  const needs = rows.filter((r) => asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked]).some((t) => standingNow(t))).length;
   if (!rows.length) return null;
   return (
     <section className="active-group" aria-label="Active">

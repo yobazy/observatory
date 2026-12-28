@@ -13,6 +13,19 @@ export interface ReadingAt {
   offset: number;
 }
 
+/** The place a jump took you from, for "Back to my place", and the newest
+ *  entry there was then. */
+export interface Left extends ReadingAt {
+  last: number;
+}
+
+/** The place to go back to as a jump takes you from `at`. The one kept
+ *  stays through one jump after another, and while you read what came in
+ *  since; once you've `moved` by hand and read elsewhere, that's your place. */
+export function placeLeft(kept: Left | null, at: ReadingAt, last: number, moved: boolean): Left {
+  return kept && (!moved || at.n > kept.last) ? kept : { ...at, last };
+}
+
 export const READING_KEPT = 50;
 const KEY = "observatory.readingAt";
 

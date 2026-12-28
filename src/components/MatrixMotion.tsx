@@ -13,6 +13,7 @@ import { foldedLine, MOTION_LABEL, needsYouNow, type Landed, type MotionItem, ty
 import { suggestScores, useSuggesting } from "../nebula/riceRunner";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant } from "../nebula/rice";
 import { listedProject, setState, getState } from "../nebula/store";
+import { threadLabel } from "../nebula/standingNow";
 import { STATUS_LABEL } from "../nebula/status";
 import { ToneMark, type MarkKind } from "./Marks";
 import { FieldChips, fieldsOf, REMAINING_WHY, RiceSummary, ScoreChip } from "./RiceFields";
@@ -55,7 +56,10 @@ function markOf(m: MotionItem): MarkKind | null {
 /** Where it stands, in a few words: "waiting on you", "PR #12 · checks failing". */
 export function motionWords(m: MotionItem): string {
   if (m.motion === "unread" && m.thread.status === "terminated") return "stopped, unread";
-  if (m.motion === "idle") return STATUS_LABEL[m.thread.status].toLowerCase();
+  if (m.motion === "idle") {
+    const agent = getState().agents[m.thread.id];
+    return (agent ? threadLabel(agent) : STATUS_LABEL[m.thread.status]).toLowerCase();
+  }
   return MOTION_LABEL[m.motion];
 }
 

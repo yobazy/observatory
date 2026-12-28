@@ -1,7 +1,7 @@
 // The assistant (S97): one Claude thread on the machine set as its home,
 // kept by that machine's `observatory serve` (src-tauri/src/assistant/) in
 // a folder of its own, `~/.local/share/observatory/assistant/`, and texted
-// from the phone's Chat tab. This file is the pure part the phone and the
+// from the phone's Home. This file is the pure part the phone and the
 // root tests share: which thread is the assistant, the tasks its replies
 // name ("Started fix-login in garden.", as its CLAUDE.md asks), the system
 // rows for those tasks finishing or needing you, and each machine's
@@ -47,7 +47,7 @@ export function assistantIn(w: AssistantWorld): { agent: Agent; project: Project
 
 const rank = (a: Agent) => (a.role === "orchestrator" ? 2 : 0) + (a.name === "Assistant" ? 1 : 0);
 
-/** Which machine's assistant the Chat tab shows: the one whose serve has
+/** Which machine's assistant the phone shows: the one whose serve has
  *  it on, else any that has one. */
 export function findAssistant(machines: { hostId: string; world: AssistantWorld; on?: boolean }[]): AssistantAt | null {
   const found = machines.flatMap((m) => {
@@ -128,8 +128,10 @@ export function withAssistant(ids: Set<string>, s: Partial<AssistantWorld> & { p
 
 // ---- the tasks its replies name ----
 
-/** `Started fix-login in garden.`, as its CLAUDE.md has it say. */
-const STARTED = /^\s*(?:[-*•]\s+)?Started\s+`?([\w./-]+?)`?\s+in\s+`?([^`\n]+?)`?\s*\.?\s*$/;
+/** `Started fix-login in garden.`, as its CLAUDE.md has it say, and with what
+ *  it runs on after it: "…in garden, on Codex gpt-6.3 at medium effort." Only
+ *  an agent or a model ends the project's name: it can have ", with" in it. */
+const STARTED = /^\s*(?:[-*•]\s+)?Started\s+`?([\w./-]+?)`?\s+in\s+`?([^`\n]+?)`?(?:(?:,?\s+on|,\s+(?:with|using))\s+(?:the\s+default\s+agent|[Cc]laude|[Cc]odex|[Oo]pen[Cc]ode|[Cc]ursor|[Gg]rok|[Pp]i|[Mm]use|[Ff]able|[Oo]pus|[Ss]onnet|[Hh]aiku|(?:gpt|GPT|GLM)[- ])[^\n]*?|,\s+at\s+\w+\s+effort)?\s*\.?\s*$/;
 
 /** The tasks a reply says it started, by branch and project. */
 export function startedIn(text: string): { branch: string; project: string }[] {
@@ -158,8 +160,9 @@ const norm = (s: string) => s.trim().toLowerCase();
 
 /** Each task its replies name, under its reply: found by project (name or
  *  folder) and branch on the assistant's machine, its thread the newest in
- *  that checkout. One not there yet counts as starting for a while. */
-export function assistantTasks(entries: readonly FeedEntry[], w: AssistantWorld, now: number): StartedTask[] {
+ *  that checkout. One not there yet counts as starting for a while. `prOf`:
+ *  a checkout's pull request, so one that merged says so and not Closed. */
+export function assistantTasks(entries: readonly FeedEntry[], w: AssistantWorld, now: number, prOf: (worktreeId: string) => { number: number; state: string } | null | undefined = () => null): StartedTask[] {
   const out: StartedTask[] = [];
   const seen = new Set<string>();
   for (const e of [...entries].sort((a, b) => a.n - b.n)) {
@@ -177,7 +180,7 @@ export function assistantTasks(entries: readonly FeedEntry[], w: AssistantWorld,
             .sort((a, b) => Number(a.archived) - Number(b.archived) || b.status_changed_at - a.status_changed_at)[0]) ??
         null;
       const at = e.at * 1000;
-      const { label } = startedState({ state: project ? "launched" : "failed", agentId: agent?.id, launchedAt: at }, agent ?? undefined, null, { loaded: true, now });
+      const { label } = startedState({ state: project ? "launched" : "failed", agentId: agent?.id, launchedAt: at }, agent ?? undefined, tree && !tree.is_main ? prOf(tree.id) : null, { loaded: true, now });
       const projectName = project?.name ?? s.project;
       out.push({
         task: {

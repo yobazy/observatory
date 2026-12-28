@@ -16,7 +16,8 @@ import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
 import { awayAgents, feedGroups, feedItems, feedTime, inboxFeed, type FeedGroupKey, type FeedKind } from "../nebula/inboxFeed";
 import { activeClick, isActive, isAutoFollowUp, isFollowUp, followUpAgents, threadRowKey, toggleFlag } from "../nebula/organize";
 import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
-import { lastPrompt, relativeTime, statusLabel, statusLine } from "../nebula/status";
+import { threadLabel, useStandings } from "../nebula/standingNow";
+import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
 import { getState, projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
 import { turnMarks } from "../nebula/turnMarks";
 import type { Priority } from "../nebula/priority";
@@ -266,6 +267,7 @@ const FeedItem = memo(function FeedItem({
   /** Right-click: the thread's menu (RowMenu.tsx). */
   onMenu: (e: React.MouseEvent, lead: Agent) => void;
 }) {
+  useStandings();
   const failed = agent.status === "terminated";
   const label = failed && kind !== "waiting" ? "Stopped" : reminder && kind === "followup" ? "Reminder" : KIND[kind];
   // The edge only where a row went wrong: in the waiting group its heading
@@ -297,7 +299,7 @@ const FeedItem = memo(function FeedItem({
         onKeyDown={(e) => void threadRowKey(e, e.key === "a" ? (active ?? lead) : e.key === "f" && flagged ? agent : lead)}
         aria-keyshortcuts={lead.archived ? "F" : "F A P"}
       >
-        <AgentDot agent={agent} label={statusLabel(agent)} plate={<AgentIcon agent={lead} size={18} />} />
+        <AgentDot agent={agent} label={threadLabel(agent)} plate={<AgentIcon agent={lead} size={18} />} />
         <span className="feed-main">
           <span className="feed-top">
             <span className="feed-name">

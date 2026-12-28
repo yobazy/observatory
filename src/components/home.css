@@ -43,45 +43,6 @@
     transform: translateY(var(--rise-panel));
   }
 }
-/* A task or a chat: one thumb, sliding under the two. */
-.home-switch {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-self: center;
-  width: 176px;
-  margin: 0 0 6px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--night);
-  isolation: isolate;
-}
-.home-switch::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 2px 50% 2px 2px;
-  border-radius: 999px;
-  background: var(--raised);
-  transition: transform var(--t-ui) var(--ease-snappy);
-}
-.home-switch.is-chat::before {
-  transform: translateX(100%);
-}
-.home-switch button {
-  height: 26px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--muted);
-  font-size: 13px;
-  transition: color var(--t-micro) var(--ease-smooth);
-}
-.home-switch button[aria-checked="true"] {
-  color: var(--text);
-  font-weight: 550;
-}
 .home-form {
   border: 1px solid var(--line);
   border-radius: var(--r-lg, 12px);
@@ -115,6 +76,10 @@
   align-items: flex-end;
   gap: 12px;
   padding: 0 10px 10px;
+}
+.home-just-chat {
+  white-space: nowrap;
+  align-self: center;
 }
 .home-line {
   flex: 1;

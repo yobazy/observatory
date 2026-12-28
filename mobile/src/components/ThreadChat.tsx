@@ -17,6 +17,7 @@ import type { Deliver, OutItem } from "@/nebula/outbox";
 import type { ThreadCards } from "@/nebula/useCards";
 import type { ThreadFiles } from "@/nebula/previewFiles";
 import type { LiveLine } from "@/nebula/liveLine";
+import { useThreadWord } from "@/nebula/threadState";
 import { onItsWay, restWord } from "@/nebula/threadWords";
 import { terminalHref } from "@/nebula/routes";
 import { entryDividers } from "@/nebula/chatDividers";
@@ -24,12 +25,14 @@ import { useArrival, waitingDots } from "@/nebula/useArrival";
 import { track } from "@/metrics/track";
 import type { Picks } from "@/nebula/replyCards";
 import { haptic } from "@/lib/haptics";
+import { stillNow } from "@/lib/motion";
+import { NewestButton, useReadBack } from "@/lib/readBack";
 import { same } from "@/lib/same";
 import { EntryView } from "./Entry";
 import { ReplyEntry, typeInto } from "./ReplyEntry";
 import { OutBubble } from "./Outgoing";
 import { AutoContinueCard, IdleDivider } from "./Health";
-import { Skeleton } from "./Motion";
+import { Skeleton, Veil } from "./Motion";
 import { TimeDivider } from "./Bubble";
 import { ARRIVE, ArrivalPill, Fade, Seen, pillWord, useSeenAfter } from "./Arrival";
 import { useLinger } from "@/lib/linger";
@@ -67,6 +70,8 @@ export const ThreadChat = memo(function ThreadChat({
   onLiveSeen(): void;
 }) {
   const list = transcript?.entries;
+  // Sliding in with the screen, only what shows is drawn with it.
+  const [atOnce] = useState(list ? 3 : 8);
   const lastN = list?.length ? list[list.length - 1].n : -1;
   // By which messages are on their way, not how far each is: a send takes
   // half a dozen steps, and its own bubble alone says them (OutRow).
@@ -77,7 +82,8 @@ export const ThreadChat = memo(function ThreadChat({
   const { arrival, going, fresh } = useArrival(agent, list, transcript?.turnEndedAt, out);
 
   // Your message is on its way: the last turn's "Done" isn't about it.
-  const rest = restWord(agent.status, onItsWay(agent.status, arrival.phase, out));
+  const label = useThreadWord(hostId, agent);
+  const rest = restWord(label, onItsWay(agent.status, arrival.phase, out));
 
   // While it works: the step its log is on, else its spinner's words, and
   // the last line its terminal printed, under the pill.
@@ -98,7 +104,16 @@ export const ThreadChat = memo(function ThreadChat({
   // The waiting bubble, and its size for the reply that grows out of it.
   const dots = useLinger(going && waitingDots(arrival, list ?? []), lastN);
   const dotsSize = useRef<Size>(DOTS_SIZE);
-  const { glider, Provider } = useGlide();
+  // Reading back, a reply or a step of your send leaves your place alone.
+  const at = useRef<FlatList<Row>>(null);
+  const { reading, news, list: place } = useReadBack(newestOf(list?.at(-1)));
+  const { glider, Provider } = useGlide(reading);
+  // What you send yourself is at the foot, and you're there for it.
+  const outCount = useRef(out.length);
+  useEffect(() => {
+    if (out.length > outCount.current && reading.current) at.current?.scrollToOffset({ offset: 0, animated: !stillNow() });
+    outCount.current = out.length;
+  }, [out.length, reading]);
   const frameAt = useCallback((n: unknown) => glider.frame(n as Parameters<typeof glider.frame>[0]), [glider]);
   // Your message's own copy takes the place of the one on its way.
   const outWas = useRef(out);
@@ -152,12 +167,14 @@ export const ThreadChat = memo(function ThreadChat({
   const shownList = useMemo(
     () => (
       <FlatList
+        ref={at}
         inverted
+        {...place}
         data={rows}
         keyExtractor={rowKey}
         // A screenful at once, then a few at a time either side, so a long
         // thread opens and scrolls without drawing all of it.
-        initialNumToRender={8}
+        initialNumToRender={atOnce}
         maxToRenderPerBatch={4}
         updateCellsBatchingPeriod={32}
         windowSize={7}
@@ -167,10 +184,10 @@ export const ThreadChat = memo(function ThreadChat({
         // Any drag on the conversation puts the keyboard away.
         keyboardDismissMode="on-drag"
         ListHeaderComponent={FOOT}
-        ListEmptyComponent={unread ? <View><Skeleton rows={4} kind="bubbles" label="Reading" /></View> : <Text style={styles.state}>Nothing said yet.</Text>}
+        ListEmptyComponent={unread ? undefined : <Text style={styles.state}>Nothing said yet.</Text>}
       />
     ),
-    [rows, renderItem, unread],
+    [rows, renderItem, unread, place.maintainVisibleContentPosition],
   );
   const onSize = useCallback((size: Size) => (dotsSize.current = size), []);
   const since = arrival.since ?? agent.status_changed_at;
@@ -187,6 +204,8 @@ export const ThreadChat = memo(function ThreadChat({
         <FootContext.Provider value={foot}>
           <View style={styles.frame} ref={frameAt}>
             {shownList}
+            <Veil on={unread}><Skeleton rows={4} kind="bubbles" label="Reading" /></Veil>
+            {news ? <NewestButton list={at} /> : null}
           </View>
           <GlidePlayer />
         </FootContext.Provider>
@@ -268,6 +287,9 @@ function Foot() {
 }
 
 const FOOT = <Foot />;
+/** What tells the newest thing said from another, or from itself with more
+ *  written. Not your own on its way: that's no news to you. */
+const newestOf = (e: Entry | undefined) => e && `${e.n}:${e.text.length}`;
 const rowKey = (e: Row) => ("out" in e ? e.out.id : String(e.n));
 
 interface ChatRowProps {

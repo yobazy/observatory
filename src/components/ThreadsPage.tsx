@@ -6,6 +6,7 @@
 import { treeName } from "../nebula/copies";
 import { useRef, useState } from "react";
 import { projectTwins, setState, threadAgents, useAppState, type State } from "../nebula/store";
+import { standingNow, useStandings } from "../nebula/standingNow";
 import { relativeTime, statusReason } from "../nebula/status";
 import { ASK_FACTS, groupsNow, useItemFacts } from "../nebula/itemsNow";
 import { ItemLine, ItemUnread, ReviewOpen } from "./StageLine";
@@ -28,7 +29,8 @@ import { Group } from "./Group";
 import { PipelineFailures } from "./PipelineFailureRow";
 import "../threadsPage.css";
 
-/** The page's view of the store; counting needs no state words' extras. */
+/** The page's view of the store; counting needs no more of the state words
+ *  than what they say over a status, which tabs go by. */
 export function pageStore(s: State, words = true): PageStore {
   return {
     threads: threadAgents(s),
@@ -40,7 +42,7 @@ export function pageStore(s: State, words = true): PageStore {
     twins: projectTwins(s),
     groups: groupsNow(s),
     asks: ASK_FACTS,
-    extras: words ? (a) => ({ reason: statusReason(a), safe: verdictOf(a)?.tone === "done" }) : undefined,
+    extras: (a) => ({ standing: standingNow(a), ...(words ? { reason: statusReason(a), safe: verdictOf(a)?.tone === "done" } : {}) }),
   };
 }
 
@@ -190,7 +192,7 @@ function PageRow({ row, onOpen, onMenu }: { row: ThreadRow; onOpen: () => void; 
   return (
     <button className="tp-row" data-agent={agent.id} onClick={onOpen} onContextMenu={onMenu} onKeyDown={(e) => void threadRowKey(e, item.lead)}>
       <span className="tp-word">
-        <StateWord agent={item.speaks} />
+        <StateWord agent={row.says} />
       </span>
       <span className="tp-main">
         <span className="tp-name">{agent.name}</span>
@@ -220,6 +222,7 @@ function PageRow({ row, onOpen, onMenu }: { row: ThreadRow; onOpen: () => void; 
  *  N archived"): the Threads page for that project. */
 export function ShowAllThreads({ projectId }: { projectId: string }) {
   const state = useAppState();
+  useStandings();
   const n = counts(pageStore(state, false), { project: projectId });
   if (!n.archived) return null;
   const all = n.active + n.archived;
@@ -232,6 +235,7 @@ export function ShowAllThreads({ projectId }: { projectId: string }) {
 
 export function ThreadsRailButton() {
   const state = useAppState();
+  useStandings();
   const n = counts(pageStore(state, false), { project: null });
   return (
     <RailButton

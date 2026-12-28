@@ -236,3 +236,13 @@ test('a thread listed away from its project can be shown in its place there; an 
   assert.equal(lines({ elsewhere: true, cloud: true })[0], 'Show in the list <show>');
   assert.ok(!lines({ elsewhere: true, archived: true }).some((l) => l.includes('<show>')));
 });
+
+test("a thread's workspace is with what changes it, named when it's in one, and left out where its project has none", () => {
+  const row = (workspace, over = {}) => lines({ workspace, ...over }).filter((l) => l.includes('<workspace>'));
+  assert.deepEqual(row(null), ['Add to a workspace… <workspace>']);
+  assert.deepEqual(row('Checkout'), ['Workspace: Checkout… <workspace>']);
+  assert.deepEqual(row(null, { cloud: true, checkout: null }), ['Add to a workspace… <workspace>']);
+  assert.deepEqual(row(undefined), []);
+  const all = lines({ workspace: null });
+  assert.equal(all[all.indexOf('Add to a workspace… <workspace>') - 1], 'Duplicate… <duplicate>');
+});

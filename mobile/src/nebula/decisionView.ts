@@ -1,5 +1,5 @@
 // How the Decisions tab shows its list (Decisions round 1): each option as
-// a short chip, the reply's own picks for one tap, the backlog split into
+// a button, whole, the reply's own picks for one tap, the backlog split into
 // what's waiting now and what's older, and the project and machine
 // filters. Which threads are listed, and in what order, stays the shared
 // rules' (waiting.ts); this only arranges them. Pure, so its tests run
@@ -12,22 +12,9 @@ import { liveAsks, picksLine, type Picks } from "./replyCards";
 // Waiting now and Older are shared with the server, which counts the icon.
 export { OLDER_MS, triage } from "@shared/nebula/waiting";
 
-/** An option as its chip says it: short, without the reply's "(recommended …)". */
-export interface ChipText {
-  /** For the chip: its first clause, markup and the pick mark taken out. */
-  short: string;
-  /** Cut short: the whole of it is for a long press or the opened card. */
-  cut: boolean;
-}
-
-/** Past this a chip's text is cut at a clause break, when there's one… */
-const CHIP_CHARS = 48;
-/** …that comes within about two lines of a chip. */
-export const CHIP_BREAK = 90;
-
-/** An option without the reply's "(recommended …)" and markup, whole: what
- *  the reader's card shows (clamped), and a chip when its short text would
- *  read the same as a neighbour's. */
+/** An option as its button says it, on a Decisions card and in the reader:
+ *  the whole of it, however long, without the reply's "(recommended …)" and
+ *  markup. You can't pick between two that both end in "…". */
 export function optionText(label: string): string {
   return label
     .replace(new RegExp(`\\s*(?:\\*|_)?${MARKED.source}(?:\\*|_)?`, "gi"), "")
@@ -39,30 +26,9 @@ export function optionText(label: string): string {
     .trim();
 }
 
-/** "Fill it in from the account's default, and flag it (Recommended — …)"
- *  → "Fill it in from the account's default…": what a chip needs to be
- *  told apart from its neighbours. The star says it's the pick. */
-export function chipText(label: string): ChipText {
-  const plain = optionText(label);
-  if (plain.length <= CHIP_CHARS) return { short: plain, cut: false };
-  // The first break after a few words: a comma, a semicolon, a dash, a bracket.
-  const at = [...plain.matchAll(/,\s|;\s|\s[—–-]\s|\s\(|:\s|\.\s/g)].map((m) => m.index!).find((i) => i >= 12 && i <= CHIP_BREAK);
-  return at === undefined ? { short: plain, cut: true } : { short: `${plain.slice(0, at).trim()}…`, cut: true };
-}
-
-/** A decision's chips: each option's chipText, except where two would read
- *  the same ("Ship it today…" twice), which say their whole option instead,
- *  for the chip's two lines to clamp (Decisions round 2). */
-export function chipTexts(labels: readonly string[]): ChipText[] {
-  const shorts = labels.map(chipText);
-  const seen = new Map<string, number>();
-  for (const c of shorts) if (c.short) seen.set(c.short.toLowerCase(), (seen.get(c.short.toLowerCase()) ?? 0) + 1);
-  return shorts.map((c, i) => {
-    if (!c.short || (seen.get(c.short.toLowerCase()) ?? 0) < 2) return c;
-    const whole = optionText(labels[i]);
-    return { short: whole, cut: whole.length > CHIP_BREAK };
-  });
-}
+/** The words an option's button leaves out, "(recommended — it never blocks
+ *  an import)": shown on a long press. */
+export const saysMore = (label: string) => (new RegExp(MARKED.source, "i").exec(label)?.[0].length ?? 0) > "(recommended for now)".length;
 
 /** A question as a folded card says it, clamped to two lines: the whole of
  *  it, its line breaks folded, a bold lead ("**Where the note lives.**")
@@ -98,7 +64,7 @@ const ROW_CHARS = 18;
 
 /** Whether a question's options take a row each, the card's width, rather
  *  than sit side by side as chips: once one is long enough to be read. */
-export const asRows = (texts: readonly ChipText[]) => texts.some((t) => t.short.length > ROW_CHARS);
+export const asRows = (texts: readonly string[]) => texts.some((t) => t.length > ROW_CHARS);
 
 /** About how many characters a question's `lines` hold at `width` points
  *  of text at `scale` (Dynamic Type): its semibold body runs near half an
@@ -196,12 +162,30 @@ export function facetsFor<T extends OnMachine>(list: readonly T[], f: Filter, na
 /** How far a card goes before letting go acts on it, in points. */
 export const SWIPE = 110;
 
-/** What letting go of a swipe does: past SWIPE, or a flick that has gone
- *  half of it (a flick alone, as a scroll can start, does nothing). Right
- *  only when the card has an answer to send. */
-export function swipeAct(dx: number, vx: number, canRight: boolean): "left" | "right" | null {
-  if (dx < -SWIPE || (vx < -0.9 && dx < -SWIPE / 2)) return "left";
-  if (canRight && (dx > SWIPE || (vx > 0.9 && dx > SWIPE / 2))) return "right";
+/** How far back it has to come, once past SWIPE, before letting go no longer
+ *  acts: a finger resting near the line is never the difference. */
+const SWIPE_BACK = 28;
+
+export type Side = "left" | "right";
+
+/** What letting go now would do, by how far the card is, `was` before this
+ *  move. It buzzes as this turns to a side, and only then, and letting go
+ *  does what it last said. Right only when the card has an answer to send. */
+export function swipeSide(was: Side | null, dx: number, canRight: boolean): Side | null {
+  "worklet";
+  const side = dx < 0 ? "left" : "right";
+  if (side === "right" && !canRight) return null;
+  return Math.abs(dx) > (was === side ? SWIPE - SWIPE_BACK : SWIPE) ? side : null;
+}
+
+/** What letting go of a swipe does: what it had come to (swipeSide), or a
+ *  flick that has gone half of SWIPE (a flick alone, as a scroll can start,
+ *  does nothing). */
+export function swipeAct(side: Side | null, dx: number, vx: number, canRight: boolean): Side | null {
+  "worklet";
+  if (side) return side;
+  if (vx < -0.9 && dx < -SWIPE / 2) return "left";
+  if (canRight && vx > 0.9 && dx > SWIPE / 2) return "right";
   return null;
 }
 

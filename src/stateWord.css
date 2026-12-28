@@ -6,7 +6,8 @@
   white-space: nowrap;
   color: var(--muted);
 }
-.state-word.is-needs {
+.state-word.is-needs,
+.state-word.is-limit {
   color: var(--st-waiting);
 }
 .state-word.is-working {

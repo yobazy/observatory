@@ -7,16 +7,16 @@
 // named for what they do when on ("Compact while idle", "Continue after a
 // limit"), as Settings names the machine's, with what they do behind (i);
 // no note under Care or the model.
-import { archiveRow } from "@/nebula/threadActions";
+import { archiveRow, menuGone, sureRestart } from "@/nebula/threadActions";
 import { useThreadWork } from "@/nebula/items";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { launchWords, THREAD_CARE, threadCareOf } from "@shared/nebula/settingsPages";
-import { openThreadSettings, renameThread, restartThread, setThreadFlag, unarchiveThread, useThreadSettingsOpen } from "@/nebula/threadSettings";
+import { openThreadSettings, renameThread, setThreadFlag, unarchiveThread, useThreadSettingsOpen } from "@/nebula/threadSettings";
 import { changeThreadCare, loadMachine, useMachineSettings } from "@/nebula/machineSettings";
 import { useThreadHealth } from "@/nebula/health";
 import { useLive } from "@/nebula/store";
-import { Sheet } from "./Sheet";
+import { Sheet, SheetScroll } from "./Sheet";
 import { IconLine, IconRow, InfoRow, RowGroup, RowLine, Segments, Toggle } from "./SettingRows";
 import { TINT } from "./icons";
 import { haptic } from "@/lib/haptics";
@@ -54,9 +54,10 @@ export function ThreadSettings() {
     <Sheet open title={`${agent.name} · settings`} onClose={close}>
       {/* All of it scrolls as one, its actions too, so at large text no row
           is cut off or covered. */}
-      <ScrollView style={{ maxHeight: height * 0.82 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <SheetScroll style={{ maxHeight: height * 0.82 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.nameRow}>
           <TextInput
+            selectionColor={C.accent}
             value={name}
             onChangeText={setName}
             onSubmitEditing={() => renamed && save()}
@@ -99,7 +100,7 @@ export function ThreadSettings() {
         <RowGroup raised>
           {(live2
             ? [
-                { label: "Restart", run: () => void restartThread(hostId, agent) },
+                { label: "Restart", run: () => void setTimeout(() => sureRestart(hostId, agent), menuGone()) },
                 { label: "Archive", run: () => archiveRow(hostId, agent, work.builder?.id === agent.id ? [work.builder, ...work.reviewers] : undefined) },
               ]
             : [{ label: "Unarchive", run: () => void unarchiveThread(hostId, agent) }]
@@ -123,7 +124,7 @@ export function ThreadSettings() {
         <Pressable onPress={close} accessibilityRole="button" style={({ pressed }) => [styles.done, pressed && { backgroundColor: C.press }]}>
           <Text style={styles.doneText}>Done</Text>
         </Pressable>
-      </ScrollView>
+      </SheetScroll>
     </Sheet>
   );
 }

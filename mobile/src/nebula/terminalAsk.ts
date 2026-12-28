@@ -191,10 +191,25 @@ export const isHintLine = (line: string) => {
 
 /** What a question is about, without the rules a CLI draws round a command:
  *  on a card, three lines of one were a name, a note and a rule, and never
- *  the command itself. On a card without its blank lines too. */
+ *  the command itself. On a card one blank line at
+ *  most: with none, a note under a command read as more of it. */
+const FRAME = /^\s*[─━╌╍┄┅┈┉]{3,}\s*$/;
+
+/** The CLI's own words over what it asks about ("Bash command", and what it's
+ *  for), apart from the thing itself: the rows over its first rule, else a
+ *  first one set off by a blank line. Unsure, there's no head: a command is
+ *  never read as words. */
+export function detailHead(detail: string[]): { head: string[]; rest: string[] } {
+  const rule = detail.findIndex((l) => FRAME.test(l));
+  const n = rule >= 0 ? rule : detail.length > 2 && detail[0].trim() && !detail[1].trim() ? 1 : 0;
+  const rest = detail.slice(n);
+  if (n > 4 || !rest.some((l) => l.trim() && !FRAME.test(l))) return { head: [], rest: detail };
+  return { head: detail.slice(0, n).map((l) => l.trim()).filter(Boolean), rest };
+}
+
 export function shownDetail(detail: string[], compact: boolean): string {
-  const rows = detail.filter((l) => !/^\s*[─━╌╍┄┅┈┉]{3,}\s*$/.test(l));
-  return (compact ? rows.filter((l) => l.trim()) : rows).join("\n").trim();
+  const rows = detail.filter((l) => !FRAME.test(l));
+  return (compact ? rows.filter((l, i) => l.trim() || rows[i - 1]?.trim()) : rows).join("\n").trim();
 }
 
 /** A prompt's last rows for its box: without key hints, and on a card
@@ -206,15 +221,74 @@ export function shownTail(tail: string[], compact: boolean): string {
 
 /** The narrowest rule that's a CLI's frame rather than an agent's own line. */
 const MIN_RULE = 40;
+/** Wider than any pane. */
+const MOST_COLS = 400;
 // Read as bytes (one character a byte), since that's what comes over the
 // wire: ─ and ━ are E2 94 80 and E2 94 81 in UTF-8, ╭ ╮ ┌ ┐ E2 95 AD, E2 95
-// AE, E2 94 8C, E2 94 90. A rule starts a line, after any colour. The rest
-// of its line comes with it: Claude Code writes the thread's name into its
-// bottom rule ("────Fix login ─"), jumping to each word's column.
-const RULE = /(?:^|[\r\n]|\x1b\[1?G)(?:\x1b\[[\d;]*m)*((?:\xe2\x95\xad|\xe2\x94\x8c)?(?:\xe2\x94[\x80\x81]){20,}(?:\xe2\x95\xae|\xe2\x94\x90)?)((?:\x1b\[[\d;]*[mGK]|[^\x00-\x1f])*)/g;
-/** What a full-width line ends in: ─ ━ ╮ ┐. */
-const RULE_END = /(?:\xe2\x94[\x80\x81\x90]|\xe2\x95\xae)$/;
+// AE, E2 94 8C, E2 94 90; ╌, which Claude Code draws round a command, is E2
+// 95 8C. A rule starts a line, after any colour, or a jump to a line's first
+// column, as a CLI that draws in place starts all of its. The rest of its line
+// comes with it: Claude Code writes the thread's name into its bottom rule
+// ("────Fix login ─"), jumping to each word's column.
+const RULE = /(?:^|[\r\n]|\x1b\[1?G|\x1b\[\d*(?:;1?)?H)(?:\x1b\[[\d;]*[mK])*((?:\xe2\x95\xad|\xe2\x94\x8c)?(?:(?:\xe2\x94[\x80\x81]){20,}|(?:\xe2\x95\x8c){20,})(?:\xe2\x95\xae|\xe2\x94\x90)?)((?:\x1b\[[\d;]*[mGK]|[^\x00-\x1f])*)/g;
+/** What a full-width line ends in: ─ ━ ╮ ┐ ╌. */
+const RULE_END = /(?:\xe2\x94[\x80\x81\x90]|\xe2\x95[\xae\x8c])$/;
 const MOVE = /\x1b\[(\d+);(\d+)[Hf]/g;
+const COLUMN = /\x1b\[(?:\d+;)?(\d+)[HfG]/g;
+/** The furthest column jumped to. A move past the edge stops at it: some CLIs
+ *  send one to get there. */
+const furthest = (s: string) => [...s.matchAll(COLUMN)].reduce((n, m) => (Number(m[1]) <= MOST_COLS ? Math.max(n, Number(m[1])) : n), 0);
+
+/** A title, a link or the like (skipped whole), any other sequence, a line's
+ *  end, or words. */
+const PART = /\x1b[\]P_^X][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[([0-?]*)[ -/]*([@-~])|\x1b[^[]?|[\r\n]|[^\x00-\x1f\x7f]+/g;
+/** Characters two columns wide: an emoji, or East Asian (U+3000 to U+9FFF,
+ *  Hangul, full-width forms), by their first bytes. */
+const WIDE = /\xf0\x9f|[\xe3-\xe9][\x80-\xbf]{2}|[\xeb-\xec][\x80-\xbf]{2}|\xef\xbc[\x80-\xbf]/g;
+
+/** Whether `s` can have been drawn `cols` wide, by what comes after each jump.
+ *  Words that run past the edge wrap onto the rows below, as Claude Code lets a
+ *  paragraph do; but a program that places its rows knows how many that
+ *  takes. Where its next jump is to a row the words had spilled onto, or what
+ *  spilled is a row's own padding, the edge was further out, and replayed at
+ *  `cols` the end of that row would be written over and lost. */
+function fits(s: string, cols: number): boolean {
+  let row = 0;
+  // Null after a line's end: where that leaves it isn't known.
+  let col: number | null = null;
+  let from = 0;
+  let padded = false;
+  const spilled = () => row > from && padded;
+  for (const [part, args, kind] of s.matchAll(PART)) {
+    if (kind === "H" || kind === "f") {
+      const [r, c] = args.split(";").map((n) => Number(n || 1));
+      if (spilled() || (r > from && r <= row)) return false;
+      if ((c ?? 1) > cols && (c ?? 1) <= MOST_COLS) return false;
+      [row, from, col, padded] = [r || 1, r || 1, Math.min(c ?? 1, cols) - 1, false];
+    } else if (kind === "G") {
+      const c = Number(args || 1);
+      if (c > cols && c <= MOST_COLS) return false;
+      if (col !== null) col = Math.min(c, cols) - 1;
+    } else if (kind === "d") {
+      const r = Number(args || 1);
+      if (spilled() || (r > from && r <= row)) return false;
+      [row, from, padded] = [r, r, false];
+    } else if (kind === "C" && col !== null) col = Math.min(cols - 1, col + Number(args || 1));
+    else if (kind === "D" && col !== null) col = Math.max(0, col - Number(args || 1));
+    else if (part === "\r" || part === "\n") {
+      if (spilled()) return false;
+      col = null;
+    } else if (col !== null && part[0] !== "\x1b") {
+      const at: number = col + part.replace(/[\x80-\xbf]/g, "").length + (part.match(WIDE)?.length ?? 0);
+      // A row filled to its edge hasn't wrapped yet.
+      const down = Math.max(0, Math.ceil(at / cols) - 1);
+      row += down;
+      col = at - down * cols;
+      if (col < cols) padded = part.endsWith("  ");
+    }
+  }
+  return !spilled();
+}
 
 /** How wide a rule is, with what's written into it: null when it doesn't
  *  end in the rule again, as then it doesn't say where the edge is. */
@@ -234,17 +308,24 @@ function ruleWidth(dashes: string, rest: string): number | null {
 /** The grid output was drawn for, as far as its bytes say: Claude Code and
  *  its kind draw their rules and boxes the full width from the left edge,
  *  so the last one gives the width; a full-screen program's cursor moves
- *  (since its last clear) give the height. Null where they don't say. */
-export function guessSize(bytes: Uint8Array): { cols: number | null; rows: number | null } {
+ *  (since its last clear) give the height. Null where they don't say, and
+ *  for a width it has since drawn past (the pane was made wider). `past`: the
+ *  furthest column it jumped to, which its width is at least; `takes`: whether
+ *  what it drew fits a width known some other way. */
+export function guessSize(bytes: Uint8Array): { cols: number | null; rows: number | null; past: number; takes: (cols: number) => boolean } {
   let data = "";
   for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192));
   let cols: number | null = null;
+  let at = 0;
   for (const m of data.matchAll(RULE)) {
     const width = ruleWidth(m[1], m[2]);
-    if (width && width >= MIN_RULE) cols = width;
+    // The last thing sent may be a rule still being drawn.
+    if (cols && m.index + m[0].length === data.length) continue;
+    if (width && width >= MIN_RULE) [cols, at] = [width, m.index + m[0].length];
   }
+  if (cols && !fits(data.slice(at), cols)) cols = null;
   let rows: number | null = null;
   const clear = Math.max(data.lastIndexOf("\x1b[2J"), data.lastIndexOf("\x1b[H\x1b[J"));
   for (const m of data.slice(Math.max(0, clear)).matchAll(MOVE)) rows = Math.max(rows ?? 0, Number(m[1]));
-  return { cols: cols && cols <= 400 ? cols : null, rows: rows && rows >= 10 && rows <= 200 ? rows : null };
+  return { cols: cols && cols <= MOST_COLS ? cols : null, rows: rows && rows >= 10 && rows <= 200 ? rows : null, past: furthest(data), takes: (n) => fits(data, n) };
 }

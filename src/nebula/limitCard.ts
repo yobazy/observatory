@@ -35,15 +35,19 @@ export function limitStop(logged: TLimit | null | undefined, shown: { text: stri
   return l ? { text: l.text, at: l.at, resetAt: parseReset(l.text, l.at) } : null;
 }
 
-/** The machine's auto-continue for this stop (health/), while it hasn't
- *  gone: one from an older stop isn't this one's. A stop read off the screen
+/** The machine's auto-continue for this stop (health/), sent or not: one
+ *  from an older stop isn't this one's. A stop read off the screen
  *  (`onScreen`) is timed from when this app first saw it, so there the same
  *  line is enough: its first row, as the screen wraps it. */
-export function autoFor(stop: LimitStop, auto: AutoContinue | null | undefined, onScreen = false): AutoContinue | null {
-  if (!auto || auto.state === "sent") return null;
+export function stopOf(stop: Pick<LimitStop, "text" | "at">, auto: AutoContinue | null | undefined, onScreen = false): AutoContinue | null {
+  if (!auto) return null;
   if (onScreen && auto.text.startsWith(stop.text)) return auto;
   return Math.abs(auto.stopAt - stop.at) < 10 * 60_000 ? auto : null;
 }
+
+/** The same, while it hasn't gone. */
+export const autoFor = (stop: LimitStop, auto: AutoContinue | null | undefined, onScreen = false): AutoContinue | null =>
+  auto?.state === "sent" ? null : stopOf(stop, auto, onScreen);
 
 /** When the limit resets, ms: as the machine reads the plan once it has seen
  *  it full (a plan can reset sooner than the line says), else as the line

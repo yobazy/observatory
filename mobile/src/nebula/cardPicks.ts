@@ -71,6 +71,45 @@ export function clearTaps(agentId: string) {
   if (taps.delete(agentId)) changed();
 }
 
+/** Read the thread again before an answer to its card goes: throws when it
+ *  has said more since, or what the answer is to isn't as it was. */
+async function stillAsks(
+  hostId: string,
+  agent: Agent,
+  at: { n: number; card: Card },
+  o: { picks: Picks; /** What was put in its forms and lists goes too. */ blocks: boolean; /** The answer is to the reply as a whole ("Go ahead"). */ whole?: boolean; skip?: Skip; from?: string; onChanged?(): void },
+): Promise<void> {
+  // From the card on: whether anything came after it, without the whole
+  // transcript (which a busy link to its machine is slow to bring).
+  let t: Awaited<ReturnType<HostClient["readTranscript"]>>;
+  try {
+    t = await conn(hostId).readTranscript(agent, at.n);
+  } catch (e) {
+    // Lost with the connection: the outbox checks again once it's back.
+    if (liveOf(getApp(), hostId).socket !== "up") throw e;
+    // Its machine can't read it (an older Observatory without the
+    // command): sent unchecked, as a thread with no log is.
+    return;
+  }
+  if (!t) return;
+  const stale = (why: string) => track("action", "card.send", { ok: false, step: why, from: o.from }, hostId);
+  if (liveReply(t.entries, o.skip) !== at.n) {
+    stale("said_more");
+    throw new Error(`${agent.name} has said more since. Read it and ${o.whole ? "answer" : "pick"} again.`);
+  }
+  const now = t.entries.find((e) => e.n === at.n);
+  const card = now ? readCard(now.text) : null;
+  if (card && (!sameAsks(at.card, card, o.picks) || (o.blocks && !sameBlocks(at.card, card)) || (o.whole && !sameWhole(at.card, card)))) {
+    stale("changed");
+    o.onChanged?.();
+    throw new Error(o.whole ? "What it asks changed. Read it and answer again." : "That reply's decisions changed. Pick again.");
+  }
+}
+
+/** The same question, for an answer that names none: by what the reply itself
+ *  says, since a card on Decisions also has what an earlier one said of it. */
+const sameWhole = (was: Card, now: Card) => was.headline === now.headline && was.asksNote === now.asksNote && was.asks.length === now.asks.length && sameAsks(was, now, Object.fromEntries(was.asks.map((a) => [a.n, ""])));
+
 /** Send `picks` (and `note`) as one reply to the card at `n`, through
  *  `deliver` (the reader's outbox, or the lead's). It's taken at the tap
  *  (S84): the taps go, the card shows them as answered and the message is
@@ -92,33 +131,7 @@ export function sendPicks(
   const key = `${hostId}/${agent.id}`;
   const from = where() ?? undefined;
   let changedUnder = false;
-  const check = async () => {
-    // From the card on: whether anything came after it, without the whole
-    // transcript (which a busy link to its machine is slow to bring).
-    let t: Awaited<ReturnType<HostClient["readTranscript"]>>;
-    try {
-      t = await conn(hostId).readTranscript(agent, at.n);
-    } catch (e) {
-      // Lost with the connection: the outbox checks again once it's back.
-      if (liveOf(getApp(), hostId).socket !== "up") throw e;
-      // Its machine can't read it (an older Observatory without the
-      // command): sent unchecked, as a thread with no log is.
-      return;
-    }
-    if (!t) return;
-    const stale = (why: string) => track("action", "card.send", { ok: false, step: why, from }, hostId);
-    if (liveReply(t.entries, skip) !== at.n) {
-      stale("said_more");
-      throw new Error(`${agent.name} has said more since. Read it and pick again.`);
-    }
-    const now = t.entries.find((e) => e.n === at.n);
-    const card = now ? readCard(now.text) : null;
-    if (card && (!sameAsks(at.card, card, picks) || (along.text && !sameBlocks(at.card, card)))) {
-      stale("changed");
-      changedUnder = true;
-      throw new Error("That reply's decisions changed. Pick again.");
-    }
-  };
+  const check = () => stillAsks(hostId, agent, at, { picks, blocks: !!along.text, skip, from, onChanged: () => void (changedUnder = true) });
   const text = [replyFor(picks, note), along.text].filter(Boolean).join("\n\n");
   noteCardSent(key, { n: at.n, picks, text });
   return deliver(text, {
@@ -146,8 +159,9 @@ export const alongQuick = (hostId: string, agent: Agent, at: { n: number; card: 
   answering(hostId, agent.id, at.n) ? NOTHING : alongWith(blocksId(hostId, agent, at.n), at.card, "");
 
 /** Send a quick answer ("Go ahead") to the card at `at`, taken at the tap,
- *  with what you've ticked in it: answered, it takes no other. */
-export function sendQuick(hostId: string, agent: Agent, at: { n: number; card: Card }, words: string, deliver: Deliver, onSent?: () => void): OutItem {
+ *  with what you've ticked in it: answered, it takes no other. Checked as
+ *  picks are: "Go ahead" is to what you read. */
+export function sendQuick(hostId: string, agent: Agent, at: { n: number; card: Card }, words: string, deliver: Deliver, onSent?: () => void, skip?: Skip): OutItem {
   const { n } = at;
   const along = alongQuick(hostId, agent, at);
   const text = [words, along.text].filter(Boolean).join("\n\n");
@@ -162,6 +176,7 @@ export function sendQuick(hostId: string, agent: Agent, at: { n: number; card: C
     card: n,
     label: [words, ...along.names].join(" · "),
     via: from === "home" ? "home" : undefined,
+    check: () => stillAsks(hostId, agent, at, { picks: {}, blocks: !!along.text, whole: true, skip, from: from ?? undefined }),
     onSent: () => {
       track("action", from === "home" ? "home.quick" : "card.quick", { ok: true, from: from ?? undefined }, hostId);
       onSent?.();

@@ -26,6 +26,7 @@ export type ThreadAct =
   | "rename"
   | "duplicate"
   | "move"
+  | "workspace"
   | "continue"
   | "restart"
   | "color"
@@ -78,6 +79,8 @@ export interface ThreadFacts {
   /** Its row is somewhere other than under its project, so the menu can go there. */
   elsewhere: boolean;
   hasIssue: boolean;
+  /** The name of the workspace it's in, null in none; unset where its project has none. */
+  workspace?: string | null;
   priority: Priority | null;
   /** How carefully its work is checked, e.g. "Default (Standard)". */
   care: string;
@@ -159,6 +162,7 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
   const del: Entry = { act: "delete", label: "Delete…", destructive: true };
   const note: Entry | null = co && { act: "note", label: noteLabel(co.note) };
   const duplicate: Entry = { act: "duplicate", label: "Duplicate…" };
+  const workspace: Entry | false = f.workspace !== undefined && { act: "workspace", label: f.workspace === null ? "Add to a workspace…" : `Workspace: ${f.workspace}…` };
   // One thing to copy is an item; several are a submenu.
   const link = f.web && !f.cloud;
   const copy: Entry =
@@ -219,7 +223,7 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
           { act: "cloudSend", label: "Send a message…" },
         ],
         mark,
-        [rename, duplicate, note],
+        [rename, duplicate, workspace, note],
         [label, care, issue, copy],
         away,
         [del],
@@ -235,7 +239,7 @@ export function threadMenuItems(f: ThreadFacts, run: (act: ThreadAct) => void): 
         co && { act: "review", label: "Review changes", disabled: co.clean ? "none" : undefined },
       ],
       mark,
-      [rename, duplicate, { act: "move", label: "Move to project…" }],
+      [rename, duplicate, workspace, { act: "move", label: "Move to project…" }],
       [
         label,
         // The agent doing its work: start it again, hand it on, or say how

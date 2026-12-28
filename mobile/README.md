@@ -103,7 +103,7 @@ code filled in; tap Pair. The code works once, for 10 minutes. The same pane lis
 phones, with Revoke.
 
 On pc, or any machine without the app: `observatory pair`. It shows a code and an
-`observatory://pair?host=…&code=…` link. On the phone, open the link (or copy it and tap Paste link
+`observatory://pair?host=…&code=…` link, with a QR code of it for the iPhone's Camera. Or on the phone, open the link (or copy it and tap Paste link
 or code on the Pair screen, or type the address and code). The app trades the code for a token at `POST /pair`, keeps it in the
 iOS keychain, and sends it as `Authorization: Bearer …` from then on. Tailscale has to be on:
 every machine is reached at its tailnet address (`pc.<tailnet>.ts.net:7443`).
@@ -115,9 +115,15 @@ Home and Settings say to pair it again.
 
 ## What's in it
 
-- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's six (S75, S83): Home (S172: one
+- The shell is iOS's own: its tab bar (`(tabs)/_layout.tsx`, the router's native tabs), large titles
+  and header (`components/TabPage.tsx` on a tab, the stack's on the rest), and the buttons and
+  pull-down menus in it. A screen says its buttons once, as `Tool`s (`components/tools.tsx`): iOS
+  draws them with SF Symbols, the web preview draws ours and opens a menu as a sheet. Lists under a
+  tab's title take `UNDER_BAR` and `FOOT`. `lib/tabs.tsx` has the five and when each is first drawn.
+  All of it is in the builds out there, so it goes over the air.
+- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's five (S75, S83): Home (S172: one
   box that works out which project a task is for, `nebula/homeGuess.ts` and `homeDesk.ts` over the
-  desktop's `homeRoute.ts` and `homeOut.ts`, then what needs you and Recent), Chat (the assistant),
+  desktop's `homeRoute.ts` and `homeOut.ts`, then what needs you and Recent), the assistant's chat a tap away on it (`app/chat.tsx`),
   Tasks,
   Decisions (every open decision on every machine, answered in place card after card: a reply's
   card with its buttons and Send, or a prompt in its terminal; swipe or ⋯ to put one away;
@@ -128,10 +134,10 @@ Home and Settings say to pair it again.
   now and Older, machine and project chips, what each thread waits on kept between launches:
   `components/DecisionReply.tsx`, `DecisionChips.tsx`, `nebula/decisionView.ts`, `laterSend.ts`,
   `decisionSend.ts`, `foundCache.ts`; round 2: the question leads, the button says what it sends (`Send ★ 1 B · 2 A`, `Use its 2 ★ picks`), a tap answers a one-decision card with Undo, the badge counts Waiting now; the reader's card shares `Options` and `CardSend.tsx`), Projects (each project once, its threads from every machine it's on,
-  `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Appearance: the desktop's themes from
+  `components/ProjectList.tsx`). `settings` is the last tab, which counts what wants you there (Machines, Notifications per machine, Appearance: the desktop's themes from
   `src/nebula/palettes.ts`, read once at launch from the keychain, `theme.ts`, so picking one restarts
   the app; Usage, App: version, updates). `usage` is the plan limits per machine, one card per account, opened from
-  Settings › Usage or Home's usage line. A machine on an older Observatory says so on its
+  Settings › Usage or the usage line on Projects. A machine on an older Observatory says so on its
   Machines row, with how to update it (`nebula/olderServer.ts`). A machine's screens are under `h/[host]/`: `thread/[id]`, `terminal/[id]` (a
   thread's, or a terminal tab's with `?kind=terminal`, such as a shell from a project's or a
   machine's ⋯: `nebula/shell.ts`), `changes/[id]`, `files/[id]`, `file`. `thread/[id]` takes an
@@ -175,11 +181,15 @@ Home and Settings say to pair it again.
   reloads when the file changes, and comments pinned on it go back to the thread as one prompt
   (`nebula/previewFiles.ts`, `previewComments.ts`, the desktop's `commentText.ts`).
 - Motion and moments of joy (S82): `src/lib/joy.ts` (timings, the Reduce Motion switch, when a
-  moment is earned and the once-per-event rule, tween arithmetic; tested), `lib/motion.ts` (Reduce
+  moment is earned and the once-per-event rule, a sheet's drag; tested), `lib/motion.ts` (Reduce
   Motion followed live, layout changes animated, Settings › App › Celebrations),
   `components/Motion.tsx` (press, pop, sparks, ripple, breathing, rolling counts, placeholders)
   and `Moments.tsx` (All clear on Decisions, a newly paired machine on Home). React Native's Animated on
-  the native driver only, so no native module and the runtime version stays as it is.
+  the native driver, and for what a finger drags react-native-reanimated with -gesture-handler
+  (`lib/swipe.ts`, `lib/sheetDrag.ts`). Both came in with expo-router, so they're in the builds out
+  there: package.json pins the exact versions those have, and another version is a native change.
+- Swiping a thread's row (Home, Tasks, Projects): left archives it with Undo, right marks it read
+  (`nebula/rowSwipes.ts`, `components/SwipeRow.tsx`); VoiceOver has both as actions.
 - What you send a thread (S84): `src/nebula/outbox.ts` takes it at the tap and shows it at once
   (Sending…, Sent, Goes when its turn ends, Not sent with Retry and Edit;
   `components/Outgoing.tsx`), goes on if you leave the thread or the connection drops, never

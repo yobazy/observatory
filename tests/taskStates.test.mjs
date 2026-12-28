@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { byState, firstLine, readySplit, tasksAcross, upNext } from '../src/nebula/taskStates.ts';
+import { byState, firstLine, readySplit, readyWords, tasksAcross, upNext } from '../src/nebula/taskStates.ts';
 import { decisionsAcross, waitingFrom } from '../src/nebula/waiting.ts';
 import { threadKey } from '../src/nebula/projectThreads.ts';
 import { agent, project, worktree } from './hubFixtures.mjs';
@@ -43,7 +43,9 @@ describe('every thread as a task, by where it stands', () => {
   it('puts each status in its state, the unread one Ready and the one at a limit Stopped, and leaves out leads and the assistant', () => {
     const pc = machine('pc', [
       agent('run', 'wg', { status: 'running', status_changed_at: at(1) }),
-      agent('new', 'wg', { status: 'fresh', status_changed_at: at(1) }),
+      agent('new', 'wg', { status: 'fresh', status_changed_at: at(0.2) }),
+      agent('untold', 'wg', { status: 'fresh', status_changed_at: at(24 * 8) }),
+      agent('told', 'wg', { status: 'fresh', status_changed_at: at(2), recent_prompts: [{ text: 'fix the bug', at: at(2) }] }),
       agent('ask', 'wg', { status: 'finished', status_changed_at: at(2) }),
       agent('prompt', 'wg', { status: 'needs_feedback', status_changed_at: at(3) }),
       agent('unread', 'wg', { status: 'finished', unseen: true, status_changed_at: at(4) }),
@@ -62,6 +64,9 @@ describe('every thread as a task, by where it stands', () => {
     assert.deepEqual(where(tasks), {
       'pc/run': 'working:working',
       'pc/new': 'working:starting',
+      // Opened eight days ago and never told anything.
+      'pc/untold': 'resolved:not started',
+      'pc/told': 'working:starting',
       'pc/ask': 'ready:decide',
       'pc/prompt': 'ready:decide',
       'pc/unread': 'ready:unread',
@@ -88,7 +93,9 @@ describe('every thread as a task, by where it stands', () => {
     const { ready } = byState(tasks);
     // pc's card that asks, mac's, and the prompt on each.
     assert.equal(decisions.length, 4);
-    assert.deepEqual(readySplit(ready), { decide: 4, other: 3 });
+    assert.deepEqual(readySplit(ready), { answer: 6, read: 1 });
+    assert.equal(readyWords(ready), '6 to answer · 1 to read');
+    assert.equal(readyWords(ready.filter((t) => t.why === 'unread')), '1 to read');
     // The same threads, in Decisions' order, then the prompts it can't list (the machines' order breaking the tie), then what's unread.
     assert.deepEqual(
       ready.map((t) => t.key),

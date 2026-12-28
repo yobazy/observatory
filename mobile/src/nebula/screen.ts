@@ -15,6 +15,7 @@ import { SCROLLBACK, screenStart } from "@shared/nebula/tallPrompt";
 import { createKept, drawsInPlace, type History } from "@shared/nebula/screenKept";
 import { markPicked } from "@shared/nebula/openCodeAsk";
 import { markStep } from "@shared/nebula/claudeAsk";
+import { aboutOf } from "./answerGate";
 import { conn } from "./client";
 import { decodeBase64 } from "@/lib/base64";
 import { errText } from "./hostClient";
@@ -22,7 +23,7 @@ import { heldError } from "@shared/nebula/limitGate";
 import { limitBlocks } from "./limitMenu";
 import { getApp, liveOf } from "./store";
 import { guessSize, listed, readAsk } from "./terminalAsk";
-import { sizeFor } from "./termSize";
+import { DEFAULT_SIZE, notedSize, sizeFor } from "./termSize";
 import { track } from "@/metrics/track";
 
 /** The grid the agent's PTY was last drawn for: the size the server sends
@@ -30,7 +31,8 @@ import { track } from "@/metrics/track";
  *  (guessSize(): the width of the last full-width rule it drew), else the
  *  size the phone's own terminal gave it, else the desktop's default
  *  (termSize.ts). Read at another width, a prompt drawn the width of the
- *  Mac's pane wraps and its choices can't be read (S78). */
+ *  Mac's pane wraps and its choices can't be read (S78), or can and aren't
+ *  what it asks: with no width to go by, a prompt drawn in place isn't read. */
 export { noteSize } from "./termSize";
 
 const END = 48_000;
@@ -82,7 +84,8 @@ async function look(hostId: string, agent: Agent, maxBytes: number, sure: boolea
 }
 
 /** The thread's screen as plain lines; null when it has no live terminal,
- *  none of them when it can't be read. `sure`: for a key about to be
+ *  none of them when it can't be read. It throws when the machine doesn't
+ *  answer: that says nothing of the thread. `sure`: for a key about to be
  *  pressed, so it goes by nothing kept from before, and throws where the end
  *  of the output alone may not say it all. */
 export async function readScreen(hostId: string, agent: Agent, maxBytes = END, sure = false): Promise<string[] | null> {
@@ -97,7 +100,7 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = END, s
     try {
       const got = await look(hostId, agent, maxBytes, sure);
       if (!got) return null;
-      return got.lines ?? (await fromEnd(hostId, agent, got.tail));
+      return got.lines ?? (await fromEnd(hostId, agent, got.tail, true, got.tail.data.length >= maxBytes));
     } catch (e) {
       // An older Observatory can't give more than the end: go by that.
       if (sure && !/not available/.test(errText(e))) throw new Error(`Couldn't check what ${agent.name} is asking now, so nothing was pressed. Try again, or answer it in its terminal.`);
@@ -105,19 +108,22 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = END, s
   } else kept.drop(key);
   const tail = await conn(hostId).tailOutput({ Agent: agent.id }, maxBytes);
   if (!tail) return null;
-  const lines = await fromEnd(hostId, agent, tail);
-  // Loose words of a prompt are worse than none: a reply typed under them
-  // could pick a choice that isn't shown.
-  const partial = agent.status === "needs_feedback" && tail.data.length >= maxBytes && drawsInPlace(tail.data);
-  return partial && loose(lines) ? [] : lines;
+  return fromEnd(hostId, agent, tail, sure || agent.status === "needs_feedback", tail.data.length >= maxBytes);
 }
 
-/** The screen the end of its output draws. */
-async function fromEnd(hostId: string, agent: Agent, tail: { cols?: number; rows?: number; data: Uint8Array }): Promise<string[]> {
-  const noted = sizeFor(hostId, agent.id);
+/** The screen the end of its output draws; none of it for a prompt (`asked`)
+ *  drawn in place at a width nothing says, as rows run together make choices
+ *  it isn't offering. Nor where the start is missing (`cut`) and only loose
+ *  words of it are left: a reply typed under them could pick a choice that
+ *  isn't shown. */
+async function fromEnd(hostId: string, agent: Agent, tail: { cols?: number; rows?: number; data: Uint8Array }, asked: boolean, cut: boolean): Promise<string[]> {
+  const noted = notedSize(hostId, agent.id);
   const guess = guessSize(tail.data);
-  const cols = tail.cols || guess.cols || noted.cols;
-  const rows = tail.rows || guess.rows || noted.rows;
+  const known = tail.cols || guess.cols || (noted && noted.cols >= guess.past && guess.takes(noted.cols) ? noted.cols : 0);
+  const inPlace = asked && drawsInPlace(tail.data);
+  if (!known && inPlace) return [];
+  const cols = known || Math.max(DEFAULT_SIZE.cols, guess.past);
+  const rows = tail.rows || guess.rows || (noted ?? DEFAULT_SIZE).rows;
   const term = new Terminal({ cols, rows, scrollback: SCROLLBACK, allowProposedApi: true });
   try {
     await new Promise<void>((r) => term.write(tail.data, r));
@@ -128,7 +134,8 @@ async function fromEnd(hostId: string, agent: Agent, tail: { cols?: number; rows
       lines.push(markPicked(line?.translateToString(true) ?? "", (col) => line?.getCell(col)));
     }
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-    return markStep(lines, (row, col) => buf.getLine(row)?.getCell(col)).slice(screenStart(lines, rows));
+    const seen = markStep(lines, (row, col) => buf.getLine(row)?.getCell(col)).slice(screenStart(lines, rows));
+    return inPlace && cut && loose(seen) ? [] : seen;
   } finally {
     term.dispose();
   }
@@ -144,7 +151,7 @@ async function fromEnd(hostId: string, agent: Agent, tail: { cols?: number; rows
 export async function answer(hostId: string, agent: Agent, q: Question, choice: Choice): Promise<void> {
   const lines = await readScreen(hostId, agent, undefined, true);
   const now = lines && questionOf(lines);
-  const at = now && now.prompt === q.prompt && now.about === q.about ? now.choices.findIndex((c) => c.key === choice.key && c.label === choice.label) : -1;
+  const at = now && aboutOf(now) === aboutOf(q) ? now.choices.findIndex((c) => c.key === choice.key && c.label === choice.label) : -1;
   if (!now || at < 0) throw new Error(`${agent.name} isn't asking that any more`);
   const same = now.choices[at];
   const moves = same.keys?.slice(0, -1) ?? [];
@@ -154,9 +161,9 @@ export async function answer(hostId: string, agent: Agent, q: Question, choice: 
   const until = Date.now() + LANDED_MS;
   while (Date.now() < until) {
     await new Promise((r) => setTimeout(r, LANDED_EVERY_MS));
-    const again = await readScreen(hostId, agent);
+    const again = await readScreen(hostId, agent).catch(() => null);
     const q2 = again && questionOf(again);
-    const on = q2 && q2.prompt === now.prompt && q2.about === now.about ? q2.choices[at] : undefined;
+    const on = q2 && aboutOf(q2) === aboutOf(now) ? q2.choices[at] : undefined;
     if (on?.selected && on.label === same.label) return conn(hostId).sendInput(ref, same.keys![same.keys!.length - 1]);
   }
   throw new Error(`"${same.label}" wasn't ticked. Try again.`);

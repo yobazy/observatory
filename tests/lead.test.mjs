@@ -77,6 +77,7 @@ test("Given a change to the lead's own thread, or to a thread in another project
 });
 
 // What the daemon keeps of a prompt: one line, at most 200 characters.
+const { failedMessage, untoldLine } = await import('../src/nebula/reviewFailed.ts');
 const kept = (text) => ({ text: text.replace(/\s+/g, ' ').trim().slice(0, 200), submitted_at: 1 });
 const MAIN = { is_main: true };
 const BRANCH = { is_main: false };
@@ -106,6 +107,14 @@ test("Given another window's top lead on the same daemon, then it's a lead and m
   assert.equal(isLeadThread({ name: 'Lead', recent_prompts: [] }, MAIN, PROJECT), true);
   const [before, after] = otherApp({ status: 'needs_feedback' });
   assert.deepEqual(leadEvents(snap(before), snap({ ...after, pr: 9 }), LEADS), []);
+});
+
+test('Given a task thread told its pull request failed review, then it is still a task; a lead told of one is still a lead', () => {
+  const url = 'https://github.com/acme/shop/pull/678#issuecomment-8129819791';
+  const told = kept(failedMessage(678, { body: 'Review: FAIL\n\nTwo problems.', url }));
+  assert.equal(isLeadThread({ name: 'Simplify Thread Top Bar', recent_prompts: [kept('why?'), told] }, BRANCH, PROJECT), false);
+  assert.equal(isLeadThread({ name: 'My lead', recent_prompts: [kept(untoldLine(678, url, 'none'))] }, MAIN, PROJECT), true);
+  assert.equal(isLeadThread({ name: 'My lead', recent_prompts: [told, kept('[observatory] finished: Fix login on fix-login (agent a1): done')] }, MAIN, PROJECT), true);
 });
 
 test("Given a normal task named 'Lead Something', even one whose prompt quotes a lead's, then it isn't a lead and still makes events", () => {

@@ -2,11 +2,12 @@
 // makes (LaunchDialog → worktrees.ts newWorktree, actions.ts createAgent,
 // Sessions' new terminal): a new worktree on a branch named from the task,
 // or a checkout the project has; then an agent with the harness, model and
-// effort Settings › Agents has, or a terminal. Pure parts here, so the
+// effort picked for it, else the ones Settings › Agents has, or a terminal. Pure parts here, so the
 // tests check the names and the requests it builds; startTask.ts runs them.
 import type { AgentKind, Worktree } from "@shared/nebula/types";
 import { createAgentFields } from "@shared/nebula/launch";
-import { defaultKind, enabledKinds, launchSetting } from "@shared/nebula/harnesses";
+import { defaultKind, enabledKinds } from "@shared/nebula/harnesses";
+import { launchFor, type Picked } from "@shared/nebula/startModel";
 import { freeName, suggestBranch } from "@shared/nebula/branches";
 import { withCloseLine } from "@shared/nebula/closeLine";
 
@@ -65,8 +66,8 @@ export const createWorktreeBody = (o: { project: string; branch: string; base: s
 export const createTerminalBody = (worktree: string) => ({ worktree, name: null });
 
 /** The body of the CreateAgent request. */
-export function createAgentBody(o: { worktree: string; kind: AgentKind; settings: Settings; prompt: string; taken: string[] }) {
-  const fields = createAgentFields(o.kind, { model: launchSetting(o.settings, o.kind, "model"), effort: launchSetting(o.settings, o.kind, "effort") });
+export function createAgentBody(o: { worktree: string; kind: AgentKind; settings: Settings; prompt: string; taken: string[]; /** For this thread only. */ picked?: Picked }) {
+  const fields = createAgentFields(o.kind, launchFor(o.kind, o.settings, null, o.picked));
   return {
     worktree: o.worktree,
     name: agentName(o.taken),

@@ -11,12 +11,13 @@ import { getState, flash, projectOfWorktree, setState, useAppState } from "../ne
 import { request } from "../nebula/client";
 import { attempt } from "../nebula/attempt";
 import { RUNNING_LABEL, runningCommand } from "../nebula/shellruns";
-import { agentSpec, harnessLabel, relativeTime, statusLabel, usualHarness } from "../nebula/status";
+import { agentSpec, harnessLabel, relativeTime, usualHarness } from "../nebula/status";
 import { enqueue, isIdle } from "../nebula/queue";
 import { addIdea } from "../nebula/ideas";
 import { isChats } from "../nebula/chats";
 import { moveThread } from "../nebula/moveThread";
 import { afterClosing } from "../nebula/recentThreads";
+import { labelTone, threadLabel, useStandings } from "../nebula/standingNow";
 import { useVerdict } from "../nebula/verdicts";
 import { useLanded } from "../nebula/prwatch";
 import { openLeadChat, useIsLead } from "../nebula/leadCalls";
@@ -45,6 +46,7 @@ import { noteOf } from "../nebula/branchNotes";
 import { READ_DETAILS, readDetailOf } from "../nebula/readDetail";
 import { isActive, setThreadDetail, toggleActive } from "../nebula/organize";
 import { ViewOffer } from "./ViewOffer";
+import { askWorkspace, canLinkThread, workspaceFor } from "../nebula/workspaceStore";
 import { useIsPhone } from "../web/phone";
 import { PhoneTitle } from "../web/PhoneTitle";
 
@@ -69,6 +71,7 @@ export function ThreadBand({
 }) {
   const state = useAppState();
   const shellRun = !!agent && runningCommand(state, agent);
+  useStandings();
   // What its last reply said about closing it.
   const verdict = useVerdict(agent);
   const landed = useLanded(agent ? state.worktrees[agent.worktree_id]?.path : undefined, verdict);
@@ -109,6 +112,7 @@ export function ThreadBand({
   // The Read view says these itself: its context and permissions under the
   // reply box, and what its last reply said about closing it.
   const saidBelow = shown.read && !phone;
+  const ws = workspaceFor(state, agent);
   const shelved = (agent && state.shelf[agent.id]) ?? [];
   // How much of the work its Read view shows, for this thread only (S137).
   const detail = agent && canRead ? readDetailOf(state.prefs, agent.id) : null;
@@ -119,6 +123,7 @@ export function ThreadBand({
   const more: MenuItem[] = [
     ...(live ? [{ label: isActive(state, agent) ? "Clear active mark" : "Mark active", keys: "⇧⌘A", run: () => void toggleActive(agent) }] : []),
     ...(live && project && !phone ? [{ label: "Show in the list", run: () => showInList(project.id, agent.id) }] : []),
+    ...(live && canLinkThread(project) && !lead ? [{ label: ws ? `Workspace: ${ws.name}…` : "Add to a workspace…", run: () => askWorkspace({ kind: "pick", thread: agent.id }) }] : []),
     ...(live && project && !lead ? [{ label: "Move to project…", run: move }] : []),
     ...(shelved.length ? [{ label: `Files it showed (${shelved.length})…`, run: () => setFilesAt(actions.current?.getBoundingClientRect() ?? null) }] : []),
     ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), separated: !!live || shelved.length > 0, run: () => setNoting(true) }] : []),
@@ -169,8 +174,8 @@ export function ThreadBand({
         <span className="pane-meta">
           {/* The first here is the last to go as the band narrows (styles.css). */}
           {agent && (
-            <span className={`pill pill-${shellRun ? "running" : agent.status}`} title={agentSpec(agent)}>
-              {shellRun ? RUNNING_LABEL : statusLabel(agent)}
+            <span className={`pill pill-${shellRun ? "running" : labelTone(agent)}`} title={agentSpec(agent)}>
+              {shellRun ? RUNNING_LABEL : threadLabel(agent)}
             </span>
           )}
           {!agent && <span>Shell</span>}

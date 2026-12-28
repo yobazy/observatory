@@ -11,11 +11,16 @@ import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { relativeTime } from "@shared/nebula/age";
 import { useTreeNames } from "@/nebula/copies";
 import type { ThreadRow as Row } from "@/nebula/home";
-import { statusWord } from "@/nebula/home";
+import { STANDING_WORD } from "@shared/nebula/standing";
+import { useLoudest, useThreadWord } from "@/nebula/threadState";
 import { ThreadMark } from "./ThreadMark";
 import { useSendMark } from "@/nebula/outbox";
+import { readAhead } from "@/nebula/useTranscript";
+import { NATIVE_HOLD } from "@/lib/hold";
+import { rowActions, type RowSwipes } from "@/nebula/rowSwipes";
 import { RowMeter } from "./Health";
-import { C, LH, T } from "@/theme";
+import { PRESS_DELAY } from "@/lib/motion";
+import { C, LH, SMALL, STANDING_COLOR, T } from "@/theme";
 
 export const ThreadRow = memo(function ThreadRow({
   row,
@@ -28,6 +33,7 @@ export const ThreadRow = memo(function ThreadRow({
   now,
   onPress,
   onLongPress,
+  swipes,
 }: {
   /** Its machine, for a message on its way to it (S84). */
   hostId?: string;
@@ -43,56 +49,68 @@ export const ThreadRow = memo(function ThreadRow({
   /** The machine's name, to mark the row with. */
   machine?: string;
   onPress(): void;
+  /** What holding it opens; iOS's own menu is round the row (ThreadHold.tsx), and only VoiceOver asks here. */
   onLongPress?(): void;
+  /** For VoiceOver, which can't swipe it. */
+  swipes?: RowSwipes;
 }) {
   const { agent, project, worktree } = row;
-  const stage = of?.fromReview && agent.status === "needs_feedback" ? "Its review is waiting on you" : of?.stage ? stageLine(of.stage) : null;
+  // Its question or its limit goes before where its work stands, whichever of its threads has it.
+  const loud = useLoudest(hostId, of?.members ?? [agent]);
+  const word = useThreadWord(hostId ?? "", agent);
+  const review = !!of && !!loud && loud.thread.id !== of.lead.id;
+  const says = loud ? `${STANDING_WORD[loud.standing]}${review ? " · its review" : ""}` : null;
+  const stage = !review && of?.stage ? stageLine(of.stage) : null;
   const sending = useSendMark(hostId, agent.id);
   const delivery = sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : sending ? "Sending" : "";
   const last = why ? null : withoutAddedLine((agent.recent_prompts[agent.recent_prompts.length - 1]?.text ?? "").replace(/\s+/g, " ").trim());
   const nameOf = useTreeNames();
   const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? nameOf(hostId, worktree) : null].filter(Boolean).join(" · ");
+  const after = stage ?? (says ? where || last : null);
   return (
     <Pressable
+      onPressIn={() => hostId && readAhead(hostId, agent)}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={NATIVE_HOLD ? undefined : onLongPress}
       delayLongPress={350}
+      unstable_pressDelay={PRESS_DELAY}
       accessibilityRole="button"
-      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
+      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${says ?? word}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
+      {...rowActions(swipes, onLongPress)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>
-        <ThreadMark hostId={hostId} agent={agent} />
+        <ThreadMark hostId={hostId} agent={loud?.thread ?? agent} />
       </View>
       <View style={styles.body}>
         <View style={styles.top}>
-          <Text style={[styles.name, agent.unseen && styles.unseen]} numberOfLines={2}>
+          <Text style={[styles.name, (agent.unseen || loud?.standing === "needs") && styles.unseen]} numberOfLines={2}>
             {agent.name}
           </Text>
           <RowMeter hostId={hostId} agentId={agent.id} />
           {machine ? (
-            <Text style={styles.machine} numberOfLines={1}>
+            <Text style={styles.machine} numberOfLines={1} maxFontSizeMultiplier={SMALL}>
               {machine}
             </Text>
           ) : null}
-          {!sending && <Text style={styles.age}>{relativeTime(agent.status_changed_at, now)}</Text>}
-        </View>
-        {sending ? (
-          <View style={styles.details}>
-            <Text style={[styles.sending, sending === "failed" && { color: C.error }]} accessibilityLabel={sending === "failed" ? "A message not sent" : "A message on its way"}>
+          {delivery ? (
+            <Text style={[styles.sending, sending === "failed" && { color: C.error }]} maxFontSizeMultiplier={SMALL}>
               {delivery}
             </Text>
-            <Text style={styles.age}>{relativeTime(agent.status_changed_at, now)}</Text>
-          </View>
-        ) : null}
+          ) : null}
+          <Text style={styles.age} maxFontSizeMultiplier={SMALL}>
+            {relativeTime(agent.status_changed_at, now)}
+          </Text>
+        </View>
         {why ? (
           <Text style={styles.why} numberOfLines={1}>
             {why}
           </Text>
         ) : null}
-        {stage ? (
+        {says || stage ? (
           <Text style={styles.why} numberOfLines={1}>
-            {stage}
+            {says ? <Text style={{ color: STANDING_COLOR[loud!.standing], fontWeight: "600" }}>{says}</Text> : null}
+            {says && after ? ` · ${after}` : after}
           </Text>
         ) : where || last ? (
           <View style={styles.subRow}>
@@ -113,9 +131,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", paddingVertical: 11, paddingRight: 16, paddingLeft: 8, minHeight: 56 },
   dot: { width: 30, alignItems: "center", paddingTop: 1 },
   body: { flex: 1, gap: 3 },
-  details: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
   top: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { color: C.text, fontSize: T.body, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
+  name: { color: C.text, fontSize: T.body, fontWeight: "400", flexShrink: 1, marginRight: "auto" },
   machine: {
     color: C.muted,
     fontSize: T.tiny,
@@ -128,8 +145,8 @@ const styles = StyleSheet.create({
     maxWidth: 110,
     flexShrink: 0,
   },
-  unseen: { fontWeight: "700" },
-  sending: { color: C.accent, fontSize: T.caption, fontWeight: "600" },
+  unseen: { fontWeight: "600" },
+  sending: { color: C.link, fontSize: T.caption, fontWeight: "600" },
   age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
   why: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   subRow: { flexDirection: "row", alignItems: "center", gap: 6 },

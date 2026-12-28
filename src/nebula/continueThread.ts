@@ -11,23 +11,11 @@ import type { Picked } from "./startModel";
 import { readTranscript } from "./moveThread";
 import { linkContinued } from "./organize";
 import { readScreen } from "./screen";
+import { limitOf } from "./limitShown";
 import { harnessLabel, KIND_LABEL } from "./status";
-import { rateLimitHits } from "./statusHooksRunner";
 import { putDownStuck, stuckNeed, type StuckEntries } from "./stuck";
 import { flash, getState, subscribe, type State } from "./store";
 import type { Agent, AgentKind } from "./types";
-
-/** What the thread's limit said, while it's still stopped at one: Codex's
- *  and Cursor's read off the screen (limits.ts), Claude's from its failed
- *  turn's hook, until the thread moves on (as the Limits card counts it). */
-export function limitOf(s: Pick<State, "limits">, a: Agent): string | null {
-  if (a.archived) return null;
-  const held = s.limits[a.id];
-  if (held) return held.message;
-  if (a.status === "running") return null;
-  const hit = rateLimitHits().find((h) => h.agent === a.id && a.status_changed_at <= h.at);
-  return hit?.text ?? null;
-}
 
 /** The CLIs with a thread stopped at a usage limit right now. */
 export function limitedKinds(s: Pick<State, "limits" | "agents">): AgentKind[] {

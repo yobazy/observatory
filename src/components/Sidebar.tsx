@@ -11,6 +11,7 @@ import {
 import type { Project } from "../nebula/types";
 import { LooseRows } from "./LooseSand";
 import { useProjectMenu } from "./ProjectIcon";
+import { ProjectWorkspaces, useProjectWorkspaces } from "./ProjectWorkspaces";
 import { ProjectRow } from "./ProjectRow";
 import { ParkNotice } from "./Park";
 import { InboxFeed } from "./InboxFeed";
@@ -81,6 +82,7 @@ export function Sidebar({
   // Hidden projects (S94) wait under Hidden at the foot, out of the rest.
   const list = useMemo(() => sidebarList(sortedProjects(state), state.prefs), [state]);
   const projects = list.shown;
+  const workspaces = useProjectWorkspaces();
   const chips = useChipProjects(projects, chip);
   // Unfiltered, the list is folders first, then the projects in none.
   const grouped = list.grouped;
@@ -121,6 +123,7 @@ export function Sidebar({
   const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
     const open = opened(p);
     const fold = (to: boolean) => searching ? found.setOpen([p], to) : setSidebarPrefs((s) => setOpen(s, p.id, state.selectedProject, to));
+    const groupedWork = workspaces.get(p.id);
     const tasksId = `river-tasks-${p.id}`;
     return (
     <div className={river ? `river-item${open ? " is-open" : ""}` : undefined}>
@@ -171,6 +174,7 @@ export function Sidebar({
     {river && (
       // A press on a task mustn't start dragging the project.
       <Fold open={open} id={tasksId} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
+        {groupedWork && <ProjectWorkspaces project={p.id} items={groupedWork} />}
         <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => fold(false)} />
         <ShowAllThreads projectId={p.id} />
       </Fold>

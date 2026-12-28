@@ -3,10 +3,11 @@
 // band with its reviews a click away.
 import { useRef, useState } from "react";
 import { itemOf, reviewsIn, stageIn, type Item } from "../nebula/itemsNow";
-import { statusLabel, statusLine } from "../nebula/status";
+import { STANDING_WORD, type Standing } from "../nebula/standing";
+import { standingNow, threadLabel, useStandings } from "../nebula/standingNow";
+import { statusLine } from "../nebula/status";
 import { useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
-import type { Ask } from "../nebula/workItems";
 import { STAGE_LABEL, STAGE_ORDER, type StageNow } from "../nebula/workStage";
 import { AgentDot } from "./StatusDot";
 import { StateWord, UnreadDot } from "./StateWord";
@@ -37,18 +38,27 @@ export function StageLine({ now, children }: { now: StageNow; children?: React.R
   );
 }
 
-const ASKS: Record<Ask, string> = { waiting: "Needs you", failed: "Failed", asks: "Needs you", unread: "" };
+const LOUD: (Standing | "failed")[] = ["needs", "limit", "failed"];
 
 /** What an item's one row says needs you, and from which of its threads;
  *  null when its stage can speak. */
-export function askLine(item: Item): { kind: "needs" | "failed"; word: string; from: string; text: string; more: number } | null {
-  const loud = item.asks.filter((a) => a.ask === "waiting" || a.ask === "failed" || (a.ask === "asks" && reviewsIn(item, a.thread)));
+export function askLine(item: Item): { kind: Standing | "failed"; word: string; from: string; text: string; more: number } | null {
+  const asked = new Map(item.asks.map((a) => [a.thread.id, a.ask]));
+  // Its question or its limit, as its own label has it (standing.ts); else a failure, or what a review left.
+  const loud = item.threads
+    .flatMap((thread): { thread: Agent; kind: Standing | "failed" }[] => {
+      const ask = asked.get(thread.id);
+      const kind = standingNow(thread) ?? (ask === "failed" ? "failed" : ask === "waiting" || (ask === "asks" && reviewsIn(item, thread)) ? "needs" : null);
+      return kind ? [{ thread, kind }] : [];
+    })
+    .sort((a, b) => LOUD.indexOf(a.kind) - LOUD.indexOf(b.kind));
   const top = loud[0];
   if (!top) return null;
   const review = reviewsIn(item, top.thread) && !!item.builder;
   const line = statusLine(top.thread);
-  const text = top.ask === "failed" ? "stopped with an error" : top.ask === "asks" ? "it left something for you" : (line ?? (review ? "it's waiting on your reply" : ""));
-  return { kind: top.ask === "failed" ? "failed" : "needs", word: ASKS[top.ask], from: review ? "its review" : "", text, more: loud.length - 1 };
+  const asks = asked.get(top.thread.id) === "asks";
+  const text = top.kind === "failed" ? "stopped with an error" : top.kind === "limit" ? "it can't go on yet" : asks ? "it left something for you" : (line ?? (review ? "it's waiting on your reply" : ""));
+  return { kind: top.kind, word: top.kind === "failed" ? "Failed" : STANDING_WORD[top.kind], from: review ? "its review" : "", text, more: loud.length - 1 };
 }
 
 /** The second line of an item's row: what needs you, else where it stands,
@@ -56,6 +66,7 @@ export function askLine(item: Item): { kind: "needs" | "failed"; word: string; f
  *  word, where the row says it already. */
 export function ItemLine({ item, plain, bare }: { item: Item; plain: React.ReactNode; bare?: boolean }) {
   const state = useAppState();
+  useStandings();
   const now = stageIn(state, item);
   const ask = askLine(item);
   // The thread it's titled by asks, and nothing else does: its own line says it.
@@ -100,7 +111,7 @@ export function ReviewOpen({ item, onOpen }: { item: Item; onOpen?: (a: Agent) =
   const last = item.reviewers.at(-1);
   if (!last || !item.builder) return null;
   return (
-    <button type="button" className="review-open" onClick={() => (onOpen ?? selectAgent)(last)} title={`Open its review, ${last.name}: ${statusLabel(last)}`} aria-label={`Open the review of ${item.lead.name}`}>
+    <button type="button" className="review-open" onClick={() => (onOpen ?? selectAgent)(last)} title={`Open its review, ${last.name}: ${threadLabel(last)}`} aria-label={`Open the review of ${item.lead.name}`}>
       Review
     </button>
   );
@@ -114,6 +125,7 @@ export function StageChip({ agent }: { agent: Agent }) {
   const state = useAppState();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  useStandings();
   const item = itemOf(state, agent);
   const now = stageIn(state, item);
   if (!now && item.threads.length < 2) return null;
@@ -166,7 +178,7 @@ export function StageChip({ agent }: { agent: Agent }) {
                 >
                   <AgentDot agent={t} />
                   {role(t)}
-                  <span className="stage-words">{statusLabel(t)}</span>
+                  <span className="stage-words">{threadLabel(t)}</span>
                   <UnreadDot agent={t} />
                 </button>
               ))}

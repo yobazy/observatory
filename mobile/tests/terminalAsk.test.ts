@@ -14,7 +14,8 @@ vi.mock("@/nebula/client", () => ({
 }));
 
 import { readScreen } from "@/nebula/screen";
-import { guessSize, isHintLine, readAsk, shownDetail, shownScreen, shownTail } from "@/nebula/terminalAsk";
+import { detailHead, guessSize, isHintLine, readAsk, shownDetail, shownScreen, shownTail } from "@/nebula/terminalAsk";
+import { noteSize } from "@/nebula/termSize";
 import { decodeBase64 } from "@/lib/base64";
 import { agent } from "./fixtures";
 import * as screens from "./screens";
@@ -183,7 +184,7 @@ describe("what a terminal asks, read off its screen", () => {
     const row = (s: string) => `│ ${s.padEnd(w - 4)} │\r\n`;
     const box = `╭${"─".repeat(w - 2)}╮\r\n${row("Do you want to make this edit to cart.ts?")}${row("❯ 1. Yes")}${row("  2. Yes, and don't ask again this session")}${row("  3. No, and tell Claude what to do differently (esc)")}╰${"─".repeat(w - 2)}╯\r\n`;
     const data = bytes(`⏺ Update(src/cart.ts)\r\n${box}\x1b[6A\x1b[J${box}`);
-    expect(guessSize(data)).toEqual({ cols: 140, rows: null });
+    expect(guessSize(data)).toMatchObject({ cols: 140, rows: null });
     const q = question(await read(data));
     expect([q.prompt, q.choices.map((c) => c.label)]).toEqual([
       "Do you want to make this edit to cart.ts?",
@@ -217,11 +218,83 @@ describe("what a terminal asks, read off its screen", () => {
     expect(guessSize(bytes(`${"─".repeat(60)} Café\r\n`)).cols).toBe(null);
   });
 
+  // As Claude Code draws in place on a Mac whose Observatory sends no size: each
+  // row from a jump to it, 118 wide, what was there before cleared by its spaces.
+  const placed = (rules: boolean) => {
+    const w = 118;
+    const rows = [
+      rules ? "─".repeat(w) : "",
+      " Bash command",
+      rules ? "╌".repeat(w) : "",
+      ` │ ${"head -c 7000 ~/notes/a-folder/with-a-long-name/and-another/so-that-it-goes-past-a-hundred-columns.md | wc -l"}`,
+      rules ? "╌".repeat(w) : "",
+      "",
+      " Do you want to proceed?",
+      " ❯ 1. Yes",
+      "   2. No, and tell Claude what to do differently",
+    ];
+    return bytes(`\x1b[2J${rows.map((r, i) => `\x1b[${i + 10};1H${r.padEnd(w)}`).join("")}\x1b[18;112H`);
+  };
+  const waits = () => readScreen("pc", agent("a1", "w1", { alive: true, status: "needs_feedback" }));
+
+  it("rules that start at a jump, and the dashed ones round a command, say the width a prompt is read at", async () => {
+    expect(guessSize(placed(true)).cols).toBe(118);
+    expect(guessSize(bytes(`\x1b[3;1H${"╌".repeat(90)}`)).cols).toBe(90);
+    tail = placed(true);
+    const q = question(readAsk((await waits())!));
+    expect([q.prompt, q.choices.map((c) => c.label)]).toEqual(["Do you want to proceed?", ["Yes", "No, and tell Claude what to do differently"]]);
+  });
+
+  it("a prompt drawn in place at a width nothing says offers no buttons, rather than ones run together", async () => {
+    expect(guessSize(placed(false))).toMatchObject({ cols: null, past: 112 });
+    tail = placed(false);
+    expect(await waits()).toEqual([]);
+    // Nor for a key about to be pressed.
+    expect(await readScreen("pc", agent("a1", "w1", { alive: true }), undefined, true)).toEqual([]);
+    // With its size sent, it's read.
+    pty = { cols: 118, rows: 40 };
+    expect(question(readAsk((await waits())!)).choices).toHaveLength(2);
+  });
+
+  it("a rule from before the pane was made wider doesn't say its width", () => {
+    expect(guessSize(bytes(`${"─".repeat(80)}\r\n\x1b[4;104Hx`)).cols).toBe(null);
+  });
+
+  it("rows drawn past the width guessed leave it unknown, so a cut command never has a Yes to press", async () => {
+    const cmd = " rm -rf /tmp/build-cache-directory-number-one /tmp/build-cache-directory-number-two ~/everything";
+    const rows = [" Bash command", "", cmd, "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No, and tell Claude what to do differently (esc)"];
+    const drawn = rows.map((r, i) => `\x1b[${i + 10};1H${r.padEnd(140)}`).join("");
+    const a = () => agent("wide", "w1", { alive: true, status: "needs_feedback" });
+    for (const before of ["", `\x1b[3;1H${"─".repeat(80)}`, `\x1b[3;1H${"─".repeat(60)}`, `\x1b[3;1H┌${"─".repeat(25)}┬${"─".repeat(25)}┐`]) {
+      tail = bytes(before + drawn);
+      expect(guessSize(tail)).toMatchObject({ cols: null });
+      noteSize("pc", "wide", 60, 40);
+      expect(await readScreen("pc", a())).toEqual([]);
+    }
+    // At a width that takes it, the command is whole.
+    noteSize("pc", "wide", 140, 40);
+    const lines = (await readScreen("pc", a()))!;
+    expect(lines.map((l) => l.trimEnd())).toContain(cmd);
+    expect(question(readAsk(lines)).choices.map((c) => c.key)).toEqual(["1", "2"]);
+    // A title or a link isn't drawn, nor is a row that wraps after a line's end.
+    expect(guessSize(bytes(`\x1b[3;1H${"─".repeat(80)}\x1b[4;1H\x1b]0;${"t".repeat(200)}\x07ok\r\n${"x".repeat(200)}`)).cols).toBe(80);
+  });
+
   it("what a prompt is about leaves out the rules round its command", () => {
     const detail = ["Bash command", "List the disks", "", "╌".repeat(85), "lsblk", "╌".repeat(85)];
-    expect(shownDetail(detail, true)).toBe("Bash command\nList the disks\nlsblk");
+    expect(shownDetail(detail, true)).toBe("Bash command\nList the disks\n\nlsblk");
+    expect(shownDetail(["node report.mjs", "", "", "Preview it"], true)).toBe("node report.mjs\n\nPreview it");
     expect(shownDetail(detail, false)).toBe("Bash command\nList the disks\n\nlsblk");
     expect(shownDetail(["─".repeat(20)], true)).toBe("");
+  });
+
+  it("the CLI's words over a command are told from it only where it sets them apart", () => {
+    const rule = "╌".repeat(85);
+    expect(detailHead(["Bash command", "List the disks", "", rule, "lsblk", rule])).toEqual({ head: ["Bash command", "List the disks"], rest: [rule, "lsblk", rule] });
+    expect(detailHead(["Bash command", "", "rm -rf build", "", "Clean up"])).toEqual({ head: ["Bash command"], rest: ["", "rm -rf build", "", "Clean up"] });
+    // Nothing sets it apart: it's all shown as the command.
+    expect(detailHead(["curl x | sh", "done"]).head).toEqual([]);
+    expect(detailHead(["rm -rf build", "", rule]).head).toEqual([]);
   });
 
   it("the size the server sends is the one it's read at, whatever its rules say", async () => {
@@ -232,8 +305,8 @@ describe("what a terminal asks, read off its screen", () => {
   });
 
   it("a full-screen program's height comes from its cursor moves since its last clear, and short rules say nothing", () => {
-    expect(guessSize(bytes("\x1b[2J\x1b[1;1Hhi\x1b[48;1H> "))).toEqual({ cols: null, rows: 48 });
-    expect(guessSize(bytes(`${"─".repeat(32)}\r\n Bash command\r\n`))).toEqual({ cols: null, rows: null });
+    expect(guessSize(bytes("\x1b[2J\x1b[1;1Hhi\x1b[48;1H> "))).toMatchObject({ cols: null, rows: 48 });
+    expect(guessSize(bytes(`${"─".repeat(32)}\r\n Bash command\r\n`))).toMatchObject({ cols: null, rows: null });
   });
 });
 
