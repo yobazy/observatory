@@ -24,6 +24,7 @@ export interface PullRequest extends PrReviewState {
   fork?: boolean;
   state: "open" | "draft" | "merged" | "closed";
   checks: Checks;
+  successfulCheck?: boolean;
   /** Names of the checks that failed, for the Fix CI prompt. */
   failing: string[];
   /** The same checks with where to read about them (the PR panel's logs). */
@@ -65,6 +66,7 @@ export function foldPr(v: Record<string, unknown>): PullRequest {
   const state = str(v.state);
   const decision = str(v.reviewDecision);
   return {
+    ...(rollup.some(c => checkWord(c) === "SUCCESS") ? { successfulCheck: true } : {}),
     number: Number(v.number) || 0,
     headOid: str(v.headRefOid),
     rebasedHead: str(v.rebasedHead) || undefined,
