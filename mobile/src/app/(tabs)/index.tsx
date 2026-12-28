@@ -47,9 +47,6 @@ import { RoundButton } from "@/components/ReplyField";
 import { StartOnPill, StartOnSheet } from "@/components/StartOnSheet";
 import { TabPage, UNDER_BAR } from "@/components/TabPage";
 import { WeekLine } from "@/components/WeekLine";
-import { Glass } from "@/components/Glass";
-import { useFoot } from "@/nebula/footRoom";
-import { alpha } from "@/lib/colors";
 import { withHeard } from "@/lib/dictation";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { asTab } from "@/lib/tabs";
@@ -80,11 +77,6 @@ function Home() {
   const insets = useSafeAreaInsets();
   // iOS's tab bar is part of it; ours, on the web, sits under the page. The keyboard covers both.
   const foot = useKeyboardUp(true) || Platform.OS !== "ios" ? 0 : insets.bottom;
-  /** How tall the box and what's round it are. */
-  const [dock, setDock] = useState(180);
-  const onFoot = useFoot();
-  /** The mic is on, or its words are on their way. */
-  const [hearing, setHearing] = useState(false);
   const focused = useIsFocused();
   useEffect(() => {
     homeShowing(focused);
@@ -289,9 +281,7 @@ function Home() {
   return (
     <TabPage title="Home" tools={[go.tool]}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      {/* The list goes on under the box and the tab bar, and ends over them. */}
-      <View style={{ flex: 1 }}>
-      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={[styles.wrap, { paddingBottom: dock + DIM }]} scrollIndicatorInsets={{ bottom: dock }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...UNDER_BAR}>
+      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...UNDER_BAR}>
         <OfflineBar said={!anyLoaded} />
         <HomeNotes />
         <WeekLine on={focused} />
@@ -299,9 +289,7 @@ function Home() {
       </ScrollView>
 
       <ToTop list={page} />
-      <View style={[styles.dock, { paddingBottom: 8 + foot }]} pointerEvents="box-none" onLayout={(e) => (setDock(Math.round(e.nativeEvent.layout.height)), onFoot(e))}>
-        <View style={styles.fade} pointerEvents="none" />
-        <View style={styles.dim} pointerEvents="none" />
+      <View style={[styles.dock, { paddingBottom: 8 + foot }]}>
         <HomeSent />
         {chips.length || (route.to === "nobody" && !route.quiet) ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.chipsOut} contentContainerStyle={styles.chips} accessibilityLabel="Which project is it for?">
@@ -317,7 +305,7 @@ function Home() {
             ) : null}
           </ScrollView>
         ) : null}
-        <Glass style={styles.box}>
+        <View style={styles.box}>
           <Pressable
             onPress={() => (haptic.tap(), Keyboard.dismiss(), setSheet("where"))}
             hitSlop={{ top: 6, bottom: 4 }}
@@ -355,11 +343,10 @@ function Home() {
               <Glyph id="plus" color={C.text} size={16} />
             </Press>
             <View style={styles.pillAt}>{starts ? <StartOnPill on={on} models={on.kind ? agents.models(on.kind) : []} onPress={() => (Keyboard.dismiss(), setSheet("on"))} /> : null}</View>
-            {dictation && dictateOn ? <Mic hostId={dictateOn} size={40} onBusy={setHearing} onText={(heard) => type(withHeard(text, heard))} /> : null}
-            <RoundButton label={label} onPress={send} disabled={!goes || hearing} />
+            {dictation && dictateOn ? <Mic hostId={dictateOn} size={40} onText={(heard) => type(withHeard(text, heard))} /> : null}
+            <RoundButton label={label} onPress={send} disabled={!goes} />
           </View>
-        </Glass>
-      </View>
+        </View>
       </View>
 
       <HomeWhere
@@ -399,16 +386,10 @@ function Chip({ label, a11y, asked, onPress, children }: { label: string; a11y: 
   );
 }
 
-/** Over the box, the list fades out this far. */
-const DIM = 36;
-
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 16, gap: 14 },
-  dock: { paddingHorizontal: 12, paddingTop: 8, gap: 8, position: "absolute", left: 0, right: 0, bottom: 0 },
-  // The list is gone by the time it's under them: no words show between them.
-  dim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: alpha(C.night, 0.95) },
-  fade: { position: "absolute", top: -DIM, left: 0, right: 0, height: DIM, experimental_backgroundImage: `linear-gradient(to bottom, ${alpha(C.night, 0)}, ${alpha(C.night, 0.95)})` },
-  box: { borderRadius: 22, overflow: "hidden" },
+  wrap: { paddingHorizontal: 16, paddingBottom: 20, gap: 14 },
+  dock: { paddingHorizontal: 12, paddingTop: 8, gap: 8, backgroundColor: C.night },
+  box: { backgroundColor: C.panel, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   dest: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 14, paddingTop: 8 },
   destName: { color: C.text, fontWeight: "700" },
   line: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },

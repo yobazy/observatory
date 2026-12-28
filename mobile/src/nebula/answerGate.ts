@@ -6,7 +6,6 @@
 // evidently lost and may be tried again. One that failed may be tried again
 // at once. Kept per thread and not in the panel, which goes and comes back
 // when a read fails. Pure, so its tests run under Node.
-import type { Question } from "@shared/nebula/question";
 import { askKey } from "@shared/nebula/question";
 import { readAsk, type TerminalAsk } from "./terminalAsk";
 
@@ -19,19 +18,6 @@ export const TICK_MS = 800;
  *  mark is, which the answer's own arrow keys move. */
 export const askId = (ask: TerminalAsk): string =>
   ask.kind === "question" ? JSON.stringify([askKey(ask.q), ask.q.choices.map((c) => c.checked ?? null)]) : JSON.stringify([ask.kind, ask.tail]);
-
-/** A question by what it asks and what about: its command, not only its words. */
-export const aboutOf = (q: Question) => [q.prompt, q.about ?? "", ...(q.detail ?? [])].join("\n");
-
-/** Whether a line typed for `was` still answers `now`, read just before it
- *  goes. Not askId: its ticks and its marked row may have moved meanwhile.
- *  `own`: a choice opened the line, which some CLIs draw as a bare one. */
-export function answersStill(was: TerminalAsk, now: TerminalAsk | null, own = false): boolean {
-  if (!now) return false;
-  if (was.kind === "question") return now.kind === "question" ? aboutOf(now.q) === aboutOf(was.q) : own && now.kind === "text";
-  if (was.kind === "yesno") return now.kind === "yesno" && now.prompt === was.prompt && now.tail.join("\n") === was.tail.join("\n");
-  return now.kind === was.kind;
-}
 
 export class AnswerGate {
   private going = false;

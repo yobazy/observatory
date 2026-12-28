@@ -105,7 +105,7 @@ export function BlockView({ b, needs }: { b: Block; needs: boolean }) {
     case "code":
       return (
         <View style={styles.code}>
-          <ScrollView horizontal style={{ flexGrow: 0, marginRight: 38 }} contentContainerStyle={{ padding: 10 }} showsHorizontalScrollIndicator={false}>
+          <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ padding: 10, paddingRight: 42 }} showsHorizontalScrollIndicator={false}>
             <Text style={styles.codeText} selectable>
               <Code text={b.text} lang={b.lang} />
             </Text>

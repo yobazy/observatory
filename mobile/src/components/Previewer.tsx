@@ -26,7 +26,7 @@ import { Segmented } from "./Segmented";
 import { Empty } from "./Empty";
 import { FileChips } from "./FileChips";
 import { PageView } from "./PageView";
-import { useHeaderOffset, useKeyboardUp } from "@/lib/keyboard";
+import { useHeaderOffset } from "@/lib/keyboard";
 import { CsvView, DocView, ImageView, TextView } from "./PreviewBody";
 import { Skeleton } from "./Motion";
 import { Reaching } from "./Reaching";
@@ -49,7 +49,6 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const { world, socket } = useLive(hostId);
   const up = socket === "up";
   const insets = useSafeAreaInsets();
-  const keyboard = useKeyboardUp(true);
   const headerOffset = useHeaderOffset();
   const [info, setInfo] = useState<Opened | null>(null);
   const [tries, retry] = useState(0);
@@ -265,7 +264,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
       ) : null}
       <View style={{ flex: 1 }}>{body}</View>
       {foot ? (
-      <View style={[styles.foot, { paddingBottom: (keyboard ? 0 : insets.bottom) + 8 }]}>
+      <View style={[styles.foot, { paddingBottom: insets.bottom + 8 }]}>
         {pending ? (
           <View style={{ gap: 8 }}>
             <Text style={styles.on} numberOfLines={2}>

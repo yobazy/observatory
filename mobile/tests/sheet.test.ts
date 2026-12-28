@@ -21,7 +21,7 @@ vi.mock("react-native", () => {
   };
 });
 vi.mock("react-native-screens", () => ({ FullWindowOverlay: (p: { children: ReactNode }) => p.children }));
-vi.mock("react-native-safe-area-context", () => ({ initialWindowMetrics: null, useSafeAreaInsets: () => ({ top: 47, bottom: 34 }) }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 47, bottom: 34 }) }));
 vi.mock("@/lib/haptics", () => ({ haptic: { tap() {} } }));
 vi.mock("@/lib/keyboard", () => ({ useKeyboardHeight: () => 0 }));
 vi.mock("@/lib/motion", () => ({ stillNow: () => m.still, useReduceMotion: () => m.still }));

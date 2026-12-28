@@ -43,8 +43,7 @@ import { conn } from "./conns";
 import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
 import { draftOf, putBack, setDraft } from "./drafts";
-import type { Picked } from "@/lib/media";
-import { attach as attachFiles, attachmentsOf, claim, freshId, notUp, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
+import { attachmentsOf, claim, freshId, notUp, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
 import { heldError } from "@shared/nebula/limitGate";
 import { limitBlocks, mayBeAtLimit, stoppedAtLimit } from "./limitMenu";
 import { askHolds, heldNow, hold, holdsMessages, takeBackHeld, type HeldView } from "./held";
@@ -963,7 +962,7 @@ export function noteNewLog(hostId: string, agentId: string) {
 }
 
 /** What keep.ts writes of a message that hasn't gone. */
-export type KeptItem = Pick<OutItem, "hostId" | "agentId" | "text" | "draft" | "box" | "after" | "card" | "label" | "policy" | "typed" | "unsure" | "error" | "at" | "via"> & { files: number; /** Those files on this phone, to go up again. */ media?: Picked[] } & Partial<Pick<OutItem, "parcel" | "fids">>;
+export type KeptItem = Pick<OutItem, "hostId" | "agentId" | "text" | "draft" | "box" | "after" | "card" | "label" | "policy" | "typed" | "unsure" | "error" | "at" | "via"> & { files: number } & Partial<Pick<OutItem, "parcel" | "fids">>;
 
 const KEPT_FOR_MS = 7 * 24 * 3600_000;
 
@@ -976,7 +975,6 @@ export const unsentItems = (): KeptItem[] =>
     .filter((i) => i.state !== "sent")
     .map(({ hostId, agentId, text, draft, box, after, card, label, policy, typed, unsure, error, at, via, attach, state, step, parcel, fids }) => ({
       ...{ hostId, agentId, text, draft, box, after, card, label, policy, typed, error: state === "failed" ? error : null, at, via, files: attach.length, parcel, fids },
-      ...(attach.length && !parcel ? { media: attachmentsOf(attach).map(({ uri, name, kind, size }) => ({ uri, name, kind, size })) } : {}),
       // Its keys were going in as it was written: whether they arrived isn't known.
       unsure: unsure ?? (state === "sending" && step === "type" && !parcel ? ("type" as const) : null),
     }));
@@ -985,8 +983,8 @@ export const unsentItems = (): KeptItem[] =>
  *  its machine holds goes on from there, whatever became of the app. */
 export function restoreUnsent(kept: KeptItem[]) {
   const now = timing.now();
-  for (const { files, media = [], unsure, error, parcel = null, fids = [], ...k } of kept) {
-    if ((!k.text.trim() && !parcel && !media.length) || now - k.at > KEPT_FOR_MS) continue;
+  for (const { files, unsure, error, parcel = null, fids = [], ...k } of kept) {
+    if ((!k.text.trim() && !parcel) || now - k.at > KEPT_FOR_MS) continue;
     const key = keyOf(k.hostId, k.agentId);
     const back = { ...k, id: `o${nextId++}`, since: now, checked: 0, sentAt: null, attach: [], away: false, parcel, fids };
     if (parcel) {
@@ -999,11 +997,8 @@ export function restoreUnsent(kept: KeptItem[]) {
       error ??
       (unsure || k.typed
         ? "The app closed as it went, so it may be in its terminal's input. Check, then Retry or Edit."
-        : `The app closed before it went.${files > media.length ? " Attach its photos again." : ""}`);
-    // Up again now, so Retry finds them there.
-    const attach = media.length ? attachFiles(k.hostId, k.agentId, media).map((a) => a.id) : [];
-    claim(attach, back.id);
-    lists.set(key, [...listOf(key), { ...back, attach, unplaced, state: "failed", step: null, unsure, error: why }]);
+        : `The app closed before it went.${files ? " Attach its photos again." : ""}`);
+    lists.set(key, [...listOf(key), { ...back, unplaced, state: "failed", step: null, unsure, error: why }]);
   }
   if (lists.size) watch();
   changed();

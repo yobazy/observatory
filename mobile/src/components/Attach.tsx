@@ -4,7 +4,7 @@
 // up to the thread's machine, with how far it's got; once it's there its
 // path is in the reply. × takes one out. A sent message shows its pictures
 // under its bubble. A tap opens one full screen.
-import { useContext, useRef, useState } from "react";
+import { useContext, useState } from "react";
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { authHeaders, previewUrl } from "@/api/api";
@@ -41,8 +41,6 @@ export function addPicked(hostId: string, agentId: string, files: { uri: string;
 /** + by the reply box: the photo library or the camera. */
 export function AttachButton({ hostId, agentId, size = 40, title = "Attach to your reply", disabled }: { hostId: string; agentId: string; size?: number; title?: string; disabled?: boolean }) {
   const [menu, setMenu] = useState(false);
-  /** Picked in the sheet, for once it's gone. */
-  const next = useRef<"library" | "camera" | null>(null);
   const pick = async (from: "library" | "camera") => {
     try {
       const files = await pickMedia(from);
@@ -75,17 +73,11 @@ export function AttachButton({ hostId, agentId, size = 40, title = "Attach to yo
         title={title}
         groups={[
           [
-            { label: "Photo library", note: "Photos and videos, several at once", onPress: () => void (next.current = "library") },
-            { label: "Take a photo or video", onPress: () => void (next.current = "camera") },
+            { label: "Photo library", note: "Photos and videos, several at once", onPress: () => setTimeout(() => void pick("library"), 350) },
+            { label: "Take a photo or video", onPress: () => setTimeout(() => void pick("camera"), 350) },
           ],
         ]}
         onClose={() => setMenu(false)}
-        onGone={() => {
-          const from = next.current;
-          next.current = null;
-          // A frame for iOS to take the sheet's own window away.
-          if (from) setTimeout(() => void pick(from), 50);
-        }}
       />
     </>
   );

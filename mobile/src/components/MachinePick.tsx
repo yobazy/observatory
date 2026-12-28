@@ -29,7 +29,7 @@ export function MachinePick({ value, onPick }: { value: string | null; onPick(ho
             style={({ pressed }) => [styles.chip, pressed && { backgroundColor: C.press }, on && styles.on]}
           >
             <View style={[styles.dot, { backgroundColor: dot }]} />
-            <Text style={[styles.label, on && { color: C.accent, fontWeight: "700" }]} numberOfLines={1}>
+            <Text style={[styles.label, on && { fontWeight: "700" }]} numberOfLines={1}>
               {h.name}
             </Text>
           </Pressable>

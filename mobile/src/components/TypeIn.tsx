@@ -23,17 +23,16 @@ export async function typeLine(hostId: string, agent: Agent, text: string) {
   await sendInput(session, "\r");
 }
 
-/** `off`: what's on screen isn't known just now, so no key goes in blind. */
-export function KeyRow({ hostId, agent, off, onKey }: { hostId: string; agent: Agent; off?: boolean; onKey?: () => void }) {
+export function KeyRow({ hostId, agent, onKey }: { hostId: string; agent: Agent; onKey?: () => void }) {
   const press = (id: TermKeyId) => {
     haptic.tap();
     conn(hostId)
       .sendInput({ Agent: agent.id }, keyBytes(id)).then(onKey, (e) => toast(errText(e)));
   };
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={styles.keyRow} contentContainerStyle={styles.keys}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.keys}>
       {KEYS.map((k) => (
-        <Pressable key={k.id} disabled={off} onPress={() => press(k.id)} accessibilityRole="button" accessibilityLabel={k.name} style={({ pressed }) => [styles.key, pressed && { backgroundColor: C.press }, off && { opacity: 0.4 }]}>
+        <Pressable key={k.id} onPress={() => press(k.id)} accessibilityRole="button" accessibilityLabel={k.name} style={({ pressed }) => [styles.key, pressed && { backgroundColor: C.press }]}>
           <Text style={styles.keyText}>{k.label}</Text>
         </Pressable>
       ))}
@@ -42,8 +41,8 @@ export function KeyRow({ hostId, agent, off, onKey }: { hostId: string; agent: A
 }
 
 /** "Type into terminal": a line and Send, which types it and presses Enter. */
-export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId: string; agent: Agent; placeholder?: string; /** The first letter of a line. */ onBegin?(): void; /** Is it still what `line` was typed for? Asked just before it goes. */ still(line: string): Promise<boolean>; onSent?: () => void }>(function TypeIn(
-  { hostId, agent, placeholder, onBegin, still, onSent },
+export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId: string; agent: Agent; placeholder?: string; onSent?: () => void }>(function TypeIn(
+  { hostId, agent, placeholder, onSent },
   ref,
 ) {
   const [text, setText] = useState("");
@@ -59,14 +58,13 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
     setBusy(true);
     haptic.press();
     try {
-      if (!(await still(line))) throw new Error("it asks something else now. Your words are still here");
       await typeLine(hostId, agent, line);
       haptic.ok();
       onSent?.();
     } catch (e) {
       haptic.warn();
       setText((now) => (now ? `${line}${now}` : line));
-      toast(`Not typed: ${errText(e)}`, 5_000);
+      toast(`Not typed: ${errText(e)}`);
     } finally {
       going.current = false;
       setBusy(false);
@@ -78,10 +76,7 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
         selectionColor={C.accent}
         ref={ref}
         value={text}
-        onChangeText={(t) => {
-          if (t && !text) onBegin?.();
-          setText(t);
-        }}
+        onChangeText={setText}
         onSubmitEditing={() => void send()}
         placeholder={placeholder ?? "Type into terminal"}
         placeholderTextColor={C.faint}
@@ -99,8 +94,6 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
 });
 
 const styles = StyleSheet.create({
-  // Over the keyboard the question gives way, not the keys.
-  keyRow: { flexGrow: 0, flexShrink: 0 },
   keys: { gap: 6 },
   key: { minWidth: 40, minHeight: 36, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   keyText: { color: C.text, fontSize: T.label, fontFamily: MONO },

@@ -17,8 +17,6 @@ export const FOOT = Platform.OS === "ios" ? 24 : 40;
  *  take it up to where the title is large (toTop.ts). */
 export const UNDER_BAR = { contentInsetAdjustmentBehavior: "automatic", scrollToOverflowEnabled: true } as const;
 const IOS = Platform.OS === "ios";
-/** A pushed page of the same: it goes up under a bar that's only its glass. */
-export const UNDER = IOS ? { headerTransparent: true, headerStyle: undefined } : {};
 
 /** iOS's own search field, under the title and away as the page goes up. The
  *  web preview's pages draw theirs (NATIVE_SEARCH). */

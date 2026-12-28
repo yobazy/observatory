@@ -6,7 +6,6 @@
 // used and left, a bar in the desktop's colours and when it resets. Pull to
 // read them again. S82: a meter that changes while you look says its new
 // numbers and eases to its new length rather than jumping.
-import { UNDER_BAR } from "@/components/TabPage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Easing, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -55,7 +54,7 @@ export default function Usage() {
   const unreached = new Set([...away, ...noDaemon].map((h) => h.id));
   const read = Math.max(0, ...cards.flatMap((c) => c.report.providers.map((p) => p.updatedAt)));
   return (
-    <ScrollView {...UNDER_BAR}
+    <ScrollView
       contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 40 }]}
       refreshControl={
         <RefreshControl

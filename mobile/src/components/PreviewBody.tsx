@@ -9,7 +9,7 @@ import type { MockComment, Target } from "@shared/nebula/commentText";
 import { blockWords, parseBlocks } from "@/lib/markdown";
 import { blockTarget, lineTarget, parseCsv, rowTarget, spotTarget } from "@/nebula/previewFiles";
 import { BlockView, Markdown } from "./Markdown";
-import { CodeLine, Widest } from "./CodeLine";
+import { CodeLine } from "./CodeLine";
 import { C, MONO, R, T } from "@/theme";
 
 /** Which comments are on `t`, by their numbers. */
@@ -170,8 +170,6 @@ export function TextView({
   const width = String(lines.length).length;
   return (
     <ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ minWidth: "100%" }} showsHorizontalScrollIndicator={false}>
-      <View style={{ flexGrow: 1 }}>
-      <Widest lines={lines} path={path} />
       <FlatList
         data={lines}
         keyExtractor={(_, i) => String(i)}
@@ -188,7 +186,6 @@ export function TextView({
           );
         }}
       />
-      </View>
     </ScrollView>
   );
 }
@@ -210,18 +207,15 @@ export function CsvView({
   bottom: number;
 }) {
   const rows = useMemo(() => parseCsv(text, tab), [text, tab]);
-  const cols = useMemo(() => rows.reduce((n, r) => Math.max(n, r.length), 0), [rows]);
+  const cols = Math.max(0, ...rows.map((r) => r.length));
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <FlatList
-        data={rows}
-        keyExtractor={(_, i) => String(i)}
-        initialNumToRender={40}
-        contentContainerStyle={{ padding: 12, paddingBottom: bottom }}
-        renderItem={({ item: r, index: i }) => {
+      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: bottom }}>
+        {rows.map((r, i) => {
           const t = rowTarget(r);
           return (
             <Pressable
+              key={i}
               disabled={!commenting || i === 0}
               onPress={() => onPick(t)}
               style={({ pressed }) => [styles.row, i === 0 && styles.head, pressed && { backgroundColor: C.press }]}
@@ -234,8 +228,8 @@ export function CsvView({
               <Pins on={numbersOn(comments, t)} />
             </Pressable>
           );
-        }}
-      />
+        })}
+      </ScrollView>
     </ScrollView>
   );
 }

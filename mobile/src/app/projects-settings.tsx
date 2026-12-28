@@ -1,7 +1,6 @@
 // Settings › Projects (S95): every project across the machines, each opening
 // its settings page (project-settings.tsx), as the Projects tab's ⋯ › Settings
 // does.
-import { UNDER_BAR } from "@/components/TabPage";
 import { ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,7 +20,7 @@ export default function ProjectsSettings() {
   const insets = useSafeAreaInsets();
   if (!groups.length) return <Empty glyph="stack" title="No projects yet" body="Your machines' projects show here." />;
   return (
-    <ScrollView {...UNDER_BAR} contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}>
+    <ScrollView contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}>
       <PageNote title="How each project's tasks run" text="How each project's tasks run. What a project doesn't set follows Settings › Thread defaults." />
       <RowGroup>
         {groups.map((g, i) => (

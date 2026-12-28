@@ -8,7 +8,7 @@
 // the tap is kept, so the message's bubble starts there (lib/morph).
 // + beside the box attaches photos and videos (Attach.tsx): they show over
 // it as they go up, and a reply may be just them.
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { draftKey, useDraft } from "@/nebula/drafts";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
@@ -22,13 +22,13 @@ import { C, T, TAP } from "@/theme";
 import { ReplyField, RoundButton, type ReplyInput } from "./ReplyField";
 import { typeInto } from "./ReplyEntry";
 import { useKeyboardUp } from "@/lib/keyboard";
-import { useWriting } from "@/lib/putDown";
 import { frameOf, keepFrom } from "@/lib/morph";
 import { Attached } from "./Attach";
 import { unsentOf, useAttachments } from "@/nebula/attachments";
 
 /** After a Send, Stop takes no tap for this long. */
 const DOUBLE_TAP_MS = 800;
+const PUT_DOWN_MS = 200;
 
 /** `after`: the transcript's last entry on screen, so its copy of this message is found after it. */
 export const Composer = memo(function Composer({
@@ -61,7 +61,15 @@ export const Composer = memo(function Composer({
   const keyboard = useKeyboardUp(true);
   const box = useRef<ReplyInput>(null);
   const stopping = running && !text.trim() && !going;
-  const { mic, onFocused, onMic } = useWriting(onWriting);
+  const [focused, setFocused] = useState(false);
+  const [mic, setMic] = useState(false);
+  const busy = focused || mic;
+  useEffect(() => {
+    if (busy) return onWriting?.(true);
+    // A beat after it's put down, so a tap on Send that takes the focus still lands.
+    const t = setTimeout(() => onWriting?.(false), PUT_DOWN_MS);
+    return () => clearTimeout(t);
+  }, [busy]);
   // Send gives way to Stop where it stood, so the second tap of a double tap would stop the turn.
   const sentAt = useRef(0);
 
@@ -90,7 +98,12 @@ export const Composer = memo(function Composer({
   return (
     <View style={[styles.wrap, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
     {agent.archived ? null : <Attached hostId={hostId} agentId={agent.id} draft={text} />}
-    {asking ? <AskingLine words={asking} mic={mic} /> : null}
+    {asking ? (
+      <Pressable onPress={Keyboard.dismiss} disabled={mic} style={styles.asking} accessibilityRole="button" accessibilityLabel={`${asking}. Answer`}>
+        <Text style={styles.askingText}>{asking}</Text>
+        {mic ? null : <Text style={styles.answer}>Answer</Text>}
+      </Pressable>
+    ) : null}
     <View style={styles.bar}>
       <ReplyField
         ref={box}
@@ -101,8 +114,8 @@ export const Composer = memo(function Composer({
         setText={setText}
         placeholder={replyHint(agent.archived, running || sending)}
         label={`Reply to ${agent.name}`}
-        onFocused={onFocused}
-        onMic={onMic}
+        onFocused={setFocused}
+        onMic={setMic}
       >
         <RoundButton stop={stopping} onPress={() => (stopping ? void stop() : send())} disabled={!stopping && !canSend} label={stopping ? `Stop ${agent.name}` : "Send"} />
       </ReplyField>
@@ -110,16 +123,6 @@ export const Composer = memo(function Composer({
     </View>
   );
 });
-
-/** Over a box you're writing in: a question waits for it to be put down. */
-export function AskingLine({ words, mic }: { words: string; mic: boolean }) {
-  return (
-    <Pressable onPress={Keyboard.dismiss} disabled={mic} style={styles.asking} accessibilityRole="button" accessibilityLabel={`${words}. Answer`}>
-      <Text style={styles.askingText}>{words}</Text>
-      {mic ? null : <Text style={styles.answer}>Answer</Text>}
-    </Pressable>
-  );
-}
 
 const styles = StyleSheet.create({
   wrap: {

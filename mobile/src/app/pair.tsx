@@ -8,9 +8,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import { cleanCode, formatAddress, parseAddress, pasted, shortName } from "@/api/address";
 import { hello, pair } from "@/api/api";
-import { addHost, newHostId, pairedBefore, type Host } from "@/api/hosts";
+import { addHost, newHostId, type Host } from "@/api/hosts";
 import { hostsChanged, usedHost } from "@/nebula/boot";
-import { getApp } from "@/nebula/store";
 import { errText } from "@/nebula/client";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R, T } from "@/theme";
@@ -20,7 +19,7 @@ import { EDGE } from "@/lib/edge";
 const DEVICE_NAME = Platform.OS === "ios" ? "iPhone" : "Phone";
 
 export default function Pair() {
-  const params = useLocalSearchParams<{ host?: string; code?: string; again?: string }>();
+  const params = useLocalSearchParams<{ host?: string; code?: string }>();
   const [address, setAddress] = useState(params.host ?? "");
   const [code, setCode] = useState(params.code ? cleanCode(params.code) : "");
   const [name, setName] = useState(DEVICE_NAME);
@@ -57,14 +56,9 @@ export default function Pair() {
     try {
       const where = formatAddress(addr);
       const paired = await pair(where, cleanCode(code), name.trim() || DEVICE_NAME);
-      // Paired before (it was revoked): the same machine, with what's written for its threads.
-      const before = pairedBefore(getApp().hosts, where, params.again);
-      const host: Host = { id: before?.id ?? newHostId(), name: before?.name ?? shortName(addr), address: where, token: paired.token, deviceId: paired.id, pairedAt: Date.now() };
+      const host: Host = { id: newHostId(), name: shortName(addr), address: where, token: paired.token, deviceId: paired.id, pairedAt: Date.now() };
       const said = await hello(host).catch(() => null);
-      if (said?.name) {
-        host.machine = said.name;
-        if (!before) host.name = said.name;
-      }
+      if (said?.name) host.name = host.machine = said.name;
       hostsChanged(await addHost(host));
       usedHost(host.id);
       haptic.ok();

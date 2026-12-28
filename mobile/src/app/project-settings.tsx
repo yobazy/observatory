@@ -5,7 +5,6 @@
 // main up to date, the run command, shared files) and Hidden. A project on
 // two machines has a machine switch at the top: each keeps its own. Each
 // row says where its value comes from, this project or the default.
-import { UNDER_BAR } from "@/components/TabPage";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -69,7 +68,7 @@ export default function ProjectSettings() {
       : (r.choices ?? []);
 
   return (
-    <ScrollView {...UNDER_BAR}
+    <ScrollView
       contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}
       refreshControl={
         <RefreshControl
