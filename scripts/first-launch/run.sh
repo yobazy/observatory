@@ -23,6 +23,12 @@ else
 fi
 /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' -c 'Print LSMinimumSystemVersion' /Applications/Observatory.app/Contents/Info.plist
 lipo -archs /Applications/Observatory.app/Contents/MacOS/*
+# GitHub's Macs come with ~/.local/bin on the PATH; a new Mac doesn't.
+grep -n "local/bin" ~/.zprofile ~/.zshrc ~/.bash_profile ~/.bashrc ~/.profile /etc/paths /etc/paths.d/* 2>/dev/null
+if [ "$SETUP" = none ]; then
+  for f in ~/.zprofile ~/.zshrc ~/.bash_profile ~/.bashrc ~/.profile; do [ -f "$f" ] && sed -i '' '/local\/bin/{/\.local\/bin/d;}' "$f"; done
+  env -i HOME="$HOME" USER="$USER" "$SHELL" -l -i -c 'echo "login PATH: $PATH"' 2>/dev/null
+fi
 if [ "$SETUP" = claude ]; then
   curl -fsSL https://claude.ai/install.sh | bash 2>&1 | tail -4
   curl -fsSL https://raw.githubusercontent.com/AgentSystemLabs/nebula/main/install.sh | sh 2>&1 | tail -3
@@ -34,7 +40,7 @@ if [ "$SETUP" = codex ]; then
   curl -fsSL https://chatgpt.com/codex/install.sh | sh 2>&1 | tail -6
   for sh in "zsh -lic"; do echo "codex on the login PATH: $($sh 'command -v codex' || echo none)"; done; ls -la ~/.local/bin
 fi
-open /Applications/Observatory.app & sleep 6; shot opened
+PATH=/usr/bin:/bin:/usr/sbin:/sbin open /Applications/Observatory.app & sleep 6; shot opened
 osa -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to get {name, value of static texts, name of buttons} of windows' 2>&1
 osa -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to click button "Open" of window 1' 2>&1
 sleep 9; shot gate
@@ -66,11 +72,11 @@ echo "== the notice, put right"
 key 'key code 53'; sleep 1; key 'key code 53'; sleep 1; key 'keystroke "h" using {command down, shift down}'; sleep 3; shot home-again
 if [ "$SETUP" = codex ]; then ax press "Use Codex"; sleep 3; shot use-codex; cat ~/.config/nebula/config.json; fi
 if [ "$SETUP" = none ]; then
-  line="$(grep -oE "curl -fsSL https://claude.ai.*zprofile" "$out"/*home-again.txt | head -1 | sed 's/^[^:]*txt://')"; echo "line: $line"
+  line="$(grep -ohE "curl -fsSL https://claude.ai.*" "$out"/*home-again.txt | head -1 | sed 's/ | curl -fsSL.*//')"; echo "line: $line"
   zsh -c "$line" 2>&1 | tail -3; ax press "Check again"; sleep 4; shot checked-again
   grep -c "Install a coding agent" "$out"/*checked-again.txt
   key 'keystroke "n" using command down'; sleep 4; typed "Add a line to the readme"; key 'key code 36 using command down'; sleep 20; shot started-after
-  git -C ~/hello status --short --untracked-files=all; tail -3 ~/hello/.git/info/exclude
+  git -C ~/hello status --short --untracked-files=all; tail -3 ~/hello/.git/info/exclude; tail -2 ~/.zprofile ~/.bash_profile
 fi
 log show --last 5m --predicate 'process CONTAINS[c] "observatory"' --style compact 2>/dev/null | grep -iE 'error|fault|denied' | tail -20 >"$out/log.txt"
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null
