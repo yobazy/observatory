@@ -39,7 +39,7 @@ import { Land } from "@/components/Arrival";
 import { DecisionCard } from "@/components/DecisionCard";
 import type { MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Sheet } from "@/components/Sheet";
+import { Sheet, type SheetAction } from "@/components/Sheet";
 import { Narrowed } from "@/components/Narrowed";
 import { FOOT, TabPage, UNDER_BAR } from "@/components/TabPage";
 import { AllClearMoment } from "@/components/Moments";
@@ -133,6 +133,13 @@ function Decisions() {
   const { rows, yours, list: steady } = useSteady(made, made.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"), !opening);
   const went = useCallback((d: Decision) => (yours(), answered(d)), [yours]);
   const away = useCallback((d: Decision) => (yours(), putAway(d)), [yours]);
+  const menu = useCallback(
+    (d: Decision, native = true): SheetAction[][] => [
+      [{ label: "Put away", symbol: "tray.and.arrow.down", note: "Stays away until it asks something new", onPress: () => away(d) }],
+      ...threadActions(d.hostId, d.agent, { here: "list", native, machine: hosts.find((h) => h.id === d.hostId)?.machine ?? d.hostName }),
+    ],
+    [away, hosts],
+  );
   const freshIds = useMemo(() => new Set(fresh.map((d) => d.id)), [fresh]);
 
   const onRefresh = useCallback(async () => {
@@ -232,6 +239,7 @@ function Decisions() {
               project={p?.name}
               places={p?.places}
               onMore={setHeld}
+              menu={menu}
               onAnswered={went}
               onPutAway={away}
             />
@@ -272,14 +280,7 @@ function Decisions() {
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={
-          held
-            ? [
-                [{ label: "Put away", note: "Stays away until it asks something new", onPress: () => away(held) }],
-                ...threadActions(held.hostId, held.agent, { here: "list", machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }),
-              ]
-            : []
-        }
+        groups={held ? menu(held, false) : []}
         onClose={() => setHeld(null)}
       />
     </TabPage>

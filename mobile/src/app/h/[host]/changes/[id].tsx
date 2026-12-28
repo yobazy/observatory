@@ -154,6 +154,8 @@ export default function ChangesScreen() {
           const shown = open.has(f.path);
           return (
             <View style={styles.file}>
+              {/* Side by side, not one in the other: VoiceOver reaches both. */}
+              <View style={styles.fileRow}>
               <Pressable onPress={() => toggle(f.path)} style={({ pressed }) => [styles.fileHead, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityState={{ expanded: shown }}>
                 <Text style={[styles.letter, { color }]}>{letter}</Text>
                 <View style={{ flex: 1 }}>
@@ -168,6 +170,7 @@ export default function ChangesScreen() {
                 <Text style={styles.plus}>+{f.insertions}</Text>
                 <Text style={styles.minus}>−{f.deletions}</Text>
                 <Chevron open={shown} />
+              </Pressable>
                 {/* S81: a picture, page or doc opens full screen, a picture with Before / After. */}
                 {previewable(f.path) && f.status !== "deleted" ? (
                   <Pressable
@@ -183,7 +186,7 @@ export default function ChangesScreen() {
                     <Text style={styles.previewText}>Preview</Text>
                   </Pressable>
                 ) : null}
-              </Pressable>
+              </View>
               {shown && (
                 <View style={styles.diff}>
                   {f.binary || f.tooBig ? (
@@ -208,7 +211,8 @@ const styles = StyleSheet.create({
   count: { color: C.muted, fontSize: T.small, fontWeight: "600" },
   none: { color: C.faint, fontSize: T.small, padding: 12 },
   file: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
-  fileHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 54 },
+  fileRow: { flexDirection: "row", alignItems: "center" },
+  fileHead: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 54 },
   letter: { fontFamily: MONO, fontSize: T.small, fontWeight: "700", width: 14 },
   name: { color: C.text, fontSize: T.label, fontWeight: "600" },
   dir: { color: C.faint, fontSize: T.caption },

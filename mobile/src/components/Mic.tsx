@@ -3,7 +3,7 @@
 // the machine says it has dictation (`/hello` features.dictation): the
 // machine the reply or task is for.
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { transcribe } from "@/api/api";
 import { errText } from "@/nebula/client";
@@ -25,9 +25,19 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
   const [, tick] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // The words come back seconds later: they go to what's typed by then.
+  const say = useRef(onText);
+  say.current = onText;
+
+  // Left while recording: it ends there, and says so.
+  const recording = useRef(false);
   useEffect(
     () => () => {
       if (timer.current) clearInterval(timer.current);
+      if (!recording.current) return;
+      recording.current = false;
+      void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+      toast("The recording ended when you left. Nothing was kept.");
     },
     [],
   );
@@ -49,11 +59,12 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
     const p = await requestRecordingPermissionsAsync();
     if (!p.granted) {
       haptic.warn();
-      return toast("The mic is off for Observatory in Settings.");
+      return toast("The mic is off for Observatory.", 5_000, undefined, { label: "Open Settings", run: () => void Linking.openSettings() });
     }
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     recorder.record();
+    recording.current = true;
     haptic.press();
     setSince(Date.now());
     setState("rec");
@@ -61,6 +72,7 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
   };
 
   const stop = async (keep: boolean) => {
+    recording.current = false;
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
     setState(keep ? "busy" : "idle");
@@ -75,7 +87,7 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
       const text = await transcribe(host, blob, audioType(uri, blob.type));
       if (text) {
         haptic.ok();
-        onText(text);
+        say.current(text);
       } else toast("Nothing heard");
     } catch (e) {
       haptic.warn();

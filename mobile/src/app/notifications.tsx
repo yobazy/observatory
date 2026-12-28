@@ -186,7 +186,7 @@ export default function Notifications() {
         <OpenRow label={p.checkIns.length ? "Add a time" : "Add a check-in"} value={p.checkIns.length ? "" : "None now"} disabled={!ready} onPress={time("checkIn", "New check-in", "", "What finished since the last one, in one push.")} />
       </RowGroup>
 
-      <RowGroup title="Morning brief" note="One push a day, after quiet hours: what finished overnight, what waits on you, and the Matrix's top idea. Opening the app shows it at the top of Chat.">
+      <RowGroup title="Morning brief" note="One push a day, after quiet hours: what finished overnight, what waits on you, and your top idea. Opening the app shows it at the top of the assistant's chat.">
         <SwitchRow label="Morning brief" value={asClock(briefWords(p))} on={p.briefOn} disabled={!ready} onChange={(on) => set("briefOn", on, "Morning brief", on ? `at ${p.briefAt}` : "off")} />
         <RowLine />
         <OpenRow
@@ -198,8 +198,6 @@ export default function Notifications() {
       </RowGroup>
 
       <TimeSheet
-        // Its wheels start where the time is, so each opens on its own.
-        key={`${editing?.key}/${editing?.value}`}
         open={!!editing}
         title={editing?.title ?? ""}
         value={editing?.value ?? ""}
@@ -225,5 +223,5 @@ const styles = StyleSheet.create({
   chip: { flex: 1, minHeight: TAP, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   chipOn: { backgroundColor: C.picked },
   chipText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
-  chipTextOn: { fontWeight: "700" },
+  chipTextOn: { color: C.accent, fontWeight: "700" },
 });

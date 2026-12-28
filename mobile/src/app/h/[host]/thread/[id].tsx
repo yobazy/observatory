@@ -294,6 +294,9 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   );
 }
 
+/** iOS's header keeps its height, whatever the text size: two lines fit it to here. */
+const HEAD = 1.3;
+
 /** Its top bar: the header is set again only when what it says changes. */
 const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh }: { hostId: string; id: string; name: string; where: string; fresh: boolean }) {
   return (
@@ -306,12 +309,12 @@ const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh }: 
                 {fresh ? <Ripple size={14} /> : null}
                 <MarkOf hostId={hostId} id={id} size={14} />
               </View>
-              <Text style={styles.name} numberOfLines={1}>
+              <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={HEAD}>
                 {name}
               </Text>
             </View>
             {where ? (
-              <Text style={styles.where} numberOfLines={1}>
+              <Text style={styles.where} numberOfLines={1} maxFontSizeMultiplier={HEAD}>
                 {where}
               </Text>
             ) : null}

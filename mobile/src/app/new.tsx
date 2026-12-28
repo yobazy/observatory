@@ -216,6 +216,8 @@ export default function NewTask() {
   const typeTask = (t: string) => {
     touch();
     setTask(t);
+    // Home's words, brought here: they're the same ones when you go back.
+    if (params.home) setHomeDraft(t);
     keep({ task: t, branch: typed, worktree: keptTree });
   };
   // One Start at a time: the header's and the keyboard bar's, tapped twice

@@ -70,6 +70,8 @@ const TITLE: Record<TaskState, string> = { ready: "Ready for you", working: "Wor
 const COLOR: Record<TaskState, string> = { ready: C.waiting, working: C.running, stopped: C.amber, next: C.idle, resolved: C.done };
 const ORDER: TaskState[] = ["ready", "working", "stopped", "next", "resolved"];
 /** A state's pill: short. */
+/** A pill with nothing behind it. */
+const NONE: Record<TaskState, string> = { ready: "Nothing needs you", working: "Nothing is working", stopped: "Nothing has stopped", next: "Nothing is up next", resolved: "Nothing resolved yet" };
 const SHORT: Record<TaskState, string> = { ready: "Ready", working: "Working", stopped: "Stopped", next: "Up next", resolved: "Resolved" };
 
 export default asTab("tasks", TasksTab);
@@ -150,6 +152,8 @@ function TasksTab() {
   }, [focused, resolvedOpen]);
   const counts: Record<TaskState, number> = { ready: by.ready.length, working: by.working.length, stopped: by.stopped.length, next: next.length, resolved: by.resolved.length };
   const pipes = usePipelineRows();
+  /** What a filter leaves out that's waiting on you. */
+  const elsewhere = tasks.by.ready.length - by.ready.length;
   const calm = !counts.ready && !counts.working && !counts.stopped && !pipes.length;
 
   const made = useMemo<Section[]>(() => {
@@ -227,12 +231,17 @@ function TasksTab() {
                 <PipelineRows rows={pipes} now={now} machines={hosts.length} />
               </View>
             ) : null}
-            {tasks.loaded && calm && (!only || only === "ready" || only === "working" || only === "stopped") ? (
+            {tasks.loaded && calm && (!only || only === "ready") ? (
               <View style={styles.calm} accessibilityRole="summary">
                 <View style={styles.done}>
                   <TaskGlyph why="done" status="finished" size={32} />
                 </View>
-                <Text style={styles.calmTitle}>Nothing needs you</Text>
+                <Text style={styles.calmTitle}>{filtering ? "Nothing here needs you" : "Nothing needs you"}</Text>
+                {filtering && elsewhere ? <Text style={styles.calmBody}>{elsewhere === 1 ? "1 task does" : `${elsewhere} tasks do`} elsewhere</Text> : null}
+              </View>
+            ) : tasks.loaded && only && !counts[only] && !(only === "ready" && pipes.length) ? (
+              <View style={styles.calm} accessibilityRole="summary">
+                <Text style={styles.calmTitle}>{NONE[only]}</Text>
               </View>
             ) : null}
           </View>
@@ -276,7 +285,7 @@ function TasksTab() {
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [focused && active, sections, steady.maintainVisibleContentPosition, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, pipes, only, resolvedOpen, placeOf, machineOf],
+    [focused && active, sections, steady.maintainVisibleContentPosition, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, by, pipes, only, resolvedOpen, placeOf, machineOf],
   );
 
   const go = useGoTo("tasks");
@@ -392,6 +401,7 @@ const styles = StyleSheet.create({
   bleed: { marginHorizontal: -16 },
   calm: { paddingVertical: 28, gap: 12, alignItems: "center" },
   done: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.panel, alignItems: "center", justifyContent: "center" },
+  calmBody: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "700" },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4, minHeight: TAP },
   headWords: { flex: 1, flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" },
