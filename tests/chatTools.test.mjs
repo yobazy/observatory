@@ -30,7 +30,7 @@ function Preview() {
   const [text, type] = useState('');
   const box = useRef(null);
   return <form onSubmit={e => {e.preventDefault(); window.sent = text}}>
-    <ChatTools text={text} box={box} />
+    <ChatTools text={text} type={type} box={box} />
     <textarea ref={box} aria-label="Chat" value={text} onChange={e => type(e.target.value)} />
     <button type="submit">Send</button>
   </form>;
@@ -91,4 +91,84 @@ test('confirming in chat adds only this list and leaves the chat in place with a
   assert.equal(await chat.inputValue(), 'Check the totals');
   await page.getByRole('button', {name:'Hide plan status'}).click();
   assert.equal(await page.locator('.ct-status').count(), 0);
+});
+
+test('memory copies persist and quoting them only amends the current draft', async t => {
+  const {page,ready}=await openPage(t,preview);
+  const chat=page.getByLabel('Chat',{exact:true});
+  await ready(chat);
+  await chat.fill('Find checkout yesterday');
+  await page.getByText('Find in memory',{exact:true}).click();
+  await page.getByText('Collection · 0').click();
+  await page.getByLabel('Add a note').fill('Check slow connections');
+  await page.getByText('Save note').click();
+  await page.getByText('Add collection to draft').click();
+  assert.match(await chat.inputValue(),/^Find checkout yesterday\n\n> Note.*\n> Check slow connections$/);
+  await chat.fill('Who is waiting?');
+  await page.getByText('See questions').click();
+  await ready(page.getByText(/Routine waits/));
+  await page.getByRole('button',{name:'Close tools'}).click();
+  assert.equal(await chat.inputValue(),'Who is waiting?');
+  assert.equal(await page.evaluate(()=>window.sent),undefined);
+  await page.reload();
+  await ready(chat);
+  await chat.fill('find slow connections');
+  await page.locator('.ct-button').click();
+  await ready(page.getByText('Check slow connections',{exact:true}));
+  await page.getByText('Remove copy').click();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('observatory.memory.collection')),null);
+});
+
+test('spoken timing has to be reviewed and confirmed, then can be adjusted while waiting', async t => {
+  const {page,ready}=await openPage(t,preview);
+  const chat=page.getByLabel('Chat',{exact:true});
+  await ready(chat);
+  const value='- Fix checkout\n- Test cart\nRun in order, tomorrow at 9';
+  await chat.fill(value);
+  await page.getByText('Plan 2 tasks').click();
+  await page.locator('.ct-panel .btn-primary').click();
+  const rows=page.locator('.route-tasks .route-text');
+  await ready(rows.first());
+  assert.equal(await rows.count(),2);
+  assert.equal(await rows.nth(1).inputValue(),'Test cart');
+  for(const target of await page.getByRole('radio',{name:'Home',exact:true}).all()) await target.click();
+  const dispatch=page.locator('.route-review').getByRole('button',{name:'Dispatch',exact:true});
+  assert.ok(await dispatch.isDisabled());
+  const input=page.getByLabel('Adjust schedule');
+  await input.fill('task 2 after 4');
+  assert.ok(await page.locator('.plan-edit .btn').isDisabled());
+  await input.fill('Run in order, tomorrow at 9');
+  await page.locator('.plan-edit .btn').click();
+  await dispatch.click();
+  await ready(page.locator('.ct-status'));
+  function read() { return page.evaluate(()=>JSON.parse(localStorage.getItem('observatory.dispatch.batches')).batches[0].tasks); }
+  const tasks=await read();
+  assert.equal(tasks[1].policy.after,tasks[0].id);
+  assert.ok(tasks[1].policy.startAt>Date.now());
+  assert.equal(await chat.inputValue(),value);
+  await page.locator('.ct-button').click();
+  await page.locator('.ct-queue summary').click();
+  await page.getByLabel('Queued work',{exact:true}).selectOption(tasks[1].id);
+  await page.getByLabel('Change queued task').fill('in 2 hours');
+  await page.locator('.ct-queue .btn').click();
+  const next=await read();
+  assert.ok(Math.abs(next[1].policy.startAt-Date.now()-7200000)<10000);
+  assert.equal(next[1].policy.after,tasks[0].id);
+  assert.equal(await page.evaluate(()=>window.sent),undefined);
+});
+
+test('pointing at Send quotes its label without pressing it or changing the draft until confirmed', async t => {
+  const {page,ready}=await openPage(t,preview);
+  const chat=page.getByLabel('Chat',{exact:true});
+  await ready(chat);
+  await chat.fill('Explain this');
+  await page.locator('.ct-button').click();
+  await page.getByText('Point at something in Observatory').click();
+  await ready(page.locator('.ct-point'));
+  const rect=await page.getByRole('button',{name:'Send',exact:true}).boundingBox();
+  await page.mouse.click(rect.x+3,rect.y+3);
+  assert.equal(await chat.inputValue(),'Explain this');
+  await page.getByText('Quote in draft',{exact:true}).click();
+  assert.equal((await chat.inputValue()).trim(),'Explain this\n\n> Send');
+  assert.equal(await page.evaluate(()=>window.sent),undefined);
 });

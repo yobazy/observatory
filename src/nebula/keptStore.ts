@@ -88,6 +88,8 @@ function takeOld() {
   if (write(out)) keys.forEach((k) => s.removeItem(k));
 }
 
+export const keptBook = (): Book => all();
+
 function all(): Book {
   if (book) return book;
   takeOld();

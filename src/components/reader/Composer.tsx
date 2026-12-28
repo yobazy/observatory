@@ -236,7 +236,7 @@ export function Composer(p: {
               box.current?.focus();
             }}
           />
-          <ChatTools text={d.words} box={box} agentId={agent.id} disabled={!!blocked} />
+          <ChatTools type={v => d.type(v, v.length)} files={p.pointed?.shot ? [...d.files, p.pointed.shot] : d.files} text={d.words} box={box} agentId={agent.id} disabled={!!blocked} />
           <ReplyBox
             box={box}
             root={p.root}

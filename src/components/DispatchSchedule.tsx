@@ -1,6 +1,11 @@
+import { forecasts } from "../nebula/turnForecast";
+import { useCards } from "../nebula/cards";
+import { useBatches } from "../nebula/batch";
+import { localModels, askModels } from "../nebula/models";
+import { opening, recommend } from "../nebula/adaptive";
 import { useEffect } from "react";
 import { checkProviders, conditions, useConditionsVersion } from "../nebula/dispatchConditions";
-import { providerPick, type Policy } from "../nebula/dispatchPolicy";
+import { type Policy } from "../nebula/dispatchPolicy";
 import { useLimits } from "../nebula/limitsLoad";
 import { machineWords } from "../nebula/launchRoom";
 import { KIND_LABEL } from "../nebula/harnesses";
@@ -10,7 +15,7 @@ import "./dispatchSchedule.css";
 
 interface Props {
   task: PlanTask;
-  earlier: Pick<PlanTask, "id" | "text">[];
+  earlier: Pick<PlanTask, "id" | "text" | "mode" | "projectId">[];
   change: (policy: Policy | undefined) => void;
 }
 
@@ -29,7 +34,19 @@ export function DispatchSchedule({ task, earlier, change }: Props) {
   useConditionsVersion();
   useEffect(() => { if (canRoute) checkProviders(); }, [canRoute]);
   const env = conditions();
-  const pick = providerPick(p, env, Date.now());
+  useEffect(() => {
+    if (p.learn) env.enabled.forEach(k => askModels(k, null));
+  }, [p.learn, env.enabled]);
+  const batches = useBatches();
+  const history = p.learn ? batches.flatMap(b => b.tasks) : [];
+  const minutes = p.learn && forecasts(history, Date.now())(task);
+  const pick = recommend(task, history, state.agents, env, localModels, Date.now());
+  const forecast = opening(task, env, Date.now());
+  const previous = earlier.find(x => x.id === p.after);
+  const cards = useCards();
+  const gate = previous?.mode === "new_worktree" && previous.projectId && !state.machineOf[previous.projectId] &&
+    cards[previous.projectId]?.policy !== "shared" && (!("state" in previous) || previous.state === "pending" || !!("createdBranch" in previous && previous.createdBranch));
+
   const external = p.provider === "pi" || p.provider === "open_code";
   const set = (patch: Policy) => change({ ...p, ...patch });
   return (
@@ -38,7 +55,9 @@ export function DispatchSchedule({ task, earlier, change }: Props) {
         {p.priority && p.priority !== "normal" && " · " + p.priority}
         {pick.why && " · " + pick.why}
         {pick.kind && " · " + KIND_LABEL[pick.kind]}
-        {p.after && " · after check-off"}
+        {p.learn && " · adaptive"}
+        {p.reserve ? " · keep " + p.reserve + "% free" : ""}
+        {p.after && (p.verified ? " · after verified merge" : " · after check-off")}
         {p.startAt && " · " + new Date(p.startAt).toLocaleString()}
         {p.gpuGB && " · " + p.gpuGB + " GB GPU"}
         {p.heavy && " · heavy"}
@@ -51,7 +70,7 @@ export function DispatchSchedule({ task, earlier, change }: Props) {
           </select>
         </label>
         {canRoute && <label>Agent
-          <select value={p.provider ?? ""} onChange={(e) => set({ provider: (e.target.value || undefined) as Policy["provider"] })}>
+          <select value={p.provider ?? ""} onChange={(e) => set({ provider: (e.target.value || undefined) as Policy["provider"], learn: undefined })}>
             <option value="">Usual agent</option>
             <option value="either">Claude or Codex · more room</option>
             <option value="claude">Wait for Claude</option>
@@ -62,15 +81,19 @@ export function DispatchSchedule({ task, earlier, change }: Props) {
         </label>}
         {canRoute && p.provider && !external && <label>Start above
           <select value={p.reserve ?? 0} onChange={(e) => set({ reserve: Number(e.target.value) })}>
-            {[0, 10, 20, 30, 50].map((n) => <option key={n} value={n}>{n}% left</option>)}
+            {[...new Set([0, 10, 20, 30, 50, p.reserve ?? 0])].sort((a,b) => a-b).map((n) => <option key={n} value={n}>{n}% left</option>)}
           </select>
         </label>}
-        {!!earlier.length && <label>Wait for check-off
-          <select value={p.after ?? ""} onChange={(e) => set({ after: e.target.value || undefined })}>
+        {!!earlier.length && <label>Wait for
+          <select value={p.after ?? ""} onChange={(e) => set({ after: e.target.value || undefined, verified: false })}>
             <option value="">No prerequisite</option>
             {earlier.map((t) => <option key={t.id} value={t.id}>{t.text.slice(0, 55)}</option>)}
           </select>
         </label>}
+        {p.after && (gate || p.verified) && <label><input type="checkbox" checked={!!p.verified}
+          onChange={e => set({ verified: e.target.checked })} /> Require merged PR with passing checks</label>}
+        {canRoute && p.provider === "either" && <label><input type="checkbox" checked={!!p.learn}
+          onChange={e => set({ learn: e.target.checked })} /> Learn model choice from outcomes</label>}
         <label>Earliest start
           <input type="datetime-local" value={localTime(p.startAt)} onChange={(e) => set({ startAt: e.target.value ? new Date(e.target.value).getTime() : undefined })} />
         </label>
@@ -84,6 +107,10 @@ export function DispatchSchedule({ task, earlier, change }: Props) {
         <label><input type="checkbox" checked={!!p.independent} onChange={(e) => set({ independent: e.target.checked })} /> Can start while away</label>
         {task.policy && <button type="button" className="link-btn" onClick={() => change(undefined)}>Use defaults</button>}
       </div>
+      {forecast && forecast.at > Date.now() && <p>Next possible plan opening · {forecast.kind} · {new Date(forecast.at).toLocaleString()}. Limits checked again before launch.</p>}
+      {minutes && <p>Estimated first turn · {minutes} min. Shorter adaptive tasks at the same priority in this plan can go first.</p>}
+      {p.learn && <p>{pick.reason}. Compares check-offs and verified merges against stopped runs in this project over 90 days. Needs five results per model. Holds 5% per recent start.</p>}
+      {p.verified && p.after && <p>{gate ? "Waits for a clean, matching commit on the earlier task’s new branch. A check-off alone won’t release it." : "Choose an earlier new local worktree or switch to check-off."}</p>}
       {external && <p>Uses the model configured for this agent. Check that it runs locally if required. No plan readings.</p>}
       {p.provider && (!external || pick.why) && <p>{pick.why ?? "Would use " + KIND_LABEL[pick.kind!] + " now. Checks enabled agents and limits again at launch."}</p>}
       {(p.heavy || p.gpuGB) && <p>One scheduled heavy or GPU task at a time per machine. GPU readings require Linux and NVIDIA.</p>}

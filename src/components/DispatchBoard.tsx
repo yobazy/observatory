@@ -333,9 +333,7 @@ function BoardRow({
   const compact = group === "done" || group === "review";
   const title = taskTitle(t.text, agent?.name);
   const body = compact ? null : taskBody(t.text, title);
-  // The board's own row already asks what a decision label would.
   const sameAsk = triage?.label === "decision" && (phase === "waiting" || phase === "plan");
-  // A finished row's review label says what its To review section does.
   const sameNews = (triage?.label === "review" || triage?.label === "checked") && phase === "finished";
   const inNeeds = group === "needs";
   // Under Needs you only because triage flagged it: its dot and chip say so.
@@ -396,6 +394,9 @@ function BoardRow({
         {triage && agent && !sameAsk && <TriageActions row={triage} agent={agent} />}
       </div>
       {body && <Prompt text={body} title={title} lines={inNeeds ? 1 : 2} />}
+      {t.routeReason && <p className="board-note">{t.routeReason}</p>}
+      {t.proof && <p className="board-note">Verified merge · #{t.proof.pr} · {t.proof.head.slice(0, 8)}</p>}
+      {t.checkIssue && !t.done && <p className="board-note">{t.checkIssue}</p>}
       {triage && agent && !compact && !sameAsk && <TriageNeed row={triage} agent={agent} />}
       {!compact && (
         <>
@@ -452,7 +453,6 @@ function Prompt({ text, title, lines }: { text: string; title: string; lines: nu
   );
 }
 
-/** The check before "done", on a launched task's row (review.ts). */
 function ReviewLine({ agentId }: { agentId: string }) {
   const { records, checking } = useReviews();
   const note = reviewNote(records[agentId], checking.has(agentId));

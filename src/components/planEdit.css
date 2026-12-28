@@ -1,0 +1,12 @@
+.plan-edit { padding: 8px 0; }
+.plan-edit input, .ct-panel input:not([type=checkbox]) {
+  background: var(--night); color: var(--text); border: 1px solid var(--line);
+  padding: 8px 10px; border-radius: 9px; font: 13px var(--ui); min-width: 0; flex: 1;
+}
+.plan-examples { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.plan-examples button {
+  color: var(--muted); border: 1px solid var(--line); border-radius: 12px;
+  background: transparent; font: 12px var(--ui); padding: 3px 8px; cursor: pointer;
+}
+.plan-examples button:hover { color: var(--accent); border-color: currentColor; }
+.plan-edit p { margin: 6px 0 0; font: 13px var(--ui); color: var(--muted); }

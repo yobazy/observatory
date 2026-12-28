@@ -1,11 +1,14 @@
 // Only the review form writes these choices. In particular, a router's
 // suggested project is not permission to switch a task's provider.
+import { shorterFirst } from "./turnForecast.ts";
 import type { BatchTask } from "./batch";
 import type { AgentKind } from "./types";
 import { sections, STALE_MS, providerName, resetDuration, type LimitsReport } from "./planLimits.ts";
 
 export type Provider = "claude" | "codex";
 export interface Policy {
+  learn?: boolean;
+  verified?: boolean;
   priority?: "first" | "normal" | "background";
   provider?: Provider | "either" | "pi" | "open_code";
   reserve?: number;
@@ -22,6 +25,7 @@ export interface Conditions {
   awayUntil: number;
   /** Launches on this machine's own plans (startsOf). */
   started?: Start[];
+  verified?: ReadonlySet<string>;
 }
 
 export interface Start {
@@ -31,7 +35,7 @@ export interface Start {
 
 /** A launch takes a while to show in a plan's reading. Until then "either"
  *  counts it as this many points, so one reading can't send a whole batch to
- *  one plan. A guess at a task's cost, used only to choose between plans. */
+ *  one plan. Adaptive routing also counts these against its reserve. */
 const START_POINTS = 5;
 const START_MS = 15 * 60_000;
 
@@ -65,11 +69,15 @@ export function providerPick(policy: Policy, env: Conditions, now: number): { ki
   let most = -Infinity;
   for (const k of options) {
     const room = remaining(env.report, k, now);
-    // The reserve goes by the reading alone; only the choice counts new starts.
+    // Adaptive routing holds projected consumption back too.
     if (room && room.left > (policy.reserve ?? 0)) {
       const since = Math.min(room.readAt, now - START_MS);
       const starts = env.started?.filter((s) => s.kind === k && s.at > since).length ?? 0;
       const score = room.left - starts * START_POINTS;
+      if (policy.learn && score <= (policy.reserve ?? 0)) {
+        reasons.push(providerName(k) + " · holding room for recent starts");
+        continue;
+      }
       if (score > most) {
         most = score;
         best = k;
@@ -102,11 +110,12 @@ export function schedule(tasks: BatchTask[], env: Conditions, now: number) {
     const p = t.policy;
     if (!p || t.state !== "pending") continue;
     const prev = p.after && byId.get(p.after);
-    if (p.after && (!prev || !prev.done)) {
+    if (p.after && (!prev || (p.verified ? !env.verified?.has(prev.id) || withdrawn(prev) : !prev.done))) {
       const gone = !!prev && withdrawn(prev);
       if (!gone) unlocks.set(p.after, (unlocks.get(p.after) ?? 0) + 1);
       blocked.set(t.id, !prev ? "the prerequisite is missing"
         : gone ? "“" + prev.text.slice(0, 60) + "” was cancelled, so clear the dependency to start this"
+        : p.verified ? (prev.checkIssue ?? "Waiting for verified merge") + " · “" + prev.text.slice(0, 60) + "”"
         : "check off “" + prev.text.slice(0, 60) + "” first");
     } else if (p.startAt && p.startAt > now) {
       blocked.set(t.id, "scheduled for " + new Date(p.startAt).toLocaleString());
@@ -121,5 +130,6 @@ export function schedule(tasks: BatchTask[], env: Conditions, now: number) {
     return t.policy?.priority === "first" ? 2 : t.policy?.priority === "background" ? 0 : 1;
   }
   const ordered = [...tasks].sort((a, b) => rank(b) - rank(a) || (unlocks.get(b.id) ?? 0) - (unlocks.get(a.id) ?? 0));
+  shorterFirst(ordered, unlocks, now);
   return { ordered, blocked, unlocks };
 }

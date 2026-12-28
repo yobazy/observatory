@@ -14,6 +14,11 @@ import { loadOf, useLoads } from "../nebula/machineLoadWatch";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { useAppState, setState } from "../nebula/store";
 import { IS_WEB } from "../web/platform";
+import { chatIntent, planDraft } from "../nebula/chatPlan";
+import { PointAt } from "./PointAt";
+import { ChatQueue } from "./ChatQueue";
+import { ChatMemory } from "./ChatMemory";
+import { ChatNeeds } from "./ChatNeeds";
 import { QuickButton } from "./QuickMenu";
 import { RouteReview } from "./RouteReview";
 import { Scrim } from "./Scrim";
@@ -27,7 +32,7 @@ try { familiar = !!localStorage.getItem(DISCOVERED); } catch { /* window only */
 
 /** A quiet example until the first use. Never rotate it while someone's typing. */
 export function chatHint(normal: string) {
-  return available && !familiar ? normal + " · Paste a list to plan it" : normal;
+  return available && !familiar ? normal + " · Paste a list to plan it or type “find…”" : normal;
 }
 
 function Capacity() {
@@ -84,7 +89,8 @@ function PlanStatus({ id, hide }: { id: string; hide: () => void }) {
   </div>;
 }
 
-function ChatReview({ items, back, close, planned }: {
+function ChatReview({ items, back, close, planned, instruction }: {
+  instruction: string;
   items: DispatchItem[];
   back: () => void;
   close: () => void;
@@ -93,7 +99,7 @@ function ChatReview({ items, back, close, planned }: {
   useTopEscape(back);
   return (
     <Scrim onMouseDown={e => e.target === e.currentTarget && back()}>
-      <RouteReview items={items} onBack={back} onClose={close} onChatDispatch={planned} explain={!familiar} />
+      <RouteReview instruction={instruction} items={items} onBack={back} onClose={close} onChatDispatch={planned} explain={!familiar} />
     </Scrim>
   );
 }
@@ -104,9 +110,12 @@ interface Props {
   /** Read already offers this thread's saved commands. */
   agentId?: string;
   disabled?: boolean;
+  type?: (next: string) => void;
+  files?: string[];
+  source?: string;
 }
 
-export function ChatTools({ text, box, agentId, disabled }: Props) {
+export function ChatTools({ text, box, agentId, disabled, type, files, source }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -114,13 +123,16 @@ export function ChatTools({ text, box, agentId, disabled }: Props) {
   // chat draft changes, so a different message never gets an old plan.
   const saved = useRef<{ source: string; copy: string } | null>(null);
   const [copy, edit] = useState<string | null>(null);
+  const [pointing, point] = useState(false);
   const [batchId, setBatchId] = useState<string | null>(null);
   const [review, setReview] = useState<DispatchItem[] | null>(null);
-  const [dismissed, dismiss] = useState(false);
-  const count = available && !disabled && !dismissed ? listSuggestion(text) : 0;
+  const [dismissed, dismiss] = useState<string | null>(null);
+  const [tab, select] = useState<"Plan" | "Memory" | "Needs you">("Plan");
+  const intent = !disabled && dismissed !== text ? chatIntent(text) : undefined;
+  const count = available && !disabled && dismissed !== text ? listSuggestion(planDraft(text).words) : 0;
   const open = copy !== null && !review;
   useEffect(() => {
-    if (!text.trim()) dismiss(false);
+    if (dismissed !== text) dismiss(null);
     if (saved.current?.source !== text) saved.current = null;
   }, [text]);
   function change(value: string) {
@@ -131,7 +143,7 @@ export function ChatTools({ text, box, agentId, disabled }: Props) {
   function close() {
     edit(null);
     setReview(null);
-    if (count) dismiss(true);
+    if (count || intent) dismiss(text);
     box.current?.focus({ preventScroll: true });
   }
   useLayoutEffect(() => {
@@ -151,45 +163,67 @@ export function ChatTools({ text, box, agentId, disabled }: Props) {
     const observer = new ResizeObserver(position);
     observer.observe(el);
     window.addEventListener("resize", position);
-    el.querySelector("textarea")?.focus({ preventScroll: true });
+    (el.querySelector<HTMLElement>("input[type=search], textarea") ?? el).focus({ preventScroll: true });
+    // Answering another thread may remove the focused control.
+    function escape(e: KeyboardEvent) {
+      if (e.target === document.body && e.key === "Escape" && !e.isComposing) {
+        e.stopPropagation();
+        close();
+      }
+    }
+    document.addEventListener("keydown", escape, true);
     function outside(e: Event) {
       if (e.target instanceof Element && !el.contains(e.target) && !anchor.contains(e.target) && !e.target.closest(".quick-menu")) {
         edit(null);
-        if (count) dismiss(true);
+        if (count || intent) dismiss(text);
       }
     }
     document.addEventListener("pointerdown", outside, true);
     return () => {
       observer.disconnect();
+      document.removeEventListener("keydown", escape, true);
       window.removeEventListener("resize", position);
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [open, box, count]);
+  }, [open, box, count, intent, text]);
   if (!available) return agentId ? <QuickButton session={{ Agent: agentId }} reading className="rd-quick" /> : null;
-  const total = copy ? parseList(copy).length : 0;
+  const split = planDraft(copy ?? "");
+  const total = parseList(split.words).length;
+  const insert = type && !disabled ? (words: string) => type([text, words].filter(Boolean).join("\n\n")) : undefined;
   return <>
+    {pointing && insert && <PointAt insert={words => { point(false); insert(words); close(); }} cancel={() => { point(false); close(); }} />}
     {batchId && <PlanStatus id={batchId} hide={() => setBatchId(null)} />}
-    <button type="button" ref={trigger} className={`ct-button${count ? " is-list" : ""}`} aria-haspopup="dialog"
-      title="Plan tasks, check capacity and see available tools" aria-controls={open ? id : undefined} aria-expanded={open}
-      onClick={() => open ? close() : edit(disabled ? "" : saved.current?.copy ?? stripHidden(text).text)}>
+    <button type="button" ref={trigger} className={`ct-button${count || intent ? " is-list" : ""}`} aria-haspopup="dialog"
+      title="Plan work, find memories or answer questions" aria-controls={open ? id : undefined} aria-expanded={open}
+      onClick={() => {
+        if (open) return close();
+        select(intent ?? "Plan");
+        edit(disabled ? "" : saved.current?.copy ?? stripHidden(text).text);
+      }}>
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
         <rect x="1.5" y="1.5" width="5" height="5" rx="1.4"/><rect x="1.5" y="9.5" width="5" height="5" rx="1.4"/>
         <rect x="9.5" y="9.5" width="5" height="5" rx="1.4"/><path d="M9 4h6m-3-3v6"/>
       </svg>
-      {count ? `Plan ${count} tasks` : "Tools"}
+      {count ? `Plan ${count} tasks` : intent === "Memory" ? "Find in memory" : intent === "Needs you" ? "See questions" : intent ? "Plan work" : "Tools"}
     </button>
     {open && createPortal(
-      <div className="ct-panel" ref={panel} role="dialog" aria-label="Chat tools" id={id}
+      <div className="ct-panel" ref={panel} tabIndex={-1} role="dialog" aria-label="Chat tools" id={id}
+        onSubmit={e => e.stopPropagation()}
         onKeyDown={e => {
           e.stopPropagation();
           if (e.key === "Escape" && !e.nativeEvent.isComposing) close();
         }}>
         <div className="ct-row">
-          <strong>Plan work</strong>
+          <div className="ct-tabs">{(["Plan", "Memory", "Needs you"] as const).map(label =>
+            <button type="button" key={label} aria-pressed={tab === label} onClick={() => { select(label); panel.current?.scrollTo(0, 0); }}>{label}</button>
+          )}</div>
           <button type="button" className="link-btn ct-close" aria-label="Close tools" onClick={close}>×</button>
         </div>
+        {tab === "Memory" ? <ChatMemory initial={intent === "Memory" ? text : ""} files={files ?? []} agentId={agentId ?? source}
+          insert={insert} close={close} /> : tab === "Needs you" ? <ChatNeeds close={close} /> : <>
         <p>One task per line. Review uses AI to suggest projects. You confirm before work starts.</p>
         <textarea aria-label="Tasks to plan" rows={3} placeholder="Type, dictate or paste a list" value={copy ?? ""} onChange={e => change(e.target.value)} />
+        {split.when && <p role="status">Review schedule separately · {split.when}</p>}
         <div className="ct-row">
           {!copy?.trim() ? <button type="button" className="link-btn" onClick={() => {
             change("Fix the checkout error\nTest the fix on Linux\nUpdate the release notes");
@@ -197,18 +231,21 @@ export function ChatTools({ text, box, agentId, disabled }: Props) {
           }}>Try an example</button>
           : copy !== text && text && !disabled ? <button type="button" className="link-btn" onClick={() => change(text)}>Reset to draft</button>
           : <span>{text && !disabled ? "Text only · Draft unchanged" : "Nothing started yet"}</span>}
-          <button type="button" className="btn btn-primary" disabled={!total} onClick={() => setReview(makeItems(parseList(copy ?? "")))}>
+          <button type="button" className="btn btn-primary" disabled={!total} onClick={() => setReview(makeItems(parseList(split.words)))}>
             {total ? `Review ${total} ${total === 1 ? "task" : "tasks"}` : "Review tasks"} →
           </button>
         </div>
+        <ChatQueue />
         <Capacity />
         <div className="ct-row">
           {agentId && <QuickButton session={{ Agent: agentId }} reading onSent={close} />}
           <button type="button" className="link-btn" onClick={() => { close(); setState({ view: "dispatch" }); }}>Open Dispatch board →</button>
         </div>
+        {insert && <button type="button" className="link-btn" onClick={() => { edit(null); point(true); }}>Point at something in Observatory</button>}
         {agentId && <p>Select text in a reply to keep it or ask about it.</p>}
+        </>}
       </div>, document.body)}
-    {review && <ChatReview items={review} back={() => setReview(null)} close={close} planned={id => {
+    {review && <ChatReview instruction={split.when} items={review} back={() => setReview(null)} close={close} planned={id => {
       setBatchId(id);
       saved.current = null;
       familiar = true;

@@ -552,7 +552,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
               }}
             >
               <Attached draft={d.draft} files={d.files} from={agent.id} onRemove={(token) => (d.setDraft(withoutToken(d.draft, token)), box.current?.focus())} />
-              <ChatTools text={d.words} box={box} disabled={!!blocked} />
+              <ChatTools type={v => d.type(v, v.length)} source={agent.id} files={d.files} text={d.words} box={box} disabled={!!blocked} />
               <ReplyBox box={box} root={root} text={d.words} caret={d.caret} composer label={`Message ${assistant ? "the assistant" : "the top lead"}`} onType={d.type} onCaret={d.setCaret} onPaste={pastes.onPaste} onKeyDown={onKey} placeholder={placeholder} />
               {agent.status === "running" && !said && !gate.lost ? (
                 <StopButton agent={agent} />

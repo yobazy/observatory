@@ -6,6 +6,14 @@ import { enabledKinds } from "./harnesses";
 import { currentLimits, refreshLimits } from "./limitsLoad";
 import type { AgentKind } from "./types";
 
+// Only live checks can release a dependency. The persisted receipt is for
+// history, not an authority to start work after reopening the app.
+export const checked = new Map<string, number>();
+export function verifiedNow() {
+  const now = Date.now();
+  return new Set([...checked].filter(([, at]) => now >= at && now - at < 60_000).map(([id]) => id));
+}
+
 const key = "observatory.dispatch.awayUntil";
 let awayUntil = 0;
 try { awayUntil = Number(localStorage.getItem(key)) || 0; } catch { /* session only */ }
@@ -29,7 +37,7 @@ export function setAwayUntil(value: number) {
   changed();
 }
 export function conditions() {
-  return { enabled, awayUntil, report: currentLimits(), started: startsOf(allBatches().flatMap((b) => b.tasks)) };
+  return { enabled, awayUntil, verified: verifiedNow(), report: currentLimits(), started: startsOf(allBatches().flatMap((b) => b.tasks)) };
 }
 
 // A pending task can outlive the visible status bar.

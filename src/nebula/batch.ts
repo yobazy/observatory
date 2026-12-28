@@ -12,6 +12,7 @@ import { canSchedule, homeCard, isFolderKey, type Cards } from "./cards.ts";
 import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchItem } from "./dispatch.ts";
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
+import type { Receipt } from "./adaptive";
 import type { Origin } from "./lineage";
 import type { Picked } from "./startModel";
 import type { Agent, AgentKind } from "./types";
@@ -33,7 +34,7 @@ export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPr
  *  - failed: the launch was refused or cut short (`note`); not retried. */
 export type TaskState = "pending" | "launching" | "launched" | "listed" | "cancelled" | "blocked" | "failed";
 
-export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas {
+export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas, Receipt {
   /** The source items' detail lines, as they were when dispatched. */
   context: string[];
   state: TaskState;
@@ -122,7 +123,7 @@ export function makeBatch(
     const scheduled = t.target !== "you" || canSchedule(home?.card);
     return {
       ...t,
-      // Plan ids are only unique within the plan.
+      planId: id,
       id: `${id}-${t.id}`,
       ...(t.policy?.after ? { policy: { ...t.policy, after: `${id}-${t.policy.after}` } } : {}),
       context: t.sourceItemIds.flatMap((i) => contextOf.get(i) ?? []),

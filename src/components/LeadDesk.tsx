@@ -255,7 +255,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     Answers <b>{spoken.q.name}</b>: {answerWords(spoken.q, spoken.pick)}
                   </p>
                 )}
-                <ChatTools text={typed} box={input} />
+                <ChatTools type={say} source={agent.id} text={typed} box={input} />
                 <textarea ref={input} rows={1} value={typed}
                   onKeyDown={e => {
                     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;

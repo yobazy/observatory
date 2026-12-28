@@ -349,7 +349,7 @@ export function Home<C>({
             />
             <div className="home-foot">
               <AttachMenu agent={null} />
-              {(chatting || chat) && <ChatTools text={text} box={box} disabled={busy} />}
+              <ChatTools type={type} text={text} box={box} disabled={busy} />
               <div className="home-line" id="home-line" role="status">
                 {chat ? (
                   <span className="task-run home-run">
