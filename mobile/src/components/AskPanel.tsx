@@ -158,6 +158,8 @@ export function AskPanel({
   const detail = ask.kind === "question" ? shownDetail(ask.q.detail ?? [], compact) : "";
   // A card shows a prompt's last rows, unless what's above them can't be undone.
   const tail = ask.kind === "question" ? "" : shownTail(ask.tail, compact && !risky(ask.tail.join("\n")));
+  // No answer to what can't be undone is lit as the one to give.
+  const danger = risky(ask.kind === "question" ? `${detail}\n${ask.q.prompt}` : ask.tail.join("\n"));
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
     <View style={[styles.panel, compact && styles.compact, bottom && !keyboard ? { paddingBottom: bottom + 8 } : null]} accessibilityLabel={`${agent.name} asks`}>
@@ -186,7 +188,7 @@ export function AskPanel({
                 style={({ pressed }) => [
                   styles.choice,
                   compact && styles.choiceSmall,
-                  c.selected && styles.current,
+                  c.selected && (danger ? styles.careful : styles.current),
                   pressed && { backgroundColor: C.press },
                   busy && going !== c.label && done !== c.label && { opacity: 0.5 },
                 ]}
@@ -202,16 +204,20 @@ export function AskPanel({
         </ScrollView>
       ) : (
         <>
-          {tail ? <Text style={styles.tail}>{tail}</Text> : null}
+          {tail ? (
+            <ScrollView style={styles.scroll}>
+              <Text style={styles.tail}>{tail}</Text>
+            </ScrollView>
+          ) : null}
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
               <Pressable
                 disabled={busy}
                 onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), () => leave("Yes"))}
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.btn, styles.yes, (busy || pressed) && { opacity: busy ? 0.5 : 0.75 }]}
+                style={({ pressed }) => [styles.btn, !danger && styles.yes, (busy || pressed) && { opacity: busy ? 0.5 : 0.75 }]}
               >
-                <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : done === "Yes" ? "✓ Sent" : "Yes"}</Text>
+                <Text style={[styles.btnText, { color: danger ? C.error : C.accentInk }]}>{going === "Yes" ? "Sending…" : done === "Yes" ? "✓ Sent" : "Yes"}</Text>
               </Pressable>
               <Pressable
                 disabled={busy}
@@ -320,9 +326,10 @@ function Tick({ on }: { on: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  panel: { gap: 10, padding: 14, backgroundColor: C.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  panel: { flexShrink: 1, gap: 10, padding: 14, backgroundColor: C.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   // A long question scrolls; the key row and the line under it stay put.
-  scroll: { maxHeight: 440, flexGrow: 0 },
+  // It gives way to the keyboard, so what you type on stays over it.
+  scroll: { maxHeight: 440, flexGrow: 0, flexShrink: 1 },
   scrolled: { gap: 10 },
   leaving: { color: C.amber, fontSize: T.label, fontWeight: "600" },
   steps: { color: C.muted, fontSize: T.note },
@@ -346,6 +353,7 @@ const styles = StyleSheet.create({
     borderColor: C.raised,
   },
   current: { borderColor: C.accent },
+  careful: { borderColor: C.line },
   key: { color: C.faint, fontFamily: MONO, fontSize: T.small, width: 18 },
   label: { color: C.text, fontSize: T.body },
   note: { color: C.faint, fontSize: T.note, marginTop: 2 },

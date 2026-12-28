@@ -10,6 +10,8 @@ import { haptic } from "@/lib/haptics";
 import { sameProps } from "@/lib/same";
 import { C, LH, T, TAP } from "@/theme";
 import { Chevron } from "./icons/Chevron";
+import { HoldArea, HoldItems } from "./HoldMenu";
+import type { SheetAction } from "./Sheet";
 import { MoreButton } from "./MoreButton";
 import { ProjectMark } from "./ProjectMark";
 
@@ -22,6 +24,7 @@ export const ProjectHead = memo(function ProjectHead({
   note,
   onFold,
   onMenu,
+  menu,
 }: {
   group: ProjectGroup;
   folded: boolean;
@@ -33,9 +36,12 @@ export const ProjectHead = memo(function ProjectHead({
   note: string | null;
   onFold(group: ProjectGroup, fold: boolean): void;
   onMenu(group: ProjectGroup): void;
+  /** Its actions, for the menu it opens when held. */
+  menu(group: ProjectGroup): SheetAction[][];
 }) {
   const { name, locations } = group;
   return (
+    <HoldArea back={C.night} items={() => <HoldItems groups={menu(group)} />}>
     <View style={styles.head}>
       <Pressable
         onPress={() => {
@@ -82,6 +88,7 @@ export const ProjectHead = memo(function ProjectHead({
       </Pressable>
       <MoreButton label={`${name}: actions`} onPress={() => onMenu(group)} />
     </View>
+    </HoldArea>
   );
 }, sameProps);
 
