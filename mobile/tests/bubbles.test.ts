@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
+vi.mock("@/components/CopyCode", () => ({ CopyCode: () => null }));
 // @ts-expect-error: react-native-web has no types of its own; it stands in for react-native here.
 vi.mock("react-native", async () => ({ ...(await import("react-native-web")), useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }) }));
 

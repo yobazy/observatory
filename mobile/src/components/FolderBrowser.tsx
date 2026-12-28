@@ -164,7 +164,7 @@ export function FolderBrowser({
 /** "git" or "project", beside a folder. */
 function Mark({ git, project }: { git: boolean; project: boolean }) {
   if (!git && !project) return null;
-  const color = project ? C.accent : C.done;
+  const color = project ? C.muted : C.done;
   return <Text style={[styles.mark, { color, borderColor: color }]}>{project ? "project" : "git"}</Text>;
 }
 

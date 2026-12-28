@@ -28,6 +28,8 @@ import { FileChips } from "./FileChips";
 import { PageView } from "./PageView";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { CsvView, DocView, ImageView, TextView } from "./PreviewBody";
+import { Skeleton } from "./Motion";
+import { Reaching } from "./Reaching";
 import { HeaderTools } from "./tools";
 import { C, MONO, R, T, TAP } from "@/theme";
 
@@ -49,6 +51,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
   const [info, setInfo] = useState<Opened | null>(null);
+  const [tries, retry] = useState(0);
   const [error, setError] = useState("");
   const [text, setText] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -82,7 +85,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     return () => {
       live = false;
     };
-  }, [hostId, path, up]);
+  }, [hostId, path, up, tries]);
 
   const kind = info?.kind;
   useEffect(() => {
@@ -195,7 +198,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     return (
       <>
         {header}
-        <Empty title="Can't preview it" body={error} />
+        <Empty title="Can't preview it" body={error} action="Try again" onAction={() => retry((n) => n + 1)} />
       </>
     );
 
@@ -203,7 +206,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const headers = authHeaders(host);
   const tooBig = kind === "image" && (info?.size ?? 0) > MAX_PICTURE;
   const body = !info ? (
-    <Text style={styles.none}>{up ? "Opening…" : "Connecting…"}</Text>
+    <Reaching hosts={[hostId]} rows={6} label={up ? "Opening the file" : "Connecting"} />
   ) : tooBig ? (
     <Empty title="Too big for the phone" body={`${baseName(file)} is ${Math.round(info.size / 1048576)} MB. Open it on the Mac.`} />
   ) : kind === "image" ? (
@@ -228,7 +231,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
       }}
     />
   ) : text === null ? (
-    <Text style={styles.none}>{error || "Reading…"}</Text>
+    error ? <Text style={styles.none}>{error}</Text> : <Skeleton rows={6} label="Reading the file" />
   ) : kind === "markdown" ? (
     <DocView text={text} comments={comments} commenting={commenting} onPick={pick} bottom={bottom} />
   ) : kind === "csv" ? (

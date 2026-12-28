@@ -7,6 +7,7 @@ import { parseBlocks, parseInline, type Block, type Span } from "@/lib/markdown"
 import { splitReason } from "@shared/nebula/needsYouWhy";
 import { tokenize } from "@/lib/syntax";
 import { KIND_COLOR } from "./CodeLine";
+import { CopyCode } from "./CopyCode";
 import { Table } from "./Table";
 import { C, LH, MONO, R, T } from "@/theme";
 
@@ -27,6 +28,7 @@ function Code({ text, lang }: { text: string; lang: string }) {
     </>
   );
 }
+
 /** A fence's word for a language, as its files end. */
 const EXT: Record<string, string> = { typescript: "ts", javascript: "js", python: "py", rust: "rs", shell: "sh", console: "sh", ruby: "rb" };
 
@@ -102,11 +104,14 @@ export function BlockView({ b, needs }: { b: Block; needs: boolean }) {
       );
     case "code":
       return (
-        <ScrollView horizontal style={styles.code} contentContainerStyle={{ padding: 10 }} showsHorizontalScrollIndicator={false}>
-          <Text style={styles.codeText} selectable>
-            <Code text={b.text} lang={b.lang} />
-          </Text>
-        </ScrollView>
+        <View style={styles.code}>
+          <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ padding: 10, paddingRight: 42 }} showsHorizontalScrollIndicator={false}>
+            <Text style={styles.codeText} selectable>
+              <Code text={b.text} lang={b.lang} />
+            </Text>
+          </ScrollView>
+          <CopyCode text={b.text} />
+        </View>
       );
     case "table":
       return (

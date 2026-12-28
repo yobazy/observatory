@@ -10,7 +10,7 @@ import { useAutocleanNote } from "@/nebula/autocleanNote";
 import { boot } from "@/nebula/boot";
 import { Arrived } from "@/components/AppMover";
 import { noteTouch } from "@/nebula/appSaid";
-import { Cancel } from "@/components/Cancel";
+import { LEAVES } from "@/components/Cancel";
 import { Toast } from "@/components/Toast";
 import { ThreadSettings } from "@/components/ThreadSettings";
 import { BugReport } from "@/components/BugReport";
@@ -65,12 +65,12 @@ export default function Layout() {
             <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
             <Stack.Screen name="channel" options={{ title: "" }} />
             <Stack.Screen name="thread/[id]" options={{ title: "" }} />
-            <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal", headerLeft: Cancel }} />
-            <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal", headerLeft: Cancel }} />
+            <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal", ...LEAVES }} />
+            <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal", ...LEAVES }} />
             {/* One New task form at most: going to it again (a failed Start's
                 toast, Edit) brings the open one forward rather than a second
                 that could start the same task again. */}
-            <Stack.Screen name="new" dangerouslySingular options={{ title: "New task", presentation: "modal", headerLeft: Cancel }} />
+            <Stack.Screen name="new" dangerouslySingular options={{ title: "New task", presentation: "modal", ...LEAVES }} />
           </Stack>
           <Arrived />
           <ThreadSettings />
