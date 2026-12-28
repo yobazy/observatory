@@ -1,15 +1,17 @@
 // The error alerts on the desktop and the web (S180): asked of the machine
 // that holds the metrics every few minutes, for Home and Metrics, and one Mac
 // notification an alert. The web page doesn't notify: its server pushes.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB } from "../web/platform";
-import { alertLine, alertTitle, readAlerts, type ErrorAlert } from "./errorAlerts";
+import { alertLine, alertTitle, fixOf, readAlerts, type ErrorAlert } from "./errorAlerts";
+import { Kept } from "./kept";
 import { whenPrefsIn } from "./landed";
 import { metricsHub, metricsOn } from "./metricsDesktop";
 import { notify } from "./notify";
 import { isQuietNow } from "./quiet";
 import { getState } from "./store";
+import type { Agent } from "./types";
 
 const EVERY_MS = 5 * 60_000;
 const TOLD = "observatory.alertsTold";
@@ -88,6 +90,27 @@ export function useErrorAlertWatch() {
 export function useErrorAlerts(): ErrorAlert[] {
   useEffect(lookNow, []);
   return useSyncExternalStore(onChange, () => alerts);
+}
+
+/** The thread found fixing each alert, by alert. */
+const fixes = new Kept<Record<string, string>>("observatory.alertFixes", (raw) => {
+  try {
+    const v: unknown = JSON.parse(raw ?? "{}");
+    return v && typeof v === "object" ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+});
+
+/** The thread fixing an alert, remembered once it's found. */
+export function useFix(a: ErrorAlert, agents: Record<string, Agent>): Agent | null {
+  const known = fixes.use()[a.id];
+  const fix = useMemo(() => fixOf(a, Object.values(agents), known), [a, agents, known]);
+  const id = fix?.id;
+  useEffect(() => {
+    if (id && id !== known) fixes.set((all) => Object.fromEntries([...Object.entries(all).filter(([k]) => k !== a.id), [a.id, id]].slice(-KEPT)));
+  }, [a.id, id, known]);
+  return fix;
 }
 
 /** Put one away, here at once and on every device. */

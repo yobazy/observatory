@@ -1,20 +1,10 @@
-// Decisions' place in its band (Inbox.tsx): how many are left as a slim row
-// of marks, each a way to that one, and the count, which opens the whole
-// list (InboxRail.tsx) over the page. The question has the rest of it.
+// Decisions' place in its band (Inbox.tsx): the count, which opens the whole
+// list (InboxRail.tsx) over the page. The question has the rest of it, under
+// a trail of what's answered and left (DecisionDeck.tsx).
 import { useEffect, useRef, type RefObject } from "react";
 import { stepLabel, type Step } from "../nebula/decisionStep";
 
-export interface Mark {
-  key: string;
-  /** Its thread and what it asks. */
-  title: string;
-  /** Answered here and not sent; didn't arrive. */
-  is: "" | "ready" | "lost";
-}
-/** More than this and the marks are too thin to press: the count has it. */
-const MARKS = 24;
-
-export function InboxStrip({ step, marks, open, onOpen, onGo, title }: { step: Step; marks: Mark[]; open: boolean; onOpen: (open: boolean) => void; onGo: (key: string, stepped: boolean) => void; title: string }) {
+export function InboxStrip({ step, open, onOpen, onGo, title }: { step: Step; open: boolean; onOpen: (open: boolean) => void; onGo: (key: string, stepped: boolean) => void; title: string }) {
   const button = useRef<HTMLButtonElement>(null);
   const arrow = (to: string | null, label: string, key: string, d: string) => (
     // Pressing keeps the keys where they were, as the list's rows do.
@@ -27,13 +17,6 @@ export function InboxStrip({ step, marks, open, onOpen, onGo, title }: { step: S
   return (
     <div className="inbox-strip" role="group" aria-label="Decisions waiting">
       {arrow(step.prev, "Previous decision", "k", "M10 3.5 5.5 8 10 12.5")}
-      {marks.length > 1 && marks.length <= MARKS && (
-        <span className="inbox-marks">
-          {marks.map((m) => (
-            <button key={m.key} className={`${m.key === step.key ? "is-on" : ""}${m.is ? ` is-${m.is}` : ""}`} tabIndex={-1} aria-hidden onMouseDown={(e) => e.preventDefault()} onClick={() => onGo(m.key, false)} title={m.title} />
-          ))}
-        </span>
-      )}
       <button ref={button} className="inbox-count" aria-expanded={open} onClick={() => onOpen(!open)} title={open ? "Close the list (Esc)" : `${title}. Show the list`}>
         {stepLabel(step)}
         <svg width="9" height="9" viewBox="0 0 8 8" aria-hidden>

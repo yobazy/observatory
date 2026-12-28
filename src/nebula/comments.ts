@@ -1,8 +1,8 @@
 // Comments on a previewed mockup, doc or picture: click what should change
 // (or a spot on the picture), say how,
 // and send them all to the agent that made the file as one prompt (queued
-// if it's mid-turn). Pins stay on the file, greyed once sent, until cleared,
-// so you can check each one was handled when the preview reloads.
+// if it's mid-turn). Once sent they leave the file, so it's clear to look at
+// again; what you asked for is in the thread.
 import { enqueue } from "./queue";
 import { flash, getState, setState } from "./store";
 import type { Agent } from "./types";
@@ -25,7 +25,7 @@ function write(path: string, list: MockComment[]) {
 
 export function addComment(path: string, target: Target, note: string) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  write(path, [...commentsOf(path), { id, target, note: note.trim(), sent: false }]);
+  write(path, [...commentsOf(path), { id, target, note: note.trim() }]);
 }
 
 export function removeComment(path: string, id: string) {
@@ -40,16 +40,17 @@ export function clearComments(path: string) {
 }
 
 /** Send the unsent comments on `path` to `agent`, now if it's idle, else
- *  when its turn ends. They stay pinned, marked sent. */
+ *  when its turn ends. Sent, they're off the file; if it fails they stay. */
 export async function sendComments(path: string, kind: CommentKind, agent: Agent): Promise<void> {
-  const unsent = commentsOf(path).filter((c) => !c.sent);
-  if (!unsent.length) return;
-  const how = await enqueue(agent, commentPrompt(path, kind, unsent));
+  const going = commentsOf(path);
+  if (!going.length) return;
+  const how = await enqueue(agent, commentPrompt(path, kind, going));
+  // One added while they went stays, for the next Send.
   write(
     path,
-    commentsOf(path).map((c) => (unsent.some((u) => u.id === c.id) ? { ...c, sent: true } : c)),
+    commentsOf(path).filter((c) => !going.some((g) => g.id === c.id)),
   );
-  const n = unsent.length;
+  const n = going.length;
   flash(
     how === "sent"
       ? `Sent ${n} ${n === 1 ? "comment" : "comments"} to ${agent.name}`

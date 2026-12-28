@@ -7,18 +7,20 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "rea
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DiffFile } from "@shared/nebula/diffParse";
+import { useTreeNames } from "@/nebula/copies";
 import { useLive } from "@/nebula/store";
 import { previewHref, useHostId } from "@/nebula/routes";
 import { previewable } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { baseBranch, gitStatus, loadChanges, type Changes, type GitStatus, type Scope } from "@/nebula/changes";
 import { Segmented } from "@/components/Segmented";
-import { DiffLines } from "@/components/DiffLines";
+import { DiffLines, Scrolls } from "@/components/DiffLines";
 import { Chevron } from "@/components/icons/Chevron";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Reaching } from "@/components/Reaching";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
+import { layoutNext } from "@/lib/motion";
 import { ReadNotice } from "@/components/ReadNotice";
 import { C, MONO, R, T } from "@/theme";
 import { EDGE } from "@/lib/edge";
@@ -37,6 +39,7 @@ export default function ChangesScreen() {
   const { world, socket } = useLive(hostId);
   const agent = world.agents[id];
   const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
+  const nameOf = useTreeNames();
   const up = socket === "up";
   const insets = useSafeAreaInsets();
   const [scope, setScope] = useState<Scope>("uncommitted");
@@ -44,15 +47,15 @@ export default function ChangesScreen() {
   const [changes, setChanges] = useState<Changes | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(false);
   const base = wt ? baseBranch(hostId, wt) : null;
 
   // Only the newest ask is shown: the other tab's answer may come in late.
   const asked = useRef(0);
+  // Its long diffs draw the lines near the screen as it scrolls.
+  const scrolls = useRef(new Scrolls()).current;
   const load = useCallback(async () => {
     if (!wt || !up) return;
     const mine = ++asked.current;
-    setLoading(true);
     try {
       const [s, c] = await Promise.all([gitStatus(hostId, wt).catch(() => null), loadChanges(hostId, wt, scope)]);
       if (mine !== asked.current) return;
@@ -61,8 +64,6 @@ export default function ChangesScreen() {
       setError("");
     } catch (e) {
       if (mine === asked.current) setError(errText(e));
-    } finally {
-      if (mine === asked.current) setLoading(false);
     }
   }, [hostId, wt, up, scope]);
   useEffect(() => setChanges(null), [scope]);
@@ -70,8 +71,10 @@ export default function ChangesScreen() {
     void load();
   }, [load]);
 
+  const [pulling, setPulling] = useState(false);
   const toggle = (path: string) => {
     haptic.tap();
+    layoutNext();
     setOpen((o) => {
       const n = new Set(o);
       if (n.has(path)) n.delete(path);
@@ -96,14 +99,17 @@ export default function ChangesScreen() {
       <OfflineBar hosts={[hostId]} />
       <FlatList
         data={changes?.files ?? []}
+        onScroll={scrolls.tell}
+        onContentSizeChange={scrolls.tell}
+        scrollEventThrottle={32}
         keyExtractor={(f) => f.path}
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={loading && !!changes} onRefresh={() => void load()} tintColor={C.muted} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => (setPulling(true), void load().finally(() => setPulling(false)))} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 4 }}>
             <View style={styles.summary}>
               <Text style={styles.branch} numberOfLines={1}>
-                {status?.branch ?? wt.branch}
+                {status?.branch ?? nameOf(hostId, wt)}
               </Text>
               <Text style={styles.meta}>
                 {[
@@ -148,6 +154,8 @@ export default function ChangesScreen() {
           const shown = open.has(f.path);
           return (
             <View style={styles.file}>
+              {/* Side by side, not one in the other: VoiceOver reaches both. */}
+              <View style={styles.fileRow}>
               <Pressable onPress={() => toggle(f.path)} style={({ pressed }) => [styles.fileHead, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityState={{ expanded: shown }}>
                 <Text style={[styles.letter, { color }]}>{letter}</Text>
                 <View style={{ flex: 1 }}>
@@ -162,6 +170,7 @@ export default function ChangesScreen() {
                 <Text style={styles.plus}>+{f.insertions}</Text>
                 <Text style={styles.minus}>−{f.deletions}</Text>
                 <Chevron open={shown} />
+              </Pressable>
                 {/* S81: a picture, page or doc opens full screen, a picture with Before / After. */}
                 {previewable(f.path) && f.status !== "deleted" ? (
                   <Pressable
@@ -177,13 +186,13 @@ export default function ChangesScreen() {
                     <Text style={styles.previewText}>Preview</Text>
                   </Pressable>
                 ) : null}
-              </Pressable>
+              </View>
               {shown && (
                 <View style={styles.diff}>
                   {f.binary || f.tooBig ? (
                     <Text style={styles.none}>{f.binary ? "A binary file." : "Too big to show."}</Text>
                   ) : (
-                    <DiffLines path={f.path} hunks={f.hunks} />
+                    <DiffLines path={f.path} hunks={f.hunks} scrolls={scrolls} />
                   )}
                 </View>
               )}
@@ -202,13 +211,14 @@ const styles = StyleSheet.create({
   count: { color: C.muted, fontSize: T.small, fontWeight: "600" },
   none: { color: C.faint, fontSize: T.small, padding: 12 },
   file: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
-  fileHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 54 },
+  fileRow: { flexDirection: "row", alignItems: "center" },
+  fileHead: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 54 },
   letter: { fontFamily: MONO, fontSize: T.small, fontWeight: "700", width: 14 },
   name: { color: C.text, fontSize: T.label, fontWeight: "600" },
   dir: { color: C.faint, fontSize: T.caption },
   plus: { color: C.done, fontSize: T.note, fontFamily: MONO },
   preview: { marginLeft: 2, paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
-  previewText: { color: C.accent, fontSize: T.note, fontWeight: "600" },
+  previewText: { color: C.link, fontSize: T.note, fontWeight: "600" },
   minus: { color: C.error, fontSize: T.note, fontFamily: MONO },
   diff: { backgroundColor: C.term, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
 });

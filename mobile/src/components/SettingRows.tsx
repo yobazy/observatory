@@ -314,20 +314,23 @@ export function TextSheet({
   lines?: number;
   placeholder?: string;
   keyboard?: "default" | "decimal-pad";
-  onSave(v: string): void;
+  /** Words come back when it can't be saved: the sheet stays, and says them. */
+  onSave(v: string): string | void;
   onClose(): void;
 }) {
   const [text, setText] = useState(value);
+  const [wrong, setWrong] = useState<string | null>(null);
   useEffect(() => {
-    if (open) setText(value);
+    if (open) (setText(value), setWrong(null));
   }, [open, value]);
   const changed = text.trim() !== value.trim();
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       <View style={styles.group}>
         <TextInput
+          selectionColor={C.accent}
           value={text}
-          onChangeText={setText}
+          onChangeText={(t) => (setText(t), setWrong(null))}
           multiline={!!lines}
           numberOfLines={lines}
           style={[styles.input, lines ? { minHeight: LH.body * lines + 24, textAlignVertical: "top" } : null]}
@@ -339,15 +342,16 @@ export function TextSheet({
           accessibilityLabel={title}
         />
       </View>
-      {hint ? <Text style={styles.note}>{hint}</Text> : null}
+      {wrong || hint ? <Text style={[styles.note, wrong !== null && { color: C.error }]} accessibilityLiveRegion="polite">{wrong ?? hint}</Text> : null}
       <View style={styles.acts}>
         <Button kind="plain" label="Cancel" onPress={onClose} style={{ flex: 1 }} />
         <Button
           label="Save"
           disabled={!changed}
           onPress={() => {
+            const no = onSave(text);
+            if (no) return haptic.warn(), setWrong(no);
             haptic.ok();
-            onSave(text);
             onClose();
           }}
           style={{ flex: 1 }}
@@ -414,7 +418,7 @@ const styles = StyleSheet.create({
   acts: { flexDirection: "row", gap: 10, marginTop: 12, marginBottom: 6 },
   segments: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   segment: { minHeight: TAP, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, justifyContent: "center" },
-  segmentOn: { backgroundColor: C.accent },
+  segmentOn: { backgroundColor: C.picked },
   segmentText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
-  segmentTextOn: { color: C.accentInk, fontWeight: "700" },
+  segmentTextOn: { color: C.accent, fontWeight: "700" },
 });

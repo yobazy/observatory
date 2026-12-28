@@ -1,3 +1,4 @@
+import { useCopiesPolling } from "./nebula/copies";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
@@ -11,7 +12,7 @@ import { DispatchBoard } from "./components/DispatchBoard";
 import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
-import { useMoveRequests } from "./nebula/moveThread";
+import { moveLaunch, useMoveRequests } from "./nebula/moveThread";
 import { useNewTaskAsked } from "./components/Marks";
 import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
@@ -21,12 +22,13 @@ import { ViewStage } from "./components/ViewStage";
 import { AddProjectHost, openAddProject as openAdd, type AddWay } from "./components/AddProjectDialog";
 import { pickFolder, readCardSources, start } from "./nebula/client";
 import { startHubs } from "./nebula/hubs";
+import { watchPressure } from "./nebula/machineLoadWatch";
 import { startRepoIds } from "./nebula/repoIds";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
 import { useListHidden } from "./components/useListHidden";
-import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
+import { fitColumns, LIGHTS_PAD, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
@@ -62,6 +64,7 @@ import { useMainSyncWatch } from "./nebula/mainSyncRunner";
 import { useSchedulesWatch } from "./nebula/schedulesLoad";
 import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
 import { useTellAssistant } from "./nebula/assistantNote";
+import { useAppMove } from "./nebula/appMove";
 import { useQuickEntryBridge } from "./nebula/quickEntryBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
@@ -146,10 +149,10 @@ export default function App() {
   // A thread moving to another project: the box opens on its brief, the
   // project for you to pick.
   useMoveRequests(
-    useCallback(({ agent, prompt, from, projectId, origin }) => {
+    useCallback((m) => {
       setState({ view: "sessions" });
       setLaunchKey((k) => k + 1);
-      setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name, origin } });
+      setLaunch(moveLaunch(m));
     }, []),
   );
   // New task asked for elsewhere: an empty state's next step, or a worktree
@@ -223,11 +226,13 @@ export default function App() {
   useEffect(() => {
     void start();
     startHubs();
+    watchPressure();
     startRepoIds();
     watchAway();
   }, []);
   useGitPolling();
   usePrPolling();
+  useCopiesPolling();
   useDelight();
   useFileDrop();
   useFanOutPrune();
@@ -346,6 +351,7 @@ export default function App() {
   // Quick entry's sends; its commands run as ⌘K's "Do:" rows do (S144).
   const quickApp = { deps: (say: typeof flash) => doDeps(paletteCtx.showMap, say), openPalette: setPalette };
   useQuickEntryBridge(quickApp);
+  useAppMove(() => quickApp.deps(flash));
 
   // The list comes back from the rail (or ⌘B); the tasks column from here.
   const reveal = [hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) }].filter(Boolean) as {
@@ -354,7 +360,7 @@ export default function App() {
   }[];
   // The threads beside the rail: clear of the traffic lights that reach past it.
   const atRail = hideProjects && (hideTasks || river) && !phone.on;
-  const revealLeft = atRail ? 40 : 10;
+  const revealLeft = atRail ? `calc(${LIGHTS_PAD} + 10px)` : "10px";
 
   // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘H Home, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one (⇧⌘[ and ⇧⌘] go between tabs, threadTabsStore.ts); ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
@@ -467,10 +473,10 @@ export default function App() {
           "--w-sessions": `${sessionsW}px`,
           "--w-sidebar-full": `${sidebarW}px`,
           "--w-sessions-full": `${sessionsPref}px`,
-          "--reveal-pad": reveal.length ? `${revealLeft + reveal.length * 30}px` : atRail ? "30px" : "0px",
+          "--reveal-pad": reveal.length ? `calc(${revealLeft} + ${reveal.length * 30}px)` : atRail ? LIGHTS_PAD : "0px",
           // The tasks column or an overlay beside the rail: clear of the
           // traffic lights, which reach past the rail's 40px.
-          "--lights-pad": hideProjects && !phone.on ? "30px" : "0px",
+          "--lights-pad": hideProjects && !phone.on ? LIGHTS_PAD : "0px",
         } as React.CSSProperties
       }
     >

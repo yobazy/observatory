@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { codexOptions } from '../src/nebula/modelCatalog.ts';
-import { isPicked, launchFor, menuBelow, pickModel, startMenu, startWords } from '../src/nebula/startModel.ts';
+import { effortChoices, isPicked, launchFor, menuBelow, pickModel, startMenu, startWords } from '../src/nebula/startModel.ts';
 
 const settings = { claude_model: 'claude-opus-5-5', claude_effort: 'high', codex_effort: 'default' };
 
@@ -48,6 +48,27 @@ test('its menu ticks what it would start on, has no running-thread notes, and sa
     ],
   );
   assert.equal(startMenu('muse', { model: null, effort: null }), null);
+});
+
+test('the effort on its own lists the model’s levels, with what it starts on when none is picked marked', () => {
+  const levels = ['low', 'high', 'max'];
+  assert.deepEqual(effortChoices(levels, null, null), {
+    value: '',
+    choices: [
+      { value: '', label: 'Default effort' },
+      { value: 'low', label: 'Low effort' },
+      { value: 'high', label: 'High effort' },
+      { value: 'max', label: 'Max effort' },
+    ],
+  });
+  const own = effortChoices(levels, 'high', 'max');
+  assert.equal(own.value, 'max');
+  assert.deepEqual(own.choices.map((c) => c.label), ['Low effort', 'High effort (default)', 'Max effort']);
+  // Settings' own level picked is the same as none.
+  assert.equal(effortChoices(levels, 'high', 'high').value, '');
+  // A model without Settings' level doesn't offer going back to it.
+  assert.deepEqual(effortChoices(['low', 'high'], 'max', 'high').choices.map((c) => c.value), ['low', 'high']);
+  assert.equal(effortChoices([], 'high', null), null);
 });
 
 test('an alias is said as the version it runs once the CLI has said which', () => {

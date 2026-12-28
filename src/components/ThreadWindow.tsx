@@ -18,6 +18,7 @@ import { allLanded } from "../nebula/landed";
 import { useChatLead } from "../nebula/leadCalls";
 import { hasRecord } from "../nebula/leadTell";
 import { refreshRecord } from "../nebula/leadBook";
+import { watchPressure } from "../nebula/machineLoadWatch";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { besideThread, usePreviewEvents } from "../nebula/preview";
 import { refreshPrs } from "../nebula/prs";
@@ -41,7 +42,7 @@ import { TerminalPane } from "./TerminalPane";
 import "./threadTabs.css";
 
 /** Room for the traffic lights, which lie over the band's left end. */
-const LIGHTS = 66;
+const LIGHTS = "var(--lights-past-edge, 66px)";
 
 /** Keep the thread's own checkout current; the main window has the rest. */
 function useOwnCheckout(worktree: string | undefined) {
@@ -96,6 +97,7 @@ export function ThreadWindow() {
     followMainWindow();
     void start();
     startHubs();
+    watchPressure();
   }, []);
   useTheme();
   useMainWindow();
@@ -140,7 +142,7 @@ export function ThreadWindow() {
   const beside = !slot && besideThread(preview, prefs.previewPlacement);
   const inspector = useInspectorBeside(width, width, !chatLead);
   return (
-    <div className="app is-thread-window" style={{ "--reveal-pad": `${LIGHTS}px`, "--lights-pad": `${LIGHTS}px` } as React.CSSProperties}>
+    <div className="app is-thread-window" style={{ "--reveal-pad": LIGHTS, "--lights-pad": LIGHTS } as React.CSSProperties}>
       <div className={`column column-terminal${beside ? " has-preview-beside" : ""}${inspector ? " has-inspector" : ""}`}>
         {agent ? (
           <>

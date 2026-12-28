@@ -57,6 +57,18 @@ test('a thread with nothing out is left alone, and one on another machine is not
   assert.deepEqual([status(far), of(far, 'Attach')], ['running', 0]);
 });
 
+test("a finished thread with a prompt still up is kept awake until it's answered", async () => {
+  const a = await app({ turnEndedAt: Date.now() }, { status: 'finished', status_changed_at: Date.now() });
+  await passes(a, 2);
+  assert.equal(of(a, 'Attach'), 0);
+  a.m.setState({ asks: { a1: 'finished' } });
+  await passes(a, 40);
+  assert.deepEqual([of(a, 'Attach'), of(a, 'Detach')], [1, 0]);
+  a.m.setState({ asks: {} });
+  await passes(a, 1);
+  assert.deepEqual([of(a, 'Attach'), of(a, 'Detach')], [1, 1]);
+});
+
 test('its session closed on them all the same: its lead is told once', async () => {
   const a = await app({ agentsOut: 2, turnEndedAt: Date.now() });
   await passes(a, 4);

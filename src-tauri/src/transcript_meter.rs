@@ -25,6 +25,9 @@ pub struct Context {
     tokens: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<String>,
+    /// The effort it ran at; "default" is a Codex model's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<String>,
     /// The window, when the log names it (Codex). Claude's goes by its model.
     #[serde(skip_serializing_if = "Option::is_none")]
     window: Option<u64>,
@@ -61,6 +64,8 @@ pub struct Limit {
 #[derive(Default)]
 pub(super) struct Meter {
     context: Option<Context>,
+    /// The model and effort a Codex log named for the requests after it.
+    codex_on: (Option<String>, Option<String>),
     compactions: VecDeque<Compaction>,
     limit: Option<Limit>,
     mcp: mcp::Servers,
@@ -96,6 +101,10 @@ fn num(v: Option<&Value>, key: &str) -> u64 {
         .unwrap_or(0)
 }
 
+fn effort_of(l: &Line) -> Option<String> {
+    l.effort.as_ref()?.as_str().map(String::from)
+}
+
 impl Meter {
     /// Take in a main-thread line; `ms` is its time in Unix ms (0 if none).
     pub(super) fn read(&mut self, l: &Line, ms: i64) {
@@ -110,6 +119,9 @@ impl Meter {
             Some("system") if l.subtype.as_deref() == Some("turn_duration") => {
                 self.agents_out = l.pending_background_agent_count.unwrap_or(0);
                 self.agents_in.clear();
+            }
+            Some("system") if l.subtype.as_deref() == Some("codex_on") => {
+                self.codex_on = (msg.and_then(|m| m.model.clone()), effort_of(l));
             }
             Some("system") if l.subtype.as_deref() == Some("compact_boundary") => {
                 let meta = l.compact_metadata.as_ref();
@@ -154,10 +166,12 @@ impl Meter {
                 }
                 let model = model
                     .map(str::to_string)
+                    .or_else(|| self.codex_on.0.clone())
                     .or_else(|| self.context.as_ref().and_then(|c| c.model.clone()));
                 self.context = Some(Context {
                     tokens,
                     model,
+                    effort: effort_of(l).or_else(|| self.codex_on.1.clone()),
                     window: l.context_window,
                     at: ms,
                 });
@@ -300,6 +314,63 @@ mod tests {
         assert!(
             json(&[PROMPT, LIMIT, AFTER]).get("limit").is_none(),
             "it carried on"
+        );
+    }
+
+    #[test]
+    fn a_request_says_the_effort_it_ran_at() {
+        let effort = |lines: &[&str]| {
+            let t = serde_json::to_value(read(lines).since(None)).unwrap();
+            t["context"]["effort"].clone()
+        };
+        assert_eq!(effort(&[PROMPT, WORK]), serde_json::Value::Null);
+        let high = WORK.replacen('{', r#"{"effort":"high","#, 1);
+        assert_eq!(effort(&[PROMPT, &high]), "high");
+        assert_eq!(
+            effort(&[PROMPT, &high, LATER]),
+            serde_json::Value::Null,
+            "the newest request's, not an older one's"
+        );
+        let odd = WORK.replacen('{', r#"{"effort":{"level":1},"#, 1);
+        assert_eq!(effort(&[PROMPT, &odd]), serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_codex_turn_names_the_model_and_effort_of_its_requests() {
+        let count = r#"{"timestamp":"2026-12-13T10:00:10.000Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":50800}}}}"#;
+        let turn = |root: &str, model: &str, effort: &str| {
+            format!(
+                r#"{{"timestamp":"2026-12-13T10:00:00.000Z","type":"turn_context","payload":{{"turn_id":"t1","root_turn_id":"{root}","model":"{model}"{effort}}}}}"#
+            )
+        };
+        let on = |lines: &[&str]| {
+            let lines: Vec<String> = lines
+                .iter()
+                .flat_map(|l| crate::codex_log::as_claude(l))
+                .collect();
+            let r = read(&lines.iter().map(String::as_str).collect::<Vec<_>>());
+            assert!(r.entries.is_empty(), "it isn't a message");
+            let t = serde_json::to_value(r.since(None)).unwrap();
+            (
+                t["context"]["model"].clone(),
+                t["context"]["effort"].clone(),
+            )
+        };
+        let own = turn("t1", "gpt-6.3-astra", "");
+        let high = turn("t1", "gpt-6.2-sol", r#","effort":"high""#);
+        let nested = turn("t0", "gpt-6-luna", r#","effort":"max""#);
+        assert_eq!(
+            on(&[&own, count]),
+            ("gpt-6.3-astra".into(), "default".into())
+        );
+        assert_eq!(
+            on(&[&own, count, &high, count]),
+            ("gpt-6.2-sol".into(), "high".into())
+        );
+        assert_eq!(
+            on(&[&own, &nested, count]),
+            ("gpt-6.3-astra".into(), "default".into()),
+            "a subagent's turn isn't the thread's"
         );
     }
 

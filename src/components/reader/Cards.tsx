@@ -8,6 +8,7 @@ import { untilText } from "../../nebula/checkin";
 import { beforeAfter, imagesIn } from "../../nebula/replyImages";
 import { optionText } from "../../nebula/askOptions";
 import { isCard, readCard, suggested, type Card, type Chip } from "../../nebula/replycard";
+import { noteAround } from "../../nebula/replyPicks";
 import { withBefore, withRevisions } from "../../nebula/askVersions";
 import { markReasons } from "../../nebula/needsYouWhy";
 import { canConfirm } from "../../nebula/confirmPick";
@@ -123,6 +124,11 @@ interface CardReplyProps {
   onPick: (n: number, letter: string) => void;
   /** Sends the picks: Confirm, and a double-click or Enter on a picked option. */
   onConfirm?: () => void;
+  /** Enter in an answer of your own (CardAsks.tsx AskRow). */
+  onKept?: (n: number) => void;
+  /** Asks for a question again with the background, and whether that's on its way. */
+  onContext?: (question: string, n: number) => void;
+  gettingContext?: (question: string) => boolean;
   onClose?: () => void;
   /** The PRs its verdict waits on, once they've all landed: "#134 merged". */
   landed?: string | null;
@@ -167,6 +173,9 @@ function CardParts({
   onChange,
   onPick,
   onConfirm,
+  onKept,
+  onContext,
+  gettingContext,
   onClose,
   landed,
   checkIn,
@@ -178,6 +187,7 @@ function CardParts({
   const { sendAll } = home;
   // The option each decision's reply marks as its pick, offered first.
   const defaults = useMemo(() => suggested(card), [card]);
+  const note = useMemo(() => noteAround(card), [card]);
   // An option's own pictures are by the option (CardAsks.tsx), not up here.
   const pictures = useMemo(() => {
     const theirs = new Set([...shotsIn(`${card.body}\n\n${card.asksNote}\n\n${card.details ?? ""}`), ...card.asks.flatMap((a) => (a.superseded ? [] : a.options.flatMap((o) => imagesIn(optionText(o)))))]);
@@ -202,6 +212,7 @@ function CardParts({
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
           <h4>Needs you</h4>
+          {note.before && <ReplyMd text={markReasons(note.before)} />}
           {card.asks.map((a) =>
             a.superseded ? (
               <SupersededAsk key={a.n} ask={a} said={sent ? (picks[a.n] ?? "") : ""} />
@@ -219,11 +230,14 @@ function CardParts({
                 onChange={onChange && (given?.[a.n] ?? answered?.[a.n] ?? (sent && picks[a.n])) ? () => onChange(a.n) : undefined}
                 // With a form beside it, only the button sends: a double-click would send the form half filled in.
                 onConfirm={sendAll ? undefined : onConfirm}
+                onKept={onKept}
+                onContext={onContext && (() => onContext(a.text, a.n))}
+                asking={gettingContext?.(a.text)}
                 from={from}
               />
             ),
           )}
-          {card.asksNote && <ReplyMd text={markReasons(card.asksNote)} />}
+          {note.after && <ReplyMd text={markReasons(note.after)} />}
           {/* One Confirm for the card, off until something's picked. */}
           {(sendAll || (onConfirm && live && !sent && card.asks.some((a) => !a.superseded && a.options.length > 0 && !answered?.[a.n]))) && (
             <div className="rd-confirm-row">
@@ -300,6 +314,9 @@ export function Reply(props: {
   onChange?: (n: number) => void;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;
+  onKept?: (n: number) => void;
+  onContext?: (question: string, n: number) => void;
+  gettingContext?: (question: string) => boolean;
   onClose?: () => void;
   landed?: string | null;
   checkIn?: CheckInView | null;

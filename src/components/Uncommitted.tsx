@@ -1,10 +1,12 @@
+import { treeName } from "../nebula/copies";
 import { useEffect, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { ProjectDot, selectAgent } from "./Sidebar";
 import { followUp } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
 import { getState, setState, useAppState } from "../nebula/store";
-import { relativeTime, statusLabel } from "../nebula/status";
+import { threadLabel } from "../nebula/standingNow";
+import { relativeTime } from "../nebula/status";
 import { AgentDot } from "./StatusDot";
 import { commitPrompt, dirtyWorktrees, loadUncommitted, type BranchWork } from "../nebula/uncommitted";
 import { Empty } from "./Marks";
@@ -71,11 +73,11 @@ export function UncommittedView() {
       ) : (
         <div className="usage-body">
           {work.map(({ worktree, project, groups, error: failed }) => (
-            <section key={worktree.id} className="uc-branch" aria-label={`${project?.name ?? ""} ${worktree.branch}`}>
+            <section key={worktree.id} className="uc-branch" aria-label={`${project?.name ?? ""} ${treeName(worktree)}`}>
               <h2 className="uc-branch-head">
                 <ProjectDot project={project} />
                 <span>{project?.name}</span>
-                <span className="uc-branch-name">{worktree.branch}</span>
+                <span className="uc-branch-name">{treeName(worktree)}</span>
                 {worktree.is_main && <span className="uc-muted">main checkout</span>}
                 <button className="link-btn uc-review" onClick={() => openReview(worktree.id)}>
                   Review all
@@ -98,7 +100,7 @@ export function UncommittedView() {
                       <h3>{agent ? agent.name : "Not from a thread"}</h3>
                       <span className="uc-muted">
                         {agent
-                          ? `${statusLabel(agent)}${agent.archived ? ", archived" : ""}${g.lastEdit ? ` · last change ${relativeTime(g.lastEdit * 1000)}` : ""}`
+                          ? `${threadLabel(agent)}${agent.archived ? ", archived" : ""}${g.lastEdit ? ` · last change ${relativeTime(g.lastEdit * 1000)}` : ""}`
                           : "Changed by you, another tool, or an agent through the shell"}
                       </span>
                       <span className="uc-stat">

@@ -367,7 +367,7 @@ function Enlarged({ opened, path, from, choice, onAt, onClose }: { opened: Opene
         </div>
         <div
           ref={notes}
-          // Send turns itself off, and Clear and Remove go: the keys come
+          // Send, Clear and Remove go once used: the keys come
           // back to the frame instead of leaving with them.
           onClick={(e) => (e.target as HTMLElement).closest("button") && frame.current?.focus({ preventScroll: true })}
         >

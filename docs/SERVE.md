@@ -66,6 +66,7 @@ After=network-online.target
 WorkingDirectory=%h/Programming/nebula-desktop
 ExecStart=%h/Programming/nebula-desktop/src-tauri/target/release/observatory serve --port 7420 --updates /data/observatory/updates
 Restart=on-failure
+RestartSec=15s
 Nice=5
 
 [Install]
@@ -108,9 +109,15 @@ installed:
 3. Copies the binary and `dist-web/` in beside the running ones as `.new`, keeps the current ones
    as `observatory.prev` and `web.prev`, and renames the new ones in (the running binary is
    busy, so it's never written to).
-4. Restarts `observatory-serve` and waits up to 30 s for it to be active and answering on
+4. Restarts `observatory-serve` and waits up to 90 s for it to be active and answering on
    127.0.0.1:7420 (any HTTP answer counts: without `tailscale serve`'s headers it's a 403).
 
+The updater queues before npm, waiting up to 20 minutes for a turn. A first build takes the
+same lock with `flock`. If deferred, `status` shows why. The next tick retries even a forced
+`now` that was deferred (exit 75). `OBSERVATORY_SERVE_QUEUE_WAIT` sets the minutes to wait and
+`OBSERVATORY_SERVE_WAIT` the seconds to allow on restart. The 90-second window accommodates
+15-second retries while Tailscale comes online. The updater unit limits its build to 8 GiB
+of RAM and 1 GiB of swap, throttling from 6 GiB, with two Cargo jobs.
 A build that fails leaves the running server alone. A server that doesn't come back gets the
 previous build again and is restarted on it. Either way that commit is noted and not tried again;
 the next merge is. `rollback` does the same by hand when a build runs but misbehaves. One update
@@ -359,7 +366,7 @@ still has to come through `tailscale serve` from the owner, so the tailnet stays
 On the machine the server runs on:
 
 ```sh
-observatory pair            # a code, good once, for 10 minutes, and its link
+observatory pair            # a code, good once, for 10 minutes, and its link, as a QR code too
 observatory pair --list     # the paired devices: id, name, paired, last seen, notifications
 observatory pair --revoke <id>
 ```
@@ -665,6 +672,38 @@ restart doesn't lose them; one not heard from in two weeks is dropped.
 Whether a machine keeps it is `assistantOn` in its `desktop.json`, which the phone's Settings ›
 Assistant writes (on at the machine picked, off at the rest). Unset, a Linux machine keeps it and a
 Mac doesn't. An `assistant-<daemon>.lock` lease in the config folder keeps it to one serve per daemon.
+
+### It opens things in the app (S175)
+
+`observatory app state` and `observatory app open thread|project|page|setting <name or id>` are for the
+assistant's thread alone, over `assistant.sock` beside the agent socket (0600). The serve passes the ask
+to the app you wrote from, over that app's own connection, and prints what it answered:
+
+- Every app says it's there, and tells the serve each message you send the assistant just before typing
+  it (`assistant_app`). `open` acts only while that message is the newest one in the assistant's log, so
+  a turn another thread or a finished task began opens nothing. `state` only reads.
+- The app finds the place by name and moves only if you haven't touched it since you pressed Send, within
+  two minutes, and are on the same screen. Otherwise it shows a button for the place.
+- "Open the login thread", with one thread it can mean, goes there without asking the assistant.
+
+`observatory app tell <thread> "<words>"` and `app answer <thread> "2 A"` (S176) write to a thread on the
+assistant's machine, by the same rule:
+
+- The serve finds the thread by id or name, holds the words five seconds while the app you wrote from
+  shows them with Undo (`{act}`, then `{acted}`; `{undo}` comes back in an `assistant_app` note), then has
+  `serve/held_watch.rs` type them, so no app needs to be open.
+- An answer's letters must be in your own message and among what the thread's last reply offers. That
+  reply is read again until it's typed: another question, or a turn begun meanwhile, and nothing goes.
+- The command waits for all of it. Stop, a newer message to the assistant, or a restart of the serve
+  ends it, and nothing goes later. A thread at a prompt, or whose input box has words in it for 40 s,
+  gets nothing.
+- One message of yours sends five at most, and never the same words to a thread twice.
+- `assistant-acts.jsonl` in the config folder keeps the newest 500: your words, what, to which thread,
+  and whether it went, was undone or was refused.
+- The assistant's settings turn off Claude Code's own `SendMessage`, which has none of this.
+
+An app or serve from before S175 just doesn't move, and the assistant says why. `drive/` has the serve's
+side, `src/nebula/appDrive.ts` the rules both apps share.
 
 ## A thread starting a thread on another machine (S138)
 

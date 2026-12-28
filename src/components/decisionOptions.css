@@ -131,3 +131,77 @@
     transition: none;
   }
 }
+/* An answer of your own (CardAsks.tsx SomethingElse): a quiet line under the
+   options until you want it. */
+.rd-else {
+  justify-self: start;
+  padding: 3px 2px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+}
+.rd-else:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rd-else:disabled {
+  color: var(--faint);
+  text-decoration: none;
+}
+.rd-else-row {
+  display: flex;
+  gap: 18px;
+}
+.rd-else-row > .rd-else-box {
+  flex: 1;
+  min-width: 0;
+}
+/* You're writing the answer: Cancel has it back. */
+.rd-else-row > .rd-else-box ~ .rd-context {
+  display: none;
+}
+.rd-else-box {
+  display: grid;
+  gap: 8px;
+}
+.rd-change-words {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 9em;
+  padding: 8px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  resize: none;
+}
+.rd-else-how {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rd-else-how > button {
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+}
+.rd-else-how > button:hover {
+  color: var(--text);
+}
+.rd-else-how > button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text);
+}
+.rd-else-how > .rd-else-undo {
+  margin-left: auto;
+}

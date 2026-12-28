@@ -430,3 +430,18 @@ test('a task left launching by a restart is matched to the session it started, o
   const followUp = { ...launching, agentId: 'chat' };
   assert.equal(reconcile(followUp, {}, new Set(), NOW).state, 'launched', 'a follow-up is taken as sent');
 });
+
+test('a saved task that failed in a repo with no commits says so in plain words', () => {
+  const git = "No possible source branch, inferring '--orphan'\nfatal: options '--orphan' and '--track' cannot be used together";
+  const task = (id, note) => ({ id, text: id, state: 'failed', context: [], sourceItemIds: [], note });
+  localStorage.setItem('observatory.dispatch.batches', JSON.stringify({ batches: [{ id: 'b', at: 1, tasks: [task('a', git), task('c', 'disk full')] }] }));
+  reloadBatches();
+  const [a, c] = allBatches()[0].tasks;
+  assert.match(a.note, /^This project has no commits yet/);
+  assert.doesNotMatch(a.note, /orphan/);
+  assert.equal(c.note, 'disk full');
+  // What it was made into is left alone the next time it's read.
+  localStorage.setItem('observatory.dispatch.batches', JSON.stringify({ batches: allBatches() }));
+  reloadBatches();
+  assert.equal(allBatches()[0].tasks[0].note, a.note);
+});

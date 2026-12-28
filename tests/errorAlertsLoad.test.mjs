@@ -13,7 +13,7 @@ registerHooks({
     if (spec === './quiet') return js('export const isQuietNow = () => false;');
     if (spec === './metricsDesktop') return js('export const metricsOn = (p) => p.keepMetrics !== false; export const metricsHub = (p) => p.hub ?? null;');
     if (spec === './store') return js('export const getState = () => ({ prefs: w.prefs ?? {} });');
-    if (spec === 'react') return js('export const useEffect = () => {}; export const useSyncExternalStore = () => {};');
+    if (spec === 'react') return js('export const useEffect = () => {}; export const useMemo = (f) => f(); export const useSyncExternalStore = () => {};');
     return next(/^\.{1,2}\/.*[^s]$|^\.{1,2}\/[^.]+$/.test(spec) && !/\.(ts|mjs)$/.test(spec) ? `${spec}.ts` : spec, ctx);
   },
 });

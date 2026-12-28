@@ -2,17 +2,22 @@
 //! machine, shared by every build of the app. A step holds a turn's file
 //! with `flock`, and a waiter holds a ticket the same way, so when either
 //! process ends, killed or not, the kernel lets go and whoever looks next
-//! sees it. Looking and taking happen under one more lock (`mutex`), held
+//! sees it. A Linux build holds its turn along with the step (`Turn::lend`),
+//! so it's kept until the build ends too. Looking and taking happen under one more lock (`mutex`), held
 //! for a moment at a time.
 //!
 //! The files: `<kind>.<n>.turn` (who has it, as JSON; it's theirs only while
-//! locked) and `<kind>.<when>-<pid>-<n>.wait`.
+//! locked), `<kind>.<when>-<pid>-<n>.wait`, and `started` (when each server
+//! or browser of the last minute was let go).
 
 use crate::health::lease::try_lock;
 use serde::{Deserialize, Serialize};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -22,15 +27,22 @@ pub enum Kind {
     Build,
     /// The sandbox app, whose socket and folder are one per machine.
     App,
+    /// A JavaScript test run.
+    Test,
+    /// A dev server or a browser. It waits in line for memory, but can run
+    /// for hours, so it has no turn once it's started.
+    Start,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 2] = [Kind::Build, Kind::App];
+    pub const ALL: [Kind; 4] = [Kind::Build, Kind::App, Kind::Test, Kind::Start];
 
     pub fn name(self) -> &'static str {
         match self {
             Kind::Build => "build",
             Kind::App => "app",
+            Kind::Test => "test",
+            Kind::Start => "start",
         }
     }
 
@@ -139,6 +151,27 @@ fn running(dir: &Path, kind: Kind) -> Vec<Step> {
         .collect()
 }
 
+/// How long a server or a browser takes to use the memory it will.
+const SETTLES_MS: u64 = 60_000;
+
+fn started(mut f: &File, now: u64) -> Vec<u64> {
+    let mut text = String::new();
+    let _ = f.read_to_string(&mut text);
+    text.split_whitespace()
+        .filter_map(|n| n.parse().ok())
+        .filter(|at| now.saturating_sub(*at) < SETTLES_MS)
+        .collect()
+}
+
+/// What may still be growing: the builds and test runs under way, and the
+/// servers and browsers started in the last minute. Under the mutex, so only
+/// from the `short` given to `Ticket::look`.
+pub fn growing(dir: &Path, now: u64) -> (usize, usize) {
+    let steps = running(dir, Kind::Build).len() + running(dir, Kind::Test).len();
+    let starts = File::open(dir.join("started")).map_or(0, |f| started(&f, now).len());
+    (steps, starts)
+}
+
 /// The live tickets of this kind, in the order they came, clearing away
 /// those whose process ended. Under the mutex.
 fn tickets(dir: &Path, kind: Kind, mine: Option<&Path>) -> Vec<(PathBuf, Step)> {
@@ -187,22 +220,56 @@ pub fn state(dir: &Path) -> State {
     out
 }
 
-/// A turn, until it's dropped or the process ends.
-#[derive(Debug)]
-pub struct Turn(File);
+extern "C" {
+    fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+}
+const F_SETFD: i32 = 2;
 
-impl Drop for Turn {
-    fn drop(&mut self) {
-        // A concurrent fork can keep a copy open until exec. Release the
-        // slot now instead of waiting for the last descriptor to close.
-        let _ = self.0.unlock();
+/// A turn, until it's dropped or the process ends, and those it was lent to.
+#[derive(Debug)]
+pub struct Turn {
+    file: File,
+    /// Whether dropping it ends it for everyone who has the file.
+    ends: bool,
+}
+
+impl Turn {
+    /// Have `command` hold the turn too once it's started, along with what it
+    /// starts: the kernel keeps the lock until the last of them ends. Start it
+    /// while this turn is still there.
+    pub fn lend(&self, command: &mut Command) {
+        let fd = self.file.as_raw_fd();
+        command.env("OBSERVATORY_BUILD_FD", fd.to_string());
+        // Rust opens files to close on exec. That's undone in the new process
+        // alone, so nothing else started meanwhile gets the lock.
+        // SAFETY: fcntl(2) may be called between fork and exec.
+        unsafe {
+            command.pre_exec(move || match fcntl(fd, F_SETFD, 0) {
+                -1 => Err(std::io::Error::last_os_error()),
+                _ => Ok(()),
+            });
+        }
+    }
+
+    /// Let go of it, but leave it to whoever it was lent to and still runs.
+    pub fn leave(mut self) {
+        self.ends = false;
+    }
+
+    #[cfg(test)]
+    pub(super) fn duplicate_file(&self) -> File {
+        self.file.try_clone().unwrap()
     }
 }
 
-#[cfg(test)]
-impl Turn {
-    pub(super) fn duplicate_file(&self) -> File {
-        self.0.try_clone().unwrap()
+impl Drop for Turn {
+    fn drop(&mut self) {
+        // A concurrent fork can keep a copy open until exec, and a daemon the
+        // command left behind for good. Release the slot now instead of
+        // waiting for the last descriptor to close.
+        if self.ends {
+            let _ = self.file.unlock();
+        }
     }
 }
 
@@ -276,11 +343,29 @@ impl Ticket {
             .take_while(|(p, _)| *p != self.path)
             .count();
         let turns = turns.clamp(1, MAX_TURNS);
-        if by.len() >= turns || ahead > 0 {
+        // Those in line to start wait for memory too, not for the one ahead.
+        let start = self.kind == Kind::Start;
+        if by.len() >= turns || (ahead > 0 && !start) {
             return Ok(Look::Taken { by, ahead });
         }
         if let Some(why) = short(by.len()) {
             return Ok(Look::Short(why));
+        }
+        if ahead > 0 {
+            return Ok(Look::Taken { by, ahead });
+        }
+        if start {
+            let mut file = open(&self.dir.join("started"))?;
+            let now = now_ms();
+            let mut all = started(&file, now);
+            all.push(now);
+            file.set_len(0)?;
+            file.rewind()?;
+            for at in all {
+                writeln!(file, "{at}")?;
+            }
+            // Never locked: there's nothing to give back.
+            return Ok(Look::Yours(Turn { file, ends: false }));
         }
         for n in 0..turns {
             let file = open(&turn_path(&self.dir, self.kind, n))?;
@@ -290,7 +375,7 @@ impl Ticket {
                     ..self.step.clone()
                 };
                 write(&file, &step)?;
-                return Ok(Look::Yours(Turn(file)));
+                return Ok(Look::Yours(Turn { file, ends: true }));
             }
         }
         Ok(Look::Taken { by, ahead })

@@ -1,6 +1,7 @@
 // Draft a commit message or a PR's title and body from the diff, with your
 // own agent CLI headless and read-only (drafting.ts, drafting.rs). The draft
 // is yours to edit; it's only used when you press the button that uses it.
+import { treeName } from "../nebula/copies";
 import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -105,7 +106,7 @@ export function DraftDialog({
           if (ready && !busy) void use();
         }}
       >
-        <h2 id="draft-title">{kind === "commit" ? `Commit message for ${worktree.branch}` : `Pull request for ${worktree.branch}`}</h2>
+        <h2 id="draft-title">{kind === "commit" ? `Commit message for ${treeName(worktree)}` : `Pull request for ${treeName(worktree)}`}</h2>
         {busy === "drafting" ? (
           <p className="dialog-note" role="status">
             Drafting from the diff…

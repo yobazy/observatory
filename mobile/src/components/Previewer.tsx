@@ -26,8 +26,11 @@ import { Segmented } from "./Segmented";
 import { Empty } from "./Empty";
 import { FileChips } from "./FileChips";
 import { PageView } from "./PageView";
-import { useHeaderOffset } from "@/lib/keyboard";
+import { useHeaderOffset, useKeyboardUp } from "@/lib/keyboard";
 import { CsvView, DocView, ImageView, TextView } from "./PreviewBody";
+import { Skeleton } from "./Motion";
+import { Reaching } from "./Reaching";
+import { HeaderTools } from "./tools";
 import { C, MONO, R, T, TAP } from "@/theme";
 
 /** Bigger than this, a picture is left to the Mac. */
@@ -46,8 +49,10 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const { world, socket } = useLive(hostId);
   const up = socket === "up";
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardUp(true);
   const headerOffset = useHeaderOffset();
   const [info, setInfo] = useState<Opened | null>(null);
+  const [tries, retry] = useState(0);
   const [error, setError] = useState("");
   const [text, setText] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -61,7 +66,6 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const dictation = useDictation(hostId);
   const file = info?.path ?? path;
   const comments = useComments(hostId, file);
-  const unsent = comments.filter((c) => !c.sent).length;
   const to = recipientFor(file, world.agents, world.worktrees, thread);
 
   // The thread it came from: its files, to flip through.
@@ -82,7 +86,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     return () => {
       live = false;
     };
-  }, [hostId, path, up]);
+  }, [hostId, path, up, tries]);
 
   const kind = info?.kind;
   useEffect(() => {
@@ -146,7 +150,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     setNote("");
   };
   const send = async () => {
-    if (!to || !info || !unsent) return;
+    if (!to || !info || !comments.length) return;
     setSending(true);
     haptic.press();
     try {
@@ -165,27 +169,29 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
 
   const canComment = kind === "image" || kind === "html" || kind === "markdown" || kind === "text" || kind === "csv";
   const header = (
-    <Stack.Screen
-      options={{
-        title: baseName(file),
-        headerRight: () =>
-          canComment ? (
-            <Pressable
-              hitSlop={10}
-              onPress={() => {
-                haptic.tap();
-                setCommenting(!commenting);
-                setPending(null);
-                if (side === "before") setSide("after");
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: commenting }}
-            >
-              <Text style={styles.headBtn}>{commenting ? "Done" : "Comment"}</Text>
-            </Pressable>
-          ) : null,
-      }}
-    />
+    <>
+      <Stack.Screen options={{ title: baseName(file) }} />
+      <HeaderTools
+        tools={
+          canComment
+            ? [
+                {
+                  id: "comment",
+                  symbol: commenting ? "checkmark" : "text.bubble",
+                  glyph: commenting ? "check" : "bubble",
+                  label: commenting ? "Done commenting" : "Comment on it",
+                  on: commenting,
+                  onPress: () => {
+                    setCommenting(!commenting);
+                    setPending(null);
+                    if (side === "before") setSide("after");
+                  },
+                },
+              ]
+            : []
+        }
+      />
+    </>
   );
 
   if (!host) return <Empty title="Not paired" body="That machine isn't paired with this phone any more." />;
@@ -193,7 +199,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     return (
       <>
         {header}
-        <Empty title="Can't preview it" body={error} />
+        <Empty title="Can't preview it" body={error} action="Try again" onAction={() => retry((n) => n + 1)} />
       </>
     );
 
@@ -201,7 +207,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
   const headers = authHeaders(host);
   const tooBig = kind === "image" && (info?.size ?? 0) > MAX_PICTURE;
   const body = !info ? (
-    <Text style={styles.none}>{up ? "Opening…" : "Connecting…"}</Text>
+    <Reaching hosts={[hostId]} rows={6} label={up ? "Opening the file" : "Connecting"} />
   ) : tooBig ? (
     <Empty title="Too big for the phone" body={`${baseName(file)} is ${Math.round(info.size / 1048576)} MB. Open it on the Mac.`} />
   ) : kind === "image" ? (
@@ -219,14 +225,14 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
       headers={headers}
       base={base(host)}
       media={kind !== "html"}
-      pins={kind === "html" ? comments.map((c, i) => ({ n: i + 1, selector: c.target.selector, sent: c.sent })) : []}
+      pins={kind === "html" ? comments.map((c, i) => ({ n: i + 1, selector: c.target.selector })) : []}
       onPick={(raw) => {
         const t = pageTarget(raw);
         if (t) pick(t);
       }}
     />
   ) : text === null ? (
-    <Text style={styles.none}>{error || "Reading…"}</Text>
+    error ? <Text style={styles.none}>{error}</Text> : <Skeleton rows={6} label="Reading the file" />
   ) : kind === "markdown" ? (
     <DocView text={text} comments={comments} commenting={commenting} onPick={pick} bottom={bottom} />
   ) : kind === "csv" ? (
@@ -235,6 +241,8 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     <TextView text={text} path={file} comments={comments} commenting={commenting} onPick={pick} bottom={bottom} />
   );
 
+  // Nothing to do at the foot: the file has all of the screen.
+  const foot = pending || commenting || comments.length > 0 || (thread && strip.length > 1);
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       {header}
@@ -242,10 +250,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
         <View style={styles.seg}>
           <Segmented<"after" | "before">
             value={side}
-            onChange={(v) => {
-              haptic.tap();
-              setSide(v);
-            }}
+            onChange={setSide}
             options={[
               { id: "before", label: rev ? `Before (${rev.slice(0, 10)})` : "Before (last commit)" },
               { id: "after", label: "After (now)" },
@@ -259,7 +264,8 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
         </Text>
       ) : null}
       <View style={{ flex: 1 }}>{body}</View>
-      <View style={[styles.foot, { paddingBottom: insets.bottom + 8 }]}>
+      {foot ? (
+      <View style={[styles.foot, { paddingBottom: (keyboard ? 0 : insets.bottom) + 8 }]}>
         {pending ? (
           <View style={{ gap: 8 }}>
             <Text style={styles.on} numberOfLines={2}>
@@ -267,6 +273,7 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
             </Text>
             <View style={styles.noteRow}>
               <TextInput
+                selectionColor={C.accent}
                 value={note}
                 onChangeText={setNote}
                 placeholder="What should change?"
@@ -297,37 +304,34 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
             {comments.length ? (
               <ScrollView style={{ maxHeight: 132 }} contentContainerStyle={{ gap: 6 }}>
                 {comments.map((c, i) => (
-                  <View key={c.id} style={[styles.comment, c.sent && { opacity: 0.55 }]}>
-                    <Text style={[styles.num, c.sent && { backgroundColor: C.idle }]}>{i + 1}</Text>
+                  <View key={c.id} style={styles.comment}>
+                    <Text style={styles.num}>{i + 1}</Text>
                     <Text style={styles.commentText} numberOfLines={2}>
                       <Text style={{ color: C.faint }}>{onWhat(c.target)}: </Text>
                       {c.note}
-                      {c.sent ? <Text style={{ color: C.faint }}> · sent</Text> : null}
                     </Text>
-                    {!c.sent ? (
-                      <Pressable onPress={() => removeComment(hostId, file, c.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove comment ${i + 1}`}>
-                        <Text style={styles.remove}>✕</Text>
-                      </Pressable>
-                    ) : null}
+                    <Pressable onPress={() => removeComment(hostId, file, c.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove comment ${i + 1}`}>
+                      <Text style={styles.remove}>×</Text>
+                    </Pressable>
                   </View>
                 ))}
               </ScrollView>
             ) : null}
-            {unsent ? (
+            {comments.length ? (
               <Pressable
                 onPress={() => void send()}
                 disabled={!to || sending}
                 style={[styles.primary, styles.sendBtn, (!to || sending) && { opacity: 0.4 }]}
                 accessibilityRole="button"
-                accessibilityLabel={`Send ${unsent} ${unsent === 1 ? "comment" : "comments"}`}
+                accessibilityLabel={`Send ${comments.length} ${comments.length === 1 ? "comment" : "comments"}`}
               >
                 <Text style={styles.primaryText}>
-                  Send {unsent} {unsent === 1 ? "comment" : "comments"}
+                  Send {comments.length} {comments.length === 1 ? "comment" : "comments"}
                   {to ? ` to ${to.name}` : ""}
                 </Text>
               </Pressable>
             ) : null}
-            {unsent && !to ? <Text style={styles.hint}>No live thread works in this file's checkout to send them to.</Text> : null}
+            {comments.length && !to ? <Text style={styles.hint}>No live thread works in this file's checkout to send them to.</Text> : null}
           </View>
         ) : null}
         {thread && strip.length > 1 && !pending ? (
@@ -345,12 +349,12 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
           />
         ) : null}
       </View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  headBtn: { color: C.accent, fontSize: T.title, fontWeight: "600", paddingHorizontal: 6 },
   none: { color: C.faint, fontSize: T.small, padding: 16, textAlign: "center" },
   seg: { paddingHorizontal: 16, paddingVertical: 8 },
   updated: { position: "absolute", top: 8, alignSelf: "center", zIndex: 2, color: C.accentInk, backgroundColor: C.done, borderRadius: R.pill, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 4, fontWeight: "700" },

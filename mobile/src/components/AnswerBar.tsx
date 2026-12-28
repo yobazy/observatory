@@ -21,6 +21,7 @@ import { unsentOf, useAttachments } from "@/nebula/attachments";
 import { Attached } from "./Attach";
 import { picksLine, type Skip } from "@/nebula/replyCards";
 import { undoLater } from "@/nebula/laterSend";
+import { useWriting } from "@/lib/putDown";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { ReplyField, RoundButton } from "./ReplyField";
@@ -38,6 +39,7 @@ export function AnswerBar({
   placeholder,
   sendWord = "Send",
   skip,
+  onWriting,
 }: {
   hostId: string;
   agent: Agent;
@@ -51,7 +53,10 @@ export function AnswerBar({
   sendWord?: string;
   /** Messages that aren't you speaking (a lead's event lines). */
   skip?: Skip;
+  /** Its note has the keyboard or the mic: not to be swapped away. */
+  onWriting?(on: boolean): void;
 }) {
+  const { onFocused, onMic } = useWriting(onWriting);
   const key = draftKey(hostId, agent.id);
   /** The card's answer held with Undo (decisionSend's id for it). */
   const heldId = `${key}:${at.n}`;
@@ -132,9 +137,11 @@ export function AnswerBar({
         off={agent.archived}
         text={note}
         setText={setNote}
-        placeholder={line ? "Add a note (optional)" : (placeholder ?? "Reply, or tap the options above…")}
+        placeholder={line ? "Add a note (optional)" : (placeholder ?? "Reply…")}
         label={line ? `A note with ${line}` : `Reply to ${agent.name}`}
         onHeard={heard}
+        onFocused={onFocused}
+        onMic={onMic}
       >
         {line ? null : <RoundButton onPress={send} disabled={!canSend} label={sendWord} />}
       </ReplyField>

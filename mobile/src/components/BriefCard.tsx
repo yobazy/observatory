@@ -3,9 +3,11 @@
 // and the pipelines that failed (each opening its thread when the phone can
 // place it, else Tasks, where failing pipelines are),
 // and the Matrix's top idea (the brief's, else the best the phone sees now),
-// which opens New task with it. × puts it away for the day.
-import { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+// which opens New task with it. × puts it away for the day. It starts as its
+// headline alone, so the conversation keeps the screen; a tap opens the rest,
+// which scrolls when it's long.
+import { useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { upNext } from "@shared/nebula/taskStates";
 import { localDay } from "@shared/nebula/ideaList";
@@ -14,9 +16,12 @@ import { useMachines } from "@/nebula/fleet";
 import { ideaHref, ideaMachinesOf } from "@/nebula/taskView";
 import { threadHref } from "@/nebula/routes";
 import { briefHeadline, hostOfItem, type Brief, type BriefItem } from "@/nebula/briefView";
+import { timeOf } from "@/lib/clock";
 import { haptic } from "@/lib/haptics";
+import { layoutNext } from "@/lib/motion";
 import { C, LH, R, SLOP, T, TAP } from "@/theme";
 import { Glyph } from "@/components/icons";
+import { Chevron } from "@/components/icons/Chevron";
 
 const SHOWN = 4;
 
@@ -25,14 +30,16 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
   const machines = useMachines();
   const next = useMemo(() => upNext(ideaMachinesOf(machines.filter((m) => m.world.loaded)), localDay(), 1)[0] ?? null, [machines]);
   const top = brief.top ?? (next ? { text: next.idea.text, project: next.project?.name ?? null } : null);
-  const at = new Date(brief.at);
-  const when = brief.at ? `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` : "";
+  const [opened, setOpened] = useState(false);
+  const { height } = useWindowDimensions();
+  const more = !!(brief.finished.length || brief.waiting.length || brief.failed.length || top);
+  const when = brief.at ? timeOf(brief.at) : "";
 
   const open = (i: BriefItem) => {
     haptic.tap();
     const h = hostOfItem(hosts, homeId, i);
     if (h && i.agent) router.push(threadHref(h.id, i.agent));
-    else router.navigate("/tasks");
+    else router.dismissTo("/tasks");
   };
   const rows = (title: string, list: BriefItem[], dot: string) =>
     list.length ? (
@@ -75,7 +82,22 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
           <Glyph id="close" color={C.muted} size={13} />
         </Pressable>
       </View>
-      <Text style={styles.headline}>{briefHeadline(brief)}</Text>
+      <Pressable
+        disabled={!more}
+        onPress={() => {
+          haptic.tap();
+          layoutNext();
+          setOpened(!opened);
+        }}
+        style={({ pressed }) => [styles.says, pressed && { opacity: 0.6 }]}
+        accessibilityRole={more ? "button" : "text"}
+        accessibilityState={more ? { expanded: opened } : undefined}
+      >
+        <Text style={styles.headline}>{briefHeadline(brief)}</Text>
+        {more ? <Chevron open={opened} /> : null}
+      </Pressable>
+      {opened ? (
+      <ScrollView style={{ maxHeight: Math.round(height * 0.4) }} contentContainerStyle={styles.rest} nestedScrollEnabled>
       {rows("Finished overnight", brief.finished, C.done)}
       {rows("Waiting on you", brief.waiting, C.waiting)}
       {rows("Pipelines that failed", brief.failed, C.error)}
@@ -84,7 +106,7 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
           onPress={() => {
             haptic.tap();
             if (next && next.idea.text === top.text) router.push(ideaHref(next));
-            else router.navigate("/tasks");
+            else router.dismissTo("/tasks");
           }}
           style={({ pressed }) => [styles.top, pressed && { backgroundColor: C.press }]}
           accessibilityRole="button"
@@ -97,16 +119,20 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
           </Text>
         </Pressable>
       ) : null}
+      </ScrollView>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { marginBottom: 14, backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  card: { marginBottom: 14, backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 6, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  kicker: { color: C.accent, fontSize: T.label, fontWeight: "600" },
+  kicker: { color: C.link, fontSize: T.label, fontWeight: "600" },
   close: { minWidth: TAP, minHeight: TAP, alignItems: "flex-end", justifyContent: "center", marginVertical: -12 },
-  headline: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "700" },
+  says: { flexDirection: "row", alignItems: "center", gap: 10 },
+  headline: { flex: 1, color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
+  rest: { gap: 10, paddingTop: 4 },
   block: { gap: 2 },
   label: { color: C.muted, fontSize: T.note, lineHeight: LH.note, fontWeight: "600" },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: TAP, paddingVertical: 6, borderRadius: R.row },

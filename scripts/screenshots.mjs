@@ -53,7 +53,10 @@ async function stills() {
     await main.getByText("Sequential Cart Sync", { exact: true }).first().click();
     await main.keyboard.press("Alt+Meta+i");
     await main.locator("button,[role=tab]").filter({ hasText: /^\s*PR\s*$/ }).first().click();
+    // As for read: the panel beside it takes room from the thread's bar.
+    await main.setViewportSize({ width: 1400, height: 875 });
     await still(main, "pull-request", { pane: true });
+    await main.setViewportSize(VIEW);
     await main.keyboard.press("Alt+Meta+i");
     await main.keyboard.press("Meta+u");
     const budget = main.locator('input[placeholder="none"]');
@@ -83,7 +86,8 @@ async function stills() {
     await rail(asks, "Decisions").click();
     await asks.getByText("Lighthouse Fixes").last().click();
     for (const pick of ["Commit & push", "Load it after the page"]) await asks.getByText(pick, { exact: true }).last().click();
-    await still(asks, "decisions", { pane: true });
+    // Decisions has the page to itself, with no sidebar to leave out.
+    await still(asks, "decisions");
 
     const light = await open({}, { colorScheme: "light" });
     await light.keyboard.press("Meta+,");

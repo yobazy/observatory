@@ -1,3 +1,4 @@
+import { treeName } from "./copies";
 import { answersAgent, tellIfYours } from "./given";
 import { oneEach } from "./itemsNow";
 import {
@@ -45,7 +46,7 @@ function where(agent: Agent): string {
   const project = projectOfWorktree(s, agent.worktree_id);
   const wt = s.worktrees[agent.worktree_id];
   if (!project) return "";
-  return wt && !wt.is_main ? `${project.name} on ${wt.branch}` : project.name;
+  return wt && !wt.is_main ? `${project.name} on ${treeName(wt)}` : project.name;
 }
 
 const clip = (s: string, n = 140) => {

@@ -17,6 +17,7 @@ import { getApp, online } from "./store";
 import { inLanes } from "./decisionReads";
 import type { World } from "./reducer";
 import { useGated } from "./asleep";
+import { stopsIn, useStops } from "./threadState";
 
 // ---- pull requests ----
 
@@ -39,7 +40,7 @@ export function notePr(hostId: string, worktreeId: string, pr: PullRequest | nul
   subs.forEach((f) => f());
 }
 
-async function askPr(hostId: string, w: { id: string; path: string }) {
+export async function askPr(hostId: string, w: { id: string; path: string }) {
   const key = prKey(hostId, w.id);
   askedAt.set(key, Date.now());
   try {
@@ -85,42 +86,70 @@ function groupsFor(hostId: string, world: World, prOf: PrOf): Map<string, WorkGr
 }
 
 const prOf: PrOf = (hostId, worktreeId) => prs.get(prKey(hostId, worktreeId));
+/** A branch's pull request as last read: null for none, undefined until it's known. */
+export function usePrOf(hostId: string, worktreeId: string | undefined): PullRequest | null | undefined {
+  return usePrs().get(prKey(hostId, worktreeId ?? ""));
+}
+/** Each of a machine's branches' pull requests, asked for where it isn't known, and
+ *  again now and then until it's merged:
+ *  a lookup that's a new one only when something was read. */
+export function usePrLook(hostId: string, trees: readonly { id: string; path: string }[], up: boolean): (worktreeId: string) => PullRequest | null | undefined {
+  const read = usePrs();
+  const due = up ? trees.filter((t) => read.get(prKey(hostId, t.id))?.state !== "merged" && Date.now() - (askedAt.get(prKey(hostId, t.id)) ?? 0) > PR_STALE_MS) : [];
+  const ids = due.map((t) => t.id).join();
+  useEffect(() => {
+    for (const w of due) askedAt.set(prKey(hostId, w.id), Date.now());
+    void inLanes(due, PR_LANES, () => false, (w) => askPr(hostId, w));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostId, ids]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (id: string) => read.get(prKey(hostId, id)), [hostId, read]);
+}
 const NONE: ReadonlyMap<string, WorkGroup> = new Map();
 const groupsAcross = (machines: readonly HostMachine[]) => (hostId: string) => {
   const m = machines.find((x) => x.hostId === hostId);
   return m ? groupsFor(hostId, m.world, prOf) : NONE;
 };
 
+/** The threads whose label says Limit reached, the same set until one changes. */
+function useLimited(): ReadonlySet<string> {
+  const stops = useStops();
+  return useMemo(() => stopsIn(stops).limited, [stops]);
+}
+
 /** A way to list rows with each piece of work once: rows in, rows out, the
  *  same function until something it goes by changes. */
 export function useFoldRows(machines: readonly HostMachine[]) {
+  const limited = useLimited();
   const read = usePrs();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => <T extends HostThread>(rows: readonly T[]) => foldRows(rows, machines, groupsAcross(machines), prOf), [machines, read]);
+  return useMemo(() => <T extends HostThread>(rows: readonly T[]) => foldRows(rows, machines, groupsAcross(machines), prOf, limited), [machines, read, limited]);
 }
 
 /** Tasks, each piece of work once. */
 export function useFoldTasks(tasks: readonly Task[], machines: readonly HostMachine[]) {
+  const limited = useLimited();
   const read = usePrs();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => foldTasks(tasks, machines, groupsAcross(machines), prOf), [tasks, machines, read]);
+  return useMemo(() => foldTasks(tasks, machines, groupsAcross(machines), prOf, limited), [tasks, machines, read, limited]);
 }
 
 /** The piece of work a thread is of, for its own screen: where it stands,
  *  and its other threads, the builder first. */
 export function useThreadWork(hostId: string, world: World, id: string): { stage: StageNow | null; builder: Agent | null; reviewers: Agent[] } {
+  const limited = useLimited();
   const read = usePrs();
   return useMemo(() => {
     const groups = groupsFor(hostId, world, prOf);
     const g = groups.get(id);
     if (!g) return { stage: null, builder: null, reviewers: [] };
     return {
-      stage: hostStage(hostId, world, groups, g, prOf),
+      stage: hostStage(hostId, world, groups, g, prOf, limited),
       builder: (g.builder && world.agents[g.builder]) || null,
       reviewers: g.reviewers.map((r) => world.agents[r]).filter((a): a is Agent => !!a && (!a.archived || a.id === id)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hostId, world, id, read]);
+  }, [hostId, world, id, read, limited]);
 }
 
 /** The builder's name and "its review", for a review's card in Decisions. */

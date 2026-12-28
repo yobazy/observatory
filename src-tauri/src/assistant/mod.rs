@@ -23,6 +23,7 @@
 mod asking;
 pub mod context;
 mod desk;
+pub mod drive;
 pub mod others;
 pub mod plan;
 pub mod run;
@@ -52,25 +53,37 @@ const CLAUDE_MD_BEFORE: &[&str] = &[
     include_str!("shipped/CLAUDE-2.md"),
     include_str!("shipped/CLAUDE-3.md"),
     include_str!("shipped/CLAUDE-4.md"),
+    include_str!("shipped/CLAUDE-5.md"),
+    include_str!("shipped/CLAUDE-6.md"),
 ];
 /// Its permissions, written beside CLAUDE.md: the orchestrator
-/// commands it starts and reads tasks with, and its own notes, without a
-/// prompt each time.
+/// commands it starts and reads tasks with, moving the app you wrote from
+/// (drive/), and its own notes, without a prompt each time. Claude Code's own
+/// way to message its sessions is off: it has no Undo, and leaves no log.
 const SETTINGS: &str = r#"{
   "permissions": {
     "allow": [
       "Bash(nebula orchestrator spawn:*)",
       "Bash(nebula orchestrator list:*)",
       "Bash(nebula orchestrator read:*)",
+      "Bash(~/.config/observatory/bin/observatory app:*)",
       "Read(./context.md)",
       "Read(./notes.md)",
       "Edit(./notes.md)"
+    ],
+    "deny": [
+      "ListAgents",
+      "SendMessage"
     ]
   }
 }
 "#;
 /// Every SETTINGS released before this one, as CLAUDE_MD_BEFORE.
-const SETTINGS_BEFORE: &[&str] = &[include_str!("shipped/settings-1.json")];
+const SETTINGS_BEFORE: &[&str] = &[
+    include_str!("shipped/settings-1.json"),
+    include_str!("shipped/settings-2.json"),
+    include_str!("shipped/settings-3.json"),
+];
 
 /// The assistant's folder: `$XDG_DATA_HOME/observatory/assistant`, else
 /// `~/.local/share/…`, on a Mac too. The phone and Tasks (taskStates.ts)

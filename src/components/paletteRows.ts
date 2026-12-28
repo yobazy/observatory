@@ -2,9 +2,11 @@
 // observatory · 2h", "Picture · Body Sculpt · 3d", "Command"), and what ⌘↩
 // does with it: a thread in a window of its own (threadWindows.ts), a file
 // the threads made in its own app.
+import { treeName } from "../nebula/copies";
 import { IS_WEB, isPreview } from "../nebula/client";
 import { flash, projectOfWorktree, type State } from "../nebula/store";
-import { relativeTime, statusLabel, statusReason } from "../nebula/status";
+import { threadLabel } from "../nebula/standingNow";
+import { relativeTime, statusReason } from "../nebula/status";
 import { statusLook, type Look } from "../nebula/statusShape";
 import { threadTagsOf } from "../nebula/threadtags";
 import { baseName, dirName, openPreview } from "../nebula/preview";
@@ -15,7 +17,7 @@ import { openInNewTab } from "../nebula/threadTabsStore";
 import { HAS_WINDOWS, openThreadWindow } from "../nebula/threadWindows";
 import type { SettingEntry } from "../nebula/settingsRows";
 import type { Agent } from "../nebula/types";
-import { selectAgent } from "./selectAgent";
+import { openInList, turnListTo } from "./showInList";
 
 export type Group = "Do" | "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Made" | "Projects" | "Settings";
 
@@ -61,15 +63,15 @@ export function taskItem(s: State, a: Agent, also: string[] = []): Item {
     id: `task:${a.id}`,
     group: "Tasks",
     label: a.name,
-    detail: [statusLabel(a), ...(wt && !wt.is_main ? [wt.branch] : []), ...(tags.length ? [tags.join(" ")] : [])].join(" · "),
+    detail: [threadLabel(a), ...(wt && !wt.is_main ? [treeName(wt)] : []), ...(tags.length ? [tags.join(" ")] : [])].join(" · "),
     find: [project, ...also].filter(Boolean).join(" "),
     meta: metaLine("Thread", project, relativeTime(a.status_changed_at)),
     agentId: a.id,
     look: statusLook(a, statusReason(a)),
-    run: () => selectAgent(a),
+    run: () => openInList(a),
     // A browser page has no windows of the app's: a tab there.
     openNew: () => (HAS_WINDOWS ? void openThreadWindow(a) : openInNewTab(a)),
-    openTab: () => openInNewTab(a),
+    openTab: () => (openInNewTab(a), turnListTo(a)),
   };
 }
 

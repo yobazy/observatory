@@ -5,8 +5,6 @@
 // serve, with the laptop closed too); the phone shows it and passes the
 // switches on. Keyed by machine, as thread ids mean something only on their
 // own. Free of React Native's views, so the shapes stay testable.
-import { useMemo } from "react";
-import { threadKey } from "@shared/nebula/projectThreads";
 import type { FleetSocket } from "@shared/hub/fleet";
 import { HEALTH_EVENT, withHealth, type HealthSettings, type ThreadHealth } from "@shared/nebula/sessionHealth";
 import { useGated } from "./asleep";
@@ -53,6 +51,7 @@ const listen = (f: () => void) => {
   subs.add(f);
   return () => void subs.delete(f);
 };
+export { listen as onHealth };
 const useAll = () => useGated(listen, () => byHost);
 
 export const useThreadHealth = (hostId: string, agentId: string | undefined): ThreadHealth | null => {
@@ -60,27 +59,6 @@ export const useThreadHealth = (hostId: string, agentId: string | undefined): Th
   const pick = () => (agentId ? (byHost[hostId]?.threads[agentId] ?? null) : null);
   return useGated(listen, pick);
 };
-
-const stopped = (t: ThreadHealth | undefined): boolean => !!t && (!!t.limit || (!!t.continue && t.continue.state !== "sent"));
-
-/** Threads stopped at a usage limit on every machine, by threadKey: those
- *  whose log ends on one, or (an older machine) whose auto-continue hasn't
- *  gone yet (scheduled, or off). Tasks' Stopped (S96). */
-export function useLimited(): ReadonlySet<string> {
-  // As a string, so it's the same set until a thread joins or leaves it.
-  const pick = () =>
-    Object.entries(byHost)
-      .flatMap(([hostId, h]) => Object.values(h.threads).flatMap((t) => (stopped(t) ? [threadKey(hostId, t.agent)] : [])))
-      .join("\n");
-  const keys = useGated(listen, pick);
-  return useMemo(() => new Set(keys ? keys.split("\n") : []), [keys]);
-}
-
-/** One thread is stopped at a usage limit, as useLimited has it. */
-export function useAtLimit(hostId: string | undefined, agentId: string): boolean {
-  const pick = () => stopped(hostId ? byHost[hostId]?.threads[agentId] : undefined);
-  return useGated(listen, pick);
-}
 
 /** Each machine's switches, by host id (null until it says). */
 export function useHealthSettings(): Record<string, HealthSettings | null> {
@@ -111,7 +89,7 @@ export async function setThreadHealth(hostId: string, agent: string, patch: { no
   }
 }
 
-/** One thread's health as this phone knows it (its sheet's switches). */
+/** One thread's health as this phone knows it. */
 export const threadHealthOf = (hostId: string, agent: string): ThreadHealth | null => of(hostId).threads[agent] ?? null;
 
 /** Settings › Sessions: a machine's switches. */

@@ -2,6 +2,7 @@
 // just made by shared_files.rs: before its thread starts, so the agent finds
 // its .env, and before the setup script (workspaceHooks.ts). Paths are
 // checked in Rust when added (here) and again when placed.
+import { treeName } from "./copies";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { allCards } from "./cards";
@@ -20,10 +21,10 @@ export async function placeSharedFiles(wt: Worktree): Promise<void> {
   const root = getState().projects[wt.project_id]?.repo_path ?? "";
   try {
     const run = await invoke<SharedRun>("shared_files_apply", { root, worktree: wt.path, files });
-    const notice = sharedNotice(wt.branch, run);
+    const notice = sharedNotice(treeName(wt), run);
     if (notice) flash(notice, 8000);
   } catch (e) {
-    flash(`Shared files in ${wt.branch}: ${e}`, 8000);
+    flash(`Shared files in ${treeName(wt)}: ${e}`, 8000);
   }
 }
 

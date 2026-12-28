@@ -3,6 +3,7 @@
 //! anything unclear counts as a question: only a reply plainly past asking, or
 //! waiting for nothing but its own pull request to merge, lets it go.
 
+use super::status::waits_on_you;
 use super::word::Word;
 
 /// Ways of asking without a question mark.
@@ -54,6 +55,18 @@ const ASKING: &[&str] = &[
     "still need this worktree",
     "still needs this worktree",
 ];
+
+/// What a reply is to the one judging it.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    /// Said on the way: how things stood then isn't how they stand.
+    Before,
+    /// What the thread ended on, whose status is the one that stands.
+    Last,
+    /// The same, asked of a folder only its log ties it to: that it isn't
+    /// finished is about where it works, but what it waits on you for still counts.
+    LastElsewhere,
+}
 
 /// Two of what `asks` answers, which `asks_you` goes by.
 const NEEDS: &str = "needs something from you";
@@ -171,7 +184,7 @@ const NOT_NAMES: &[&str] = &[
     "failed", "failing", "blocked", "broken", "key", "password", "login", "not", "but", "and",
 ];
 
-fn words(s: &str) -> Vec<String> {
+pub(super) fn words(s: &str) -> Vec<String> {
     s.to_lowercase()
         .replace('’', "'")
         .split(|c: char| !(c.is_alphanumeric() || c == '#' || c == '\''))
@@ -183,7 +196,7 @@ fn words(s: &str) -> Vec<String> {
 /// Whether `s` waits for nothing but one of `merged` to merge, or for the
 /// review and checks before that. Every word has to be about it: one it
 /// doesn't know means it says something else too.
-fn only_merge(s: &str, merged: &[u64]) -> bool {
+pub(super) fn only_merge(s: &str, merged: &[u64]) -> bool {
     let all = words(s);
     let yours = all.iter().any(|w| w == "you" || w == "your");
     let mut about = false;
@@ -221,7 +234,7 @@ fn only_merge(s: &str, merged: &[u64]) -> bool {
 }
 
 /// "Nothing.", "- None", "Nothing for you": there's nothing to do.
-fn says_nothing(s: &str) -> bool {
+pub(super) fn says_nothing(s: &str) -> bool {
     // "Nothing. Restart the app." is something.
     let mut parts = s
         .split(['.', ';', ','])
@@ -239,7 +252,7 @@ fn says_nothing(s: &str) -> bool {
 }
 
 /// A line without its list mark, quote mark and emphasis.
-fn plain(line: &str) -> String {
+pub(super) fn plain(line: &str) -> String {
     line.trim()
         .trim_start_matches(['-', '*', '•', '>', '#', ' '])
         .replace("**", "")
@@ -309,9 +322,8 @@ fn report(line: &str) -> Option<(String, String)> {
     Some((outcome.trim().to_lowercase(), rest.to_string()))
 }
 
-/// What `text` asks of you, or none. `last`: it's the reply the thread ended
-/// on, whose status is the one that stands.
-fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
+/// What `text` asks of you, or none.
+fn asks(text: &str, merged: &[u64], of: Part) -> Option<&'static str> {
     if text
         .lines()
         .any(|l| plain(&l.replace('`', "")).starts_with("ASK LEAD"))
@@ -326,7 +338,7 @@ fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
         if let Some((outcome, rest)) = report(raw) {
             let blockers = rest.split("blockers:").nth(1).unwrap_or("");
             let clear = says_nothing(blockers) || only_merge(blockers, merged);
-            if last && (outcome != "done" || !clear) {
+            if of != Part::Before && (outcome != "done" || !clear) {
                 return Some("reported that something blocks it");
             }
             continue;
@@ -337,7 +349,7 @@ fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
         for part in line.split('·') {
             if let Some((_, rest)) = part.split_once(['🟠', '🔴', '🟡']) {
                 let rest = rest.trim_start_matches('\u{fe0f}');
-                if last && !only_merge(rest, merged) {
+                if of == Part::Last && !only_merge(rest, merged) {
                     return Some("said it isn't finished with");
                 }
                 needs = None;
@@ -376,7 +388,10 @@ fn asks(text: &str, merged: &[u64], last: bool) -> Option<&'static str> {
         question_mark(raw)
             || ASKING.iter().any(|a| lower.contains(a)) && !only_merge(&plain(raw), merged)
     };
-    said.iter().any(asks).then_some("asked you something")
+    if said.iter().any(asks) {
+        return Some("asked you something");
+    }
+    (of == Part::LastElsewhere && waits_on_you(text, merged)).then_some(NEEDS)
 }
 
 /// Whether the reply says the thread is done with: safe to close, a report
@@ -396,15 +411,40 @@ fn says_done(reply: &str, merged: &[u64]) -> bool {
 /// that landed what's checked out. There are more ways to ask than anyone can
 /// list, so finding no question isn't enough: it has to have said it's done.
 pub fn open_question(w: &Word, merged: &[u64]) -> Option<String> {
-    unanswered(w, merged)
+    open(w, merged, Part::Last)
+}
+
+/// The same for a folder only its log ties it to: one that says it isn't
+/// finished ("🟠 Keep open: a review is running") and asks nothing is done
+/// with that.
+pub fn open_question_elsewhere(w: &Word, merged: &[u64]) -> Option<String> {
+    open(w, merged, Part::LastElsewhere)
+}
+
+fn open(w: &Word, merged: &[u64], part: Part) -> Option<String> {
+    left(w, merged, part)
         .or_else(|| (!says_done(&w.reply, merged)).then(|| "didn't say it's done with".into()))
 }
 
 /// What it asked and you haven't answered, whether or not it said it's done:
 /// for one nobody has touched in days.
 pub fn unanswered(w: &Word, merged: &[u64]) -> Option<String> {
-    let before = || w.turn.iter().find_map(|t| asks(t, merged, false));
-    if let Some(why) = asks(&w.reply, merged, true).or_else(before) {
+    left(w, merged, Part::Last)
+}
+
+/// The same for a folder only its log ties it to.
+pub fn unanswered_elsewhere(w: &Word, merged: &[u64]) -> Option<String> {
+    left(w, merged, Part::LastElsewhere)
+}
+
+fn left(w: &Word, merged: &[u64], part: Part) -> Option<String> {
+    let elsewhere = part == Part::LastElsewhere;
+    let on_the_way = |t: &String| {
+        let waits = || elsewhere && waits_on_you(t, merged);
+        asks(t, merged, Part::Before).or_else(|| waits().then_some(NEEDS))
+    };
+    let before = || w.turn.iter().find_map(on_the_way);
+    if let Some(why) = asks(&w.reply, merged, part).or_else(before) {
         return Some(why.into());
     }
     // One that says it's safe to close has moved past what was asked before.
@@ -427,7 +467,7 @@ pub fn unanswered(w: &Word, merged: &[u64]) -> Option<String> {
 /// reply that doesn't say it's safe to close. Narrower than `open_question`,
 /// which keeps a thread for anything unclear; this one calls you.
 pub fn asks_you(w: &Word) -> bool {
-    match asks(&w.reply, &[], false) {
+    match asks(&w.reply, &[], Part::Before) {
         Some(CHOOSE) => true,
         Some(NEEDS) => {
             let lines = prose(&w.reply);

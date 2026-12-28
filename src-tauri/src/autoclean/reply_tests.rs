@@ -1,6 +1,6 @@
 //! word.rs and reply.rs: the end of a thread's log, and what still asks something.
 
-use super::reply::open_question;
+use super::reply::{open_question, open_question_elsewhere, unanswered, unanswered_elsewhere};
 use super::word::{last_word, Word};
 use serde_json::{json, Value};
 
@@ -237,6 +237,136 @@ fn anything_that_may_be_a_question_keeps_it() {
         ),
     ] {
         assert_eq!(asks(reply).as_deref(), Some(why), "{reply}");
+    }
+}
+
+/// A folder only its log ties it to goes by less: that it isn't finished is
+/// about where it works.
+#[test]
+fn a_reply_that_isnt_finished_lets_a_folder_only_its_log_has_go_unless_it_waits_on_you() {
+    let word = |reply: &str| Word {
+        reply: reply.into(),
+        ..Word::default()
+    };
+    let not_done = "said it isn't finished with";
+    for reply in [
+        "**#56 passes review**\n✅ review posted · ⚪ still a draft\n\n🟠 Keep open, waiting for #56 to merge",
+        "🟠 Keep open: I'll carry on once #56 is done",
+        "✅ review posted · 🔴 one fault for the author · ⚪ still a draft",
+        "🔴 Don't close: unpushed work",
+        "🟡 A render is running",
+        "🟠 #56 and #57 waiting on the #58 review\n\n**🟠 Keep open:** I'll carry on with both reviews when the lead messages that #58 is done.",
+        "**#55 fails its review: two small fixes needed**\n🔴 review FAIL · ⚪ still a draft\n\n- **Undo does nothing.** It needs one row open, or it goes before the rest.\n\nNothing needs you.",
+        "🔴 one fault for the author\n\n**Needs you**\nNothing.",
+        "✅ posted · 🟠 a render is running · ✅ your notes are saved",
+    ] {
+        let w = word(reply);
+        assert_eq!(open_question(&w, &[55]).as_deref(), Some(not_done));
+        assert_eq!(unanswered(&w, &[55]).as_deref(), Some(not_done));
+        assert_eq!(open_question_elsewhere(&w, &[55]), None, "{reply}");
+        assert_eq!(unanswered_elsewhere(&w, &[55]), None, "{reply}");
+    }
+    let needs = "needs something from you";
+    for (reply, why) in [
+        // The status itself waits on you.
+        ("🟠 Keep open: waiting on your answer", "asked you something"),
+        ("✅ review posted · 🟠 still a draft, yours to merge", needs),
+        ("🟠 Keep open: two questions left", needs),
+        ("🟠 Keep open: the user has to try it", needs),
+        ("🟠 Keep open: a decision is open", needs),
+        // It's found before what the rest of the reply asks.
+        ("🔴 review FAIL\n\n**Needs you**\n1. Merge #56 — your call\n\n🟠 Keep open: a review is running", needs),
+        ("🟠 1 left\n\nShall I do the phone too?", "asked you something"),
+        ("🟠 1 left\n\nLet me know about the copy.", "asked you something"),
+        ("🟠 1 left\n\n2. Ship today.  A today · B Monday", "asked you to choose"),
+        ("🟠 1 left\n\nKeep this worktree for now.", "asked you something"),
+        ("🟠 1 left\n\nASK LEAD: which branch", "asked its lead something"),
+        (
+            "🟠 1 left\n\nDONE blocked: no key | evidence: none | blockers: the key",
+            "reported that something blocks it",
+        ),
+    ] {
+        for judge in [open_question_elsewhere, unanswered_elsewhere] {
+            assert_eq!(judge(&word(reply), &[55]).as_deref(), Some(why), "{reply}");
+        }
+    }
+    // One that says nothing of how it stands is no different there.
+    let quiet = word("Merged and tidy.");
+    let why = open_question_elsewhere(&quiet, &[55]);
+    assert_eq!(why.as_deref(), Some("didn't say it's done with"));
+    // What it asked before that, unanswered.
+    let before = Word {
+        earlier: vec![("1. Name it.  A Pine · B Oak".into(), "fix the typo".into())],
+        ..word("🟠 Keep open: a review is running")
+    };
+    let left = "asked you to choose earlier, and you haven't";
+    assert_eq!(
+        open_question_elsewhere(&before, &[55]).as_deref(),
+        Some(left)
+    );
+    let midway = Word {
+        turn: vec!["Should I also delete the old table?".into()],
+        ..word("🟠 Keep open: a review is running")
+    };
+    let why = open_question_elsewhere(&midway, &[55]);
+    assert_eq!(why.as_deref(), Some("asked you something"));
+}
+
+#[test]
+fn a_status_not_plainly_the_agents_own_waits_on_you() {
+    for reply in [
+        "**Needs you**\n1. 🟠 Try the new build on the Mac",
+        "## Needs you\n🟠 Log in to GitHub on pc",
+        "**Needs you** 🟠\n1. Try it on the Mac",
+        "🟠 **Needs you**\n1. Try it on the Mac",
+        "**Needs you**\n🔴 Rotate the key\n2. Try it on the phone",
+        "**Needs you**\n1. 🟠 A render is running",
+        "**Needs you:** 🟠 the key\n\n🟠 Keep open: a review is running",
+        "**Needs you**\nTry it\n\n🟠 Keep open: a review is running",
+        "✅ done · 🟠 waiting on sign-off",
+        "🟠 awaiting a go-ahead",
+        "🟠 Keep open: needs a login on the Mac",
+        "🟠 try it on the Mac first",
+        "🟠 confirm before the delete",
+        "🟠 on hold until Sam has tried it",
+        "🔴 blocked on an API key",
+        "🟠 merge #56",
+        "🟠 Keep open: 1. review #56",
+        "🟠 Keep open",
+        "🟠",
+        "🟠 Keep open · your merge",
+        "Try it on the Mac 🟠",
+        "🟠 Keep open: マージ待ち",
+        "🟡 needs a login",
+        "🟠 a render is running · your merge",
+        "🟠 #56 to merge",
+        "🟠 Keep open: waiting for a message",
+        "🟠 Keep open: a render is running\n\n**What I need from you**\n1. Open the new build on the Mac",
+        "🟠 Keep open: a render is running\n\nPlease merge #99 when it is ready.",
+        "⏳ Needs a login on the Mac first.\n\n🟠 Keep open: a render is running",
+        "**Your turn**\nOpen it on the Mac\n\n🟠 Keep open: a render is running",
+        "**Decisions**\n1. Ship today or Monday\n\n🟠 Keep open: a render is running",
+        "I can't go on without the API key.\n\n🟠 Keep open: a render is running",
+        "- [ ] open it on the Mac\n\n🟠 Keep open: a render is running",
+        "| Option | Cost |\n|---|---|\n| A | 1 |\n\n🟠 Keep open: a render is running",
+        "🟠 Keep open: a render is running\n\n```obs-do\nMerge: #56\n```",
+        "🟠 Keep open: a review is running\n\n```obs-checklist\nTo try\n[ ] open it on the Mac\n```",
+        "🟠 Keep open: a review is running\n\n```obs-form\nPlan\nDays: [30] days\n```",
+    ] {
+        for judge in [open_question_elsewhere, unanswered_elsewhere] {
+            let w = Word {
+                reply: reply.into(),
+                ..Word::default()
+            };
+            assert!(judge(&w, &[55]).is_some(), "{reply}");
+            // As much when a job's news and a tool call came after it.
+            let moved_on = Word {
+                reply: "🟠 Keep open: a render is running".into(),
+                turn: vec![reply.into()],
+                earlier: vec![],
+            };
+            assert!(judge(&moved_on, &[55]).is_some(), "before: {reply}");
+        }
     }
 }
 

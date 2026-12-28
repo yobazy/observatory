@@ -51,6 +51,24 @@
   color: var(--muted);
   font-size: 13px;
 }
+/* The earlier reply a question is from. */
+.stage-from {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.stage-from > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stage-from > .link-btn {
+  flex: none;
+}
 .stage-note,
 .stage-also {
   color: var(--muted);
@@ -433,6 +451,28 @@
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A summary's words after its marker don't make the row wider than the card. */
+.stage-report > summary:has(> .inbox-earlier-first) {
+  display: flex;
+  align-items: baseline;
+  max-width: 100%;
+}
+.stage-report > summary > span:first-of-type {
+  flex: none;
+}
+/* Each reply's questions apart from the next one's: a details' own gap
+   doesn't reach what it folds. */
+.inbox-earlier > .inbox-earlier-reply {
+  margin-top: 14px;
+}
+.inbox-earlier > .inbox-earlier-reply + .inbox-earlier-reply {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.inbox-earlier > .inbox-earlier-foot {
+  margin-top: 18px;
 }
 .inbox-earlier[open] .inbox-earlier-first {
   display: none;

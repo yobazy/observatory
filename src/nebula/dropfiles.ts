@@ -5,8 +5,10 @@
 // (with real paths) as its own event, not as an HTML drop.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { appZoom } from "./appZoom";
 import { isPreview, sendInput } from "./client";
-import { attachToDraft, isMedia, picturesIn, shellQuote } from "./drafts";
+import { attachToDraft, picturesIn, shellQuote } from "./drafts";
+import { fromHere } from "./carryFiles";
 import { clearLimitMenu } from "./limitMenu";
 import { baseName } from "./preview";
 import { copyOver, failedWords } from "./sendFiles";
@@ -17,6 +19,21 @@ export { shellQuote };
 
 /** The event New task's box gets files dropped on it by: `detail` is their paths. */
 export const TASK_DROP = "observatory:task-drop";
+
+/** `paths`, on this Mac, into the task being written. */
+export function addToTask(paths: string[]) {
+  fromHere(paths);
+  window.dispatchEvent(new CustomEvent(TASK_DROP, { detail: paths }));
+}
+
+/** `paths`, on this Mac, attached to `agentId`'s reply, copied to its machine
+ *  first when that's another one. */
+export function attachTo(agentId: string, paths: string[]) {
+  const at = { Agent: agentId };
+  const machine = getState().machineOf[agentId];
+  if (machine) return dropOver(at, machine, paths, true);
+  return putFiles(at, paths, true).then(() => {});
+}
 
 /** Which session a point in the window drops onto: an element marked
  *  `data-drop-session` under it (the main terminal, a grid tile). */
@@ -45,8 +62,7 @@ export function dropFiles(x: number, y: number, paths: string[]) {
   // On New task's box: into the task, quoted, as a terminal would take them.
   if (paths.length && document.elementFromPoint(x, y)?.closest("[data-drop-task]")) {
     if (paths.some((path) => /[\x00-\x1f\x7f]/.test(path))) return flash("A dropped file's name has a control character in it, so it wasn't added");
-    window.dispatchEvent(new CustomEvent(TASK_DROP, { detail: paths }));
-    return;
+    return addToTask(paths);
   }
   const at = sessionAt(x, y);
   if (!at || !paths.length) return;
@@ -83,7 +99,8 @@ async function dropOver(at: SessionRef, machine: string, paths: string[], readin
     if (said) flash(said, failed.length ? 8000 : undefined);
   };
   if (!there.length) return say(null);
-  if (reading) return say(there.every(isMedia) ? null : `Added ${filesWord(there)} to your reply`);
+  // They show over the box, which a note would cover.
+  if (reading) return say(null);
   // Asked as the copies land, not as you dropped them: a paste could answer
   // whatever it's asking by now.
   const agent = "Agent" in at ? getState().agents[at.Agent] : undefined;
@@ -98,7 +115,7 @@ async function dropOver(at: SessionRef, machine: string, paths: string[], readin
 }
 
 /** Send one file over; its path there. The browser preview makes one up. */
-function sendOver(url: string, thread: string, path: string): Promise<string> {
+export function sendOver(url: string, thread: string, path: string): Promise<string> {
   if (!isPreview()) return invoke<string>("send_file_over", { url, thread, path });
   return new Promise((r) => setTimeout(() => r(`/tmp/observatory-uploads/${thread}/${baseName(path)}`), 1500));
 }
@@ -110,8 +127,7 @@ const filesWord = (paths: string[]) => (paths.length === 1 ? (picturesIn(shellQu
 async function putFiles(at: SessionRef, paths: string[], reading: boolean): Promise<string | null> {
   if ("Agent" in at && reading) {
     attachToDraft(at.Agent, paths);
-    // Pictures and videos show over the box, which a note would cover.
-    return paths.every(isMedia) ? null : `Added ${filesWord(paths)} to your reply`;
+    return null;
   }
   const text = paths.map(shellQuote).join(" ") + " ";
   // Into an agent, a bracketed paste, so its CLI takes it as pasted
@@ -142,12 +158,14 @@ export function useFileDrop() {
         const p = e.payload;
         if (p.type === "leave") return setOver(null);
         // Labeled physical, but on macOS wry reports the view's own points,
-        // which are CSS pixels already (wry wkwebview/drag_drop.rs).
-        const at = "position" in p ? sessionAt(p.position.x, p.position.y) : null;
+        // which are CSS pixels at its medium size (wry wkwebview/drag_drop.rs).
+        // At another app size they're that many times a page's (appZoom.ts).
+        const by = 1 / appZoom();
+        const at = "position" in p ? sessionAt(p.position.x * by, p.position.y * by) : null;
         const key = at ? ("Agent" in at ? `a:${at.Agent}` : `t:${at.Terminal}`) : null;
         if (p.type === "enter" || p.type === "over") return setOver(key);
         setOver(null);
-        if (p.type === "drop") dropFiles(p.position.x, p.position.y, p.paths);
+        if (p.type === "drop") dropFiles(p.position.x * by, p.position.y * by, p.paths);
       });
       if (cancelled) off();
       else unlisten = off;

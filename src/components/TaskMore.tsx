@@ -2,6 +2,8 @@
 // section: a name for the thread in place of the one it gives itself, a note
 // on its branch (BranchNote.tsx), skipping the project's setup script, and
 // keeping the dialog open to start another. It starts open when one of them is set.
+import { treeName } from "../nebula/copies";
+import type { Worktree } from "../nebula/types";
 import { useState } from "react";
 import { NOTE_MAX } from "../nebula/branchNotes";
 import { setState } from "../nebula/store";
@@ -25,8 +27,8 @@ export function TaskMore({
 }: {
   extras: Extras;
   onChange: (e: Extras) => void;
-  /** The branch the note goes on, when it's known. */
-  noteFor: string | null;
+  /** The branch or checkout the note goes on, when it's known. */
+  noteFor: string | Worktree | null;
   /** The project has a setup script, and a new worktree is being made. */
   setup: boolean;
 }) {
@@ -54,7 +56,7 @@ export function TaskMore({
             id="launch-note"
             value={extras.note}
             onChange={(e) => onChange({ ...extras, note: e.target.value.slice(0, NOTE_MAX) })}
-            placeholder={noteFor ? `A note on ${noteFor}` : "A note on its branch"}
+            placeholder={noteFor ? `A note on ${typeof noteFor === "string" ? noteFor : treeName(noteFor)}` : "A note on its branch"}
             title="Shown under the branch in the sidebar, as its own note is"
           />
         </div>

@@ -88,7 +88,10 @@ function show(t: Shown | null, ms = 0) {
 /** A reply went: "✓ Sent 2 B · 3 A", briefly. */
 export const sent = (what: string) => toast(`✓ ${what}`, 1_400, true);
 
-export function toast(text: string, ms = 2_400, ok?: boolean, action?: ToastAction) {
+/** Long enough to read: a few words, or a sentence that says what went wrong. */
+export const readMs = (text: string) => Math.min(7_000, Math.max(2_400, 1_000 + text.length * 55));
+
+export function toast(text: string, ms = readMs(text), ok?: boolean, action?: ToastAction) {
   const t: Shown = { text, id: ++n, ok, action };
   if (current?.action) held.push({ t: current, left: Math.max(endsAt - Date.now(), BACK_MS) });
   if (!action) return show(t, ms);
@@ -105,6 +108,12 @@ export function dismissToast() {
   if (!current) return;
   const back = held.pop();
   show(back?.t ?? null, back?.left);
+}
+
+/** Put away the toast saying `text`, on screen or waiting under another. */
+export function dropToast(text: string) {
+  held = held.filter((h) => h.t.text !== text);
+  if (current?.text === text) dismissToast();
 }
 
 export const useToast = () =>

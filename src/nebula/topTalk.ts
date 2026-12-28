@@ -2,6 +2,7 @@
 // (LeadTalk.tsx): the log without what the app and other threads put in it,
 // so an update doesn't end the decisions you haven't answered, and how many
 // of those there are. Free of the app, so its tests run under plain Node.
+import { contextShort } from "./moreContext.ts";
 import { leadAsksOf } from "./assistant.ts";
 import { checkedCommand, isVerdict } from "./leadChecks.ts";
 import { withoutActions } from "./leadActions.ts";
@@ -168,7 +169,7 @@ export function saidShort(text: string): string {
       if (m[1] === last) out.pop();
       out.push(`${words} · on “${m[1]}”`);
     } else if (m && m[1] === last) out.push(out.pop()!.replace(` · on “${last}”`, `, ${m[2]} · on “${last}”`));
-    else out.push(m ? `${m[2]} · on “${m[1]}”` : line);
+    else out.push(m ? `${m[2]} · on “${m[1]}”` : (contextShort(line) ?? line));
     last = m?.[1] ?? "";
   }
   return out.join("\n");

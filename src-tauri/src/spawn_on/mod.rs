@@ -31,6 +31,7 @@ mod launch_tests;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use endpoint::bind as bind_socket;
 pub use endpoint::run as run_endpoint;
 pub use env_hook::sync as sync_env_hook;
 
@@ -111,8 +112,8 @@ fn token() -> Result<String, String> {
     token_in(&guard_dir())
 }
 
-/// The `observatory` script in `dir`, for `exe`, and the `cargo` beside it
-/// (load/shim.rs). scripts/sandbox.sh looks for `observatory heavy` in the
+/// The `observatory` script in `dir`, for `exe`; load/shim.rs puts `cargo`,
+/// `npm` and the like beside it. scripts/sandbox.sh looks for `observatory heavy` in the
 /// text: an older one would open the app when asked for it.
 fn install_script(dir: &Path, exe: &Path) -> Result<(), String> {
     let text = format!(

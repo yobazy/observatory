@@ -1,6 +1,7 @@
 // A short note on a branch (S94): set from a thread's row menu, its branch's
 // menu or its top band's …, shown as one muted line under the branch and on
 // its threads' hover cards. Kept in the desktop prefs (branchNotes.ts).
+import { treeName } from "../nebula/copies";
 import { useEffect, useRef, useState } from "react";
 import { useAppState } from "../nebula/store";
 import { noteOf, NOTE_MAX } from "../nebula/branchNotes";
@@ -26,7 +27,7 @@ export function BranchNoteLine({ worktree }: { worktree: Worktree }) {
   if (!note) return null;
   return (
     <>
-      <button className="branch-note" onClick={() => setEditing(true)} title={`${note}\n\nA note on ${worktree.branch}. Click to edit it.`}>
+      <button className="branch-note" onClick={() => setEditing(true)} title={`${note}\n\nA note on ${treeName(worktree)}. Click to edit it.`}>
         <span className="branch-note-text" dir="auto">{note}</span>
       </button>
       {editing && <NoteDialog worktree={worktree} onClose={() => setEditing(false)} />}
@@ -63,7 +64,7 @@ export function NoteDialog({ worktree, onClose }: { worktree: Worktree; onClose:
           void save(text);
         }}
       >
-        <h2 id="note-dialog-title">Note on {worktree.branch}</h2>
+        <h2 id="note-dialog-title">Note on {treeName(worktree)}</h2>
         <textarea
           ref={field}
           className="task-box"

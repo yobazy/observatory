@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { commentPrompt, type MockComment } from "@shared/nebula/commentText";
+import { blockWords, parseBlocks } from "@/lib/markdown";
 import { blockTarget, commentKind, kindOf, lineTarget, mentionsIn, pageTarget, parseCsv, recipientFor, rowTarget, spotTarget, threadFiles } from "@/nebula/previewFiles";
 import { agent, worktree } from "./fixtures";
 
@@ -66,13 +67,19 @@ describe("a thread's files to preview", () => {
 });
 
 describe("comments on a preview", () => {
-  const c = (target: MockComment["target"], note: string): MockComment => ({ id: note, target, note, sent: false });
+  const c = (target: MockComment["target"], note: string): MockComment => ({ id: note, target, note });
 
   it("a spot on a picture, a doc's blocks, a line and a row make the desktop's prompt", () => {
     expect(spotTarget(0.4, 1.3)).toEqual({ selector: "", tag: "img", text: "", at: { x: 0.4, y: 1 } });
     expect(commentPrompt("/w/shop/shots/home.png", commentKind("image"), [c(spotTarget(0.4, 0.25), "make the button bigger")])).toBe(
       "Notes on the picture at /w/shop/shots/home.png. Please take these into account:\n\n1. The spot 40% across, 25% down the picture: make the button bigger",
     );
+    // Each table by its own words, so a pin and a comment are about one of them.
+    const tables = parseBlocks("| Item | Price |\n|---|---|\n| Shirt | 88 |\n\nAnd\n\n| Item | Price |\n|---|---|\n| Scarf | 20 |").filter((b) => b.kind === "table");
+    expect(tables.map((b) => blockTarget({ kind: b.kind, text: blockWords(b) }))).toEqual([
+      { selector: "", tag: "table", text: "Item · Price Shirt · 88" },
+      { selector: "", tag: "table", text: "Item · Price Scarf · 20" },
+    ]);
     const doc = [
       c(blockTarget({ kind: "heading", level: 2, text: "What changed" }), "say why"),
       c(blockTarget({ kind: "para", text: "x".repeat(100) }), "shorter"),

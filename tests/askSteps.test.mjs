@@ -1,7 +1,7 @@
 // Which question of a card Decisions shows, and which comes next (src/nebula/askSteps.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { answerable, besidePlace, firstPlace, nextPlace } from "../src/nebula/askSteps.ts";
+import { answerable, besidePlace, firstPlace, nextPlace, placeHolds } from "../src/nebula/askSteps.ts";
 
 const ask = (n, more = {}) => ({ n, text: `Question ${n}?`, options: [{ letter: "A", label: "Yes" }], ...more });
 const three = [ask(1), ask(2), ask(3)];
@@ -49,4 +49,17 @@ test("the arrows step through every question to the look over them, and stop at 
 test("something to do, or a question asked again later, isn't one to answer", () => {
   const asks = [ask(1, { superseded: true }), ask(2), ask(3, { options: [] }), ask(4, { options: [], own: true })];
   assert.deepEqual(answerable({ asks }).map((a) => a.n), [2, 4]);
+});
+
+test("where a card opens is always a place on it, with nothing to pick too", () => {
+  for (const asks of [[], [ask(4)], three]) {
+    assert.equal(placeHolds(asks, firstPlace(asks, {})), true);
+    assert.equal(placeHolds(asks, firstPlace(asks, { 1: "A", 2: "A", 3: "A", 4: "A" })), true);
+  }
+});
+
+test("a place goes when its question does, and the look over them when one question is left", () => {
+  assert.equal(placeHolds(three, 5), false);
+  assert.equal(placeHolds([], 1), false);
+  assert.equal(placeHolds([ask(4)], "review"), false);
 });

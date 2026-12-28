@@ -1,21 +1,22 @@
 // What picking a row in the strip's menus does (StripMenus.tsx, words and
 // rules in stripMenus.ts): a mode sets the thread's project's level; a model
 // or effort is typed into the thread as its CLI's own command once it's
-// idle, or, for a CLI with none, set for its new threads in Settings ›
-// Agents. A switch typed in is remembered until the thread stops, so the
+// idle (Claude Code, Codex), or, for a CLI with none, set for its new threads
+// in Settings › Agents. A switch typed in is remembered until the thread stops, so the
 // strip says it at once (nebula keeps what the thread started with).
 import { useEffect, useSyncExternalStore } from "react";
 import { cardFor, draftCard, PERMISSION_LABELS, type PermissionLevel } from "./cards";
 import { readCardSources } from "./client";
 import { KIND_LABEL } from "./harnesses";
 import { setLevel } from "./machineLevelRunner";
-import { modelsNow } from "./models";
-import { versionOf } from "./modelCatalog";
+import type { TContext } from "./contextGauge";
+import { modelsNow, useModels } from "./models";
+import { effortOn, versionOf, type ModelOption } from "./modelCatalog";
 import { enqueue, onTyped, unqueue } from "./queue";
 import { findQuestion, readScreen, sendChoice, stillAsked } from "./screen";
 import { writeSetting } from "./settings";
-import { flash, getState } from "./store";
-import { changeIn, goAhead, settingFor, switchAnswered, switchCommand, type Change, type Switched } from "./stripMenus";
+import { flash, getState, useAppState } from "./store";
+import { afterSwitch, changeIn, codexAnswer, goAhead, settingFor, switchAnswered, switchCommand, waitingSwitch, type Change, type Switched } from "./stripMenus";
 import type { Agent, Project } from "./types";
 
 // ---- switches typed in, by agent ----
@@ -24,7 +25,7 @@ let switched: Record<string, Switched> = {};
 const listeners = new Set<() => void>();
 
 function note(agentId: string, c: Change) {
-  switched = { ...switched, [agentId]: { ...switched[agentId], [c.what]: c.value, at: Date.now() } };
+  switched = { ...switched, [agentId]: { ...switched[agentId], [c.what]: c.value, ...(c.effort ? { effort: c.effort } : {}), at: Date.now() } };
   listeners.forEach((l) => l());
 }
 
@@ -50,6 +51,20 @@ export function useSwitched(agent: Pick<Agent, "id" | "alive">): Switched | unde
   return agent.alive ? all[agent.id] : undefined;
 }
 
+/** What `agent` runs on as far as the app knows: a switch typed in, else its
+ *  log's newest request, else what nebula started it with. `effort` is the
+ *  level it's at, and `asked` null when that's only its model's default.
+ *  `open` asks the CLI for its models again. */
+export function useRunsOn(agent: Agent, context: TContext | undefined, open = false): { model: string | null; ran: string | null; effort: string | null; asked: string | null; offered: ModelOption[] } {
+  const state = useAppState();
+  const offered = useModels(agent.kind, state.machineOf[agent.id] ?? null, open);
+  const now = afterSwitch(
+    { model: agent.model, effort: agent.effort, ran: context?.model ?? null, ranAt: context?.at ?? null, ranEffort: context?.effort },
+    useSwitched(agent),
+  );
+  return { ...now, effort: effortOn(offered, now), asked: now.effort === "default" ? null : now.effort, offered };
+}
+
 // ---- once it's typed ----
 
 const ASK_MS = 4_000;
@@ -71,9 +86,31 @@ async function answerSwitch(agent: Agent, command: string) {
   }
 }
 
+/** Why Codex didn't take the last switch typed into a thread. */
+const refused = new Map<string, string>();
+
+/** Wait for Codex to say it switched, and note it only then: an older one, or
+ *  a model it no longer has, leaves the thread as it was. */
+async function heardCodex(agent: Agent, c: Change) {
+  const until = Date.now() + ASK_MS;
+  let said: ReturnType<typeof codexAnswer> = null;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 400));
+    const screen = await readScreen(getState().agents[agent.id] ?? agent, undefined, { whole: true }).catch(() => null);
+    said = screen && codexAnswer(screen, c);
+    // A model with no level asked for runs at its own.
+    if (said?.ok) return note(agent.id, c.what === "model" ? { ...c, effort: c.effort ?? "default" } : c);
+  }
+  const why = said?.why || "Codex didn't say it switched. Look in its terminal.";
+  refused.set(agent.id, why);
+  flash(`${agent.name} didn't switch: ${why}`, 6000);
+}
+
 onTyped(async (agent, text) => {
-  const c = agent.kind === "claude" ? changeIn(text) : null;
-  if (!c) return;
+  refused.delete(agent.id);
+  const c = changeIn(text);
+  if (!c || switchCommand(agent.kind, c) !== text) return;
+  if (agent.kind === "codex") return heardCodex(agent, c);
   // Said as the version it runs, as the log will.
   const machine = getState().machineOf[agent.id] ?? null;
   note(agent.id, c.what === "model" ? { ...c, value: versionOf(modelsNow("claude", machine), c.value) } : c);
@@ -106,10 +143,13 @@ export async function switchThread(agent: Agent, c: Change, label: string, back 
   const s = getState();
   const now = s.agents[agent.id] ?? agent;
   for (const q of s.queue[agent.id] ?? []) if (!q.sending && changeIn(q.text)?.what === c.what) unqueue(agent.id, q.id);
-  if (back) return flash(`${agent.name} stays on ${label}`, 2500);
+  // Another one waiting may set the effort too, so going back needs saying.
+  if (back && !(c.what === "effort" && waitingSwitch(getState().queue[agent.id] ?? []).effort)) return flash(`${agent.name} stays on ${label}`, 2500);
   const what = c.what === "model" ? `to ${label}` : `to ${label} effort`;
   try {
-    if ((await enqueue(now, command, { stay: true })) === "sent") flash(`Switched ${agent.name} ${what}`, 2500);
+    const how = await enqueue(now, command, { stay: true });
+    if (refused.has(agent.id) && how === "sent") return;
+    if (how === "sent") flash(`Switched ${agent.name} ${what}`, 2500);
     else flash(now.status === "running" ? `${agent.name} switches ${what} when its turn ends` : `Switching ${agent.name} ${what}…`, 3500);
   } catch {
     flash(`Couldn't switch ${agent.name}`, 4000);

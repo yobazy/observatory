@@ -1,9 +1,10 @@
-// Files dropped on New task's box: their paths go in the task (dropfiles.ts).
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+// Files dropped on New task's or Home's box, pasted in it or picked from its
+// +: their paths go in the task (dropfiles.ts).
+import { useEffect } from "react";
 import { TASK_DROP } from "../../nebula/dropfiles";
 import { withDropped } from "../../nebula/taskExtras";
 
-export function useTaskDrop(setTask: Dispatch<SetStateAction<string>>) {
+export function useTaskDrop(setTask: (next: (task: string) => string) => void) {
   useEffect(() => {
     const onDrop = (e: Event) => setTask((t) => withDropped(t, (e as CustomEvent<string[]>).detail));
     window.addEventListener(TASK_DROP, onDrop);

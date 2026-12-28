@@ -178,6 +178,18 @@ mod system {
         Some(boot * 1000 + started.parse::<i64>().ok()? * 10)
     }
 
+    /// Cancellation only needs ancestry. Avoid scanning file descriptors,
+    /// environments and network sockets while the machine is under pressure.
+    pub fn parents() -> Vec<(u32, u32)> {
+        pids()
+            .into_iter()
+            .filter_map(|pid| {
+                let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+                Some((pid, parse_stat(&stat)?.1))
+            })
+            .collect()
+    }
+
     pub fn children(parent: u32) -> Vec<(u32, i64)> {
         pids()
             .into_iter()
@@ -487,6 +499,8 @@ fn procargs_parts(buf: &[u8]) -> Option<(&[u8], &[u8])> {
     Some((rest.get(start..at)?, rest.get(at..)?))
 }
 
+#[cfg(target_os = "linux")]
+pub use system::parents;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use system::{
     agent_of, all, args_of, children, connected, started, started_ms, started_with, talking,

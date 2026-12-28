@@ -4,7 +4,8 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { ThreadMention } from "@shared/nebula/threadMentions";
-import { statusWord } from "@/nebula/home";
+import { useThreadWord } from "@/nebula/threadState";
+import { liveOf, useApp } from "@/nebula/store";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
 import { MarkOf } from "./ThreadMark";
@@ -18,33 +19,38 @@ const CHIP = 36;
 export function ThreadChips({ threads }: { threads: readonly ThreadMention[] }) {
   return (
     <View style={styles.row}>
-      {threads.map((t) => {
-        const where = [t.project, t.machine].filter(Boolean).join(" · ");
-        return (
-          <Pressable
-            key={`${t.hostId}/${t.agentId}`}
-            onPress={() => {
-              haptic.tap();
-              router.push(threadHref(t.hostId, t.agentId));
-            }}
-            accessibilityRole="link"
-            hitSlop={{ top: (TAP - CHIP) / 2, bottom: (TAP - CHIP) / 2 }}
-            accessibilityLabel={`Open ${t.title}${where ? `, in ${where}` : ""}: ${statusWord(t.status)}`}
-            style={({ pressed }) => [styles.chip, pressed && { backgroundColor: C.raised }]}
-          >
-            <MarkOf hostId={t.hostId} id={t.agentId} size={13} />
-            <Text style={styles.title} numberOfLines={1}>
-              {t.title}
-            </Text>
-            {where ? (
-              <Text style={styles.where} numberOfLines={1}>
-                {where}
-              </Text>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {threads.map((t) => (
+        <Chip key={`${t.hostId}/${t.agentId}`} t={t} />
+      ))}
     </View>
+  );
+}
+
+function Chip({ t }: { t: ThreadMention }) {
+  const agent = useApp((s) => liveOf(s, t.hostId).world.agents[t.agentId]);
+  const word = useThreadWord(t.hostId, agent ?? { id: t.agentId, status: t.status, status_changed_at: 0, archived: false });
+  const where = [t.project, t.machine].filter(Boolean).join(" · ");
+  return (
+    <Pressable
+      onPress={() => {
+        haptic.tap();
+        router.push(threadHref(t.hostId, t.agentId));
+      }}
+      accessibilityRole="link"
+      hitSlop={{ top: (TAP - CHIP) / 2, bottom: (TAP - CHIP) / 2 }}
+      accessibilityLabel={`Open ${t.title}${where ? `, in ${where}` : ""}: ${word}`}
+      style={({ pressed }) => [styles.chip, pressed && { backgroundColor: C.raised }]}
+    >
+      <MarkOf hostId={t.hostId} id={t.agentId} size={13} />
+      <Text style={styles.title} numberOfLines={1}>
+        {t.title}
+      </Text>
+      {where ? (
+        <Text style={styles.where} numberOfLines={1}>
+          {where}
+        </Text>
+      ) : null}
+    </Pressable>
   );
 }
 

@@ -5,7 +5,8 @@
 // BREAK_SERVER builds a server that never comes up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -33,7 +34,24 @@ case "$2" in
 esac`,
   curl: `#!/bin/bash
 if [[ "$(cat "$FAKE_SERVER" 2>/dev/null)" == active ]]; then printf 403; else printf 000; exit 7; fi`,
+  // The build turn a first install takes itself (the Mac has no flock).
+  flock: `#!/bin/bash
+[[ ! -f "$HOME/busy" ]]`,
 };
+
+// An installed server that knows `heavy`: it runs the command unless the
+// machine is busy. `before` runs once it has the turn.
+const queueing = (before = "") => `#!/bin/bash
+# observatory heavy
+[[ "$1 $2 $3 $4" == "heavy --wait 20 --" && -z "\${OBSERVATORY_HEAVY:-}" ]] || exit 2
+if [[ -f "$HOME/busy" ]]; then
+  echo "observatory: gave up after 20 min, still waiting: a heavy step is running on pc (cargo test in x). \\\`bash\\\` didn't run. Try again later; OBSERVATORY_HEAVY=off skips the line." >&2
+  exit 75
+fi
+${before}
+shift 4
+OBSERVATORY_HEAVY=build exec "$@"
+`;
 
 function git(cwd, ...args) {
   return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
@@ -97,9 +115,19 @@ function setup() {
       run("git", "-C", work, "push", "-q", "origin", "main");
       return git(work, "rev-parse", "--short", "HEAD");
     },
-    tick(cmd = "tick") {
+    // A stand-in for the installed server's binary, one that runs.
+    app(body) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "observatory"), body);
+      chmodSync(path.join(dir, "observatory"), 0o755);
+    },
+    busy(on) {
+      if (on) writeFileSync(path.join(home, "busy"), "");
+      else rmSync(path.join(home, "busy"));
+    },
+    tick(cmd = "tick", more = {}) {
       writeFileSync(env.FAKE_CALLS, "");
-      const r = spawnSync("bash", [script, cmd], { env, encoding: "utf8" });
+      const r = spawnSync("bash", [script, cmd], { env: { ...env, ...more }, encoding: "utf8" });
       const calls = readFileSync(env.FAKE_CALLS, "utf8").trim().split("\n").filter(Boolean);
       return { status: r.status, out: r.stdout + r.stderr, calls };
     },
@@ -270,4 +298,136 @@ test("install writes a timer that runs the clone's script, and counts the build 
 
   r = pc.tick();
   assert.deepEqual(r.calls, [], "the build already in isn't rebuilt");
+});
+
+test("a busy machine defers the update before npm and retries the same commit", (t) => {
+  const pc = setup();
+  t.after(pc.done);
+  const a = git(pc.clone, "rev-parse", "--short", "HEAD");
+  pc.app(queueing());
+  pc.busy(true);
+  const first = pc.tick();
+  assert.equal(first.status, 0, first.out);
+  assert.deepEqual(first.calls, []);
+  assert.equal(pc.stateOf("failed"), null);
+  const why = `main at ${a}: gave up after 20 min, still waiting: a heavy step is running on pc \\(cargo test in x\\)$`;
+  assert.match(pc.tick("status").out, new RegExp(`^Deferred since \\d{4}-.*: ${why}`, "m"));
+  pc.busy(false);
+  // Unattended, a leaked override doesn't skip the line either.
+  assert.match(pc.tick("tick", { OBSERVATORY_HEAVY: "off" }).out, /installed .* is up/);
+  assert.doesNotMatch(pc.tick("status").out, /Deferred/);
+});
+
+test("a deferred `now` is still built by a later tick, even a commit ticks skip", (t) => {
+  for (const skipped of ["failed", "installed"]) {
+    const pc = setup();
+    t.after(pc.done);
+    const a = git(pc.clone, "rev-parse", "--short", "HEAD");
+    mkdirSync(pc.state, { recursive: true });
+    writeFileSync(path.join(pc.state, skipped), a + "\n");
+    pc.app(queueing());
+    pc.busy(true);
+    const now = pc.tick("now");
+    assert.equal(now.status, 75, now.out);
+    assert.match(now.out, /the timer is off/);
+    assert.equal(pc.tick().status, 0, "still busy");
+    pc.busy(false);
+    assert.match(pc.tick().out, new RegExp(`installed ${a}`), skipped);
+    assert.deepEqual(pc.tick().calls, [], "built once, not on every tick");
+  }
+});
+
+test("compile by hand doesn't skip the line", (t) => {
+  const pc = setup();
+  t.after(pc.done);
+  for (const more of [{}, { OBSERVATORY_HEAVY: "build" }, { OBSERVATORY_SERVE_STEP: "1" }]) {
+    const r = pc.tick("compile", more);
+    assert.equal(r.status, 1);
+    assert.match(r.out, /run scripts\/serve-pc\.sh now/);
+    assert.deepEqual(r.calls, []);
+  }
+});
+
+test("a clone changed while the build waited is left alone, and the commit isn't marked failed", (t) => {
+  const pc = setup();
+  t.after(pc.done);
+  pc.app(queueing('echo edited >"$OBSERVATORY_SERVE_CLONE/package-lock.json"'));
+  const r = pc.tick();
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /deferred main at .*has changes; leaving it alone/);
+  assert.deepEqual(r.calls, []);
+  assert.equal(pc.stateOf("failed"), null);
+});
+
+test("without a server that knows `heavy`, the build takes the turn itself", (t) => {
+  const pc = setup();
+  t.after(pc.done);
+  const a = git(pc.clone, "rev-parse", "--short", "HEAD");
+  // An older one would open the app.
+  pc.app('#!/bin/bash\ntouch "$HOME/opened"\n');
+  pc.busy(true);
+  let r = pc.tick();
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /another build is running/);
+  assert.deepEqual(r.calls, []);
+  pc.busy(false);
+  r = pc.tick();
+  assert.match(r.out, new RegExp(`installed ${a}`));
+  assert.equal(existsSync(path.join(pc.root, "home/opened")), false);
+  const turn = JSON.parse(readFileSync(path.join(pc.root, "home/.config/observatory/turns/build.0.turn"), "utf8"));
+  assert.equal(turn.place, "observatory");
+  assert.ok(turn.pid > 0 && turn.since > 1e12);
+});
+
+const noFlock = spawnSync("flock", ["--version"]).error ? "no flock here" : false;
+test("a first build and one holding heavy's lock don't run at once", { skip: noFlock }, async (t) => {
+  const pc = setup();
+  t.after(pc.done);
+  rmSync(path.join(pc.root, "bin/flock"));
+  const turns = path.join(pc.root, "home/.config/observatory/turns");
+  mkdirSync(turns, { recursive: true });
+  const holder = spawn("flock", [path.join(turns, "build.0.turn"), "sh", "-c", "echo held; exec sleep 60"], {
+    detached: true,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const stop = () => {
+    try {
+      process.kill(-holder.pid, "SIGKILL");
+    } catch {
+      // Already stopped.
+    }
+  };
+  t.after(stop);
+  await once(holder.stdout, "data");
+  const wait = { OBSERVATORY_SERVE_QUEUE_WAIT: "0" };
+  const r = pc.tick("tick", wait);
+  assert.match(r.out, /another build is running/);
+  assert.deepEqual(r.calls, []);
+  const closed = once(holder, "close");
+  stop();
+  await closed;
+  assert.match(pc.tick("tick", wait).out, /installed .* is up/);
+});
+
+test("a good server that takes a few of systemd's restarts to come up isn't rolled back", (t) => {
+  const pc = setup();
+  t.after(pc.done);
+  const bin = (name, body) => writeFileSync(path.join(pc.root, "bin", name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  bin("sleep", "exit 0");
+  // Up at the 45th second's look, past two restarts 15 s apart.
+  bin(
+    "systemctl",
+    `echo "systemctl $*" >>"$FAKE_CALLS"
+case "$2" in
+  restart) echo 0 >"$FAKE_SERVER.looks"; exit 1 ;;
+  is-active)
+    n=$(($(cat "$FAKE_SERVER.looks") + 1)); echo "$n" >"$FAKE_SERVER.looks"
+    ((n >= 45)) || exit 3
+    echo active >"$FAKE_SERVER" ;;
+esac`,
+  );
+  const r = pc.tick("tick", { OBSERVATORY_SERVE_WAIT: "" });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /installed .* is up/);
+  assert.equal(restarts(r.calls), 1);
 });

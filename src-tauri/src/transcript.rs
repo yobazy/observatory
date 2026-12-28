@@ -332,8 +332,7 @@ struct Line {
     message: Option<Message>,
     /// What the CLI made of a tool's result: an edit's patch, for one.
     tool_use_result: Option<serde_json::Value>,
-    /// A "queue-operation" line: what happened ("enqueue") to the note in
-    /// `content`.
+    /// A "queue-operation" line: what happened ("enqueue") to `content`.
     operation: Option<String>,
     content: Option<serde_json::Value>,
     /// An "attachment" line: a queued note handed to Claude mid-turn.
@@ -346,6 +345,7 @@ struct Line {
     pending_background_agent_count: Option<u64>,
     /// The window a Codex log names beside its token count (codex_log).
     context_window: Option<u64>,
+    effort: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]

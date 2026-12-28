@@ -3,7 +3,7 @@
 // is taken, then git's progress as a bar with Cancel, and the project added
 // and opened.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addAndOpen, cancelClone, isFreeOn, pickFolderOn, pollClone, startClone } from "../nebula/addProjectOps";
+import { cancelClone, isFreeOn, pickFolderOn, pollClone, startClone } from "../nebula/addProjectOps";
 import { cloneSource, freeFolderName, joinPath, nameProblem, progressLine, tildify } from "../nebula/addSource";
 import type { ViewProps } from "./AddProjectDialog";
 
@@ -60,7 +60,7 @@ export function AddFoot(p: { onBack: (() => void) | null; onClose: () => void; b
 type Running = { id: string; phase: string | null; percent: number | null };
 
 export function CloneView(p: ViewProps) {
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(p.seed);
   const { parent, change } = useParent(p);
   // The repo's folder is taken: the name it gets instead, as typed or suggested.
   const [clash, setClash] = useState<{ name: string; taken: string } | null>(null);
@@ -119,7 +119,7 @@ export function CloneView(p: ViewProps) {
         job.current = null;
         if (s.error || !s.path) throw new Error(s.error ?? "The clone didn't say where it went.");
         setRunning({ id, phase: "Adding the project", percent: 100 });
-        await addAndOpen(p.machine, s.path, "clone", p.level);
+        await p.add(s.path, "clone");
         p.setBusy(false);
         return p.onClose();
       }

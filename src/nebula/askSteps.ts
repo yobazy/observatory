@@ -19,6 +19,11 @@ export function firstPlace(asks: readonly Ask[], picks: Picks): Place {
   return open(asks, picks)[0]?.n ?? "review";
 }
 
+/** Whether `at` is still a place on the card. One with nothing to pick, only
+ *  something to do or read, has just "review": `firstPlace` must always hold,
+ *  or its card would look for a place forever. */
+export const placeHolds = (asks: readonly Ask[], at: Place): boolean => (at === "review" ? asks.length !== 1 : asks.some((a) => a.n === at));
+
 /** Where to go once `n` is dealt with: the next one without an answer, round
  *  to those skipped before it, then the look over them. Skipping the last
  *  one open ends there too. */

@@ -4,7 +4,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
-import { statusWord } from "@/nebula/home";
+import { useThreadWord } from "@/nebula/threadState";
 import type { useThreadWork } from "@/nebula/items";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
@@ -21,29 +21,31 @@ export function WorkBar({ hostId, work, agent }: { hostId: string; work: ReturnT
   return (
     <View style={styles.bar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
-          {all.map(({ t: at, label }) => {
-            const t = asShown(at, given);
-            const here = t.id === agent.id;
-            return (
-              <Pressable
-                key={t.id}
-                disabled={here}
-                onPress={() => {
-                  haptic.tap();
-                  router.replace(threadHref(hostId, t.id));
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: here }}
-                accessibilityLabel={`${label}: ${t.name}, ${statusWord(t.status)}${t.unseen ? ", not read" : ""}`}
-                style={({ pressed }) => [styles.tab, here && styles.here, pressed && { opacity: 0.7 }]}
-              >
-                <ThreadMark hostId={hostId} agent={t} size={13} />
-                <Text style={[styles.label, here && { color: C.text }, t.unseen && styles.unread]}>{label}</Text>
-              </Pressable>
-            );
-          })}
+          {all.map(({ t, label }) => (
+            <Tab key={t.id} hostId={hostId} t={asShown(t, given)} label={label} here={t.id === agent.id} />
+          ))}
         </ScrollView>
     </View>
+  );
+}
+
+function Tab({ hostId, t, label, here }: { hostId: string; t: Agent; label: string; here: boolean }) {
+  const word = useThreadWord(hostId, t);
+  return (
+    <Pressable
+      disabled={here}
+      onPress={() => {
+        haptic.tap();
+        router.replace(threadHref(hostId, t.id));
+      }}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: here }}
+      accessibilityLabel={`${label}: ${t.name}, ${word}${t.unseen ? ", not read" : ""}`}
+      style={({ pressed }) => [styles.tab, here && styles.here, pressed && { opacity: 0.7 }]}
+    >
+      <ThreadMark hostId={hostId} agent={t} size={13} />
+      <Text style={[styles.label, here && { color: C.text }, t.unseen && styles.unread]}>{label}</Text>
+    </Pressable>
   );
 }
 

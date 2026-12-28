@@ -26,6 +26,7 @@ import { endRun, startRun } from "./shellruns";
 import { flash, getState, setState } from "./store";
 import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
+import { tellSaid, untold } from "./appSaid";
 import type { Agent } from "./types";
 import { inWindow } from "./windowsOpen";
 import { IS_HAND } from "../web/platform";
@@ -52,8 +53,9 @@ const wakes = new Wakes();
 /** The thread being woken: one at a time, for a machine short of memory. */
 let waking: { at: number } | null = null;
 
-let untaken: (agent: Agent, item: Queued, why: string) => void = () => {};
-/** Called once for a lead's message its thread didn't take, with why. */
+let untaken: (agent: Pick<Agent, "id" | "name">, item: Queued, why: string, dropped?: boolean) => void = () => {};
+/** Called once for a lead's message its thread didn't take, with why;
+ *  `dropped` when it went with the queue of a thread that was archived or deleted. */
 export function onUntaken(fn: typeof untaken) {
   untaken = fn;
 }
@@ -227,6 +229,11 @@ async function type(agent: Agent, item: Queued, select: boolean, guarded = false
   const run = command === null ? null : startRun(agent.id, command);
   try {
     if (room) await needsRoom(agent);
+    // Yours to the assistant: its serve hears so before it reads it (S175).
+    await tellSaid(agent.id, text);
+    // It may have stopped to ask meanwhile, and the text would go into that.
+    const then = getState().agents[agent.id];
+    if (then?.status === "needs_feedback" && agent.status !== "needs_feedback" && !atLimit(then)) throw new Error(`${agent.name} is asking you something`);
     // Mid-turn, into a live agent: watching for a prompt coming up.
     if (guarded && agent.alive) await deliverGuarded(agent, text);
     else await followUp(agent, text, { select });
@@ -245,6 +252,7 @@ async function type(agent: Agent, item: Queued, select: boolean, guarded = false
     landing.end(item.id);
     if (run) endRun(agent.id, run);
     unsent();
+    untold(agent.id, text);
     if (e instanceof HeldAtLimit) heldAt.set(agent.id, { at: Date.now(), why: String(e.cause ?? e.message), known: !!healthOf(agent.id)?.limit });
     throw e;
   } finally {
@@ -567,6 +575,7 @@ export function useQueueRunner() {
         if (!a || a.archived) {
           write(id, []);
           flash(`Dropped ${items.length} queued ${items.length === 1 ? "prompt" : "prompts"}: ${a ? `${a.name} was archived` : "its task is gone"}`);
+          for (const q of items) if (q.from) untaken(a ?? { id, name: "The thread" }, q, `it was ${a ? "archived" : "deleted"} before the message went in`, true);
         } else void sendNext(id);
       }
     }, 5_000);

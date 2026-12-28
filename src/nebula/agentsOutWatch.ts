@@ -1,4 +1,5 @@
-// Keeps a Claude thread awake while its subagents are out (agentsOut.ts), and
+// Keeps a Claude thread awake while its subagents are out (agentsOut.ts), or
+// while it asks you something though nebula has it finished (askHold.ts), and
 // tells its lead when its session closed on them all the same. nebula spares
 // a session some client has attached, so that's what this does, on this
 // machine's own threads; the thread itself hears of a lost subagent from its
@@ -77,6 +78,9 @@ function keep(id: string, on: boolean) {
   });
 }
 
+/** Whether `id` would be put to sleep in the middle of something. */
+const busyStill = (id: string) => getState().asks[id] === "finished" || keepsNow(id, agentsOut()[id] ?? null);
+
 async function look(id: string) {
   const a = getState().agents[id];
   if (!a?.session_id) return;
@@ -97,7 +101,7 @@ async function look(id: string) {
   if (!out) show(now, backToFinished(now) ?? now);
   else if (now.status === "finished") show(now, withAgentsOut(now));
   // Another machine's are its own server's to keep.
-  if (!getState().machineOf[id]) keep(id, keepsNow(id, out));
+  if (!getState().machineOf[id]) keep(id, busyStill(id));
 }
 
 /** Its session closed with subagents out: tell its project's lead, once. */
@@ -144,6 +148,7 @@ function tick() {
     if (a && !a.archived) cut.set(id, { ...out, seen: now });
   }
   for (const [id, out] of cut) void tellCut(id, out);
+  for (const id of new Set([...kept, ...Object.keys(s.asks)])) if (!s.machineOf[id]) keep(id, !!s.agents[id]?.alive && busyStill(id));
   for (const a of Object.values(s.agents)) {
     if (a.kind !== "claude" || !a.alive || a.archived || !a.session_id || reading.has(a.id)) continue;
     const last = readAt.get(a.id);

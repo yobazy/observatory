@@ -1,7 +1,8 @@
+import { treeName } from "../nebula/copies";
 import { itemsIn } from "../nebula/itemsNow";
 import { useEffect, useState } from "react";
 import { projectOfWorktree, setState, threadAgents, urgency, useAppState, type State } from "../nebula/store";
-import { statusLabel } from "../nebula/status";
+import { labelTone, threadLabel, useStandings } from "../nebula/standingNow";
 import { gridOf, neighbour, resizeSplit, type Arrangement, type Dir } from "../nebula/splits";
 import type { Agent } from "../nebula/types";
 import { AgentDot } from "./StatusDot";
@@ -109,6 +110,7 @@ export function GridView({ onExit: leave, onMap }: { onExit: () => void; onMap: 
 }
 
 function GridTitle({ agent }: { agent: Agent | undefined }) {
+  useStandings();
   const state = useAppState();
   if (!agent) return null;
   const project = projectOfWorktree(state, agent.worktree_id);
@@ -119,9 +121,9 @@ function GridTitle({ agent }: { agent: Agent | undefined }) {
       <span className="card-thread-name">{agent.name}</span>
       <span className="card-where">
         {project?.name}
-        {wt && !wt.is_main ? ` · ${wt.branch}` : ""}
+        {wt && !wt.is_main ? ` · ${treeName(wt)}` : ""}
       </span>
-      <span className={`pill pill-${agent.status}`}>{statusLabel(agent)}</span>
+      <span className={`pill pill-${labelTone(agent)}`}>{threadLabel(agent)}</span>
     </>
   );
 }

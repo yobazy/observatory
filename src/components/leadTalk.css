@@ -1,24 +1,170 @@
-/* The top lead's and the assistant's chat (LeadTalk.tsx), over the .chat
-   rules it shares with a project lead's desk. One column, so a line stays
-   short enough to read in a wide window. */
+/* What you and a lead say (LeadTalk.tsx, LeadDesk.tsx), over the .chat rules:
+   one column down the middle, the talk and the box in it alike, narrow enough
+   that a line reads easily in a wide window. The desk beside it is
+   talkSide.css's. */
 .talk {
-  --talk-side: max(22px, calc((100% - 860px) / 2));
+  --talk-w: 720px;
+  --talk-edge: max(24px, calc((100% - var(--talk-w)) / 2));
 }
 .talk .chat-log {
   position: relative;
-  padding-inline: var(--talk-side);
+  display: block;
+  padding: 36px var(--talk-edge) 20px;
+  /* The log follows its end itself (useTalkFollow.ts). */
+  overflow-anchor: none;
+}
+.talk .chat-log:focus {
+  outline: none;
+}
+.talk-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100%;
+  /* Rows gliding in from below don't stretch what the log can scroll to. */
+  overflow-y: clip;
+  overflow-clip-margin: 4px;
+}
+.talk-col > *,
+.talk .chat-say {
+  flex: none;
 }
 .talk .chat-say.is-pet {
-  max-width: min(88%, 720px);
+  max-width: min(100%, 640px);
 }
 .talk .chat-say.is-me {
-  max-width: min(76%, 600px);
+  position: relative;
+  max-width: min(78%, 520px);
 }
 .talk .chat-say:has(> .rd-card) {
+  width: 100%;
   max-width: 100%;
 }
 .talk .chat-event {
-  max-width: min(80%, 620px);
+  max-width: min(80%, 560px);
+}
+.talk .chat-say.is-more {
+  margin-top: -4px;
+}
+/* On its way: a shade light, until the lead's log has it. */
+.talk .chat-say.is-sending .chat-bubble {
+  opacity: 0.72;
+}
+/* Said on the page itself: a face, and its words. Only yours are in a bubble. */
+.talk .chat-say.is-pet > .chat-bubble:not(.talk-typing) {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+}
+.talk .chat-say.is-pet {
+  font-size: 15px;
+}
+.talk .chat-say > .rd-card {
+  gap: 12px;
+  padding: 3px 0 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+/* What it asks is the largest thing in it, by size and not by a box. */
+.talk .rd-needs {
+  gap: 30px;
+  padding: 10px 0 6px;
+  border-radius: 0;
+  background: none;
+}
+.talk .rd-change {
+  animation: fade var(--t-micro) var(--ease-smooth);
+}
+.talk .rd-needs h4 {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.talk .rd-needs .rd-q {
+  gap: 12px;
+}
+.talk .rd-needs .rd-q-text {
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+/* One at a time: the first that's open is large; the answered, those after it and
+   those on an earlier reply are a line for the question and one for each choice. */
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)),
+.talk .is-part .rd-q:has(.is-sent),
+.talk .is-small .rd-q {
+  gap: 8px;
+}
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-q-text,
+.talk .is-part .rd-q:has(.is-sent) .rd-q-text,
+.talk .is-small .rd-q-text {
+  font-size: 15px;
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick,
+.talk .is-part .rd-q:has(.is-sent) .rd-pick,
+.talk .is-small .rd-pick {
+  padding: 6px 14px;
+  font-size: 13.5px;
+}
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick-text,
+.talk .is-part .rd-q:has(.is-sent) .rd-pick-text,
+.talk .is-small .rd-pick-text {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  align-items: baseline;
+}
+.talk .rd-q:not(:has(.is-sent)) ~ .rd-q:not(:has(.is-sent)) .rd-pick-detail,
+.talk .is-part .rd-q:has(.is-sent) .rd-pick-detail,
+.talk .is-small .rd-pick-detail {
+  font-size: 12.5px;
+}
+.talk .rd-card:has(> .rd-needs) > .rd-head {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+.talk .rd-chips {
+  gap: 4px 16px;
+}
+.talk .rd-chip {
+  padding: 0;
+  background: none;
+}
+/* The choices: large, filled and without a line, the letter by its label. */
+.talk .rd-picks {
+  gap: 6px;
+}
+.talk .rd-pick,
+.talk .rd-pick.is-default:not(.is-on) {
+  gap: 12px;
+  padding: 12px 16px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  font-size: 14.5px;
+}
+.talk .rd-pick:hover:not(:disabled, .is-on) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.talk .rd-pick.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.talk .rd-pick-detail {
+  font-size: 13px;
+}
+.talk .rd-picks:not(.is-pictured) > .rd-pick {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.talk .rd-picks:not(.is-pictured) > .rd-pick > .rd-pick-text {
+  order: 1;
 }
 
 /* Its prompt starts where its replies do. */
@@ -31,11 +177,28 @@
 .chat-at {
   flex: none;
   align-self: center;
+  white-space: nowrap;
   color: var(--faint);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   opacity: 0;
   transition: opacity var(--t-micro) var(--ease-smooth);
+}
+/* Yours takes no room for it, or a message would wrap anew once it's in. */
+.talk .chat-say.is-me > .chat-at {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 10px);
+  translate: 0 -50%;
+}
+/* Nor beside one set on the page: it's as wide as the column. */
+.talk .chat-say:has(> .rd-card) {
+  position: relative;
+}
+.talk .chat-say:has(> .rd-card) > .chat-at {
+  position: absolute;
+  top: 9px;
+  right: 0;
 }
 .chat-say:hover > .chat-at {
   opacity: 1;
@@ -46,30 +209,32 @@
   align-self: center;
   max-width: min(80%, 620px);
 }
-.chat-asked > summary {
-  max-width: none;
+.chat-asked > button {
+  display: block;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0;
   overflow: hidden;
+  border: 0;
+  background: none;
+  font-family: inherit;
   cursor: pointer;
-  list-style: none;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chat-asked > summary::-webkit-details-marker {
-  display: none;
-}
-.chat-asked > summary::after {
+.chat-asked > button::after {
   content: " ›";
 }
-.chat-asked[open] > summary {
+.chat-asked.is-open > button {
   white-space: normal;
 }
-.chat-asked[open] > summary::after {
+.chat-asked.is-open > button::after {
   content: "";
 }
-.chat-asked > summary:hover {
+.chat-asked > button:hover {
   color: var(--text);
 }
-.chat-asked > .chat-md {
+.chat-asked .chat-md {
   margin-top: 6px;
   padding: 8px 12px;
   border: 1px solid var(--line);
@@ -127,16 +292,109 @@
   font-variant-numeric: tabular-nums;
 }
 
-.talk-start {
-  max-width: 440px;
+/* The quiet page: only the room the talk leaves, so a long talk never moves
+   for it, and it goes before it's crowded. */
+.talk-col > .talk-room {
+  display: grid;
+  flex: 1 1 0;
+  min-height: 0;
+  place-items: center;
+  overflow: hidden;
+  container-type: size;
+}
+.talk-col > .talk-room.is-empty {
+  flex: 1 0 auto;
+  container-type: inline-size;
+}
+.talk-hello {
+  display: grid;
+  justify-items: center;
+  max-width: 480px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
   text-align: center;
+  text-wrap: pretty;
+  /* It comes back once an answered question has cleared and the talk is in place. */
+  transition:
+    opacity var(--t-ui) var(--ease-smooth) var(--t-chat),
+    visibility 0s var(--t-chat);
+}
+.talk-hello h2 {
+  margin: 18px 0 4px;
+  color: var(--text);
+  font: 600 28px/1.24 var(--ui);
+  letter-spacing: -0.014em;
+}
+.talk-hello p {
+  margin: 0;
+}
+.talk .talk-hello .link-btn {
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+/* A question holds the page alone: the hello is for when nothing is open. */
+.is-asked .talk-hello {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--t-exit) var(--ease-smooth),
+    visibility 0s var(--t-exit);
+}
+@container (max-height: 190px) {
+  .talk-room:not(.is-empty) > .talk-hello {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+.talk-hello .talk-for {
+  margin-top: 28px;
+  color: var(--faint);
+  font-size: 12.5px;
 }
 .talk-starters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 14px;
+  display: grid;
+  gap: 6px;
+  width: min(100%, 340px);
+  margin-top: 24px;
+}
+.talk-starter {
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+  font: 14px var(--ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-micro) var(--ease-smooth);
+}
+.talk-starter:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.talk-starter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.talk-starter:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+/* Its state by its name, and one menu for the rest. */
+.talk-state {
+  display: inline-block;
+  animation: fade var(--t-ui) var(--ease-smooth);
+}
+.talk-state.is-calling {
+  color: var(--st-waiting);
+}
+.talk-state.is-working {
+  color: var(--st-running);
+}
+.talk-more {
+  flex: none;
+  font-size: 16px;
 }
 .talk-latest-at {
   position: sticky;
@@ -153,7 +411,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding: 10px var(--talk-side) 16px;
+  padding: 8px var(--talk-edge) 16px;
+}
+/* What joins the foot fades in over the box, which stays where it is. */
+.talk-foot > :not(form),
+.talk-carries > *,
+.desk-spoken {
+  animation: fade var(--t-ui) var(--ease-smooth);
 }
 .talk-foot > .rd-open,
 .talk-foot > .rd-offline {
@@ -187,22 +451,22 @@
   padding: 0;
   border-top: 0;
 }
-.talk .chat-compose textarea {
+.talk .chat-compose :is(input, textarea) {
   flex: 1 1 280px;
   min-width: 0;
-  min-height: 42px;
+  min-height: 48px;
   max-height: 200px;
-  padding: 10px 13px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: 16px;
   background: var(--raised);
   color: var(--text);
-  font: 14px/1.45 var(--ui);
+  font: 15px/1.45 var(--ui);
   resize: none;
   field-sizing: content;
   transition: border-color var(--t-micro) var(--ease-smooth);
 }
-.talk .chat-compose textarea:focus {
+.talk .chat-compose :is(input, textarea):focus {
   outline: none;
   border-color: color-mix(in oklab, var(--t) 60%, transparent);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--t) 14%, transparent);
@@ -214,8 +478,8 @@
 .talk .chat-send,
 .talk .rd-stop {
   position: static;
-  height: 42px;
-  border-radius: 14px;
+  height: 48px;
+  border-radius: 16px;
   transform: none;
 }
 .talk .rd-stop {
@@ -230,11 +494,6 @@
   flex: 1 0 100%;
   flex-wrap: wrap;
   gap: 6px;
-}
-@media (max-width: 720px) {
-  .talk {
-    --talk-side: 14px;
-  }
 }
 .talk-down {
   margin: 0;
@@ -258,9 +517,12 @@
   justify-content: space-between;
 }
 /* Every decision answered: it's part of the talk again, and asks for nothing. */
-.is-settled .rd-needs {
-  border-color: transparent;
-  background: none;
+.talk .is-settled .rd-needs {
+  gap: 12px;
+}
+.talk .is-settled .rd-needs .rd-q-text {
+  font-size: 14.5px;
+  letter-spacing: 0;
 }
 .is-settled .rd-needs h4,
 .is-settled .rd-chip.is-wait.is-asks,
@@ -276,11 +538,10 @@
 /* One width, so the box doesn't move as Stop and Send change places. */
 .talk .chat-compose > :is(.chat-send, .rd-stop) {
   box-sizing: border-box;
-  min-width: 68px;
+  min-width: 76px;
 }
-.chat-stopped {
-  color: var(--st-waiting);
-  font-weight: 500;
+.talk .chat-send {
+  animation: fade var(--t-micro) var(--ease-smooth);
 }
 .chat-row .chat-row-sub {
   color: color-mix(in srgb, var(--text) 64%, transparent);
@@ -299,8 +560,7 @@
 .chat-row.is-down .chat-row-sub {
   color: var(--st-waiting);
 }
-.talk .rd-opt.rd-decline:not(.is-on),
-.talk .rd-pick-key {
+.talk .rd-opt.rd-decline:not(.is-on) {
   color: color-mix(in srgb, var(--text) 66%, transparent);
 }
 .talk .rd-change {
@@ -320,11 +580,11 @@
 }
 .chat-back {
   align-self: flex-start;
-  margin: 6px 0 0 40px;
+  margin: 0 0 0 40px;
   font-size: 12px;
 }
 /* Ink enough for small words by day. */
-:root[data-mode="light"] .talk .rd-needs h4 {
+:root[data-mode="light"] .talk :is(.rd-needs h4, .desk-name.is-on, .talk-state.is-calling) {
   color: color-mix(in srgb, var(--st-waiting) 82%, var(--text));
 }
 /* A low window: what an option does follows its name, so the question stays in view. */

@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { defaultKind } from "../nebula/actions";
 import { readSettings } from "../nebula/client";
+import { isDetached, worktreeName } from "../nebula/branches";
 import { askAbout, CARRY_ON, pickUpTask, type Does, type LeftRow } from "../nebula/deskLeft";
 import { removeLeft } from "../nebula/deskRemove";
 import { allCards } from "../nebula/cards";
@@ -15,7 +16,6 @@ import { relativeTime } from "../nebula/status";
 import { flash, setState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
-import { Group } from "./Group";
 import { newTaskIn } from "./Marks";
 import { AgentIcon } from "./AgentIcon";
 import { selectAgent } from "./selectAgent";
@@ -30,7 +30,7 @@ const DO: Record<Does, { label: string; hint: string }> = {
   remove: { label: "Remove…", hint: "Asks first. Nothing in it would be lost." },
 };
 
-function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: ConfirmDialogSpec) => void }) {
+export function LeftOne({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: ConfirmDialogSpec) => void }) {
   const { agents, machineOf, worktrees } = useAppState();
   // Done here, and not yet showing in the app's state.
   const [did, setDid] = useState<string | null>(null);
@@ -55,11 +55,13 @@ function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: C
     setDid(does === "ask" ? "Asked" : "Sent");
     try {
       if (does === "ask") {
+        // By the one-word name a lead's REMOVE takes.
+        const wt = worktrees[row.worktree];
         // Its REMOVE reaches its own project's worktrees, from level 3 up.
         const project = worktrees[row.worktree]?.project_id;
         const own = project === worktrees[lead.worktree_id]?.project_id;
         const card = project ? allCards()[project]?.lead : undefined;
-        await sayToLead(lead, askAbout(row.title, row.why, { path: worktrees[row.worktree]?.path ?? "", machine, mayRemove: own && card?.agentId === lead.id && levelOf(card) >= 3 }));
+        await sayToLead(lead, askAbout(wt && isDetached(wt) ? worktreeName(wt) : row.title, row.why, { path: worktrees[row.worktree]?.path ?? "", machine, mayRemove: own && card?.agentId === lead.id && levelOf(card) >= 3 }));
       }
       else if (agent) await enqueue(agent, CARRY_ON, { stay: true });
     } catch (e) {
@@ -70,7 +72,7 @@ function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: C
   const open = () => (agent ? selectAgent(agent) : setState({ view: "sessions", selectedProject: worktrees[row.worktree]?.project_id ?? null }));
   const what = row.does && DO[row.does];
   return (
-    <div className="desk-left">
+    <div className="desk-left" data-lane={`w:${row.key}`}>
       <button type="button" className="desk-row" onClick={open} title={`Open ${row.title}`}>
         {agent ? <AgentDot agent={agent} plate={<AgentIcon agent={agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
         <span className="desk-row-name">{row.title}</span>
@@ -91,30 +93,15 @@ function Row({ row, lead, confirm }: { row: LeftRow; lead: Agent; confirm: (d: C
   );
 }
 
-export function DeskLeft({ projectId, lead, rows, lane }: { projectId: string; lead: Agent; rows: LeftRow[]; lane: LeftRow["lane"] }) {
+/** Asks before removing one, and gives the focus back to what asked. */
+export function useLeftConfirm() {
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
-  // What asked, to go back to.
   const from = useRef<HTMLElement | null>(null);
-  const confirm = (d: ConfirmDialogSpec) => {
-    from.current = document.activeElement as HTMLElement | null;
-    setDialog(d);
+  return {
+    confirm: (d: ConfirmDialogSpec) => {
+      from.current = document.activeElement as HTMLElement | null;
+      setDialog(d);
+    },
+    dialog: dialog && createPortal(<ConfirmDialog d={dialog} onClose={() => (setDialog(null), from.current?.focus())} />, document.body),
   };
-  const mine = rows.filter((r) => r.lane === lane);
-  if (!mine.length && !dialog) return null;
-  const stalled = lane === "stalled";
-  return (
-    <>
-      <Group
-        id={`desk.${projectId}.${lane}`}
-        title={stalled ? "Stalled" : "Left over"}
-        hint={stalled ? "Cut off mid-work. They won't go on by themselves." : "Worktrees nobody is working in"}
-        items={mine}
-        limit={stalled ? 6 : 4}
-        className={`desk-lane is-${lane}`}
-      >
-        {(shown) => shown.map((r) => <Row key={`${r.key}.${r.at}`} row={r} lead={lead} confirm={confirm} />)}
-      </Group>
-      {dialog && createPortal(<ConfirmDialog d={dialog} onClose={() => (setDialog(null), from.current?.focus())} />, document.body)}
-    </>
-  );
 }

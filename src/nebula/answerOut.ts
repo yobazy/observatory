@@ -4,6 +4,8 @@
 // Free of the app, which hands in how to send and look (answerSend.ts), so
 // tests/answerOut.test.mjs can play every way it goes wrong.
 
+import { isCommand } from "./queueLanding.ts";
+
 export type Phase =
   /** Being typed into the thread. */
   | "sending"
@@ -121,13 +123,16 @@ export async function handOver(h: Handoff, io: Ports, prior?: Typed): Promise<Ha
   return confirm(h, io);
 }
 
-/** Watch for one that's been typed, until its thread has it or its time is up. */
+/** Watch for one that's been typed, until its thread has it or its time is up.
+ *  A command ("/compact", "! git status") is run by the CLI and never logged as
+ *  your message: gone from the prompt, it went, and is never typed again. */
 export async function confirm(h: Handoff, io: Pick<Ports, "look" | "now" | "wait" | "put">): Promise<Handoff> {
   const to = (more: Partial<Handoff>) => (io.put((h = { ...h, why: undefined, ...more })), h);
   to({ phase: "confirming" });
   const end = io.now() + CONFIRM_MS;
   for (;;) {
-    const got = judged(h, await io.look(h.agent, h.text).catch(() => NO_TRACE));
+    const t = await io.look(h.agent, h.text).catch(() => NO_TRACE);
+    const got = isCommand(h.text) && !t.atPrompt ? { phase: "sent" as const, why: undefined } : judged(h, t);
     if (got.phase === "sent" || io.now() >= end) return to(got);
     await io.wait(LOOK_MS);
   }

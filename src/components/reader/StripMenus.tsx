@@ -3,17 +3,18 @@
 // and efforts. Each mode says what it does, has a number key, and says so
 // when it won't reach this running thread. The model menu lists the versions
 // the thread's CLI has, with a box to find one by typing and the older ones
-// folded, over the efforts as one slider, weakest first, with the pointed-at
-// level's line under it. It stays open, so a model and an effort can both be
+// folded, over the efforts as one row of steps, weakest first, with the
+// pointed-at level's line beside the heading. It stays open, so a model and an effort can both be
 // picked. After a pick, ↵ again closes it. A model switch
 // on a thread more than half full asks first, since the whole thread is read
 // again. Below those are the agents from other CLIs the thread can continue
-// in, for when its own is at a usage limit. The words and rules are
+// in: picking one shows that agent's own models and efforts, to start the new
+// thread on (`to`). The words and rules are
 // stripMenus.ts's; what a pick does is stripSwitch.ts's, or for another
 // agent continueThread.ts's.
 //
 // Opened from the strip, the menu takes the keys (the mode's digits, ↑↓, ←→
-// along the slider, ↵, Esc) and gives the focus back to the reply box when it closes.
+// along the steps, ↵, Esc) and gives the focus back to the reply box when it closes.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { projectPermissions, useCards } from "../../nebula/cards";
@@ -22,28 +23,39 @@ import { choicesFor, continueReason, continueThread } from "../../nebula/continu
 import type { Gauge, TContext } from "../../nebula/contextGauge";
 import { leadIds } from "../../nebula/lead";
 import { modelName } from "../../nebula/composerStrip";
+import { fitEffort, type ModelOption } from "../../nebula/modelCatalog";
 import { useModels } from "../../nebula/models";
-import { ELSEWHERE, afterSwitch, agentRows, confirmWords, continueWords, listedRows, modeRows, modelMenu, moveHover, needsConfirm, waitingSwitch, waitingWords, type Change, type MenuRow } from "../../nebula/stripMenus";
-import { setMode, switchThread, useSwitched } from "../../nebula/stripSwitch";
+import { ELSEWHERE, SAME_CHECKOUT, agentRows, confirmWords, continueWords, listedRows, modeRows, modelMenu, moveHover, needsConfirm, waitingSwitch, waitingWords, type Change, type MenuRow } from "../../nebula/stripMenus";
+import { setMode, switchThread, useRunsOn } from "../../nebula/stripSwitch";
+import { launchFor, menuBelow, pickModel, startMenu, startWords, type Launch, type Picked } from "../../nebula/startModel";
 import { flash, useAppState } from "../../nebula/store";
 import { loadStuck } from "../../nebula/stuck";
 import { projectOfAgent } from "../../nebula/threadCare";
-import type { Agent } from "../../nebula/types";
+import type { Agent, AgentKind } from "../../nebula/types";
 import { ComposerStrip } from "./ComposerStrip";
-import { EffortSlider } from "./EffortSlider";
+import { AgentIcon } from "../AgentIcon";
+import { EffortSteps } from "./EffortSteps";
 import "./stripMenus.css";
 
 type Open = { which: "mode" | "model"; at: DOMRect; g: Gauge | null };
 
 /** A row with what picking it does. */
-export type Pickable = MenuRow & { pick: () => void; /** The menu stays open for another pick. */ stay?: boolean; ask?: { title: string; body: string; yes?: string } };
+export type Pickable = MenuRow & { pick: () => void; /** The menu stays open for another pick. */ stay?: boolean; /** The agent it's about, for its mark. */ agent?: AgentKind; ask?: { title: string; body: string; yes?: string } };
 
 /** A menu's rows under a heading: `tight` puts each row's line beside its
  *  label, `search` puts a box over them once there are more than a few,
- *  `scale` lays them out as one slider, weakest first (`none` is said when it
- *  has no steps), and `apart` puts the group under the footer, which isn't
+ *  `scale` lays them out as one row of steps, weakest first (`none` is said
+ *  when it has none), `aside` is said across from the heading, and `apart` puts the group under the footer, which isn't
  *  about it. */
-export type Group = { head: string | null; rows: Pickable[]; tight?: boolean; search?: boolean; scale?: boolean; none?: string | null; apart?: boolean };
+export type Group = { head: string | null; aside?: string; rows: Pickable[]; tight?: boolean; search?: boolean; scale?: boolean; none?: string | null; apart?: boolean };
+
+/** The rows a new thread's model and effort are picked from (startModel.ts). */
+export function startGroups(menu: NonNullable<ReturnType<typeof startMenu>>, offered: ModelOption[], now: Launch, picked: Picked, onPick: (p: Picked) => void): Group[] {
+  return [
+    { head: "Model", tight: true, search: true, rows: menu.models.map((r) => ({ ...r, stay: true, pick: () => onPick(pickModel(offered.find((m) => m.id === r.id)!, now, picked)) })) },
+    { head: "Effort", scale: true, none: menu.noEffort, rows: menu.efforts.map((r) => ({ ...r, stay: true, pick: () => onPick({ ...picked, effort: r.id }) })) },
+  ].filter((g) => g.rows.length || g.none);
+}
 
 /** Fewer rows than this are read quicker than searched. */
 const SEARCH_FROM = 5;
@@ -54,14 +66,17 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
   const state = useAppState();
   const cards = useCards();
   const [open, setOpen] = useState<Open | null>(null);
-  const [others, setOthers] = useState<ContinueChoice[]>([]);
+  const [others, setOthers] = useState<{ choices: ContinueChoice[]; settings: Record<string, unknown> }>({ choices: [], settings: {} });
+  // The agent it's about to continue in, and what's picked for it.
+  const [to, setTo] = useState<{ kind: AgentKind; picked: Picked } | null>(null);
   const project = projectOfAgent(state, agent.id);
   const level = projectPermissions(project ? cards[project.id] : null, state.prefs.permissionsDefault).level;
   const lead = leadIds(cards, state.prefs.topLead).has(agent.id);
-  const now = afterSwitch({ model: agent.model, effort: agent.effort, ran: context?.model ?? null, ranAt: context?.at ?? null }, useSwitched(agent));
-  const offered = useModels(agent.kind, state.machineOf[agent.id] ?? null, open?.which === "model");
+  const now = useRunsOn(agent, context, open?.which === "model");
+  const { offered } = now;
+  const toModels = useModels(to?.kind ?? agent.kind, state.machineOf[agent.id] ?? null, !!to);
   // What's waiting for the turn to end is what it will be on.
-  const waiting = waitingSwitch(agent.kind === "claude" ? (state.queue[agent.id] ?? []) : []);
+  const waiting = waitingSwitch(state.queue[agent.id] ?? []);
   const menu = modelMenu({
     kind: agent.kind,
     offered,
@@ -69,14 +84,17 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
     ran: waiting.model ? null : now.ran,
     effort: waiting.effort ?? now.effort,
   });
-  const isOn = modelMenu({ kind: agent.kind, offered, ...now });
+  const isOn = modelMenu({ kind: agent.kind, ...now });
   const close = () => {
     setOpen(null);
+    setTo(null);
     p.box.current?.focus();
   };
   // A thread that goes to wait on you, or its machine out of reach, shuts it.
   useEffect(() => {
-    if (p.blocked) setOpen(null);
+    if (!p.blocked) return;
+    setOpen(null);
+    setTo(null);
   }, [p.blocked]);
 
   // Read before the menu opens, so it doesn't grow under the pointer, and
@@ -84,7 +102,7 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
   const opened = open?.which === "model";
   useEffect(() => {
     let on = true;
-    void choicesFor(agent).then((c) => on && setOthers(c.choices));
+    void choicesFor(agent).then((c) => on && setOthers(c));
     return () => {
       on = false;
     };
@@ -95,12 +113,33 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
   let groups: Group[] = [];
   let footer: string[] = [];
   let hint: string | null = null;
+  let go: Go | undefined;
   if (open?.which === "mode" && project) {
     title = `Mode for ${project.name}`;
     sub = "Every thread in the project follows it.";
     groups = [{ head: null, rows: modeRows(agent.kind, level).map((r) => ({ ...r, pick: () => void setMode(project, r.id) })) }];
+  } else if (open?.which === "model" && to) {
+    const l = launchFor(to.kind, others.settings, null, to.picked);
+    const starts = startMenu(to.kind, l, toModels);
+    const words = continueWords(agent.name, to.kind, agent.status === "running");
+    title = words.title;
+    sub = `${words.body}${!starts && l.model ? ` It runs on ${startWords(l)}.` : ""}`;
+    groups = starts ? startGroups(starts, toModels, l, to.picked, (picked) => setTo({ ...to, picked })) : [];
+    go = {
+      label: words.yes,
+      back: () => setTo(null),
+      run: () => {
+        const why = continueReason(state, loadStuck(), agent);
+        void continueThread(agent, to.kind, why?.why ?? "asked", why?.reason, to.picked).catch((e) => flash(e instanceof Error ? e.message : String(e)));
+      },
+    };
   } else if (open?.which === "model") {
     const on = [...(isOn?.models ?? []), ...(isOn?.efforts ?? [])].filter((r) => r.current).map((r) => r.id);
+    // Codex drops the effort with the model unless it's told it again.
+    const keep = (id: string) => {
+      const effort = agent.kind === "codex" ? fitEffort(offered.find((m) => m.id === id)?.efforts ?? [], waiting.effort ?? now.asked) : null;
+      return effort ? { effort } : {};
+    };
     const pick = (c: Change, label: string, r: MenuRow): Pickable => ({
       ...r,
       // A setting for new threads isn't this thread's, so no tick would move.
@@ -110,19 +149,18 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
     });
     title = `${agent.name} runs on ${now.ran || now.model ? modelName(now.ran ?? now.model!) : "the default model"}`;
     groups = [
-      { head: "Model", tight: true, search: true, rows: (menu?.models ?? []).map((r) => pick({ what: "model", value: r.id }, r.label, r)) },
+      { head: "Model", tight: true, search: true, rows: (menu?.models ?? []).map((r) => pick({ what: "model", value: r.id, ...keep(r.id) }, r.label, r)) },
       { head: "Effort", scale: true, none: menu?.noEffort, rows: (menu?.efforts ?? []).map((r) => pick({ what: "effort", value: r.id }, r.id, r)) },
       {
         head: ELSEWHERE,
+        aside: SAME_CHECKOUT,
         tight: true,
         apart: true,
-        rows: agentRows(others).map((r) => ({
+        rows: agentRows(others.choices).map((r) => ({
           ...r,
-          pick: () => {
-            const why = continueReason(state, loadStuck(), agent);
-            void continueThread(agent, r.id, why?.why ?? "asked", why?.reason).catch((e) => flash(e instanceof Error ? e.message : String(e)));
-          },
-          ask: continueWords(agent.name, r.id, agent.status === "running"),
+          agent: r.id,
+          stay: true,
+          pick: () => setTo({ kind: r.id, picked: {} }),
         })),
       },
     ].filter((g) => g.rows.length || g.none);
@@ -136,12 +174,16 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
         agent={agent}
         context={context}
         onMode={project && !lead ? (at) => setOpen({ which: "mode", at: at.getBoundingClientRect(), g: null }) : undefined}
-        onModel={(menu || others.length > 0) && !p.blocked ? (at, g) => setOpen({ which: "model", at: at.getBoundingClientRect(), g }) : undefined}
+        onModel={(menu || others.choices.length > 0) && !p.blocked ? (at, g) => setOpen({ which: "model", at: at.getBoundingClientRect(), g }) : undefined}
       />
-      {open && groups.length > 0 && <StripMenu at={open.at} title={title} sub={sub} bare={open.which === "model"} groups={groups} footer={footer} hint={hint} onClose={close} />}
+      {open && (groups.length > 0 || go) && <StripMenu key={to?.kind ?? ""} at={open.at} below={menuBelow(open.at, window.innerHeight)} title={title} sub={sub} bare={open.which === "model" && !to} go={go} groups={groups} footer={footer} hint={hint} onClose={close} />}
     </>
   );
 }
+
+/** What the menu's picks are for, when they're for something it then does:
+ *  a button at its foot, which ↵ presses, and the way back. */
+type Go = { label: string; run: () => void; back: () => void };
 
 /** The menu over the strip: rows with their lines and keys, and the
  *  question a row asks before it's picked, kept inside the window above
@@ -160,6 +202,7 @@ export function StripMenu(p: {
   groups: Group[];
   footer: string[];
   hint?: string | null;
+  go?: Go;
   onClose: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -176,10 +219,14 @@ export function StripMenu(p: {
   });
   const search = p.groups.some((g) => g.search && g.rows.length >= SEARCH_FROM);
   const rows = groups.flatMap((g) => g.rows);
-  const [hover, setHover] = useState(() => Math.max(0, rows.findIndex((r) => r.current)));
+  const [hover, setHover] = useState(() => Math.max(p.go ? -1 : 0, rows.findIndex((r) => r.current)));
   const [asking, setAsking] = useState<Pickable | null>(null);
   const [left, setLeft] = useState(p.at.left);
-  const { onClose } = p;
+  const { onClose, go } = p;
+  const start = () => {
+    onClose();
+    go?.run();
+  };
 
   useLayoutEffect(() => {
     const w = el.current?.offsetWidth ?? 0;
@@ -209,7 +256,7 @@ export function StripMenu(p: {
 
   const choose = (r: Pickable | undefined) => {
     if (!r || r.off) return;
-    if (r.current) return onClose();
+    if (r.current) return go ? undefined : onClose();
     if (r.ask && asking !== r) return setAsking(r);
     if (r.stay) setAsking(null);
     else onClose();
@@ -219,6 +266,7 @@ export function StripMenu(p: {
     if (e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
       if (asking) setAsking(null);
+      else if (go) go.back();
       else onClose();
     } else if (e.key === "Tab") onClose();
     else if (asking) {
@@ -230,8 +278,9 @@ export function StripMenu(p: {
       if (sideways && search && !groups.some((g) => g.scale && g.rows.includes(rows[hover]))) return e.stopPropagation();
       // While searching, the arrows stay on what was found.
       const shape = (query.trim() ? groups.filter((g) => g.search) : groups).map((g) => ({ rows: g.rows.length, scale: g.scale, current: Math.max(0, g.rows.findIndex((r) => r.current)) }));
-      setHover((h) => moveHover(shape, h, key));
-    } else if (e.key === "Enter" || (e.key === " " && !search)) choose(rows[hover]);
+      setHover((h) => (h < 0 && go && !query.trim() ? 0 : moveHover(shape, h, key)));
+    } else if (e.key === "Enter" && go && !query.trim() && (rows[hover]?.current ?? true)) start();
+    else if (e.key === "Enter" || (e.key === " " && !search)) choose(rows[hover]);
     else if (search) {
       // Typing goes to the search box, wherever the focus is.
       if (e.key.length === 1) box.current?.focus();
@@ -248,26 +297,37 @@ export function StripMenu(p: {
   const group = (g: Group) => (
     <div key={g.head ?? "rows"} role="group" aria-label={g.head ?? undefined} className={g.tight ? "strip-tight" : undefined}>
       {g.search && search ? (
-        <input
-          ref={box}
-          className="strip-search"
-          type="text"
-          placeholder="Search models"
-          aria-label="Search models"
-          autoComplete="off"
-          spellCheck={false}
-          value={query}
-          onChange={(e) => {
-            const q = e.target.value;
-            setQuery(q);
-            const found = listedRows(p.groups.flatMap((x) => (x.search ? x.rows : [])), q, older).rows;
-            setHover(q.trim() ? (found.length ? 0 : -1) : Math.max(0, found.findIndex((r) => r.current)));
-          }}
-        />
+        <div className="strip-search">
+          <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+            <circle cx="7" cy="7" r="4.5" />
+            <path d="m10.5 10.5 3 3" />
+          </svg>
+          <input
+            ref={box}
+            type="text"
+            placeholder="Search models"
+            aria-label="Search models"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => {
+              const q = e.target.value;
+              setQuery(q);
+              const found = listedRows(p.groups.flatMap((x) => (x.search ? x.rows : [])), q, older).rows;
+              setHover(q.trim() ? (found.length ? 0 : -1) : Math.max(0, found.findIndex((r) => r.current)));
+            }}
+          />
+        </div>
       ) : (
-        g.head && <div className="strip-menu-group">{g.head}</div>
+        g.head &&
+        !(g.scale && g.rows.length) && (
+          <div className="strip-menu-group">
+            <span>{g.head}</span>
+            {g.aside && <span className="strip-aside">{g.aside}</span>}
+          </div>
+        )
       )}
-      {g.scale && (g.rows.length ? <EffortSlider rows={g.rows} from={rows.indexOf(g.rows[0])} hover={hover} onHover={setHover} onPick={choose} /> : <p className="strip-none">{g.none}</p>)}
+      {g.scale && (g.rows.length ? <EffortSteps head={g.head} rows={g.rows} from={rows.indexOf(g.rows[0])} hover={hover} onHover={setHover} onPick={choose} /> : <p className="strip-none">{g.none}</p>)}
       <div className={g.search ? "strip-models" : undefined}>
         {g.search && !g.rows.length && <p className="strip-none">No models match.</p>}
         {(g.scale ? [] : g.rows).map((r) => {
@@ -293,9 +353,14 @@ export function StripMenu(p: {
               <span className="strip-row-tick" aria-hidden>
                 {r.current ? "✓" : ""}
               </span>
+              {r.agent && (
+                <span className="strip-row-agent" aria-hidden>
+                  <AgentIcon agent={{ kind: r.agent, custom_harness: null }} size={14} />
+                </span>
+              )}
               <span className="strip-row-text">
                 <span className="strip-row-label">{r.label}</span>
-                <span className="strip-row-line">{r.line}</span>
+                {r.line && <span className="strip-row-line">{r.line}</span>}
                 {r.note && !g.tight && <span className="strip-row-note">{r.note}</span>}
               </span>
               {r.key && <kbd className="strip-row-key">{r.key}</kbd>}
@@ -351,6 +416,16 @@ export function StripMenu(p: {
             </div>
           )}
           {groups.filter((g) => g.apart).map(group)}
+          {go && (
+            <div className="strip-ask-buttons">
+              <button type="button" className="btn" onClick={go.back}>
+                Back
+              </button>
+              <button type="button" className="btn btn-primary" onClick={start}>
+                {go.label} <kbd>↵</kbd>
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>,

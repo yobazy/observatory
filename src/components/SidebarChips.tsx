@@ -1,5 +1,6 @@
 // The chips under the project filter (Pinned, Recent, Active), and the
-// threads you marked active under their projects while Active is on.
+// threads you marked active under their projects while Active is on, the
+// chats among them last.
 import { useMemo, useState } from "react";
 import { threadAgents, threadListedUnder, useAppState } from "../nebula/store";
 import { lastPrompt, relativeTime } from "../nebula/status";
@@ -8,6 +9,8 @@ import type { Agent, Project } from "../nebula/types";
 import { useVisits } from "../nebula/recent";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { chipProjects, LIST_CHIPS, parseChip, type ListChip } from "../nebula/listChips";
+import { activeChats } from "../nebula/chats";
+import { ChatRows, useChats } from "./ChatsList";
 import { SideThreadRow } from "./SideThreadRow";
 import type { OpenMenu } from "./SessionRow";
 import { HubNotices } from "./MachineTag";
@@ -76,7 +79,7 @@ const LABEL: Record<ListChip, string> = { pinned: "Pinned", recent: "Recent", ac
 const TITLE: Record<ListChip, string> = {
   pinned: "Only the projects you pinned (the pin on a project's row, or its right-click menu)",
   recent: "The projects you were in lately, newest first",
-  active: "Projects with threads you marked active (⇧-click or ⇧⌘A), and those threads under each",
+  active: "Projects with threads you marked active (⇧-click or ⇧⌘A), and those threads under each, then your active chats",
 };
 
 /** The chips, then any lost machine's line (S44). Which machine's threads
@@ -144,5 +147,24 @@ export function ActiveThreads({ projectId, onMenu }: { projectId: string; onMenu
         <ThreadRow key={item.key} agent={found[0]} item={item} inProject onMenu={onMenu} />
       ))}
     </ul>
+  );
+}
+
+/** The chats Active lists: they're in no project, so they come after them.
+ *  With Needs you on, only those waiting, working or unread. */
+export function useActiveChats(on: boolean, needsOnly: boolean): Agent[] {
+  const marks = useAppState().prefs.activeThreads;
+  const chats = useChats();
+  if (!on) return [];
+  return activeChats(chats, marks).filter((c) => !needsOnly || c.status === "needs_feedback" || c.status === "running" || c.unseen);
+}
+
+export function ActiveChats({ chats, onMenu }: { chats: Agent[]; onMenu: OpenMenu }) {
+  if (!chats.length) return null;
+  return (
+    <section className="chats-day" aria-label="Active chats">
+      <h3>Chats</h3>
+      <ChatRows chats={chats} onMenu={onMenu} />
+    </section>
   );
 }

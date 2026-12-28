@@ -78,8 +78,8 @@ export async function startChat(text: string, how: { machine: string | null; kin
 let chatting = false;
 const subs = new Set<() => void>();
 
-/** Whether Home's box starts a chat. It stays with the words in the box, and
- *  is a task again once they've gone. */
+/** Whether a chat was picked for Home's box, whatever its words say. It stays
+ *  with them, and they're gone by again once they've gone. */
 export const useChatting = () =>
   useSyncExternalStore(
     (f) => (subs.add(f), () => void subs.delete(f)),

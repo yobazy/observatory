@@ -2,34 +2,34 @@
 // picture to pinch and zoom, a Markdown doc, a text file's numbered lines,
 // a CSV as a table. In comment mode a tap says what a comment is about: a
 // spot on the picture, a block of the doc, a line, a row. Pins sit on what
-// each comment is on, numbered, grey once sent.
+// each comment is on, numbered.
 import { memo, useEffect, useMemo, useState } from "react";
 import { FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { MockComment, Target } from "@shared/nebula/commentText";
-import { parseBlocks, type Block } from "@/lib/markdown";
+import { blockWords, parseBlocks } from "@/lib/markdown";
 import { blockTarget, lineTarget, parseCsv, rowTarget, spotTarget } from "@/nebula/previewFiles";
 import { BlockView, Markdown } from "./Markdown";
-import { CodeLine } from "./CodeLine";
+import { CodeLine, Widest } from "./CodeLine";
 import { C, MONO, R, T } from "@/theme";
 
 /** Which comments are on `t`, by their numbers. */
 const numbersOn = (comments: MockComment[], t: Target) =>
-  comments.flatMap((c, i) => (c.target.tag === t.tag && c.target.text === t.text && !c.target.at ? [{ n: i + 1, sent: c.sent }] : []));
+  comments.flatMap((c, i) => (c.target.tag === t.tag && c.target.text === t.text && !c.target.at ? [i + 1] : []));
 
-export function PinDot({ n, sent, style }: { n: number; sent: boolean; style?: object }) {
+export function PinDot({ n, style }: { n: number; style?: object }) {
   return (
-    <View pointerEvents="none" style={[styles.pin, sent && styles.pinSent, style]}>
+    <View pointerEvents="none" style={[styles.pin, style]}>
       <Text style={styles.pinText}>{n}</Text>
     </View>
   );
 }
 
-function Pins({ on }: { on: { n: number; sent: boolean }[] }) {
+function Pins({ on }: { on: number[] }) {
   if (!on.length) return null;
   return (
     <View style={styles.pins} pointerEvents="none">
-      {on.map((p) => (
-        <PinDot key={p.n} n={p.n} sent={p.sent} />
+      {on.map((n) => (
+        <PinDot key={n} n={n} />
       ))}
     </View>
   );
@@ -97,7 +97,7 @@ export function ImageView({
           >
             <Image source={{ uri, headers }} style={{ width: w, height: h }} resizeMode="contain" accessibilityIgnoresInvertColors />
             {comments.map((c, i) =>
-              c.target.at ? <PinDot key={c.id} n={i + 1} sent={c.sent} style={{ position: "absolute", left: c.target.at.x * w - 12, top: c.target.at.y * h - 12 }} /> : null,
+              c.target.at ? <PinDot key={c.id} n={i + 1} style={{ position: "absolute", left: c.target.at.x * w - 12, top: c.target.at.y * h - 12 }} /> : null,
             )}
           </Pressable>
         </ScrollView>
@@ -107,8 +107,6 @@ export function ImageView({
     </View>
   );
 }
-
-const blockText = (b: Block) => ("spans" in b ? b.spans.map((s) => s.text).join("") : b.kind === "code" ? b.text : "");
 
 /** A Markdown doc as the app reads replies; in comment mode each block takes a tap. */
 export const DocView = memo(function DocView({
@@ -134,7 +132,7 @@ export const DocView = memo(function DocView({
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: bottom, gap: 8 }}>
       {blocks.map((b, i) => {
-        const t = blockTarget({ kind: b.kind, level: b.kind === "heading" ? b.level : undefined, text: blockText(b) });
+        const t = blockTarget({ kind: b.kind, level: b.kind === "heading" ? b.level : undefined, text: blockWords(b) });
         return (
           <Pressable
             key={i}
@@ -172,6 +170,8 @@ export function TextView({
   const width = String(lines.length).length;
   return (
     <ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ minWidth: "100%" }} showsHorizontalScrollIndicator={false}>
+      <View style={{ flexGrow: 1 }}>
+      <Widest lines={lines} path={path} />
       <FlatList
         data={lines}
         keyExtractor={(_, i) => String(i)}
@@ -188,6 +188,7 @@ export function TextView({
           );
         }}
       />
+      </View>
     </ScrollView>
   );
 }
@@ -209,15 +210,18 @@ export function CsvView({
   bottom: number;
 }) {
   const rows = useMemo(() => parseCsv(text, tab), [text, tab]);
-  const cols = Math.max(0, ...rows.map((r) => r.length));
+  const cols = useMemo(() => rows.reduce((n, r) => Math.max(n, r.length), 0), [rows]);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: bottom }}>
-        {rows.map((r, i) => {
+      <FlatList
+        data={rows}
+        keyExtractor={(_, i) => String(i)}
+        initialNumToRender={40}
+        contentContainerStyle={{ padding: 12, paddingBottom: bottom }}
+        renderItem={({ item: r, index: i }) => {
           const t = rowTarget(r);
           return (
             <Pressable
-              key={i}
               disabled={!commenting || i === 0}
               onPress={() => onPick(t)}
               style={({ pressed }) => [styles.row, i === 0 && styles.head, pressed && { backgroundColor: C.press }]}
@@ -230,8 +234,8 @@ export function CsvView({
               <Pins on={numbersOn(comments, t)} />
             </Pressable>
           );
-        })}
-      </ScrollView>
+        }}
+      />
     </ScrollView>
   );
 }
@@ -249,7 +253,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: C.night,
   },
-  pinSent: { backgroundColor: C.idle },
   pinText: { color: C.accentInk, fontSize: T.caption, fontWeight: "800" },
   pins: { position: "absolute", right: 4, top: 2, flexDirection: "row", gap: 4 },
   block: { borderRadius: R.row, paddingVertical: 4, paddingHorizontal: 6, paddingRight: 30 },

@@ -1,5 +1,6 @@
 // What the top of the Read view says, and what it says when it can't show
 // the thread: a read that failed, with its reason and Retry.
+import { nameIn } from "../../nebula/copies";
 import { projectOfWorktree, useStore } from "../../nebula/store";
 import { harnessLabel, relativeTime } from "../../nebula/status";
 import type { Agent } from "../../nebula/types";
@@ -10,7 +11,7 @@ import { ReminderLine } from "./HoverTools";
  *  of what it said, and its reminder when one's set; its plate, name and
  *  status are in the band above. */
 export function ReaderWhere({ agent }: { agent: Agent }) {
-  const at = useStore((s) => [projectOfWorktree(s, agent.worktree_id)?.name ?? "", s.worktrees[agent.worktree_id]?.branch ?? ""].join("\n"));
+  const at = useStore((s) => [projectOfWorktree(s, agent.worktree_id)?.name ?? "", nameIn(s.worktrees[agent.worktree_id]) ?? ""].join("\n"));
   const [project, branch] = at.split("\n");
   const where = [project, branch, harnessLabel(agent), relativeTime(agent.status_changed_at)];
   return (

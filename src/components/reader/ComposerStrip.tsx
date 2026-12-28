@@ -12,8 +12,7 @@ import { useMemo, type MouseEvent } from "react";
 import { projectPermissions, useCards } from "../../nebula/cards";
 import { gauge, type Gauge, type TContext } from "../../nebula/contextGauge";
 import { stripParts } from "../../nebula/composerStrip";
-import { afterSwitch } from "../../nebula/stripMenus";
-import { useSwitched } from "../../nebula/stripSwitch";
+import { useRunsOn } from "../../nebula/stripSwitch";
 import { useThreadHealth } from "../../nebula/healthLoad";
 import { leadIds } from "../../nebula/lead";
 import { PERMISSION_LINES } from "../../nebula/settingsPages";
@@ -41,7 +40,7 @@ export function ComposerStrip(p: {
   const project = projectOfAgent(state, agent.id);
   const perms = projectPermissions(project ? cards[project.id] : null, state.prefs.permissionsDefault);
   const lead = leadIds(cards, state.prefs.topLead).has(agent.id);
-  const now = afterSwitch({ model: agent.model, effort: agent.effort, ran: context?.model ?? null, ranAt: context?.at ?? null }, useSwitched(agent));
+  const now = useRunsOn(agent, context);
   const parts = stripParts({ level: lead ? null : perms.level, ...now, gauge: g });
   const openMode = (at: HTMLButtonElement) =>
     p.onMode
@@ -67,7 +66,7 @@ export function ComposerStrip(p: {
         aria-haspopup={p.onModel ? "menu" : undefined}
         onMouseDown={keepFocus}
         onClick={(e) => p.onModel?.(e.currentTarget, g)}
-        title={`${agent.name} runs on ${parts.model}`}
+        title={`${agent.name} runs on ${parts.model}${now.effort && !now.asked ? ", the model's default effort" : ""}`}
       >
         {parts.model}
       </button>

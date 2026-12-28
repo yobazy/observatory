@@ -45,8 +45,9 @@ pub(crate) mod schedule;
 pub(crate) mod spawn;
 mod transcribe;
 mod updates;
-mod uploads;
+pub(crate) mod uploads;
 mod webpush;
+mod window_only;
 
 pub use auth::owner_from_status;
 pub(crate) use commands::call;
@@ -209,6 +210,7 @@ async fn serve(opts: Options) -> Result<(), String> {
     // The assistant (S97): on the machine that's its home, this serve
     // starts its thread and keeps it alive (assistant/).
     tokio::spawn(crate::assistant::watch::run());
+    tokio::spawn(crate::assistant::drive::listen());
     // Run free and Reviewer approves for this machine's threads, from the
     // levels the phone sets (permission_serve.rs), unless the desktop app
     // runs here and applies its own.

@@ -1,6 +1,7 @@
 // Things the app asks agents to do on the user's behalf: start one with a
 // task, or hand a prompt to one that's idle on a branch.
 import { isAttached, readSettings, request, send, sendInput } from "./client";
+import { carried, namesHere } from "./carryFiles";
 import { pressKeys, sizeFor } from "./screen";
 import { promptKeys, stopKeys } from "./typed";
 import { defaultAgentName } from "./status";
@@ -21,6 +22,20 @@ import { newThreadCareLine } from "./threadCare";
 type Settings = Record<string, unknown>;
 
 export { HARNESSES, defaultKind, enabledKinds } from "./harnesses";
+
+/** `prompt` for whoever runs where `id` (a checkout, project or thread) is:
+ *  on another machine, the files you attached on this one go along. */
+async function carryTo(id: string, prompt: string): Promise<string> {
+  const { machineOf, hubs } = getState();
+  const machine = machineOf[id];
+  if (!machine || !namesHere(prompt)) return prompt;
+  const { sendOver } = await import("./dropfiles");
+  return carried(prompt, machine, (path) => {
+    const link = hubs[machine];
+    if (link?.state !== "connected") throw new Error("it's out of reach");
+    return sendOver(link.url, id, path);
+  });
+}
 
 /** Start an agent in `worktree` and select it — unless `select: false`, for
  *  launches the user didn't make one by one (Dispatch's batches), which
@@ -53,6 +68,7 @@ export async function createAgent(opts: {
 }): Promise<string | null> {
   const { settings, preset, pr } = opts;
   const kind = preset?.kind ?? opts.kind;
+  const prompt = opts.prompt && (await carryTo(pr?.project ?? opts.worktree, opts.prompt));
   // What nebula passes to the CLI today (launch.ts): model and effort.
   const fields = createAgentFields(kind, launchFor(kind, settings, preset, opts.launch));
   // A PR's worktree may not exist yet, so its trust prompt shows as before.
@@ -62,7 +78,7 @@ export async function createAgent(opts: {
   if (!pr) await preflightTrust(kind, opts.worktree);
   // A lead is never checked, so it isn't told to wait for the check.
   const care = preset?.name === "Lead" ? undefined : (opts.care ?? newThreadCareLine(s, pr?.project ?? s.worktrees[opts.worktree]?.project_id));
-  const composed = [preset?.prefix ?? "", withCareLine(opts.prompt ?? "", care), preset?.postfix ?? ""]
+  const composed = [preset?.prefix ?? "", withCareLine(prompt ?? "", care), preset?.postfix ?? ""]
     .map((s) => s.trim())
     .filter(Boolean)
     .join("\n\n");
@@ -98,8 +114,9 @@ export async function createAgent(opts: {
  *  first, or HeldAtLimit is thrown and nothing typed (limitMenu.ts). */
 export async function deliverPrompt(agent: Agent, prompt: string) {
   const session = { Agent: agent.id };
+  const text = await carryTo(agent.id, prompt);
   await clearLimitMenu(agent);
-  await sendInput(session, promptKeys(agent.kind, prompt));
+  await sendInput(session, promptKeys(agent.kind, text));
   await new Promise((r) => setTimeout(r, 150));
   await beforeEnter(agent);
   await sendInput(session, "\r");

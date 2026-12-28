@@ -14,6 +14,7 @@ import { retryHub } from "../nebula/hubs";
 import { machineList, type Peer } from "../nebula/machines";
 import { useHealth, useWatch } from "../web/machineWatch";
 import { checkedLine } from "./MachineChecked";
+import { useLostWhy } from "./useLostWhy";
 import "./machineTag.css";
 
 /** The machine a thing is on (null: this Mac), and whether it's out of reach. */
@@ -55,10 +56,12 @@ function useChecked(machine: string | null): string {
 const NONE: Peer[] = [];
 
 function Unreachable({ machine, text }: { machine: string; text: string }) {
-  const busy = useAppState().hubs[machine]?.state === "connecting";
+  const link = useAppState().hubs[machine];
+  const { lowMemory } = useLostWhy(machine, link?.url);
+  const busy = link?.state === "connecting";
   return (
     <span className="hub-lost">
-      <span className="hub-lost-text">{text}</span>
+      <span className="hub-lost-text" title={text}>{lowMemory ? `${machine} was low on memory` : text}</span>
       <button
         type="button"
         className="hub-retry"

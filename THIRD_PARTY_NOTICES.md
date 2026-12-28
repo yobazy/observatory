@@ -44,8 +44,8 @@ Adapted in the Read view:
   `src/renderer/src/components/native-chat/markdown/code/NativeChatHtmlPreview.tsx` and
   `src/renderer/src/lib/inert-html-frame-head.ts`.
 - `src-tauri/src/claude_models.rs`, `src/nebula/modelCatalog.ts` and
-  `src/components/reader/EffortSlider.tsx`: asking Claude Code for its models, folding the older
-  ones, and the effort slider, from
+  `src/components/reader/EffortSteps.tsx`: asking Claude Code for its models, folding the older
+  ones, and the effort steps, from
   `src/shared/agent-session/options/model-catalog/claude-model-list-probe.ts`,
   `src/shared/agent-session/options/model-catalog/legacy-agent-models.ts` and
   `src/renderer/src/components/native-chat/session/options/controls/NativeChatEffortSlider.tsx`.

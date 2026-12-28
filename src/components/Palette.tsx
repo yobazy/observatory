@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { isAssistant } from "../nebula/assistant";
 import { assistantNow, assistantWhere } from "../nebula/assistantHere";
 import { openLeadChat } from "../nebula/leadCalls";
@@ -30,6 +31,7 @@ import { enqueue, isIdle } from "../nebula/queue";
 import { openCompare } from "../nebula/fanout";
 import { currentEditor, openInEditor } from "./Editor";
 import { selectAgent } from "./Sidebar";
+import { openInList, turnList } from "./showInList";
 import type { TextDialogSpec } from "./Dialogs";
 import { homeCard } from "../nebula/cards";
 import { recentThreads } from "../nebula/recentThreads";
@@ -101,7 +103,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   const back = recentThreads(s);
   itemsHolding(s, back)
     .slice(0, RECENT_SHOWN)
-    .forEach(({ item, found }, i) => items.push({ ...taskItem(s, asOne(item)), id: `recent:${item.key}`, group: "Recent", keys: i === 0 ? "⌘[" : undefined, run: () => selectAgent(found[0]) }));
+    .forEach(({ item, found }, i) => items.push({ ...taskItem(s, asOne(item)), id: `recent:${item.key}`, group: "Recent", keys: i === 0 ? "⌘[" : undefined, run: () => openInList(found[0]) }));
   // Then the threads waiting on you.
   const waiting = oneEach(s, waitingAgents(s));
   for (const a of waiting) items.push({ ...taskItem(s, a), id: `needs:${a.id}`, group: "Needs you" });
@@ -148,18 +150,18 @@ function build(s: State, ctx: PaletteContext): Item[] {
   const wt = wtId ? s.worktrees[wtId] : undefined;
   if (wt) {
     const git = s.git[wt.id];
-    act("review", `Review changes on ${wt.branch}`, () => openReview(wt.id));
+    act("review", `Review changes on ${treeName(wt)}`, () => openReview(wt.id));
     const kind = git && !("error" in git) ? shipKind(git, wt) : null;
     if (git && !("error" in git) && kind)
-      act("ship", `${SHIP_LABEL[kind]} ${wt.branch}`, () =>
-        void runOnWorktree(wt.id, shipPrompt(kind, git), shipWhat(kind, git.branch ?? wt.branch)).catch((e) => flash(errText(e))),
+      act("ship", `${SHIP_LABEL[kind]} ${treeName(wt)}`, () =>
+        void runOnWorktree(wt.id, shipPrompt(kind, git), shipWhat(kind, git.branch ?? treeName(wt))).catch((e) => flash(errText(e))),
       );
     const editor = currentEditor();
-    if (editor && !s.machineOf[wt.id]) act("editor", `Open ${wt.branch} in ${editor}`, () => void openInEditor(wt, editor));
+    if (editor && !s.machineOf[wt.id]) act("editor", `Open ${treeName(wt)} in ${editor}`, () => void openInEditor(wt, editor));
     const running = runTerminal(s, wt.id)?.alive;
     act(
       "run",
-      running ? `Stop the run on ${wt.branch}` : `Start ${wt.branch}`,
+      running ? `Stop the run on ${treeName(wt)}` : `Start ${treeName(wt)}`,
       () => void (running ? stopRun(wt.id) : startRun(wt.id)).catch((e) => flash(errText(e))),
     );
   }
@@ -262,6 +264,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
       run: () => {
         setSidebarPrefs((sp) => openOnPick(sp, p.id));
         setState({ selectedProject: p.id, view: "sessions" });
+        turnList(p.id);
       },
     });
   });

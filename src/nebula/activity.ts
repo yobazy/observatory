@@ -1,11 +1,13 @@
 // What's running in your projects (activity.rs): processes whose working
-// folder is in a checkout, and what they started. Read every few seconds
-// while the Activity view is open, and now and then otherwise, for the
-// sidebar's quiet hint on a busy project. Kept out of the app's state: it
-// changes often and only two places read it.
+// folder is in a checkout, and what they started, on this machine and each
+// other one that's connected; and what else is running there, by app. Read
+// every few seconds while the Activity view is open, and now and then
+// otherwise, for the sidebar's quiet hint on a busy project. Kept out of the
+// app's state: it changes often and only a few places read it.
 import { useEffect, useSyncExternalStore } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { isPreview, sessionMetrics } from "./client";
+import { invokeOn } from "./hubs";
+import type { Machine } from "./machineLoadWatch";
 import { getState, type State } from "./store";
 import type { Agent } from "./types";
 
@@ -38,8 +40,18 @@ export interface Proc {
   ports: number[];
 }
 
-interface Activity {
+/** What an app outside your projects takes, all its processes together. */
+export interface Other {
+  name: string;
+  cpu: number;
+  memory: number;
+  count: number;
+}
+
+export interface Activity {
   processes: Proc[] | null;
+  /** Null from a server too old to say. */
+  others: Other[] | null;
   /** nebula didn't say which process is whose. */
   missingMetrics?: boolean;
   error: string | null;
@@ -47,44 +59,66 @@ interface Activity {
   at: number;
 }
 
-let activity: Activity = { processes: null, error: null, at: 0 };
+const NOTHING: Activity = { processes: null, others: null, error: null, at: 0 };
+/** Each machine's last read; null is this one. */
+const activity = new Map<Machine, Activity>();
 const listeners = new Set<() => void>();
+const of = (machine: Machine) => activity.get(machine) ?? NOTHING;
 
-function set(next: Partial<Activity>) {
-  activity = { ...activity, ...next };
+function set(machine: Machine, next: Partial<Activity>) {
+  activity.set(machine, { ...of(machine), ...next });
   listeners.forEach((l) => l());
 }
 
-export function useActivity(): Activity {
+export function useActivity(machine: Machine = null): Activity {
   return useSyncExternalStore(
     (l) => {
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    () => activity,
+    () => of(machine),
   );
 }
 
-let reading: Promise<void> | null = null;
+const reading = new Map<Machine, Promise<void>>();
+const GIVE_UP_MS = 12_000;
 
-/** Read what's running now, or wait for the read under way. */
-export const refreshActivity = () => (reading ??= read().finally(() => (reading = null)));
+/** Read what's running there now, or wait for the read under way. */
+export function refreshActivity(machine: Machine = null): Promise<void> {
+  const under = reading.get(machine);
+  if (under) return under;
+  const job = read(machine).finally(() => reading.delete(machine));
+  reading.set(machine, job);
+  return job;
+}
 
-async function read() {
+/** This machine, and the others that answer. */
+const answering = (s: State): Machine[] => [null, ...Object.keys(s.hubs).filter((m) => s.hubs[m].state === "connected")];
+
+export const refreshEverywhere = () => Promise.all(answering(getState()).map(refreshActivity));
+
+type Report = { processes: Proc[]; others?: Other[] };
+
+async function read(machine: Machine) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const s = getState();
-    const roots = localWorktrees(s).map((w) => w.path);
-    const metrics = isPreview() ? [] : await sessionMetrics();
+    const roots = worktreesOn(s, machine).map((w) => w.path);
+    const metrics = isPreview() ? [] : await sessionMetrics(machine ? (variant, body) => invokeOn(machine, "send", { request: { [variant]: body } }) : undefined);
     const owners = new Map(metrics?.map((m) => [m.pid, m]));
     const sessions: Record<number, string> = {};
     for (const [pid, { session: ref, prewarm }] of owners) {
       const item = "Agent" in ref ? s.agents[ref.Agent] : s.terminals[ref.Terminal];
       const wt = s.worktrees[prewarm?.worktree ?? item?.worktree_id];
-      if (wt && !s.machineOf[wt.id]) sessions[pid] = wt.path;
+      if (wt && (s.machineOf[wt.id] ?? null) === machine) sessions[pid] = wt.path;
     }
-    const processes = isPreview()
-      ? mockProcesses(s)
-      : (await invoke<{ processes: Proc[] }>("activity_report", { roots, sessions })).processes;
+    // A machine that went to sleep mid-read would hold up every later one.
+    const late = new Promise<never>((_, no) => {
+      timer = setTimeout(() => no(new Error("no answer in 12 seconds")), GIVE_UP_MS);
+    });
+    const { processes, others } = isPreview()
+      ? (await import("./mockActivity")).mockActivity(s, machine, previewActions)
+      : await Promise.race([invokeOn<Report>(machine, "activity_report", { roots, sessions }), late]);
     for (const p of processes) {
       const metric = owners.get(p.sessionRoot ?? -1);
       if (metric?.prewarm) { p.prewarm = metric.prewarm; continue; }
@@ -92,22 +126,28 @@ async function read() {
       if (ref && "Agent" in ref) p.agentId = ref.Agent;
       else if (ref) p.terminalId = ref.Terminal;
     }
-    set({ processes, missingMetrics: !metrics, error: null, at: Date.now() });
+    set(machine, { processes, others: others ?? null, missingMetrics: !metrics, error: null, at: Date.now() });
   } catch (e) {
-    set({ error: String(e) });
+    set(machine, { error: String(e instanceof Error ? e.message : e) });
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+/** How often each is read: with Activity open, and without. */
+const every = (machine: Machine, open: boolean) => (open ? (machine ? 4_000 : 3_000) : machine ? 60_000 : 15_000);
 
 /** Mount once. */
 export function useActivityPolling() {
   useEffect(() => {
-    let last = 0;
+    const last = new Map<Machine, number>();
     const tick = () => {
-      if (document.hidden || !getState().loaded) return;
-      const every = getState().view === "activity" ? 3_000 : 15_000;
-      if (Date.now() - last >= every) {
-        last = Date.now();
-        void refreshActivity();
+      const s = getState();
+      if (document.hidden || !s.loaded) return;
+      for (const m of answering(s)) {
+        if (Date.now() - (last.get(m) ?? 0) < every(m, s.view === "activity")) continue;
+        last.set(m, Date.now());
+        void refreshActivity(m);
       }
     };
     tick();
@@ -121,26 +161,27 @@ const previewActions = new Map<number, ProcessAction>();
 export type ProcessAction = "pause" | "resume" | "stop" | "force";
 
 /** Pause, continue or end a process, or with `tree` a session and all it
- *  started; the scan reads again. */
-export async function controlProcess(p: Proc, action: ProcessAction, tree = false) {
+ *  started, on the machine it runs on; the scan reads again. */
+export async function controlProcess(p: Proc, action: ProcessAction, tree = false, machine: Machine = null) {
   try {
     if (!isPreview()) {
-      await invoke("stop_process", { target: { pid: p.pid, started: p.started, tree }, action });
+      await invokeOn(machine, "stop_process", { target: { pid: p.pid, started: p.started, tree }, action });
     } else {
-      for (const row of activity.processes ?? []) {
+      for (const row of of(machine).processes ?? []) {
         if (row.pid === p.pid || (tree && row.sessionRoot === p.pid)) previewActions.set(row.pid, action);
       }
     }
   } finally {
     // One under way may have looked before this.
-    await reading;
-    await refreshActivity();
-    setTimeout(() => void refreshActivity(), 800);
+    await reading.get(machine);
+    await refreshActivity(machine);
+    setTimeout(() => void refreshActivity(machine), 800);
   }
 }
 
-/** This machine's checkouts: the only ones its processes can be in. */
-export const localWorktrees = (s: State) => Object.values(s.worktrees).filter((w) => !s.machineOf[w.id]);
+/** A machine's checkouts: the only ones its processes can be in. */
+export const worktreesOn = (s: Pick<State, "worktrees" | "machineOf">, machine: Machine) =>
+  Object.values(s.worktrees).filter((w) => (s.machineOf[w.id] ?? null) === machine);
 
 export interface Load {
   count: number;
@@ -150,7 +191,7 @@ export interface Load {
 
 /** Each project's processes added up, by project id. */
 export function projectLoad(s: State, processes: Proc[]): Map<string, Load> {
-  const byPath = new Map(localWorktrees(s).map((w) => [w.path, w.project_id]));
+  const byPath = new Map(worktreesOn(s, null).map((w) => [w.path, w.project_id]));
   const out = new Map<string, Load>();
   for (const p of processes) {
     const id = byPath.get(p.worktree);
@@ -196,9 +237,9 @@ export const pausedRoot = (processes: Proc[] | null, agentId: string): Proc | nu
 /** Running in a project where nothing is at work: no session busy or
  *  waiting there, no terminal open, and not started by a session. A dev
  *  server or test browser left behind, most likely. */
-export function leftRunning(s: State, p: Proc): boolean {
+export function leftRunning(s: State, p: Proc, machine: Machine = null): boolean {
   if (p.nebula) return false;
-  const wt = localWorktrees(s).find((w) => w.path === p.worktree);
+  const wt = worktreesOn(s, machine).find((w) => w.path === p.worktree);
   if (!wt) return false;
   const checkouts = new Set(Object.values(s.worktrees).filter((w) => w.project_id === wt.project_id).map((w) => w.id));
   const working = Object.values(s.agents).some(
@@ -206,53 +247,4 @@ export function leftRunning(s: State, p: Proc): boolean {
   );
   const terminal = Object.values(s.terminals).some((t) => checkouts.has(t.worktree_id) && t.alive);
   return !working && !terminal;
-}
-
-// ---- the browser preview's sample ----
-
-function mockProcesses(s: State): Proc[] {
-  const path = (id: string) => s.worktrees[id]?.path ?? "";
-  const mb = 1024 ** 2;
-  let pid = 4100;
-  const p = (worktree: string, name: string, command: string, cpu: number, memory: number, elapsed: number, more: Partial<Proc> = {}): Proc => ({
-    pid: pid++,
-    ppid: 1,
-    started: "preview",
-    paused: false,
-    sessionRoot: more.nebula ? (worktree === "w1" ? 4105 : 4110) : null,
-    agentId: more.nebula ? (worktree === "w1" ? "a2" : "a6") : undefined,
-    name,
-    command,
-    cpu,
-    memory,
-    elapsed,
-    worktree: path(worktree),
-    direct: true,
-    nebula: false,
-    ports: [],
-    ...more,
-  });
-  const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  // A little drift between reads, so the view looks alive, and a dev
-  // server that rebuilds now and then, so the order has a reason to change.
-  const j = (n: number) => Math.max(0, n * (0.85 + Math.random() * 0.3));
-  const rebuilding = Math.floor(Date.now() / 15_000) % 2 === 1;
-  return [
-    p("wm3", "Python", "uv run python -m jobs.invoice_worker --watch", j(114), 1680 * mb, 6 * 3600 + 1240),
-    p("wm3", "uv", "uv run python -m jobs.invoice_worker --watch", 0, 22 * mb, 6 * 3600 + 1241),
-    p("w1", "Google Chrome Helper (Renderer)", `${chrome} Helper (Renderer) --type=renderer --headless`, j(23), 610 * mb, 380, { direct: false, nebula: true }),
-    p("w1", "Google Chrome", `${chrome} --headless=new --remote-debugging-pipe`, j(2), 180 * mb, 382, { direct: false, nebula: true }),
-    p("w1", "node", "node ~/.npm/_npx/mcp-server-playwright/cli.js", j(0.4), 96 * mb, 900, { direct: false, nebula: true }),
-    p("w1", "claude", "claude --model opus", j(3), 380 * mb, 1480, { nebula: true }),
-    p("w0", "node", "node node_modules/.bin/vite --port 5173", j(1.2), 214 * mb, 3 * 3600 + 400, { ports: [5173] }),
-    p("w0", "esbuild", "esbuild --service=0.25.1 --ping", j(0.1), 18 * mb, 3 * 3600 + 399),
-    p("w0", "zsh", "-zsh", 0, 4 * mb, 5 * 3600),
-    p("wm0", "node", "node node_modules/.bin/next dev -p 3000", j(rebuilding ? 160 : 8), 450 * mb, 2400, { ports: [3000], nebula: true }),
-    p("wm0", "claude", "claude --model sonnet", j(1), 310 * mb, 2500, { nebula: true }),
-    p("wm5", "node", "node scripts/watch.js", j(0.3), 64 * mb, 26 * 3600),
-  ].filter((x) => {
-    const action = previewActions.get(x.pid);
-    if (action === "pause") { x.paused = true; x.cpu = 0; }
-    return x.worktree && action !== "stop" && action !== "force";
-  });
 }

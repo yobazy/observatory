@@ -1,3 +1,5 @@
+import { treeName } from "../nebula/copies";
+import { copyCommit } from "../nebula/copyName.ts";
 import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request, tailOutput } from "../nebula/client";
@@ -36,7 +38,7 @@ import { loadStuck } from "../nebula/stuck";
 import { ContinueDialog, type ContinueAsk } from "./Continue";
 import { NoteDialog, noteLabel } from "./BranchNote";
 import { noteOf } from "../nebula/branchNotes";
-import { isDetached, worktreeName } from "../nebula/branches";
+import { isDetached } from "../nebula/branches";
 
 export type Seed = { task: string; kind: AgentKind };
 
@@ -138,7 +140,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, 
       pinned: row.some((t) => isPinned(s, t)),
       otherPins: pins.length > 1 || (pins.length === 1 && !row.some((t) => t.id === pins[0])),
       checkout: wt
-        ? { branch: wt.branch, main: wt.is_main, machine: s.machineOf[wt.id] ?? null, running, note: noteOf(s.prefs, wt.path), clean }
+        ? { branch: treeName(wt), main: wt.is_main, machine: s.machineOf[wt.id] ?? null, running, note: noteOf(s.prefs, wt.path), clean }
         : null,
       web: IS_WEB,
       apart: { tab: !phone && !OWN_THREAD, window: HAS_WINDOWS && !phone },
@@ -230,7 +232,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, 
       issue: () => void openLink(a.issue_url!),
       deleteWorktree: () => wt && confirmDeleteWorktree(wt, false),
       copyName: () => copy("its name", a.name),
-      copyBranch: () => wt && copy("the branch name", wt.branch),
+      copyBranch: () => wt && (copyCommit(wt) ? copy("its commit", copyCommit(wt)) : copy("the branch name", wt.branch)),
       copyPath: () => wt && copy("the worktree path", wt.path),
       copyLink: () => void copyThreadLink(a),
       archive: () => void attempt(archiveItem(a)),
@@ -261,7 +263,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, 
   const confirmDeleteWorktree = (wt: Worktree, force: boolean) =>
     setDialog({
       kind: "confirm",
-      title: `Delete the ${worktreeName(wt)} worktree?`,
+      title: `Delete the ${isDetached(wt) ? `“${treeName(wt)}”` : wt.branch} worktree?`,
       message: force
         ? "It has changes git won't drop on its own. Deleting it anyway loses them."
         : `The checkout at ${wt.path} and every session in it are removed. ${keeps(wt)}`,
@@ -348,7 +350,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, 
       setMenu({
         items: [...(target.extra ?? []), ...worktreeItems(target.Worktree).map((it, i) => (i === 0 && target.extra?.length ? { ...it, separated: true } : it))],
         ...where,
-        label: `${target.Worktree.branch} actions`,
+        label: `${treeName(target.Worktree)} actions`,
       });
     else setMenu({ items: terminalItems(target.Terminal), ...where, label: `${target.Terminal.name} actions` });
   };

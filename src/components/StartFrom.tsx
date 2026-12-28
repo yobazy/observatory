@@ -3,6 +3,7 @@
 // Origin's branches and open pull requests are read through
 // start_points.rs, kept a little while per repo so reopening New task
 // doesn't ask gh again.
+import { isDetached } from "../nebula/branches";
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
@@ -84,7 +85,8 @@ export function useFrom(opts: {
   const [query, setQuery] = useState("");
   const base = workBase(opts.card, opts.settings.worktree_base_branch);
   const agentBranches: AgentBranch[] = opts.worktrees
-    .filter((w) => !w.is_main)
+    // One on no branch has none to start from.
+    .filter((w) => !w.is_main && !isDetached(w))
     .map((w) => ({ branch: w.branch, threads: Object.values(agents).filter((a) => a.worktree_id === w.id && !a.archived).map((a) => a.name) }));
   const input = { base, originDefault: points.originDefault, originBranches: points.branches, agentBranches, prs: opts.fanning ? null : points.prs };
   const all = fromOptions(input);

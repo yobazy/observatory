@@ -89,3 +89,6 @@ export function handedOver(entries: readonly { n: number; kind: string; text: st
   for (const h of all.reverse()) if (now / 1000 - h.at < HANDED_S && !out.some((x) => same(x.project, h.project))) out.push(h);
   return out;
 }
+
+/** Its hello, by the hour. */
+export const greeting = (hour: number): string => (hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 18 ? "Good afternoon" : "Good evening");

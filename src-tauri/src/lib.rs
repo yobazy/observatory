@@ -1,7 +1,9 @@
 mod activity;
 mod agent_cli;
+mod agents_installed;
 mod app_dirs;
 mod assistant;
+mod attach;
 mod autoclean;
 mod automations;
 mod awake;
@@ -20,6 +22,7 @@ mod codex_models;
 mod control;
 mod convo_search;
 mod daemon;
+mod daemon_env;
 mod decisions_away;
 mod dock;
 mod drafting;
@@ -35,6 +38,7 @@ mod lead_record;
 mod limits;
 mod link_preview;
 mod load;
+mod local_settings;
 mod machine_pair;
 mod machine_send;
 mod machine_window;
@@ -214,6 +218,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(team::TEAM) {
         std::process::exit(team::run_cli(&args[1..]));
     }
+    // The assistant moving the app you wrote from (assistant/drive/).
+    if args.first().map(String::as_str) == Some(assistant::drive::cli::APP) {
+        std::process::exit(assistant::drive::cli::run(&args[1..]));
+    }
     let builder = tauri::Builder::default();
     // After an update's relaunch made behind another app, the app starts
     // without taking focus from it (relaunch.rs).
@@ -369,6 +377,7 @@ pub fn run() {
             suggest::suggest_prompts,
             router::score_ideas,
             agent_cli::agent_cli_versions,
+            agents_installed::agents_installed,
             agent_cli::agent_cli_update,
             review::review_state,
             review::run_checks,
@@ -386,6 +395,8 @@ pub fn run() {
             gh::gh_pr_merge,
             gh::gh_pr_ready,
             gh::gh_pr_states,
+            gh::review::gh_pr_comments,
+            gh::copies::gh_copies,
             gh::landed::gh_worktree_landed,
             gh::lead::gh_repo_pr,
             gh::lead::gh_repo_pr_merge,
@@ -444,6 +455,9 @@ pub fn run() {
             moments::moments_dir,
             moments::moment_bundle,
             moments::receive_moment,
+            attach::attach_save,
+            attach::attach_screenshot,
+            attach::pasted_paths,
             pastes::paste_save,
             pastes::paste_read,
             control::control_reply,

@@ -7,8 +7,7 @@
 // started and its asks with Yes and No, and a reply box. A message sent
 // while it's busy waits on the phone and goes when its turn ends. Terminal,
 // in the top bar, is its raw session. S82: its face breathes while it works.
-// S97: the assistant's chat too (the Chat tab, `bare` there: its own header
-// row in place of the top bar's), with the tasks its replies name under
+// S97: the assistant's chat too (opened from Home), with the tasks its replies name under
 // them and a compact row when one finishes or needs you. Under a reply, a
 // chip for each other thread it names, which opens it.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -18,11 +17,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
 import { chatItems, leadActivity, splitAsks } from "@shared/nebula/projectChat";
-import { assistantTasks, systemRows, withSystemRows } from "@shared/nebula/assistant";
+import { assistantTasks, startedIn, systemRows, withSystemRows } from "@shared/nebula/assistant";
+import { usePrLook } from "@/nebula/items";
 import { useNamed } from "@/nebula/useNamed";
 import { liveOf, useApp } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
+import { NewestButton, useReadBack } from "@/lib/readBack";
+import { useSettled } from "@/lib/settled";
 import { useTranscriptRead } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { leadFeed } from "@/nebula/leadFeed";
@@ -33,25 +35,31 @@ import { answerLeadAsk, useAnsweredHere } from "@/nebula/leadAsks";
 import { threadActions } from "@/nebula/threadActions";
 import { toast } from "@/nebula/toast";
 import { clearShownThread, setShownThread } from "@/push/push";
+import { stillNow } from "@/lib/motion";
 import { keep, keepEach } from "@/lib/same";
 import { mix } from "@/lib/colors";
 import { AskPanel } from "./AskPanel";
 import { tintOf } from "./ChatParts";
+import { PlaceButton } from "./AppMover";
+import { goPlainly } from "@/nebula/appMove";
 import { LeadBox } from "./LeadBox";
 import { LeadFace, type FaceStatus } from "./LeadFace";
-import { LeadTitle, LeadTools } from "./LeadHead";
+import { LeadTitle } from "./LeadHead";
+import { HeaderTools, ToolRow, type Tool } from "./tools";
 import { LeadRow } from "./LeadRow";
 import type { ReplyInput } from "./ReplyField";
 import { leadRows, type LeadRow as Row } from "@/nebula/leadRows";
-import { Skeleton } from "./Motion";
+import { Skeleton, Veil } from "./Motion";
 import { ToTop } from "@/lib/toTop";
 import { OfflineBar } from "./OfflineBar";
 import { ReadNotice } from "./ReadNotice";
-import { Sheet } from "./Sheet";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { C, LH, R, T, TAP } from "@/theme";
 // S80: a lead's reply written as a card, its decisions answered with taps.
 import { useThreadCards } from "@/nebula/useCards";
+import { useTaps } from "@/nebula/cardPicks";
+import { draftKey } from "@/nebula/drafts";
+import { useFoot } from "@/nebula/footRoom";
 import { eventLines } from "@/nebula/replyCards";
 // S105: your bubbles in the project's tint, times only where time has passed.
 import { mineTint } from "@/lib/bubbles";
@@ -66,15 +74,13 @@ export function LeadChat({
   assistant,
   bare,
   above,
-  tools,
 }: {
   hostId: string;
   lead: LeadEntry;
   agent: Agent;
   assistant?: boolean;
-  bare?: "tab" | "embedded";
-  /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode;
-  /** First in the header's right: Go to on Chat (S107). */ tools?: ReactNode;
+  bare?: boolean;
+  /** Above the conversation: the assistant's morning brief (S98). */ above?: ReactNode;
 }) {
   // The same lead while it says the same: its rows go by it.
   const leadWas = useRef(leadNow);
@@ -84,13 +90,13 @@ export function LeadChat({
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
-  const headerOffset = useHeaderOffset();
-  const { transcript: t, error: unread, again } = useTranscriptRead(hostId, agent);
+  // Read at once, shown once the screen has slid in (settled.ts).
+  const { transcript: got, error: unread, again } = useTranscriptRead(hostId, agent);
+  const t = useSettled(!got) ? got : undefined;
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
   const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
   const top = lead.projectId === null;
-  const [menu, setMenu] = useState(false);
 
   // Its notifications don't show as banners while it's on screen; opening
   // it is seeing it, here and on the desktop.
@@ -108,8 +114,15 @@ export function LeadChat({
   }, [hostId, agent.id, agent.unseen, up]);
 
   const feed = useMemo(() => leadFeed({ leadId: agent.id, entries: entries ?? [], agents, acts: lead.acts, answeredHere: here }), [agent.id, entries, agents, lead.acts, here]);
-  // S97: the assistant's tasks are the ones its replies name.
-  const started = useMemo(() => (assistant ? assistantTasks(entries ?? [], { projects, worktrees, agents }, Date.now()) : []), [assistant, entries, projects, worktrees, agents]);
+  // S97: the assistant's tasks are the ones its replies name, each with its
+  // branch's pull request, so one that merged says so.
+  const trees = useMemo(() => {
+    if (!assistant) return [];
+    const named = new Set((entries ?? []).flatMap((e) => (e.kind === "claude" ? startedIn(e.text).map((s) => s.branch) : [])));
+    return Object.values(worktrees).filter((w) => !w.is_main && named.has(w.branch));
+  }, [assistant, entries, worktrees]);
+  const prOf = usePrLook(hostId, trees, up);
+  const started = useMemo(() => (assistant ? assistantTasks(entries ?? [], { projects, worktrees, agents }, Date.now(), prOf) : []), [assistant, entries, projects, worktrees, agents, prOf]);
   const items = useMemo(
     () =>
       assistant
@@ -209,6 +222,17 @@ export function LeadChat({
     [hostId, lead, agent, mineColor, cards, toLead, onAsk, onAnswer],
   );
 
+  // Reading back, a reply leaves your place alone.
+  const newest = rows.find((r) => r.kind !== "typing");
+  const { reading, news, list: place } = useReadBack(newest?.kind === "said" ? `${newest.key}:${newest.e.text.length}` : newest?.key);
+
+  // What you send yourself is at the foot, and you're there for it.
+  const mineCount = useRef(mine.length);
+  useEffect(() => {
+    if (mine.length > mineCount.current && reading.current) rowsAt.current?.scrollToOffset({ offset: 0, animated: !stillNow() });
+    mineCount.current = mine.length;
+  }, [mine.length, reading]);
+
   // Drawn again only when what it shows changed: a box being typed in, or
   // another thread's news, leaves it be.
   const read = t !== undefined;
@@ -218,6 +242,7 @@ export function LeadChat({
       <FlatList
         ref={rowsAt}
         inverted
+        {...place}
         data={rows}
         keyExtractor={rowKey}
         renderItem={renderItem}
@@ -233,9 +258,7 @@ export function LeadChat({
         ListEmptyComponent={
           !read && unread ? (
             <View><ReadNotice subject="the conversation" error={unread} hint={null} onAgain={again} /></View>
-          ) : !read ? (
-            <View><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></View>
-          ) : (
+          ) : !read ? undefined : (
             <View style={styles.empty}>
               <LeadFace pet={lead.pet} size={64} />
               <Text style={styles.emptyTitle}>{assistant ? "Text it like a person" : `Talk to ${lead.name}`}</Text>
@@ -245,37 +268,51 @@ export function LeadChat({
         }
       />
     ),
-    [rows, renderItem, read, unread, again, empty, assistant, lead],
+    [rows, renderItem, place.maintainVisibleContentPosition, read, unread, again, empty, assistant, lead],
   );
 
   const tint = tintOf(lead);
-  const asking = !!ask;
+  // As a thread's: what you're writing stays under you till you're done, or tap a card's option.
+  const [writing, setWriting] = useState(false);
+  const [noting, setNoting] = useState(false);
+  const picking = useTaps(draftKey(hostId, agent.id))?.n === cards.live && !!cards.card;
+  const deciding = !!cards.card && !(writing && !picking);
+  const asking = !!ask && !writing && !(noting && deciding);
+  const onFoot = useFoot();
   const placeholder =
     answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
-  const role = assistant ? `Assistant${hostName ? ` · on ${hostName}` : ""}` : top ? "Top lead" : "Lead";
+  const role = assistant ? (hostName ? `On ${hostName}` : "Yours") : top ? "Top lead" : "Lead";
   const label = assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`;
-  const headerTitle = () => <LeadTitle pet={lead.pet} name={assistant ? "Chat" : lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
-  const headerRight = () => <LeadTools hostId={hostId} agentId={agent.id} title={lead.title} tools={tools} onMenu={() => setMenu(true)} />;
-  // On a tab, the tab bar holds the foot's safe area.
-  const foot = bare === "tab" ? 0 : insets.bottom;
+  const headerTitle = () => <LeadTitle pet={lead.pet} name={lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
+  const all: Tool[] = [
+    { id: "more", symbol: "ellipsis", glyph: "more", label: `${lead.title}: actions`, menu: threadActions(hostId, agent, { here: "thread", machine: hostName }) },
+  ];
+  const foot = insets.bottom;
 
   return (
     <MediaHost.Provider value={media}>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} // The header above it, which a tab hasn't.
-      keyboardVerticalOffset={bare === "tab" ? 0 : headerOffset}>
+    <OverKeyboard>
       {bare ? (
-        <View style={[styles.bareHead, { paddingTop: bare === "tab" ? insets.top + 6 : 4 }]}>
+        <View style={styles.bareHead}>
           {headerTitle()}
-          {headerRight()}
+          <ToolRow tools={all} />
         </View>
       ) : (
-        <Stack.Screen options={{ headerTitle, headerRight }} />
+        <>
+          <Stack.Screen options={{ headerTitle }} />
+          <HeaderTools tools={all} />
+        </>
       )}
       <OfflineBar />
       {above ? <View style={styles.above}>{above}</View> : null}
-      <ToTop list={rowsAt} />
-      {list}
-      {ask ? (
+      <ToTop list={rowsAt} chat />
+      <View style={{ flex: 1 }}>
+        {list}
+        <Veil on={!read && !unread}><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></Veil>
+        {news ? <NewestButton list={rowsAt} /> : null}
+      </View>
+      <View style={styles.foot} onLayout={onFoot}>
+      {asking && ask ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={fresh} bottom={foot} />
       ) : activity === "prompt" ? (
         <View style={styles.prompt} accessibilityRole="alert">
@@ -285,7 +322,7 @@ export function LeadChat({
           </Pressable>
         </View>
       ) : null}
-      {!asking && cards.card ? (
+      {!asking && deciding && cards.card ? (
         // S80: its latest reply asks you to decide: Send 1 A · 2 B.
         <AnswerBar
           hostId={hostId}
@@ -296,9 +333,11 @@ export function LeadChat({
           skip={eventLines}
           placeholder={placeholder}
           sendWord={working || waiting ? "Queue" : "Send"}
+          onWriting={setNoting}
         />
       ) : null}
-      {!asking && !cards.card && (
+      {assistant ? <PlaceButton /> : null}
+      {!asking && !deciding && (
         <LeadBox
           ref={input}
           hostId={hostId}
@@ -311,11 +350,23 @@ export function LeadChat({
           sendWord={working || waiting ? "Queue" : "Send"}
           deliver={toLead}
           onSent={() => setAnswering(null)}
+          instead={assistant ? goPlainly : undefined}
+          asking={ask ? "It's asking you something" : cards.card ? "It has questions for you" : null}
+          onWriting={setWriting}
         />
       )}
-      <Sheet open={menu} title={lead.title} groups={menu ? threadActions(hostId, agent, { here: "thread", machine: hostName }) : []} onClose={() => setMenu(false)} />
-    </KeyboardAvoidingView>
+      </View>
+    </OverKeyboard>
     </MediaHost.Provider>
+  );
+}
+
+/** Makes room for the keyboard under whatever header it's drawn below. */
+function OverKeyboard({ children }: { children: ReactNode }) {
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={useHeaderOffset()}>
+      {children}
+    </KeyboardAvoidingView>
   );
 }
 
@@ -327,6 +378,7 @@ function Gap() {
 
 const styles = StyleSheet.create({
   gap: { height: 12 },
+  foot: { flexShrink: 1 },
   above: { paddingHorizontal: 12, paddingTop: 10 },
   bareHead: {
     flexDirection: "row",
@@ -334,6 +386,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
     paddingHorizontal: 16,
+    paddingTop: 4,
     paddingBottom: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: C.line,

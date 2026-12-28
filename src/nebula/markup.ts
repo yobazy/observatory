@@ -4,6 +4,8 @@
 // Lovecast Inc.; see THIRD_PARTY_NOTICES.md): one uniform scale, so strokes
 // stay on what they point at.
 
+import { toPoints } from "./appSize.ts";
+import { appZoom } from "./appZoom.ts";
 import { WINDOW_LABEL } from "./ownThread.ts";
 
 export type Tool = "arrow" | "box" | "pen" | "text";
@@ -133,5 +135,5 @@ export function markupPrompt(what: string, path: string, marks: number, notes: s
 export function pictureOf(target: string | Pick<HTMLElement, "getBoundingClientRect">) {
   if (typeof target === "string") return { label: target, rect: null };
   const r = target.getBoundingClientRect();
-  return { label: WINDOW_LABEL, rect: { x: r.left, y: r.top, w: r.width, h: r.height } };
+  return { label: WINDOW_LABEL, rect: toPoints({ x: r.left, y: r.top, w: r.width, h: r.height }, appZoom()) };
 }

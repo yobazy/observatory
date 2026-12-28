@@ -803,7 +803,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--shade-cursor);
   box-shadow: var(--ring-cursor);
 }
-.side-row.is-active-thread:focus-visible {
+:is(.side-row, .feed-row).is-active-thread:focus-visible {
   box-shadow: inset 2px 0 0 var(--active-mark), var(--ring-cursor);
 }
 .side-row-name {
@@ -1088,7 +1088,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   padding: 0;
   list-style: none;
 }
-.side-row.is-active-thread {
+:is(.side-row, .feed-row).is-active-thread {
   box-shadow: inset 2px 0 0 var(--active-mark);
   border-radius: 0 var(--r-md) var(--r-md) 0;
 }
@@ -1801,9 +1801,31 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--shade-hover);
   color: var(--text);
 }
-/* Its status and tags show whole; the name gives way for them. */
+/* Its status and tags show whole or not at all: the title's own width, not
+   the band's, says which there's room for beside the name (below). */
+.app:not(.is-phone) .thread-band .pane-title {
+  container: thread-title / inline-size;
+}
+/* The name gives way to 96px, or its own length when that's less; then what
+   follows it goes, whole: the row is one line high, and what doesn't fit
+   wraps out of sight. The empty first item keeps that line full height. */
+.app:not(.is-phone) .thread-band .pane-name {
+  flex: 0 1000000 auto;
+  min-width: min(96px, var(--name-ch, 96px));
+}
 .app:not(.is-phone) .thread-band .pane-meta {
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  row-gap: 24px;
+  height: 24px;
+  overflow: clip;
+}
+.app:not(.is-phone) .thread-band .pane-meta::before {
+  content: "";
+  width: 0;
+  height: 24px;
+  margin-right: -8px;
 }
 /* Six plates and "+N", which opens the rest: the name needs the room more. */
 .app:not(.is-phone) .thread-band .band-live {
@@ -1936,21 +1958,48 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 /* Short of room, the band drops what's said elsewhere; its rare actions
    are in its "…" either way. */
 @container band (max-width: 860px) {
-  .band-project,
   .band-where,
   .band-wide {
     display: none;
   }
-  /* The same on the phone, with its where-line gone. */
-  .thread-band .pane-meta {
+  /* On the phone, its tags show whole with its where-line gone. */
+  .app.is-phone .thread-band .pane-meta {
     flex: none;
   }
 }
-/* Narrower still, the thread's name outlasts its status chip (the plate's
-   mark says the same), then the live plates. The phone's band keeps the
-   chip: its name has a row of its own. */
-@container band (max-width: 640px) {
-  .app:not(.is-phone) .thread-band .pane-meta > .pill {
+/* What the title drops first as it narrows, so little is left to wrap: the
+   stage's words, the context in figures and its rules, its project, its
+   status (the plate's mark says the same), and its machine. The name and the
+   stage's track stay. */
+@container thread-title (max-width: 700px) {
+  .stage-chip .stage-words {
+    display: none;
+  }
+}
+@container thread-title (max-width: 620px) {
+  .ctx-meter-text,
+  .care-mark,
+  .band-wide {
+    display: none;
+  }
+}
+@container thread-title (max-width: 460px) {
+  .band-project {
+    display: none;
+  }
+}
+@container thread-title (max-width: 400px) {
+  .pane-meta > .pill {
+    display: none;
+  }
+}
+@container thread-title (max-width: 270px) {
+  .pane-meta > :is(.machine-tag, .ctx-meter) {
+    display: none;
+  }
+}
+@container thread-title (max-width: 240px) {
+  .stage-chip .stage-name {
     display: none;
   }
 }
@@ -1966,7 +2015,8 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   .app:not(.is-phone) .thread-band .pane-actions { flex-wrap: wrap; }
 }
 @container band (min-width: 561px) {
-  .app:not(.is-phone) .thread-band .pane-title { flex: 1 1 140px; }
+  /* Room for its plate, 96px of name and the stage's track; short of that, the buttons take a second row. */
+  .app:not(.is-phone) .thread-band .pane-title { flex: 1 1 200px; }
 }
 @container band (max-width: 740px) {
   .app:not(.is-phone) .thread-band .band-live { display: none; }
@@ -2761,6 +2811,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .moment-actions select,
 .moment-agent select {
   min-width: 0;
+  color: var(--text);
   background: var(--night);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -3492,217 +3543,10 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 
 
-/* Activity (Activity.tsx): one row per project, opened to its processes
-   by checkout. Rows slide when the order changes (useFlip). */
-.act-projects {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--line);
-}
-.act-project {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
-}
-.act-project.is-open {
-  padding-bottom: 10px;
-}
-.act-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 60px minmax(60px, 140px) 64px 72px;
-  align-items: center;
-  column-gap: 14px;
-  padding: 0 4px 0 0;
-}
-.act-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 10px 4px;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-}
-.act-toggle:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-  border-radius: var(--r-sm);
-}
 .act-chev {
   width: 9px;
   color: var(--faint);
   font-size: 9px;
-}
-.act-pname {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.act-count {
-  flex: none;
-  color: var(--faint);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.act-ports {
-  display: flex;
-  gap: 8px;
-}
-.act-trend {
-  display: flex;
-  color: color-mix(in srgb, var(--accent) 70%, var(--muted));
-}
-.act-spark {
-  display: block;
-  width: 56px;
-  height: 14px;
-}
-.act-bar {
-  height: 5px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--muted) 16%, transparent);
-  overflow: hidden;
-}
-.act-bar span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: color-mix(in srgb, var(--accent) 65%, var(--muted));
-  /* Its length is a scaleX from the left (Activity.tsx). */
-  transform-origin: left;
-  transition: transform var(--t-ui) var(--ease-snappy);
-}
-.act-num {
-  color: var(--muted);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
-}
-.act-paused {
-  color: var(--faint);
-  font-size: 12px;
-  opacity: 0;
-  transition: opacity var(--dur-quick) var(--ease-quick);
-}
-.act-paused.is-on {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .act-bar span,
-  .act-paused {
-    transition: none;
-  }
-}
-@media (max-width: 760px) {
-  .act-head {
-    grid-template-columns: minmax(0, 1fr) 60px 64px;
-  }
-  .act-ports,
-  .act-trend,
-  .act-bar {
-    display: none;
-  }
-}
-.act-checkout h3 {
-  margin: 4px 0 2px 8px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-.act-table {
-  table-layout: fixed;
-}
-.act-table td {
-  max-width: none;
-}
-.act-col-from {
-  width: 180px;
-}
-.act-col-num {
-  width: 84px;
-}
-.act-col-actions {
-  width: 225px;
-}
-.act-table td:last-child {
-  text-align: right;
-}
-.act-what {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  justify-content: start;
-  align-items: baseline;
-  gap: 3px 6px;
-  min-width: 0;
-}
-.act-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--text);
-  font-weight: 550;
-}
-.act-cmd {
-  grid-column: 1 / -1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--faint);
-  font-family: var(--mono);
-  font-size: 11px;
-  text-overflow: ellipsis;
-}
-.act-from {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-}
-.act-from .link-btn {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.act-port {
-  flex: none;
-  font-family: var(--mono);
-  font-size: 11.5px;
-}
-.act-muted {
-  color: var(--faint);
-}
-.act-left {
-  flex: none;
-  padding: 0 7px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--amber) 14%, transparent);
-  color: var(--amber);
-  font-size: 11.5px;
-  font-weight: 550;
-}
-.act-actions .btn {
-  padding-inline: 6px;
-  opacity: 0;
-}
-.act-actions .btn + .btn {
-  margin-left: 6px;
-}
-.act-actions.is-paused .btn:first-child,
-.act-table tr:hover .act-actions .btn,
-.act-table tr:focus-within .act-actions .btn {
-  opacity: 1;
-}
-.act-more {
-  margin: 4px 8px 0;
-  font-size: 12px;
 }
 
 /* A busy project's quiet meter on its sidebar row. */
@@ -4189,7 +4033,7 @@ td.task-last {
 /* Settings takes the list's place as well as the threads': its own sections
    are the only list on screen. What it covers stays mounted, as it was. */
 .settings {
-  --lights-pad: 30px;
+  --lights-pad: var(--lights-past-rail, 30px);
   grid-column-start: 2;
   display: flex;
   flex-direction: column;
@@ -7511,7 +7355,7 @@ button.pr-chip:focus-visible {
 }
 .rd-steps[open] summary::before,
 .rd-fold[open] > summary::before,
-.rd-open[open] > summary::before,
+.rd-open.is-open > summary::before,
 .inbox-earlier[open] > summary::before {
   content: "›";
   transform: rotate(90deg);
@@ -8573,6 +8417,17 @@ button.rd-sub:focus-visible .rd-sub-open {
   max-width: 260px;
   font-family: var(--ui);
 }
+.rd-attached-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.rd-attached-open:hover {
+  text-decoration: underline;
+}
 .rd-attached-going {
   max-width: 100%;
   background: color-mix(in srgb, var(--text) 8%, transparent);
@@ -8662,8 +8517,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   animation: fade var(--dur-quick) var(--ease-quick) both;
 }
 .rd-fold[open] > .rd-md,
-.rd-steps[open] > ul,
-.rd-open[open] > .rd-open-reply {
+.rd-steps[open] > ul {
   animation: rise var(--dur-fold) var(--ease-fold);
 }
 /* A thread fades in as it opens, rather than replacing the last at once. */
@@ -8750,7 +8604,6 @@ button.rd-sub:focus-visible .rd-sub-open {
   .rd-reply.is-new .rd-card > *,
   .rd-fold[open] > .rd-md,
   .rd-steps[open] > ul,
-  .rd-open[open] > .rd-open-reply,
   .rd-col,
   .rd-working,
   .rd-you.is-queued,
@@ -10141,6 +9994,8 @@ button.attempt-status:hover span:nth-child(2) {
 }
 .fpv-stage .fpv-frame[style] {
   flex: none;
+  align-self: center;
+  max-height: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
 }
 .fpv-image {
@@ -10593,52 +10448,6 @@ th:last-child > .col-grip {
   vertical-align: 2px;
 }
 
-/* The files a task has shown (shelf.ts), above its terminal. */
-.shelf-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 16px 4px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--night);
-  font-size: 12px;
-}
-.shelf-strip ul {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.shelf-strip li {
-  display: flex;
-  align-items: center;
-  flex: none;
-  border-radius: var(--r-sm);
-}
-.shelf-strip li:is(:hover, :focus-within) {
-  background: var(--raised);
-}
-.shelf-chip {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 200px;
-  padding: 2px 4px 2px 10px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: 500 12px var(--ui);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.shelf-strip li:is(:hover, :focus-within) .shelf-chip {
-  color: var(--text);
-}
 .shelf-mark {
   color: var(--accent);
   font-size: 11px;
@@ -10646,43 +10455,8 @@ th:last-child > .col-grip {
 .shelf-mark.is-pin {
   display: inline-grid;
 }
-/* A file's × waits for the pointer or the keyboard; on touch it's there. */
-@media (hover: hover) {
-  .shelf-strip li:not(:hover, :focus-within) .shelf-x {
-    opacity: 0;
-  }
-}
-.shelf-x {
-  padding: 2px 9px 2px 4px;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1;
-}
-.shelf-x:hover {
-  color: var(--text);
-}
-.shelf-strip ul {
-  flex: 1;
-}
-.shelf-all {
-  flex: none;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  white-space: nowrap;
-}
-.shelf-all:hover,
-.shelf-all[aria-expanded="true"] {
-  color: var(--text);
-  background: var(--raised);
-}
 
-/* Every file a task has shown, under the Files row's "All" (Files.tsx). */
+/* Every file a task has shown, from its band's "…" (Files.tsx). */
 .files-panel {
   position: fixed;
   z-index: 35;
@@ -10885,8 +10659,9 @@ th:last-child > .col-grip {
   border-top: 1px solid var(--line);
   background: var(--night);
 }
+/* About four rows, however many there are: the rest of the room is the file's. */
 .comment-panel ol {
-  max-height: 150px;
+  max-height: min(108px, 16vh);
   overflow-y: auto;
   margin: 0;
   padding: 6px 0;
@@ -10898,9 +10673,6 @@ th:last-child > .col-grip {
   gap: 8px;
   padding: 3px 12px 3px 16px;
   font-size: 12.5px;
-}
-.comment-panel li.is-sent {
-  opacity: 0.6;
 }
 .comment-n {
   flex: none;
@@ -10914,9 +10686,6 @@ th:last-child > .col-grip {
   line-height: 18px;
   text-align: center;
 }
-.is-sent .comment-n {
-  background: var(--faint);
-}
 .comment-on {
   flex: 0 1 auto;
   max-width: 35%;
@@ -10929,10 +10698,6 @@ th:last-child > .col-grip {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.comment-sent {
-  font-size: 11px;
-  color: var(--muted);
 }
 .comment-panel li .icon-btn {
   align-self: center;
@@ -10999,9 +10764,6 @@ th:last-child > .col-grip {
   text-align: center;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
   pointer-events: none;
-}
-.md-pin.is-sent {
-  background: var(--faint);
 }
 
 /* ---------- dispatch ---------- */
@@ -12296,7 +12058,7 @@ button.board-main:hover .board-title {
 .rd-open-fold::after {
   content: "Show";
 }
-.rd-open[open] .rd-open-fold::after {
+.rd-open.is-open .rd-open-fold::after {
   content: "Hide ▴";
 }
 .rd-open > summary:hover .rd-open-fold {
@@ -12305,6 +12067,10 @@ button.board-main:hover .board-title {
 .rd-open[open] {
   max-height: 40vh;
   overflow: auto;
+}
+/* Folding (DockFold.tsx): no scrollbar comes and goes on the way. */
+.rd-open[data-moving] {
+  overflow: hidden;
 }
 .rd-open-reply {
   display: flex;
@@ -14175,18 +13941,6 @@ button.care-mark.is-inherited {
   font-weight: 600;
   color: color-mix(in oklab, var(--t) 60%, var(--text));
 }
-.chat-meta .chat-raw {
-  font-size: 12px;
-}
-.chat-acts {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--muted);
-  cursor: pointer;
-}
 
 .chat-log {
   display: flex;
@@ -15709,6 +15463,8 @@ button.status-row:focus-visible {
 }
 .browser-page.is-framed {
   flex: none;
+  align-self: center;
+  max-height: 100%;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
 }
 .browser-frozen,

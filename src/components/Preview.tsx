@@ -26,7 +26,7 @@ import { PdfView } from "./PdfView";
 import { HtmlView } from "./HtmlView";
 import { CsvView } from "./CsvView";
 import { drawDiagrams } from "../nebula/mermaid";
-import { BrowserView, browserTabName, GlobeGlyph, WIDTHS, type Width } from "./Browser";
+import { BrowserView, browserTabName, GlobeGlyph, SCREENS, sizeOf, type Screen, type ScreenSize } from "./Browser";
 import { pageKey } from "../nebula/browserText";
 import { CameraGlyph, markUp } from "./Markup";
 import { TextView, useText } from "./PreviewText";
@@ -39,7 +39,7 @@ export function PreviewPane() {
   const { preview, prefs } = useAppState();
   const beside = besideThread(preview, prefs.previewPlacement);
   const root = useRef<HTMLElement>(null);
-  const [width, setWidth] = useState<Width>("full");
+  const [screen, setScreen] = useState<Screen>("full");
   const file = preview ? preview.files[preview.active] : undefined;
   const [commenting, setCommenting] = useState(false);
   const [picked, setPicked] = useState<{ target: Target; spot: Spot } | null>(null);
@@ -186,16 +186,16 @@ export function PreviewPane() {
           {dirName(file.path)}
         </span>
         {file.kind === "html" && (
-          <div className="segmented segmented-sm" role="radiogroup" aria-label="Width">
-            {WIDTHS.map((w) => (
+          <div className="segmented segmented-sm" role="radiogroup" aria-label="Screen size">
+            {SCREENS.map((s) => (
               <button
-                key={w.id}
+                key={s.id}
                 role="radio"
-                aria-checked={width === w.id}
-                className={width === w.id ? "is-on" : ""}
-                onClick={() => setWidth(w.id)}
+                aria-checked={screen === s.id}
+                className={screen === s.id ? "is-on" : ""}
+                onClick={() => setScreen(s.id)}
               >
-                {w.label}
+                {s.label}
               </button>
             ))}
           </div>
@@ -219,7 +219,7 @@ export function PreviewPane() {
           file={file}
           rev={rev}
           steps={steps}
-          width={WIDTHS.find((w) => w.id === width)!.px}
+          size={sizeOf(screen)}
           commenting={commenting}
           onPick={onPick}
           onEscape={stopCommenting}
@@ -298,10 +298,10 @@ export interface Picking {
 
 type Steps = { at: number; n: number; go: (by: number) => void };
 
-function FileView({ file, rev, width, steps, ...picking }: { file: PreviewFile; rev: number; width: number; steps: Steps } & Picking) {
+function FileView({ file, rev, size, steps, ...picking }: { file: PreviewFile; rev: number; size: ScreenSize; steps: Steps } & Picking) {
   switch (file.kind) {
     case "html":
-      return <HtmlView file={file} rev={rev} width={width} {...picking} />;
+      return <HtmlView file={file} rev={rev} size={size} {...picking} />;
     case "markdown":
       return <MarkdownView path={file.path} machine={file.machine} from={file.from} rev={rev} {...picking} />;
     case "image":
@@ -374,7 +374,7 @@ function MarkdownView({
   const wrap = useRef<HTMLDivElement>(null);
   const lit = useRef<Element | null>(null);
   const comments = useAppState().comments[path];
-  const [pins, setPins] = useState<{ n: number; top: number; left: number; sent: boolean }[]>([]);
+  const [pins, setPins] = useState<{ n: number; top: number; left: number }[]>([]);
   const html = text === null ? "" : renderMarkdown(text, path, machine);
 
   // Pins sit in the margin, at the top left of what each comment is on.
@@ -387,7 +387,7 @@ function MarkdownView({
           const el = findBlock(doc.current!, c.target);
           if (!el) return [];
           const r = el.getBoundingClientRect();
-          return [{ n: i + 1, top: r.top - base.top + 2, left: Math.max(4, r.left - base.left - 28), sent: c.sent }];
+          return [{ n: i + 1, top: r.top - base.top + 2, left: Math.max(4, r.left - base.left - 28) }];
         }),
       );
     };
@@ -455,7 +455,7 @@ function MarkdownView({
       }}
       />
       {pins.map((p) => (
-        <span key={p.n} className={`md-pin${p.sent ? " is-sent" : ""}`} style={{ top: p.top, left: p.left }}>
+        <span key={p.n} className="md-pin" style={{ top: p.top, left: p.left }}>
           {p.n}
         </span>
       ))}

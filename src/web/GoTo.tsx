@@ -3,11 +3,13 @@
 // what's new marked. The ranking is shared with the iPhone app (goTo.ts).
 // In an open thread, "Next needing you ›" goes to the next thread waiting
 // on you.
+import { treeName } from "../nebula/copies";
 import { itemsIn } from "../nebula/itemsNow";
 import { asOne } from "../nebula/workItems";
 import { useMemo, useRef, useState } from "react";
 import { daemonName, getState, projectAgents, projectOfWorktree, setState, sortedProjects, threadAgents, useAppState, waitingAgents, type State } from "../nebula/store";
 import { goToLabel, nextWaiting, rank, type GoToItem } from "../nebula/goTo";
+import { threadLabel } from "../nebula/standingNow";
 import { lastPrompt } from "../nebula/status";
 import { lastPromptedAt } from "../nebula/threadOrder";
 import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
@@ -15,7 +17,6 @@ import type { Agent, Project } from "../nebula/types";
 import { selectAgent } from "../components/selectAgent";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { AgentDot } from "../components/StatusDot";
-import { statusLabel } from "../nebula/status";
 import { useMachines } from "./machineWatch";
 import { Sheet } from "./Sheet";
 import "./goto.css";
@@ -49,7 +50,7 @@ function rowsOf(s: State, here: string | null): Row[] {
     .map((item) => {
       const a = asOne(item);
       const project = projectOfWorktree(s, a.worktree_id);
-      const branch = s.worktrees[a.worktree_id]?.branch ?? "";
+      const branch = s.worktrees[a.worktree_id] ? treeName(s.worktrees[a.worktree_id]) : "";
       return {
         kind: "thread",
         agent: a,
@@ -168,7 +169,7 @@ function GoToRow({ row, label, onPick }: { row: Row; label: string; onPick: () =
       onClick={onPick}
     >
       <span className="goto-icon" aria-hidden>
-        {row.kind === "project" ? <ProjectIcon project={row.project} size={22} /> : <AgentDot agent={row.agent} label={statusLabel(row.agent)} />}
+        {row.kind === "project" ? <ProjectIcon project={row.project} size={22} /> : <AgentDot agent={row.agent} label={threadLabel(row.agent)} />}
       </span>
       <span className="goto-text">
         <span className="goto-name">{row.name}</span>

@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useState } from "react";
 import { flash, getState, useAppState } from "../nebula/store";
 import { changedFiles, type GitStatus } from "../nebula/git";
@@ -90,7 +91,7 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   if (worktree.is_main) return null;
   const pr = state.prs[worktree.id];
-  const branch = git.branch ?? worktree.branch;
+  const branch = git.branch ?? treeName(worktree);
   const dirty = changedFiles(git) > 0;
 
   const run = async (what: () => Promise<unknown>) => {

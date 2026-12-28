@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { byDay, chatsFolder, chatsIn, findChats, isChats, lastSaid } from '../src/nebula/chats.ts';
+import { activeChats, byDay, chatsFolder, chatsIn, findChats, isChats, lastSaid } from '../src/nebula/chats.ts';
 import { withChatLine } from '../src/nebula/chatLine.ts';
 import { withoutAdded, withoutAddedLine } from '../src/nebula/addedLines.ts';
 import { withCloseLine } from '../src/nebula/closeLine.ts';
@@ -21,6 +21,12 @@ test("the folder is known by its end, and a repo called chats isn't it", () => {
   assert.equal(isChats({ repo_path: '/code/chats' }), false);
   assert.equal(isChats({ repo_path: '/code/observatory/chats-app' }), false);
   assert.equal(isChats(undefined), false);
+});
+
+test('the chats marked active, newest mark first', () => {
+  const chats = [chat('a', 9), chat('b', 5), chat('c', 1)];
+  assert.deepEqual(activeChats(chats, { c: 30, a: 20, 'a task': 40 }).map((c) => c.id), ['c', 'a']);
+  assert.deepEqual(activeChats(chats), []);
 });
 
 test('chats are the folder\'s threads, last spoken in first, without the archived', () => {

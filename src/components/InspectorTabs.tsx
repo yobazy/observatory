@@ -3,6 +3,7 @@
 // its review comments and failing checks to pick from (PrPanel.tsx); and
 // the checkout's run command and the dev servers its thread started, with
 // Start and Stop.
+import { headName, treeName } from "../nebula/copies";
 import { flash, setState, useAppState } from "../nebula/store";
 import { runTerminal, stopRun } from "../nebula/runs";
 import { portOf } from "../nebula/serving";
@@ -35,7 +36,7 @@ export function InspectorPr({ worktree }: { worktree: Worktree }) {
   const pr = state.prs[worktree.id];
   if (worktree.is_main) return <Empty className="insp-empty" icon="pr" line="The main checkout has no pull request. A thread on its own branch shows its PR here." />;
   if (!status) return <p className="insp-empty">{git && "error" in git ? `git: ${git.error.split("\n")[0]}` : "Reading the branch…"}</p>;
-  const branch = status.branch ?? worktree.branch;
+  const branch = headName(worktree, status);
   return (
     <div className="insp-scroll insp-pad">
       {!pr ? (
@@ -112,7 +113,7 @@ export function InspectorServers({ worktree, agent }: { worktree: Worktree; agen
               <StopGlyph /> Stop
             </button>
           ) : (
-            <button className="btn btn-sm" onClick={() => void start()} disabled={busy} title={`Run the project's start command on ${worktree.branch}`}>
+            <button className="btn btn-sm" onClick={() => void start()} disabled={busy} title={`Run the project's start command on ${treeName(worktree)}`}>
               <PlayGlyph /> {busy ? "Starting…" : "Start"}
             </button>
           )}

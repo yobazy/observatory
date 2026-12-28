@@ -2,6 +2,7 @@
 // sending and looking. Each is kept until its thread's log shows it, over a
 // restart too, and what you picked and wrote is let go only then. One that
 // doesn't show up comes back to its card, saying so.
+import { pressedSend } from "./appSaid";
 import { answerIn, forgetAnswer } from "../components/useAnswers";
 import { afterRestart, confirm, fromQueue, handOver, lookAgain, NO_TRACE, traceOf, underWay, type Handoff, type Ports, type Typed } from "./answerOut";
 import { transcriptOf } from "./decisions";
@@ -140,6 +141,7 @@ export async function sendAnswer(o: Omit<Outgoing, "id" | "phase" | "at">, send:
 export function sendCard(w: Waiting, answer: Answer, text: string, late = ""): Promise<Handoff> {
   const { agent } = w;
   const o = { agent: agent.id, key: decisionKey(agent.id, w), name: agent.name, answer, kept: answerIn(agent.id), as: answeringOf(w) };
+  if (!w.lead) pressedSend(agent.id, late || text);
   if (!w.lead || late) return sendAnswer({ ...o, text: late || text }, () => (w.lead ? sayToLead(agent, late) : enqueue(agent, late || text, { stay: true })));
   const plan = leadPlan(w, answer.picks, answer.draft);
   const to = plan.answers.length ? { text: plan.answers.map(planLine).join("\n"), lead: plan.answers } : { text: plan.words, stays: true as const };

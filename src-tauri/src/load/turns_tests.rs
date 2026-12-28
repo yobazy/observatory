@@ -1,9 +1,9 @@
 use super::heavy_cli::{
-    self, command_in, covered, disk_low, memory_floor, output_folders, parse, short, title,
-    turns_for, wait_for_turn, GAVE_UP,
+    self, cargo_jobs, command_in, covered, disk_low, memory_floor, output_folders, parse, short,
+    title, turns_for, wait_for_turn, GAVE_UP,
 };
 use super::shim;
-use super::turns::{state, Kind, Look, Step, Ticket};
+use super::turns::{state, Kind, Look, Step, Ticket, Turn};
 use super::{Memory, GB};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -165,6 +165,42 @@ fn a_killed_owner_frees_its_turn() {
 }
 
 #[test]
+fn a_lent_turn_lasts_as_long_as_the_command_unless_it_ended() {
+    let tmp = Tmp::new("lent");
+    let start = |turn: &Turn| {
+        let mut sleep = Command::new("sleep");
+        turn.lend(sleep.arg("60"));
+        sleep.spawn().unwrap()
+    };
+    let (a, b) = (ticket(&tmp.0, "a", 1), ticket(&tmp.0, "b", 2));
+    let Look::Yours(turn) = look(&a, 1) else {
+        panic!()
+    };
+    drop(a);
+    // Its owner goes as a killed one does, without unlocking.
+    let mut child = start(&turn);
+    turn.leave();
+    assert!(matches!(look(&b, 1), Look::Taken { .. }));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    // Another test's child can have a copy until it execs.
+    let until = std::time::Instant::now() + Duration::from_secs(20);
+    let turn = loop {
+        if let Look::Yours(turn) = look(&b, 1) {
+            break turn;
+        }
+        assert!(std::time::Instant::now() < until, "still taken");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    // The command is done, and something it left running keeps no turn.
+    let mut left = start(&turn);
+    drop(turn);
+    assert!(matches!(look(&b, 1), Look::Yours(_)));
+    left.kill().unwrap();
+    left.wait().unwrap();
+}
+
+#[test]
 fn a_wait_past_its_limit_gives_up_and_says_why() {
     let tmp = Tmp::new("limit");
     let (a, b) = (ticket(&tmp.0, "cargo test", 1), ticket(&tmp.0, "b", 2));
@@ -191,17 +227,17 @@ fn a_build_waits_for_memory() {
     let s = Duration::from_secs;
     let low = mem(31 * GB, 2 * GB);
     assert_eq!(
-        short(Some(&low), 0, s(0), "pc").as_deref(),
+        short(Some(&low), 0, s(0), false, "pc").as_deref(),
         Some("memory is low on pc (2 GB of 31 GB free)")
     );
     // Alone, it goes after five minutes; beside another, it waits on.
-    assert_eq!(short(Some(&low), 0, s(300), "pc"), None);
-    assert!(short(Some(&low), 1, s(300), "pc").is_some());
+    assert_eq!(short(Some(&low), 0, s(300), false, "pc"), None);
+    assert!(short(Some(&low), 1, s(300), false, "pc").is_some());
     // Enough for one, not for a second beside it.
     let some = mem(31 * GB, 4 * GB);
-    assert_eq!(short(Some(&some), 0, s(0), "pc"), None);
-    assert!(short(Some(&some), 1, s(0), "pc").is_some());
-    assert_eq!(short(None, 1, s(0), "pc"), None);
+    assert_eq!(short(Some(&some), 0, s(0), false, "pc"), None);
+    assert!(short(Some(&some), 1, s(0), false, "pc").is_some());
+    assert_eq!(short(None, 1, s(0), false, "pc"), None);
 }
 
 #[test]
@@ -257,10 +293,10 @@ fn full_swap_doubles_what_must_stay_free() {
     assert_eq!(memory_floor(&mem(8 * GB, 0)), 3 * GB / 2);
     assert_eq!(memory_floor(&mem(2 * GB, 0)), GB / 2);
     assert_eq!(memory_floor(&mem(128 * GB, 0)), 4 * GB);
-    assert_eq!(turns_for(Kind::Build, Some(&m)), 2);
-    assert_eq!(turns_for(Kind::Build, Some(&mem(16 * GB, 0))), 1);
-    assert_eq!(turns_for(Kind::Build, None), 1);
-    assert_eq!(turns_for(Kind::App, Some(&m)), 1);
+    assert_eq!(turns_for(Kind::Build, Some(&m), false), 2);
+    assert_eq!(turns_for(Kind::Build, Some(&mem(16 * GB, 0)), false), 1);
+    assert_eq!(turns_for(Kind::Build, None, false), 1);
+    assert_eq!(turns_for(Kind::App, Some(&m), false), 1);
 }
 
 fn words(s: &str) -> Vec<String> {
@@ -306,7 +342,7 @@ fn a_threads_cargo_takes_a_turn_only_for_full_builds() {
     let (bin, real) = (tmp.0.join("my bin"), tmp.0.join("real"));
     std::fs::create_dir_all(&real).unwrap();
     let app = tmp.0.join("app");
-    crate::spawn_on::put_script(&app, "#!/bin/sh\necho \"app $*\"\n").unwrap();
+    crate::spawn_on::put_script(&app, "#!/bin/sh\n# observatory heavy\necho \"app $*\"\n").unwrap();
     crate::spawn_on::put_script(&real.join("cargo"), "#!/bin/sh\necho \"cargo $*\"\n").unwrap();
     shim::install_for(&bin, &app, true).unwrap();
     let beside = bin.join("observatory");
@@ -319,6 +355,8 @@ fn a_threads_cargo_takes_a_turn_only_for_full_builds() {
             let out = Command::new(bin.join("cargo"))
                 .args(words(args))
                 .env("PATH", &path)
+                .env_remove("OBSERVATORY_HEAVY")
+                .env("OBSERVATORY_SERVE_DIR", &tmp.0)
                 .current_dir(&tmp.0)
                 .output();
             match out {
@@ -338,11 +376,27 @@ fn a_threads_cargo_takes_a_turn_only_for_full_builds() {
         "app heavy -- cargo +1.98.1 clippy --all-targets"
     );
     assert_eq!(run("fmt --check"), "cargo fmt --check");
-    assert_eq!(run("run --example e2e"), "cargo run --example e2e");
+    if cfg!(target_os = "linux") {
+        assert!(run("run --example e2e").contains("--observatory-ran"));
+    } else {
+        assert_eq!(run("run --example e2e"), "cargo run --example e2e");
+    }
     assert_eq!(run("--version"), "cargo --version");
     // Its own folder written another way: still not itself, over and over.
     assert_eq!(run_at(&format!("{own}/"), "fmt"), "cargo fmt");
     assert_eq!(run_at(&format!("{own}/../my bin"), "fmt"), "cargo fmt");
+    if cfg!(target_os = "linux") {
+        std::fs::remove_file(&app).unwrap();
+        let code = Command::new(bin.join("cargo"))
+            .arg("test")
+            .env_remove("OBSERVATORY_HEAVY")
+            .env("OBSERVATORY_SERVE_DIR", &tmp.0)
+            .status()
+            .unwrap()
+            .code();
+        assert_eq!(code, Some(75));
+        return;
+    }
     // An older app, which has no `heavy` and would open its window instead.
     std::fs::write(&beside, "#!/bin/sh\n# observatory spawn\n").unwrap();
     assert_eq!(run("test"), "cargo test");
@@ -354,4 +408,28 @@ fn a_threads_cargo_takes_a_turn_only_for_full_builds() {
     shim::install_for(&bin, &app, false).unwrap();
     assert!(!bin.join("cargo").exists());
     shim::install_for(&bin, &app, false).unwrap();
+}
+
+#[test]
+fn linux_builds_serialize_and_never_age_out_of_the_memory_check() {
+    let mut pc = mem(31 * GB, 6 * GB - 1);
+    assert_eq!(turns_for(Kind::Build, Some(&pc), true), 1);
+    let check = |m: &Memory| short(Some(m), 0, Duration::from_secs(1200), true, "pc");
+    assert!(check(&pc).is_some());
+    pc.available += 1;
+    assert_eq!(check(&pc), None);
+    assert_eq!(check(&mem(8 * GB, 2 * GB)), None);
+    // Not known is not enough.
+    assert_eq!(
+        short(None, 0, Duration::from_secs(1200), true, "pc").as_deref(),
+        Some("memory can't be read on pc")
+    );
+}
+
+#[test]
+fn a_guarded_build_gets_two_jobs_unless_told_otherwise() {
+    assert_eq!(cargo_jobs(true, None), Some("2"));
+    assert_eq!(cargo_jobs(true, Some("")), Some("2"));
+    assert_eq!(cargo_jobs(true, Some("8")), None);
+    assert_eq!(cargo_jobs(false, None), None);
 }

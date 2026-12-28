@@ -174,10 +174,12 @@ fn status(dir: &Path, base: Option<&str>) -> Result<GitStatus, String> {
         return Err(MISSING.to_string());
     }
     let mut s = GitStatus::default();
-    parse_status(
-        &git(dir, &["status", "--porcelain=v2", "--branch", "-z"])?,
-        &mut s,
-    );
+    let read = || git(dir, &["status", "--porcelain=v2", "--branch", "-z"]);
+    let mut out = read()?;
+    if crate::local_settings::keep_out(dir, &out) {
+        out = read()?;
+    }
+    parse_status(&out, &mut s);
     // A repo with no commits has no HEAD to diff or log against.
     if let Ok(out) = git(dir, &["diff", "--shortstat", "HEAD"]) {
         parse_shortstat(&out, &mut s);
@@ -211,7 +213,7 @@ fn status(dir: &Path, base: Option<&str>) -> Result<GitStatus, String> {
 /// default (`origin/HEAD`), else `origin/main`, else a local `main` or
 /// `master`, else `fallback`. The remote's ref comes first so a local main
 /// that's fallen behind doesn't count merged work as the branch's own.
-fn default_base(dir: &Path, fallback: &str) -> Option<(String, String)> {
+pub(crate) fn default_base(dir: &Path, fallback: &str) -> Option<(String, String)> {
     let exists = |r: &str| git(dir, &["rev-parse", "--verify", "--quiet", r]).is_ok();
     if let Ok(out) = git(
         dir,
@@ -561,6 +563,13 @@ pub async fn git_push_ff(path: PathBuf, main: Option<String>) -> Result<(), Stri
     tauri::async_runtime::spawn_blocking(move || push_ff(&path, main.as_deref()))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The untracked and unstaged files `status` counts, for other files' tests.
+#[cfg(test)]
+pub(crate) fn run_status(dir: &Path) -> (u32, u32) {
+    let s = status(dir, None).unwrap();
+    (s.untracked, s.unstaged)
 }
 
 #[cfg(test)]

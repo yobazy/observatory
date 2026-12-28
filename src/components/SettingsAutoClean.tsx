@@ -2,8 +2,11 @@
 // (S160, S171): three rules, how many each matches now, what goes when you
 // apply a change, what went lately and what stays. The machine keeps the
 // rules and does the work (src-tauri autoclean/).
+import { isDetached } from "../nebula/branches";
+import { treeName } from "../nebula/copies";
+import { copyName, copyTitle, goneName } from "../nebula/copyName.ts";
 import { useEffect, useState, type ReactNode } from "react";
-import { readAutoclean, setAutoclean, setCleanRules, useAutoclean, type AutocleanState } from "../nebula/autocleanNote";
+import { readAutoclean, setAutoclean, setCleanRules, useAutoclean, type AutocleanState, type Cleaned } from "../nebula/autocleanNote";
 import { daysOf, going, IDLE_DAYS, matching, sameRules, unseenOf, type CleanMatch, type CleanRule, type CleanRules } from "../nebula/autocleanRules";
 import { relativeTime } from "../nebula/status";
 import { useAppState } from "../nebula/store";
@@ -20,12 +23,20 @@ const RULES: { rule: CleanRule; label: string; hint: string }[] = [
   { rule: "idle", label: "Inactive", hint: "Nothing happened there for" },
 ];
 
+/** A worktree in one of the lists: its branch, or in words what one on no
+ *  branch is a copy of. */
+function TreeName({ id, at }: { id: string; at: { branch: string; path: string } }) {
+  const wt = useAppState().worktrees[id];
+  if (!isDetached(at)) return <code>{at.branch}</code>;
+  return <b title={copyTitle(at)}>{wt ? treeName(wt) : copyName(at)}</b>;
+}
+
 function Matches({ list }: { list: CleanMatch[] }) {
   return (
     <ul className="cleanup-list">
       {list.map((m) => (
         <li key={m.worktree} title={m.path}>
-          <code>{m.branch}</code> {m.project}
+          <TreeName id={m.worktree} at={m} /> {m.project}
           {m.quiet !== null && ` · quiet for ${relativeTime(m.quiet)}`}
           {m.held && ` · stays for now: ${m.held}`}
         </li>
@@ -171,8 +182,17 @@ function Rules({ machine, id, rules, s }: { machine: string; id: string; rules: 
   );
 }
 
+function GoneRow({ r }: { r: Cleaned }) {
+  return (
+    <li title={[isDetached(r) && copyTitle(r), ...r.threads.map((t) => t.name)].filter(Boolean).join(", ")}>
+      {isDetached(r) ? <b>{goneName(r)}</b> : <code>{r.branch}</code>} removed: {r.why}
+      {r.note && ` (${r.note})`} · {relativeTime(r.at)}
+    </li>
+  );
+}
+
 function MachineRules({ name, machine, s }: { name: string; machine: string; s: AutocleanState }) {
-  const { prs } = useAppState();
+  const { prs, worktrees } = useAppState();
   const [open, setOpen] = useState(false);
   // Only the ones whose pull request merged: the rest are simply in use.
   const stays = s.kept.filter((k) => {
@@ -201,14 +221,11 @@ function MachineRules({ name, machine, s }: { name: string; machine: string; s: 
         <ul className="cleanup-list">
           {stays.map((k) => (
             <li key={k.worktree} className="is-kept">
-              <code>{k.path.split("/").pop()}</code> stays: {k.why}
+              {worktrees[k.worktree] && isDetached(worktrees[k.worktree]) ? <TreeName id={k.worktree} at={worktrees[k.worktree]} /> : <code>{k.path.split("/").pop()}</code>} stays: {k.why}
             </li>
           ))}
           {s.log.map((r) => (
-            <li key={`${r.worktree}.${r.at}`} title={r.threads.map((t) => t.name).join(", ")}>
-              <code>{r.branch}</code> removed: {r.why}
-              {r.note && ` (${r.note})`} · {relativeTime(r.at)}
-            </li>
+            <GoneRow key={`${r.worktree}.${r.at}`} r={r} />
           ))}
         </ul>
       )}

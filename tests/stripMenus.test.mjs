@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { stripParts } from '../src/nebula/composerStrip.ts';
 import { continueChoices } from '../src/nebula/continuation.ts';
 import { findQuestion } from '../src/nebula/question.ts';
-import { claudeOptions, codexOptions } from '../src/nebula/modelCatalog.ts';
-import { afterSwitch, agentRows, changeIn, confirmWords, continueWords, goAhead, listedRows, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchAnswered, switchCommand, waitingSwitch } from '../src/nebula/stripMenus.ts';
+import { claudeOptions, codexOptions, effortOn } from '../src/nebula/modelCatalog.ts';
+import { afterSwitch, agentRows, changeIn, codexAnswer, confirmWords, continueWords, goAhead, listedRows, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchAnswered, switchCommand, waitingSwitch } from '../src/nebula/stripMenus.ts';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const claude = (id, resolved, name, older = false, efforts = EFFORTS) => ({ id, resolved, name, line: 'From the CLI', efforts, older });
@@ -30,9 +30,37 @@ test('nothing but a model id or a level is typed into a terminal', () => {
 });
 
 test('a CLI with no command checked here changes its launch setting instead', () => {
-  assert.equal(switchCommand('codex', { what: 'effort', value: 'high' }), null);
-  assert.deepEqual(settingFor('codex', { what: 'effort', value: 'high' }), { key: 'codex_effort', value: 'high' });
+  assert.equal(switchCommand('open_code', { what: 'model', value: 'x' }), null);
   assert.deepEqual(settingFor('open_code', { what: 'model', value: 'x' }), { key: 'opencode_model', value: 'x' });
+});
+
+test('a Codex thread is switched on one line, keeping its effort, and nothing else is typed', () => {
+  const typed = (c) => switchCommand('codex', c);
+  assert.equal(typed({ what: 'effort', value: 'persistent' }), '/model --reasoning=persistent');
+  assert.equal(typed({ what: 'model', value: 'gpt-6.2-sol' }), '/model gpt-6.2-sol');
+  assert.equal(typed({ what: 'model', value: 'gpt-6.2-sol', effort: 'high' }), '/model gpt-6.2-sol --reasoning=high');
+  assert.equal(typed({ what: 'effort', value: 'high\r/clear' }), null);
+  assert.equal(typed({ what: 'model', value: 'gpt-6.2-sol', effort: 'high --speed=fast' }), null);
+  assert.equal(typed({ what: 'model', value: '--reasoning=high' }), null);
+  for (const c of [{ what: 'effort', value: 'low' }, { what: 'model', value: 'gpt-6.2-sol' }, { what: 'model', value: 'gpt-6-luna', effort: 'max' }]) assert.deepEqual(changeIn(typed(c)), c);
+  assert.deepEqual(waitingSwitch([{ text: '/model gpt-6-luna --reasoning=max' }, { text: '/model --reasoning=low' }]), { model: 'gpt-6-luna', effort: 'low' });
+});
+
+test('Codex says whether it switched', () => {
+  const sol = { what: 'model', value: 'gpt-6.2-sol', effort: 'high' };
+  const high = '• Model changed to gpt-6.2-sol high for this session only';
+  const box = ['', '› Ask Codex to do anything'];
+  assert.equal(codexAnswer(box, sol), null);
+  assert.equal(codexAnswer([high, ...box], sol).ok, true);
+  assert.equal(codexAnswer([high, ...box], { what: 'model', value: 'gpt-6.2-sol' }).ok, true, 'at its own level');
+  assert.equal(codexAnswer([high, ...box], { what: 'effort', value: 'high' }).ok, true);
+  assert.equal(codexAnswer([high, ...box], { what: 'effort', value: 'xhigh' }), null, 'an earlier switch');
+  assert.equal(codexAnswer([high, ...box], { what: 'model', value: 'gpt-6-luna' }), null);
+  assert.equal(codexAnswer(['• Model changed to gpt-6.2-sol', '  high for this session only', ...box], sol).ok, true, 'wrapped');
+  const no = ["■ Reasoning level 'persistent' is unavailable for", '  gpt-6-luna. Available: low, medium.'];
+  assert.deepEqual(codexAnswer([high, ...no, ...box], sol), { ok: false, why: "Reasoning level 'persistent' is unavailable for gpt-6-luna. Available: low, medium." });
+  assert.equal(codexAnswer(["■ Model 'x' is unavailable.", '▸ Ran ls', ...box], sol).why, "Model 'x' is unavailable.");
+  assert.equal(codexAnswer([...no, high, ...box], sol).ok, true, 'an older refusal');
 });
 
 test('each mode has its line and number key, and Run free says it waits for new threads', () => {
@@ -70,10 +98,10 @@ test('the model menu lists the CLI’s versions, ticks the one the log says it r
   assert.equal(menu.efforts[4].line, 'The deepest and slowest. This session only.');
   assert.ok([...menu.models, ...menu.efforts].every((r) => r.note === null && r.key === ''), 'digits go to the search box');
   assert.deepEqual(menu.footer, [
-    'Switching model re-reads the whole thread.',
-    'Claude Code keeps your pick as its new default.',
+    'A new model re-reads the thread.',
+    'Picks set your default.',
   ]);
-  assert.equal(menu.hint, 'A re-read uses more of your plan. To keep your default, start a new thread on this model instead.');
+  assert.equal(menu.hint, 'A re-read uses more of your plan. Claude Code saves a pick as its default for new threads: to keep yours, start a new thread on this model instead.');
 });
 
 test('before the CLI has answered, the four families stand in and match by family', () => {
@@ -82,7 +110,7 @@ test('before the CLI has answered, the four families stand in and match by famil
   assert.equal(menu.efforts.length, 5);
 });
 
-test('a model with no effort levels says so in place of the slider', () => {
+test('a model with no effort levels says so in place of the steps', () => {
   const menu = modelMenu({ kind: 'claude', model: 'claude-haiku-4-5-20251001', effort: 'high', offered: CLAUDE });
   assert.deepEqual(menu.efforts, []);
   assert.equal(menu.noEffort, 'Haiku 4.5 has no effort levels.');
@@ -99,19 +127,22 @@ test('older models wait behind the fold, except the one in use; a search looks t
   assert.deepEqual(listedRows(models, 'gpt', false).rows, []);
 });
 
-test('a Codex thread’s menu offers its models and its own model’s efforts, for new threads; a CLI with neither has no menu', () => {
+test('a Codex thread’s menu offers its models and its own model’s efforts; a CLI with neither has no menu', () => {
   const offered = codexOptions([
-    { slug: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', line: 'Most capable.', efforts: ['low', 'max', 'ultra'] },
+    { slug: 'gpt-6.3-astra', name: 'GPT-6.3-Astra', line: 'Most capable.', efforts: ['low', 'max', 'ultra'], defaultEffort: 'low' },
     { slug: 'gpt-6-luna', name: 'GPT-6-Luna', efforts: ['low', 'medium'] },
   ]);
   const menu = modelMenu({ kind: 'codex', model: 'gpt-6-luna', effort: 'low', ran: null, offered });
-  assert.equal(menu.live, false);
+  assert.equal(menu.live, true);
   assert.deepEqual(menu.models.map((r) => [r.id, r.label, r.line, r.current]), [
     ['gpt-6.3-astra', 'GPT-6.3-Astra', 'Most capable', false],
     ['gpt-6-luna', 'GPT-6-Luna', '', true],
   ]);
   assert.deepEqual(menu.efforts.map((r) => [r.id, r.current]), [['low', true], ['medium', false]]);
-  assert.deepEqual(menu.footer, ['Applies to new Codex threads']);
+  assert.deepEqual(menu.footer, ['A new model re-reads the thread.', 'Picks change this thread only.']);
+  assert.equal(menu.hint, null);
+  const astra = modelMenu({ kind: 'codex', model: 'gpt-6.3-astra', effort: 'low', offered });
+  assert.equal(astra.efforts[0].line, 'Its default. Quick, with little thinking.');
   assert.deepEqual(modelMenu({ kind: 'codex', model: null, effort: null, offered }).efforts.map((r) => r.label), ['Low', 'Max', 'Ultra'], 'its first model’s, on the default');
   assert.deepEqual(modelMenu({ kind: 'codex', model: null, effort: null }).models, [], 'none known: only the scale');
   assert.equal(modelMenu({ kind: 'muse', model: null, effort: null }), null);
@@ -197,12 +228,26 @@ test('the strip says the switched model and effort until the log shows a request
   assert.equal(words(afterSwitch(was, { effort: 'max', at: 2_000 })), 'Opus 5.5 1M · max');
 });
 
+test('the strip says the effort the log shows, and what a model’s own default is', () => {
+  const offered = codexOptions([{ slug: 'gpt-6.3-astra', efforts: ['low', 'high'], defaultEffort: 'low' }, { slug: 'gpt-6-luna', efforts: ['low'] }]);
+  const was = { model: null, effort: null, ran: 'gpt-6.3-astra', ranAt: 1_000, ranEffort: 'default' };
+  const on = (i, s) => effortOn(offered, afterSwitch(i, s));
+  assert.equal(on(was), 'low', 'nothing asked for one');
+  assert.equal(on({ ...was, ran: 'gpt-6-luna' }), null, 'not said by this Codex');
+  assert.equal(on({ ...was, ranEffort: undefined }), null, 'not said by an older Observatory');
+  assert.equal(on({ ...was, effort: 'high', ranEffort: undefined }), 'high');
+  assert.equal(on({ ...was, effort: 'low', ranEffort: 'high' }), 'high', 'changed in its terminal');
+  assert.equal(on(was, { effort: 'high', at: 2_000 }), 'high');
+  assert.equal(on({ ...was, ranAt: 3_000, ranEffort: 'low' }, { effort: 'high', at: 2_000 }), 'low', 'a request since');
+  assert.equal(on(was, { model: 'gpt-6.3-astra', effort: 'default', at: 2_000 }), 'low');
+});
+
 test('the agents a thread can continue in are rows without a digit, and one at its limit can’t be picked', () => {
   const rows = agentRows(continueChoices('claude', ['claude', 'codex', 'cursor'], ['claude', 'cursor']));
   assert.deepEqual(
     rows.map((r) => [r.id, r.key, r.label, r.line, r.current, !!r.off]),
     [
-      ['codex', '', 'Codex', 'New thread, same checkout', false, false],
+      ['codex', '', 'Codex', '', false, false],
       ['cursor', '', 'Cursor', 'At its usage limit too', false, true],
     ],
   );

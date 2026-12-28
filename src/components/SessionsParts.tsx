@@ -1,5 +1,6 @@
 // The task list's glyphs, its header's lead pet, plate and settings menu,
 // and a branch band's cost, Compare link and Delete worktree button.
+import { treeName } from "../nebula/copies";
 import { openSettings, setState, useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
 import type { OpenMenu } from "./SessionRow";
@@ -8,7 +9,7 @@ import { PERMISSION_LABELS, useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { newThreadCare, permissionsOf } from "../nebula/threadCare";
 import type { Agent, Project, Worktree } from "../nebula/types";
-import { isDetached, worktreeName } from "../nebula/branches";
+import { isDetached } from "../nebula/branches";
 import { BandMore } from "./TopBand";
 import { AgentIcon } from "./AgentIcon";
 import { fanOutOf, openCompare } from "../nebula/fanout";
@@ -34,7 +35,7 @@ export function BranchGlyph() {
 export function DeleteWorktreeButton({ worktree, empty, onDelete }: { worktree: Worktree; empty: boolean; onDelete: (w: Worktree) => void }) {
   if (worktree.is_main || !(empty || isDetached(worktree))) return null;
   return (
-    <button className="icon-btn" title="Delete worktree" aria-label={`Delete worktree ${worktreeName(worktree)}`} onClick={() => onDelete(worktree)}>
+    <button className="icon-btn" title="Delete worktree" aria-label={`Delete worktree ${treeName(worktree)}`} onClick={() => onDelete(worktree)}>
       <TrashGlyph />
     </button>
   );

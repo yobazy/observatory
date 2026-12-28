@@ -65,7 +65,7 @@ const HERE_ONLY = new Set([
 ]);
 
 /** Never routed: the connection to this Mac's own daemon and the app's own state. */
-const OWN = new Set(["connect", "start_daemon", "stale_daemon", "restart_daemon", "nebula_status", "install_nebula", "read_desktop_prefs", "write_desktop_prefs", "debug_log", "send_file_over"]);
+const OWN = new Set(["connect", "start_daemon", "stale_daemon", "restart_daemon", "nebula_status", "install_nebula", "read_desktop_prefs", "write_desktop_prefs", "debug_log", "send_file_over", "attach_save", "attach_screenshot", "pasted_paths"]);
 
 export type Route = { machine: string } | { refuse: string } | null;
 

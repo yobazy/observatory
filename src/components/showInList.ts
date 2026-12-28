@@ -9,7 +9,10 @@ import { toggleFolder } from "../nebula/organize";
 import { reducedMotion } from "../nebula/reducedMotion";
 import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { flash, getState, listedProject, setState } from "../nebula/store";
-import { revealPatch } from "../nebula/showInList";
+import { listPageOf, revealPatch } from "../nebula/showInList";
+import type { Agent } from "../nebula/types";
+import { selectAgent } from "./selectAgent";
+import { listPutAway } from "./useListHidden";
 
 type Ask = { project: string; agent?: string };
 /** Waiting for the list, which may be sliding back in. */
@@ -32,6 +35,25 @@ export const showInList = mainOnly("show in list", (project: string, agent?: str
   const row = agent && s.agents[agent] ? itemOf(s, s.agents[agent]).lead.id : agent;
   set({ project: listedProject(s, project), agent: row });
 });
+
+/** Turn the list to a project ⌘K went to, and the thread, whichever page it
+ *  was on. A list you hid with ⌘B stays hidden, and is there once it's back. */
+export function turnList(project: string, agent?: string) {
+  const page = listPageOf(getState().projects[project]);
+  if (page === "threads" && !listPutAway()) showInList(project, agent);
+  else if (page) setSidebarPrefs({ page });
+}
+
+export function turnListTo(agent: Agent) {
+  const project = getState().worktrees[agent.worktree_id]?.project_id;
+  if (project) turnList(project, agent.id);
+}
+
+/** Open a thread, and turn the list to it. */
+export function openInList(agent: Agent) {
+  selectAgent(agent);
+  turnListTo(agent);
+}
 
 /** The app's half: brings the list back, on its Threads page. */
 export function useListForAsk(open: () => void) {

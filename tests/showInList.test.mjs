@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getState, projectAgents, projectWorktrees, setState, sortedProjects, threadListedUnder } from '../src/nebula/store.ts';
 import { placeSnapshot } from '../src/nebula/remote.ts';
-import { revealPatch } from '../src/nebula/showInList.ts';
+import { listPageOf, revealPatch } from '../src/nebula/showInList.ts';
 
 const project = (id, repo_path, sort_order = 0) => ({ id, name: repo_path.split('/').pop(), repo_path, sort_order });
 const worktree = (id, project_id, path, is_main = true) => ({ id, project_id, path, branch: is_main ? 'main' : 'x', is_main, sort_order: 0 });
@@ -52,4 +52,11 @@ test("showing a shared project keeps the filter unless it hides the thread", () 
 test('with no machine filter, nothing is dropped', () => {
   load();
   assert.deepEqual(revealPatch(getState(), 'q2', 'b2'), { selectedProject: 'q2' });
+});
+
+test("a chat is on the Chats page, the assistant's folder on none", () => {
+  assert.equal(listPageOf({ repo_path: '/Users/me/code/shop' }), 'threads');
+  assert.equal(listPageOf({ repo_path: '/Users/me/.local/share/observatory/chats' }), 'chats');
+  assert.equal(listPageOf({ repo_path: '/home/me/.local/share/observatory/assistant' }), null);
+  assert.equal(listPageOf(undefined), null);
 });

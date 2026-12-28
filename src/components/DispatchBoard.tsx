@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { QuickAnswer } from "./QuickAnswer";
@@ -10,7 +11,8 @@ import { request } from "../nebula/client";
 import { openReview } from "../nebula/diff";
 import { changedFiles } from "../nebula/git";
 import { lastRows, readScreen } from "../nebula/screen";
-import { relativeTime, statusLabel, statusReason } from "../nebula/status";
+import { threadLabel } from "../nebula/standingNow";
+import { relativeTime, statusReason } from "../nebula/status";
 import { boardLook } from "../nebula/statusShape";
 import { StatusDot } from "./StatusDot";
 import { flash, setState, useAppState, type State } from "../nebula/store";
@@ -74,8 +76,7 @@ function statusText(r: Row, s: State, h: Holds): string {
   if (r.phase === "working" && r.agent && (s.queue[r.agent.id]?.length ?? 0) > 0) return "Queued";
   if (r.phase === "working" && !r.agent) return "Starting…";
   if (r.phase === "finished") return "Finished";
-  if (r.agent && (r.phase === "waiting" || r.phase === "working" || r.phase === "stopped"))
-    return statusLabel(r.agent);
+  if (r.agent && (r.phase === "waiting" || r.phase === "working" || r.phase === "stopped")) return threadLabel(r.agent);
   return PHASE_LABEL[r.phase] ?? r.phase;
 }
 
@@ -84,9 +85,8 @@ function targetText(t: BatchTask, agent: Agent | undefined, s: State, title?: st
   if (t.target === "you") return agent ? "You, booked via Home" : "You";
   if (t.target === "home") return "Home";
   const project = t.projectId ? s.projects[t.projectId]?.name ?? "Project" : "Project";
-  const wtId = agent?.worktree_id ?? t.createdWorktreeId ?? t.worktreeId;
-  const wt = wtId ? s.worktrees[wtId] : undefined;
-  const branch = wt?.branch ?? (t.mode === "new_worktree" ? "new worktree" : "main checkout");
+  const wt = s.worktrees[agent?.worktree_id ?? t.createdWorktreeId ?? t.worktreeId ?? ""];
+  const branch = (wt && treeName(wt)) ?? (t.mode === "new_worktree" ? "new worktree" : "main checkout");
   const parts = [project, branch];
   // The chat's name, unless it's the row's title already.
   if (t.mode === "existing_chat" && (agent?.name ?? "chat") !== title) parts.push(agent?.name ?? "chat");
@@ -548,7 +548,7 @@ function Changes({ agent, state, compact }: { agent: Agent; state: State; compac
         <span className="git-add">+{git.insertions}</span> <span className="git-del">−{git.deletions}</span>
       </span>,
     );
-  if (commits > 0 && !compact) parts.push(<span>{commits} {commits === 1 ? "commit" : "commits"} on {wt.branch}</span>);
+  if (commits > 0 && !compact) parts.push(<span>{commits} {commits === 1 ? "commit" : "commits"} on {treeName(wt)}</span>);
   if (files > 0 || commits > 0)
     parts.push(
       <button className="link-btn" onClick={() => openReview(wt.id)}>

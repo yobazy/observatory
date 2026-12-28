@@ -4,6 +4,7 @@
 // branch was never pushed), and commits behind its upstream. The files chip
 // is the Review button; with nothing uncommitted, the branch's commits are.
 // Each says itself in full on hover and to a screen reader.
+import { treeName } from "../nebula/copies";
 import { useState } from "react";
 import { request } from "../nebula/client";
 import { isDetached } from "../nebula/branches";
@@ -26,7 +27,7 @@ function MissingLine({ worktree }: { worktree: Worktree }) {
   const remove = () =>
     setDialog({
       kind: "confirm",
-      title: `Remove ${worktree.branch} from the list?`,
+      title: `Remove ${treeName(worktree)} from the list?`,
       message: `Its folder at ${worktree.path} is already gone. The sessions in it are removed too. The branch stays.`,
       confirm: "Remove",
       onConfirm: () => request("DeleteWorktree", { id: worktree.id, force: true }).then(() => {}),
@@ -82,8 +83,8 @@ export function GitLine({ git, worktree, compact, landed }: {
         {pushNote(pushed)}
       </span>,
     );
-  // Listed as "detached @ …", its name already says it.
-  if (!git.branch && !isDetached(worktree)) parts.push(<span className="git-muted">Detached HEAD</span>);
+  // Listed as a copy of something, its name already says it.
+  if (!git.branch && !isDetached(worktree)) parts.push(<span className="git-muted">On no branch</span>);
   if (git.conflicted > 0) parts.push(<span className="git-warn">{git.conflicted} in conflict</span>);
   const reviewable = files > 0 || (!worktree.is_main && (git.baseAhead ?? 0) > 0);
   const review = (what: string) => ({ onClick: () => showChanges(worktree.id), title: `Review ${what}, in the inspector` });

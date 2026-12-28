@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { flash, setState, useAppState } from "../nebula/store";
@@ -145,7 +146,7 @@ export function ReviewView() {
     <section className="review" aria-labelledby="review-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="review-title">Review {wt.branch}</h1>
+          <h1 id="review-title">Review {treeName(wt)}</h1>
           <p className="usage-sub">
             {diff && totals
               ? `${diff.files.length} ${diff.files.length === 1 ? "file" : "files"} changed, `

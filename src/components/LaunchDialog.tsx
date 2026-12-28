@@ -1,6 +1,5 @@
 import { isChats } from "../nebula/chats";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { byName } from "../nebula/byName";
 import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, getState, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
@@ -23,8 +22,10 @@ import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
 import { issueBranch, issuePrompt } from "../nebula/issues";
 import { NotSetUp, PushHint, RunOnOffline, useRunOn, useSettingsOn } from "./RunOnField";
 import { settingsThere } from "../nebula/harnesses";
+import { AgentMissing } from "./AgentMissing";
 import { useFrom } from "./StartFrom";
 import { NewTree, useTaken } from "./launch/NewTree";
+import { PickTitle } from "./launch/PickTitle";
 import { recordStack } from "../nebula/stacks";
 import { FanOutFields } from "./FanOutFields";
 import { StartModel } from "./StartModel";
@@ -63,7 +64,7 @@ export function LaunchDialog({
 }: {
   initialWorktree: string | null;
   /** A task another project's agent handed over by link (handoff.ts). */
-  handoff?: { projectId: string | null; named: string | null; prompt: string; from: string } | null;
+  handoff?: { projectId: string | null; named: string | null; prompt: string; from: string; made?: string } | null;
   /** Let the project be picked here, as quick capture does from anywhere. */
   pickProject?: boolean;
   /** Duplicate's starting point: the task and harness to begin from. */
@@ -108,7 +109,8 @@ export function LaunchDialog({
   const inherited = newThreadCare(state, projectId, cards);
 
   // Which machine it runs on, and the project and checkouts there (S44).
-  const runOn = useRunOn(state, project, initialWorktree);
+  const [made, setMade] = useState(handoff?.made);
+  const runOn = useRunOn(state, project, initialWorktree, made);
   const { choices, runProject, worktrees, cantRun } = runOn;
 
   const [settings, setSettings] = useState<Settings>({});
@@ -152,7 +154,7 @@ export function LaunchDialog({
   const hand = useRef(byHand);
   hand.current = byHand;
   // A worktree made by a Start whose agent then failed: the next Start uses it.
-  const made = useRef<{ project: string; branch: string; id: string } | null>(null);
+  const madeTree = useRef<{ project: string; branch: string; id: string } | null>(null);
   const [keepOld, setKeepOld] = useState(false);
   // A moved thread keeps its care level.
   const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
@@ -197,6 +199,17 @@ export function LaunchDialog({
     // What's been picked in the box already stays picked.
     if (!hand.current.kind) ((routedFrom.current = undefined), setKind(opens), whereRaw !== FAN_OUT && setKinds([opens]));
     if (!kindOnly && !initialWorktree && !hand.current.where) setWhere(opensFresh(last, s.quick_prompt_new_worktree) ? NEW_WORKTREE : "");
+  }
+
+  function changeProject(to: string, justMade = false) {
+    // One just made may be listed under this Mac's copy of it.
+    const id = listedProject(getState(), to);
+    setPickedProject(id);
+    // It starts in the one made, not in another copy of it.
+    setMade(justMade ? to : undefined);
+    runOn.pick(undefined);
+    // From the store: one just made isn't in this render's.
+    openOn(getState().projects[id], runSettings);
   }
 
   /** Started: the project's next task opens on what was picked for this one. */
@@ -339,14 +352,14 @@ export function LaunchDialog({
       let worktree = where; // A pull request's thread: nebula checks its branch out.
       const plan = where === NEW_WORKTREE ? from.plan(effectiveBranch.trim()) : null;
       if (plan?.via === "worktree") {
-        const kept = made.current;
+        const kept = madeTree.current;
         tree = plan.branch;
         if (kept && kept.project === runProject && kept.branch === plan.branch) worktree = kept.id;
         else {
           step = "worktree";
           setDoing(`Making the worktree ${plan.branch}${on}…`);
           worktree = await newWorktree(runProject, plan.branch, plan.base, { setup: !extras.skipSetup });
-          made.current = { project: runProject, branch: plan.branch, id: worktree };
+          madeTree.current = { project: runProject, branch: plan.branch, id: worktree };
           if (plan.onTopOf) recordStack(worktree, plan.onTopOf);
           track("action", "worktree.new", { ok: true });
         }
@@ -372,7 +385,7 @@ export function LaunchDialog({
         name: extras.name,
       });
       // It exists now: nothing that fails from here on is a reason to start it again.
-      made.current = null;
+      madeTree.current = null;
       step = "started";
       trackStart(agent, kind);
       if (care && agent) await setThreadCare(agent, care);
@@ -398,7 +411,7 @@ export function LaunchDialog({
       if (step === "worktree") track("action", "worktree.new", { ok: false });
       track("action", "task.start", { ok: false, step, kind: fanning ? "fanout" : kind });
       const why = e instanceof Error ? e.message : String(e);
-      const kept = step === "agent" && made.current?.branch === tree ? made.current : null;
+      const kept = step === "agent" && madeTree.current?.branch === tree ? madeTree.current : null;
       // Its name stays put, so Start again goes into the worktree that's there now.
       if (kept) (setBranch(kept.branch), setBranchTouched(true));
       setError(kept ? `${why} The worktree ${kept.branch} was made: Start again uses it.` : why);
@@ -445,28 +458,13 @@ export function LaunchDialog({
               (handoff.named ? `. It named “${handoff.named}”, which isn't one project here: pick it.` : ". Pick the project.")}
           </p>
         )}
-        {(pickProject || handoff) && projects.length > 1 ? (
-          <h2 id="launch-title" className="launch-title-pick">
-            New task in{" "}
-            <select
-              value={project.id}
-              onChange={(e) => {
-                setPickedProject(e.target.value);
-                runOn.pick(undefined);
-                openOn(state.projects[e.target.value], runSettings);
-              }}
-              aria-label="Project"
-            >
-              {byName(projects).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </h2>
+        {pickProject || handoff ? (
+          <PickTitle project={project} projects={projects} busy={busy} onPick={changeProject} />
         ) : (
           <h2 id="launch-title">New task in {project.name}</h2>
         )}
+
+        {loaded && !runOn.machine && <AgentMissing kind={startKind} onUse={(k, s) => (setSettings(s), setPreset(""), setKind(k), setKinds([k]))} />}
 
         <textarea
           ref={taskBox}
@@ -477,7 +475,7 @@ export function LaunchDialog({
           placeholder={
             chosenPreset?.skip_task
               ? `“${chosenPreset.name}” needs no task. Add one if you like.`
-              : "What should the agent do?\n\nType # or paste a link to start from a GitHub issue or pull request. Drop files here to add their paths. Leave it empty to start the agent idle."
+              : "What should the agent do?\n\nType # or paste a link to start from a GitHub issue or pull request. Drop or paste files to add them. Leave it empty to start the agent idle."
           }
           rows={6}
           readOnly={busy}
@@ -555,7 +553,7 @@ export function LaunchDialog({
           />
         )}
 
-        <TaskMore extras={extras} onChange={setExtras} noteFor={newTree ? effectiveBranch.trim() || null : (worktrees.find((w) => w.id === where)?.branch ?? null)} setup={newTree && hasSetup(runProject ?? projectId!)} />
+        <TaskMore extras={extras} onChange={setExtras} noteFor={newTree ? effectiveBranch.trim() || null : (worktrees.find((w) => w.id === where) ?? null)} setup={newTree && hasSetup(runProject ?? projectId!)} />
 
         {/* Keyed by project: "Not now" for one mustn't hide the offer for the next one picked. */}
         {choices.length > 1 && <PushHint key={project.id} project={project} projectIds={choices.map((c) => c.projectId)} />}

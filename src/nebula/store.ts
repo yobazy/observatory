@@ -27,8 +27,7 @@ import { OPENS_TO } from "./ownThread.ts";
 import type {
   Agent,
   AgentStatus,
-  LinkState,
-  Project,
+  LinkState, Project,
   SessionRef,
   TerminalTab,
   Worktree,
@@ -64,6 +63,7 @@ export interface State {
   compare: string | null;
   /** The pull request on each worktree's branch, by worktree id (prs.ts). */
   prs: Record<string, PrState>;
+  copies: Record<string, import("./copyName.ts").CopyFacts>; // by copyKey (copies.ts)
   /** Prompts waiting for an agent's turn to end, by agent id (queue.ts). */
   queue: Record<string, Queued[]>;
   /** Commands each agent was given as "! cmd" and hasn't finished. */
@@ -106,8 +106,9 @@ export interface State {
    *  against, and when it was seen (stallWatch.ts). Shown as finished meanwhile. */
   stalls: Record<string, { since: number; seenAt?: number }>;
   /** Claude threads with a question on their screen though nebula has them
-   *  working (askHold.ts). Shown as waiting on you meanwhile. */
-  asks: Record<string, true>;
+   *  working or finished (askHold.ts), and which. Shown as waiting on you
+   *  meanwhile. */
+  asks: Record<string, "running" | "finished">;
   /** What each agent's CLI last said about itself, by agent id: its terminal's
    *  OSC 7501 report and Observatory's own hook events (programStatus.ts). */
   live: Record<string, { osc?: Live; hook?: Live }>;
@@ -221,6 +222,7 @@ let state: State = {
   fanouts: loadFanOuts(),
   compare: null,
   prs: {},
+  copies: {},
   queue: {},
   shellRuns: {},
   runUrls: {},

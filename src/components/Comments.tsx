@@ -1,4 +1,4 @@
-import { useMemo, useState, type Ref } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
 import { useAppState } from "../nebula/store";
 import {
   addComment,
@@ -89,29 +89,34 @@ export function CommentBox({
   );
 }
 
-/** The comments on a file so far, and Send: who gets them, and when. */
+/** The comments on a file waiting to go, and Send: who gets them, and when. */
 export function CommentPanel({ file, path = file.path }: { file: PreviewFile; path?: string }) {
   const state = useAppState();
   const list = state.comments[path] ?? [];
   const who = useMemo(() => recipients(file.from), [file.from, state.agents, state.selectedSession]);
   const [to, setTo] = useState<string | null>(null);
   const agent = who.find((a) => a.id === to) ?? who[0];
-  const unsent = list.filter((c) => !c.sent).length;
   const [busy, setBusy] = useState(false);
+  // The list only takes a few rows of the preview: keep the newest in view.
+  const rows = useRef<HTMLOListElement>(null);
+  const had = useRef(list.length);
+  useLayoutEffect(() => {
+    if (list.length > had.current) rows.current?.scrollTo({ top: rows.current.scrollHeight });
+    had.current = list.length;
+  }, [list.length]);
   if (!list.length) return null;
   const kind = file.kind === "markdown" ? "doc" : file.kind === "image" ? "picture" : file.kind === "web" ? "live" : "page";
 
   return (
     <section className="comment-panel" aria-label="Comments">
-      <ol>
+      <ol ref={rows}>
         {list.map((c, i) => (
-          <li key={c.id} className={c.sent ? "is-sent" : undefined}>
+          <li key={c.id}>
             <span className="comment-n">{i + 1}</span>
             <span className="comment-on" title={c.target.selector || undefined}>
               {c.target.at ? `Spot ${spotText(c.target.at)}` : c.target.text || `<${c.target.tag}>`}
             </span>
             <span className="comment-note">{c.note}</span>
-            {c.sent && <span className="comment-sent">sent</span>}
             <button className="icon-btn" aria-label="Remove comment" title="Remove" onClick={() => removeComment(path, c.id)}>
               ×
             </button>
@@ -139,7 +144,7 @@ export function CommentPanel({ file, path = file.path }: { file: PreviewFile; pa
         </button>
         <button
           className="btn btn-sm btn-primary"
-          disabled={!agent || !unsent || busy}
+          disabled={!agent || busy}
           onClick={async () => {
             if (!agent) return;
             setBusy(true);
@@ -150,7 +155,7 @@ export function CommentPanel({ file, path = file.path }: { file: PreviewFile; pa
             }
           }}
         >
-          {unsent ? `Send ${unsent} ${unsent === 1 ? "comment" : "comments"}` : "All sent"}
+          {`Send ${list.length} ${list.length === 1 ? "comment" : "comments"}`}
         </button>
       </footer>
     </section>

@@ -31,6 +31,18 @@
   color: var(--muted);
   font-size: 12px;
 }
+.error-alert-fix {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.error-alert-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
 .error-alert .btn {
   flex: none;
 }

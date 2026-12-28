@@ -207,7 +207,7 @@ export function ImageView({
           c.target.at ? (
             <span
               key={c.id}
-              className={`md-pin fpv-pin${c.sent ? " is-sent" : ""}`}
+              className="md-pin fpv-pin"
               style={{ left: box.left + c.target.at.x * box.width, top: box.top + c.target.at.y * box.height }}
               title={c.note}
             >

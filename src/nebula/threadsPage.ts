@@ -5,6 +5,7 @@
 import type { Agent } from "./types.ts";
 import type { PrState } from "./prs.ts";
 import { stateWord, type StateExtras, type StateKind } from "./statusShape.ts";
+import { loudest } from "./standing.ts";
 import { asOne, itemsOf, type AskFacts, type WorkGroup, type WorkItem } from "./workItems.ts";
 import type { PipelineFailure } from "./pipelineFailures.ts";
 
@@ -13,7 +14,7 @@ export type ThreadsSort = "status" | "activity" | "name" | "project" | "branch" 
 
 export const TABS: { id: ThreadsTab; label: string; detail: string }[] = [
   { id: "active", label: "Active", detail: "Every thread that isn't archived" },
-  { id: "needs", label: "Needs you", detail: "Waiting on your answer, and pipelines that failed" },
+  { id: "needs", label: "Needs you", detail: "Waiting on your answer, stopped at a usage limit, and pipelines that failed" },
   { id: "working", label: "Working", detail: "Mid-turn right now" },
   { id: "done", label: "Done", detail: "Finished their turn, newest first" },
   { id: "archived", label: "Archived", detail: "Put away; their history is kept" },
@@ -37,6 +38,8 @@ export interface PageStore {
   /** Every thread, archived ones too, leads left out (threadAgents). */
   threads: Agent[];
   worktrees: Record<string, { project_id: string; branch: string }>;
+  /** What a checkout is called when that isn't its branch (copies.ts). */
+  nameOf?: (worktree: string) => string;
   projects: Record<string, { id: string; name: string }>;
   /** The machine each thread is on, by id, when it isn't this Mac. */
   machineOf: Record<string, string>;
@@ -47,7 +50,7 @@ export interface PageStore {
   twins?: Map<string, string>;
   /** What the state word needs from outside the store: statusReason() and
    *  the ✅ verdict. */
-  extras?: (a: Agent) => Pick<StateExtras, "reason" | "safe">;
+  extras?: (a: Agent) => Pick<StateExtras, "reason" | "safe" | "standing">;
   /** n8n workflows whose last run failed (pipelineFailures.ts, S146): they
    *  need you too, in no project. */
   pipelines?: PipelineFailure[];
@@ -61,6 +64,8 @@ export interface ThreadRow {
   /** Its builder, with the status that speaks for the work (asOne). */
   agent: Agent;
   item: WorkItem<Agent>;
+  /** The thread whose label the row says: one with a question or at a limit first. */
+  says: Agent;
   /** Its state word (statusShape.ts stateWord). */
   kind: StateKind;
   word: string;
@@ -80,13 +85,15 @@ export interface ThreadsFilter {
   project: string | null;
 }
 
-/** Which tab a thread belongs in, besides Active. */
-function inTab(a: Agent, tab: ThreadsTab): boolean {
+/** Which tab a row belongs in, besides Active: by its state word where that
+ *  says it needs you or can't go on, so no tab says Done of one that does. */
+function inTab({ agent: a, kind }: Pick<ThreadRow, "agent" | "kind">, tab: ThreadsTab): boolean {
   if (tab === "archived") return a.archived;
   if (a.archived) return false;
-  if (tab === "needs") return a.status === "needs_feedback";
-  if (tab === "working") return a.status === "running";
-  if (tab === "done") return a.status === "finished";
+  const stopped = a.status === "needs_feedback" || kind === "needs" || kind === "limit";
+  if (tab === "needs") return stopped;
+  if (tab === "working") return a.status === "running" && !stopped;
+  if (tab === "done") return a.status === "finished" && !stopped;
   return true;
 }
 
@@ -97,15 +104,17 @@ function rowOf(s: PageStore, item: WorkItem<Agent>): ThreadRow {
   const projectId = own ? (s.twins?.get(own) ?? own) : null;
   const found = s.prs[a.worktree_id];
   const pr = found?.kind === "found" ? { number: found.pr.number, state: found.pr.state, url: found.pr.url } : null;
-  const { kind, text } = stateWord(a, { ...s.extras?.(item.speaks), pr: pr?.state ?? null });
+  const says = (item.threads.length > 1 && loudest(item.threads, (t) => s.extras?.(t).standing)) || item.speaks;
+  const { kind, text } = stateWord(a, { ...s.extras?.(says), pr: pr?.state ?? null });
   return {
     agent: a,
     item,
+    says,
     kind,
     word: text,
     projectId,
     projectName: (projectId && s.projects[projectId]?.name) || "",
-    branch: wt?.branch ?? "",
+    branch: wt ? (s.nameOf?.(a.worktree_id) ?? wt.branch) : "",
     machine: s.machineOf[a.id] || s.machineOf[a.worktree_id] || null,
     pr,
     at: a.archived ? a.archived_at || a.status_changed_at : a.status_changed_at,
@@ -114,7 +123,7 @@ function rowOf(s: PageStore, item: WorkItem<Agent>): ThreadRow {
 
 /** Status, most pressing first: waiting on you, then gone wrong, then busy,
  *  then what's left to look at, then what's at rest. */
-const KIND_ORDER: StateKind[] = ["needs", "failed", "working", "review", "new", "offline", "done"];
+const KIND_ORDER: StateKind[] = ["needs", "limit", "failed", "working", "review", "new", "offline", "done"];
 const PR_ORDER = ["open", "draft", "merged", "closed"];
 const text = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
 const newest = (a: ThreadRow, b: ThreadRow) => b.at - a.at || text(a.agent.name, b.agent.name);
@@ -144,7 +153,7 @@ function matching(s: PageStore, filter: ThreadsFilter): ThreadRow[] {
 export function rows(s: PageStore, tab: ThreadsTab, sort: ThreadsSort, filter: ThreadsFilter): ThreadRow[] {
   const by = BY[sort];
   return matching(s, filter)
-    .filter((r) => inTab(r.agent, tab))
+    .filter((r) => inTab(r, tab))
     .sort((a, b) => Number(b.kind === "needs") - Number(a.kind === "needs") || by(a, b) || newest(a, b));
 }
 
@@ -153,7 +162,7 @@ export function rows(s: PageStore, tab: ThreadsTab, sort: ThreadsSort, filter: T
 export function counts(s: PageStore, filter: ThreadsFilter): Record<ThreadsTab, number> {
   const all = matching(s, filter);
   const out = {} as Record<ThreadsTab, number>;
-  for (const { id } of TABS) out[id] = all.filter((r) => inTab(r.agent, id)).length;
+  for (const { id } of TABS) out[id] = all.filter((r) => inTab(r, id)).length;
   out.needs += pipelinesShown(s, filter).length;
   return out;
 }

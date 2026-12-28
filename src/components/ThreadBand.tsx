@@ -4,16 +4,20 @@
 // Files); its actions; every live thread's plate; then splitting and the
 // inspector's toggle. Read, Terminal and Browser open in the focused card
 // (Canvas.tsx), or drag to a card's edge to put them beside it.
+import { treeName } from "../nebula/copies";
 import { archiveItem } from "../nebula/itemActions";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getState, flash, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
 import { attempt } from "../nebula/attempt";
 import { RUNNING_LABEL, runningCommand } from "../nebula/shellruns";
-import { agentSpec, harnessLabel, relativeTime, statusLabel, usualHarness } from "../nebula/status";
+import { agentSpec, harnessLabel, relativeTime, usualHarness } from "../nebula/status";
 import { enqueue, isIdle } from "../nebula/queue";
 import { addIdea } from "../nebula/ideas";
+import { isChats } from "../nebula/chats";
+import { moveThread } from "../nebula/moveThread";
 import { afterClosing } from "../nebula/recentThreads";
+import { labelTone, threadLabel, useStandings } from "../nebula/standingNow";
 import { useVerdict } from "../nebula/verdicts";
 import { useLanded } from "../nebula/prwatch";
 import { openLeadChat, useIsLead } from "../nebula/leadCalls";
@@ -21,6 +25,8 @@ import type { Agent, TerminalTab } from "../nebula/types";
 import { TextDialog, type TextDialogSpec } from "./Dialogs";
 import { AgentServerLink } from "./Run";
 import { AgentIcon } from "./AgentIcon";
+import { ShelfPanel } from "./Files";
+import { StageChip } from "./StageLine";
 import { AgentDot } from "./StatusDot";
 import { CareButton, PermissionChip } from "./Care";
 import { ContextMeter } from "./HealthParts";
@@ -64,6 +70,7 @@ export function ThreadBand({
 }) {
   const state = useAppState();
   const shellRun = !!agent && runningCommand(state, agent);
+  useStandings();
   // What its last reply said about closing it.
   const verdict = useVerdict(agent);
   const landed = useLanded(agent ? state.worktrees[agent.worktree_id]?.path : undefined, verdict);
@@ -71,6 +78,8 @@ export function ThreadBand({
   const lead = useIsLead(agent?.id);
   const [dialog, setDialog] = useState<TextDialogSpec | null>(null);
   const [noting, setNoting] = useState(false);
+  const actions = useRef<HTMLDivElement>(null);
+  const [filesAt, setFilesAt] = useState<DOMRect | null>(null);
   const inspector = useInspector();
   const treeShown = inspector.open && inspector.tab === "files";
   const phone = useIsPhone();
@@ -86,10 +95,10 @@ export function ThreadBand({
   }
   const project = projectOfWorktree(state, session.worktree_id);
   const wt = state.worktrees[session.worktree_id];
-  const where = project ? `${project.name}${wt && !wt.is_main ? ` on ${wt.branch}` : ""}` : "";
+  const where = project ? `${project.name}${wt && !wt.is_main ? ` on ${treeName(wt)}` : ""}` : "";
   // What the Read view's title block used to say, for the plate's tooltip.
   const about = agent
-    ? [project?.name, wt?.branch, harnessLabel(agent), relativeTime(agent.status_changed_at)].filter(Boolean).join(" · ")
+    ? [project?.name, wt && treeName(wt), harnessLabel(agent), relativeTime(agent.status_changed_at)].filter(Boolean).join(" · ")
     : where;
   const browsing = state.preview?.files[state.preview.active]?.kind === "web";
   const live = agent && !agent.archived;
@@ -98,6 +107,11 @@ export function ThreadBand({
     if (!agent) return;
     void archiveItem(agent);
   };
+  const move = () => agent && void attempt(moveThread(agent));
+  // The Read view says these itself: its context and permissions under the
+  // reply box, and what its last reply said about closing it.
+  const saidBelow = shown.read && !phone;
+  const shelved = (agent && state.shelf[agent.id]) ?? [];
   // How much of the work its Read view shows, for this thread only (S137).
   const detail = agent && canRead ? readDetailOf(state.prefs, agent.id) : null;
   // First, the thread's own mark and its place in the list, for one opened
@@ -107,7 +121,9 @@ export function ThreadBand({
   const more: MenuItem[] = [
     ...(live ? [{ label: isActive(state, agent) ? "Clear active mark" : "Mark active", keys: "⇧⌘A", run: () => void toggleActive(agent) }] : []),
     ...(live && project && !phone ? [{ label: "Show in the list", run: () => showInList(project.id, agent.id) }] : []),
-    ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), separated: !!live, run: () => setNoting(true) }] : []),
+    ...(live && project && !lead ? [{ label: "Move to project…", run: move }] : []),
+    ...(shelved.length ? [{ label: `Files it showed (${shelved.length})…`, run: () => setFilesAt(actions.current?.getBoundingClientRect() ?? null) }] : []),
+    ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), separated: !!live || shelved.length > 0, run: () => setNoting(true) }] : []),
     ...(agent && detail
       ? READ_DETAILS.map((d, i) => ({
           label: `${d.label} detail`,
@@ -153,26 +169,27 @@ export function ThreadBand({
           </>
         )}
         <span className="pane-meta">
+          {/* The first here is the last to go as the band narrows (styles.css). */}
+          {agent && (
+            <span className={`pill pill-${shellRun ? "running" : labelTone(agent)}`} title={agentSpec(agent)}>
+              {shellRun ? RUNNING_LABEL : threadLabel(agent)}
+            </span>
+          )}
+          {!agent && <span>Shell</span>}
+          {agent && !phone && <StageChip key={agent.id} agent={agent} />}
           {project && !phone && (
             <button className="band-project" onClick={() => showInList(project.id, agent?.id)} title={`In ${where}. Show it in the list`}>
               <ProjectIcon project={project} size={14} />
               <span>{project.name}</span>
             </button>
           )}
-          {agent && (
-            <span className={`pill pill-${shellRun ? "running" : agent.status}`} title={agentSpec(agent)}>
-              {shellRun ? RUNNING_LABEL : statusLabel(agent)}
-            </span>
-          )}
-          {!agent && <span>Shell</span>}
           <MachineTag id={session.id} />
           {agent && harnessLabel(agent) !== usualHarness(state.agents) && (
             <span className="band-wide">{harnessLabel(agent)}</span>
           )}
           {agent && <CareButton agent={agent} />}
-          {agent && <ContextMeter agent={agent.id} />}
-          {/* The Read view says it under the reply box. */}
-          {agent && !(shown.read && !phone) && <PermissionChip agent={agent} />}
+          {agent && !saidBelow && <ContextMeter agent={agent.id} />}
+          {agent && !saidBelow && <PermissionChip agent={agent} />}
           {where && phone && (
             <span className="band-where" title={about}>
               {where}
@@ -223,7 +240,7 @@ export function ThreadBand({
         </button>
       </nav>
 
-      <div className="pane-actions" data-tauri-drag-region>
+      <div className="pane-actions" ref={actions} data-tauri-drag-region>
         {lead && agent && (
           <button className="btn btn-sm btn-primary" onClick={() => openLeadChat(agent.id)} title="Back to the lead's chat">
             Chat
@@ -240,7 +257,7 @@ export function ThreadBand({
                 Close thread
               </button>
             )}
-            {verdict && verdict.tone !== "done" && (
+            {verdict && verdict.tone !== "done" && !saidBelow && (
               <span
                 className={`pane-verdict is-${verdict.tone}${landed ? " is-landed" : ""}`}
                 title={landed ? `${verdict.text} (${landed} since)` : verdict.text}
@@ -255,6 +272,11 @@ export function ThreadBand({
             >
               {isIdle(agent) ? "Follow up" : "Queue next"}
             </button>
+            {isChats(project) && (
+              <button className="btn btn-sm band-wide" onClick={move} title="Carry this chat on in one of your projects, with what was said">
+                Move to project…
+              </button>
+            )}
             <button className="btn btn-sm btn-rare band-wide" onClick={archive}>
               Archive
             </button>
@@ -282,6 +304,7 @@ export function ThreadBand({
       {onSplit && <SplitButton onSplit={onSplit} />}
       <InspectorToggle />
       {dialog && <TextDialog d={dialog} onClose={() => setDialog(null)} />}
+      {agent && filesAt && <ShelfPanel agent={agent} worktree={wt} items={shelved} anchor={filesAt} onClose={() => setFilesAt(null)} />}
       {noting && wt && <NoteDialog worktree={wt} onClose={() => setNoting(false)} />}
     </header>
   );

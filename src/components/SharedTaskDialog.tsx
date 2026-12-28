@@ -1,12 +1,14 @@
 // One task of the board (S173): its steps to write or draft, and its current
 // one to act on: send an agent's, or do, decide or sign off your own.
+import { treeName } from "../nebula/copies";
 import { useEffect, useState } from "react";
 import { createAgent, enabledKinds, followUp } from "../nebula/actions";
 import { byName } from "../nebula/byName";
 import { readSettings, runRouter } from "../nebula/client";
 import { settingsThere } from "../nebula/harnesses";
 import { listedProject, setState, useAppState } from "../nebula/store";
-import { KIND_LABEL, statusLabel } from "../nebula/status";
+import { threadLabel, useStandings } from "../nebula/standingNow";
+import { KIND_LABEL } from "../nebula/status";
 import { heldNow, reports, saveTask, useSharedTasks } from "../nebula/sharedTaskStore";
 import { assignment, complete, current, human, markDone, owners, parsePlan, planRequest, revise, signoff, template,
   type Owner, type SharedTask, type Step } from "../nebula/sharedTasks";
@@ -167,11 +169,12 @@ export function SharedTaskDialog({ task, projects, initial, close }: Props) {
 
 function StepRow({ step, index, active, project }: { step: Step; index: number; active: boolean; project: string }) {
   const state = useAppState();
+  useStandings();
   const agent = step.thread && state.agents[step.thread];
   return <div className={"sb-step " + (step.done ? "finished" : active ? "active" : "")}>
     <div className="sb-line"><strong>{step.done ? "✓ " : index + 1 + " · "}{owners[step.owner]}</strong>
       {agent && <button className="link-btn" onClick={() => setState({ view: "sessions", selectedProject: project, selectedSession: { Agent: agent.id } })}>
-        {agent.name} · {statusLabel(agent)}
+        {agent.name} · {threadLabel(agent)}
       </button>}
     </div>
     <p>{step.text}</p>
@@ -185,6 +188,7 @@ function AgentStep({ task, attempt, finish }: {
   finish: (next: SharedTask) => void;
 }) {
   const state = useAppState();
+  useStandings();
   const { tasks } = useSharedTasks();
   const i = current(task);
   // The project's checkouts on every machine that has it, this one's first.
@@ -235,11 +239,11 @@ function AgentStep({ task, attempt, finish }: {
     </> : <>
       <select value={thread} onChange={e => choose(e.target.value)} aria-label="Agent thread">
         <option value="">New thread</option>
-        {threads.map(a => <option key={a.id} value={a.id}>{a.name}{on(a.id)} · {statusLabel(a)}</option>)}
+        {threads.map(a => <option key={a.id} value={a.id}>{a.name}{on(a.id)} · {threadLabel(a)}</option>)}
       </select>
       {!thread && <div className="sb-line">
         <select value={tree} onChange={e => checkout(e.target.value)} aria-label="Checkout">
-          {trees.map(w => <option key={w.id} value={w.id}>{w.branch}{on(w.id)}</option>)}
+          {trees.map(w => <option key={w.id} value={w.id}>{treeName(w)}{on(w.id)}</option>)}
         </select>
         <select value={kind} onChange={e => pick(e.target.value as AgentKind)} aria-label="Agent">
           {kinds.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}

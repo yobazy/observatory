@@ -3,6 +3,7 @@
 // without a word, when a save fails or the app closes partway.
 import { useEffect, useSyncExternalStore } from "react";
 import { assistantNow } from "./assistantHere";
+import { pressedSend } from "./appSaid";
 import { heldText, heldState, MOST_HELD, nextHeld, type Held } from "./heldAsks";
 import { readLog } from "./leadCalls";
 import { tellPet } from "./petHeard";
@@ -57,6 +58,7 @@ async function send(h: Held): Promise<boolean> {
     // Its place in the log, for finding the answer; a slow read isn't waited on.
     const log = await Promise.race([readLog(to.agent).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1_500))]);
     const at = Date.now();
+    pressedSend(to.agent.id, heldText(h), h.at);
     await enqueue(to.agent, heldText(h), { stay: true });
     change(list.filter((x) => x.id !== h.id));
     tellPet({ agentId: to.agent.id, machine: getState().machineOf[to.agent.id] ?? null, text: h.text, at, after: log?.entries[log.entries.length - 1]?.n ?? -1 });

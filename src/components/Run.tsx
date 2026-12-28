@@ -1,3 +1,4 @@
+import { treeName } from "../nebula/copies";
 import { useEffect, useRef, useState } from "react";
 import { runOnWorktree } from "../nebula/actions";
 import { NoRunCommand, runTerminal, SETUP_RUN_PROMPT, startRun, stopRun } from "../nebula/runs";
@@ -78,8 +79,8 @@ export function BandRunButton({ worktree }: { worktree: Worktree }) {
         className="icon-btn"
         onClick={() => void start()}
         disabled={busy}
-        title={`Start the project on ${worktree.branch}`}
-        aria-label={`Start the project on ${worktree.branch}`}
+        title={`Start the project on ${treeName(worktree)}`}
+        aria-label={`Start the project on ${treeName(worktree)}`}
       >
         <PlayGlyph />
       </button>

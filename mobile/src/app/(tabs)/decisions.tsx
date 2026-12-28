@@ -23,8 +23,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useIsFocused } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TOP_PET } from "@shared/nebula/leadChat";
+import { threadsToAnswer } from "@shared/nebula/taskStates";
 import { answered, bringBack, putAway, putAwayAll, recheck, recut, setShown, useCut, useDecisions, type Decision } from "@/nebula/decisions";
 import { facetsFor, NO_FILTER, olderThanDay, OLDER_MS, triage, type Filter } from "@/nebula/decisionView";
 import { useApp } from "@/nebula/store";
@@ -39,16 +39,18 @@ import { Land } from "@/components/Arrival";
 import { DecisionCard } from "@/components/DecisionCard";
 import type { MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Sheet } from "@/components/Sheet";
-import { TabHeader } from "@/components/TabHeader";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
+import { Sheet, type SheetAction } from "@/components/Sheet";
+import { Narrowed } from "@/components/Narrowed";
+import { FOOT, TabPage, UNDER_BAR } from "@/components/TabPage";
 import { AllClearMoment } from "@/components/Moments";
 import { RollingCount } from "@/components/Motion";
 import { TaskGlyph } from "@/components/icons";
+import { asTab } from "@/lib/tabs";
 import { Chevron } from "@/components/icons/Chevron";
-import { WhereFilter } from "@/components/WhereFilter";
+import { whereTool, whereWords } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
-import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { layoutNext } from "@/lib/motion";
+import { useSteady } from "@/lib/steady";
 import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
@@ -60,10 +62,11 @@ const OPENING_MS = 500;
 
 type Row = { kind: "card"; d: Decision } | { kind: "older"; count: number; day: number };
 
-export default function Decisions() {
+export default asTab("decisions", Decisions);
+
+function Decisions() {
   const { list, ready, reached } = useDecisions();
   const hosts = useApp((s) => s.hosts);
-  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const [pulling, setPulling] = useState(false);
   const [held, setHeld] = useState<Decision | null>(null);
@@ -114,7 +117,7 @@ export default function Decisions() {
   const { machines, projects, live, shown } = useMemo(() => facetsFor(list, filter, nameOf), [list, filter, nameOf]);
   const { fresh, older } = useMemo(() => triage(shown, cut, (d) => stay.has(d.id)), [shown, cut, stay]);
   const day = useMemo(() => olderThanDay(older, cut), [older, cut]);
-  const rows = useMemo<Row[]>(
+  const made = useMemo<Row[]>(
     () => [
       ...fresh.map((d) => ({ kind: "card" as const, d })),
       ...(older.length ? [{ kind: "older" as const, count: older.length, day: day.length }] : []),
@@ -126,7 +129,24 @@ export default function Decisions() {
   // and after the tap's own render, so a layout animation would miss most.
   const openedAt = useRef(0);
   const opening = Date.now() - openedAt.current < OPENING_MS;
-  useLayoutOnChange(rows.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"), !opening);
+  // A card coming in doesn't move the one you're swiping or reading.
+  const { rows, yours, list: steady } = useSteady(made, made.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"), !opening);
+  const went = useCallback((d: Decision) => (yours(), answered(d)), [yours]);
+  const away = useCallback(
+    (d: Decision) => {
+      yours();
+      const keys = putAway(d);
+      toast(`Put away ${d.agent.name}`, 5_000, true, { label: "Undo", run: () => (yours(), bringBack(keys)) });
+    },
+    [yours],
+  );
+  const menu = useCallback(
+    (d: Decision, native = true): SheetAction[][] => [
+      [{ label: "Put away", symbol: "tray.and.arrow.down", note: "Stays away until it asks something new", onPress: () => away(d) }],
+      ...threadActions(d.hostId, d.agent, { here: "list", native, machine: hosts.find((h) => h.id === d.hostId)?.machine ?? d.hostName }),
+    ],
+    [away, hosts],
+  );
   const freshIds = useMemo(() => new Set(fresh.map((d) => d.id)), [fresh]);
 
   const onRefresh = useCallback(async () => {
@@ -141,18 +161,21 @@ export default function Decisions() {
   const choose = (kind: "project" | "machine", key: string | null) => {
     haptic.tap();
     layoutNext();
+    yours();
     if (key === null) setFilter(NO_FILTER);
     else setFilter((f) => (kind === "project" ? { ...f, project: f.project === key ? null : key } : { ...f, hostId: f.hostId === key ? null : key }));
     track("action", "decisions.filter", { kind: key ? kind : "all" });
   };
 
   const putAwayDay = () => {
+    yours();
     const keys = putAwayAll(day);
     haptic.press();
     track("action", "decisions.put_away_older", { c: day.length });
     toast(`Put away ${day.length} older than a day`, 6_000, true, {
       label: "Undo",
       run: () => {
+        yours();
         bringBack(keys);
         track("action", "decisions.undo", { kind: "put_away_older" });
       },
@@ -165,26 +188,29 @@ export default function Decisions() {
     () => (
       <FlatList
         ref={cards}
+        {...steady}
         data={rows}
         keyExtractor={(r) => (r.kind === "card" ? r.d.id : "older")}
         initialNumToRender={Platform.OS === "web" ? 1000 : 6}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
-        contentContainerStyle={{ paddingBottom: TAB_BAR_HEIGHT + 40 }}
+        {...UNDER_BAR}
+        contentContainerStyle={{ paddingBottom: FOOT }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <TabHeader title="Decisions" right={list.length ? <WhereFilter machines={machines} projects={projects} live={live} onPick={choose} /> : undefined} />
+            <OfflineBar said={!list.length && !ready} />
+            <Narrowed words={whereWords(machines, projects, live)} onClear={() => choose("project", null)} />
             {/* How many wait now, then the rest muted (round 3), under the title so the filter fits beside it. */}
             {shown.length ? (
               <View
                 style={styles.countRow}
                 accessible
-                accessibilityLabel={`${fresh.length} waiting now${filtering ? `, ${shown.length} shown of ${list.length}` : older.length ? `, ${list.length} in all` : ""}`}
+                accessibilityLabel={`${threadsToAnswer(fresh.length)} now${filtering ? `, ${shown.length} shown of ${list.length}` : older.length ? `, ${list.length} in all` : ""}`}
               >
                 <RollingCount value={fresh.length} style={[styles.count, !fresh.length && { color: C.muted }]} />
-                <Text style={styles.countOf}>waiting now{filtering ? ` · ${shown.length} of ${list.length} shown` : older.length ? ` · ${list.length} in all` : ""}</Text>
+                <Text style={styles.countOf}>{threadsToAnswer(fresh.length).replace(/^\d+ /, "")} now{filtering ? ` · ${shown.length} of ${list.length} shown` : older.length ? ` · ${list.length} in all` : ""}</Text>
               </View>
             ) : null}
             <AllClearMoment needs={list.length} reached={reached} pet={pet} />
@@ -202,6 +228,7 @@ export default function Decisions() {
                   haptic.tap();
                   if (olderOpen) layoutNext();
                   else openedAt.current = Date.now();
+                  yours();
                   setOlderOpen(!olderOpen);
                 }}
                 onPutAway={putAwayDay}
@@ -219,8 +246,9 @@ export default function Decisions() {
               project={p?.name}
               places={p?.places}
               onMore={setHeld}
-              onAnswered={answered}
-              onPutAway={putAway}
+              menu={menu}
+              onAnswered={went}
+              onPutAway={away}
             />
             </Land>
           );
@@ -248,28 +276,21 @@ export default function Decisions() {
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, now, pulling, onRefresh, list.length, shown.length, fresh.length, older.length, day, machines, projects, live, filtering, reached, ready, pet, olderOpen, many, placesOf, hosts.length],
+    [rows, steady.maintainVisibleContentPosition, now, pulling, onRefresh, list.length, shown.length, fresh.length, older.length, day, machines, projects, live, filtering, reached, ready, pet, olderOpen, many, placesOf, hosts.length],
   );
 
+  const where = list.length ? whereTool(machines, projects, live, choose) : null;
   return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar said={!list.length && !ready} />
-      <ToTop list={cards} />
+    <TabPage title="Decisions" tools={where ? [where] : []}>
       {shownList}
+      <ToTop list={cards} />
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={
-          held
-            ? [
-                [{ label: "Put away", note: "Stays away until it asks something new", onPress: () => putAway(held) }],
-                ...threadActions(held.hostId, held.agent, { here: "list", machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }),
-              ]
-            : []
-        }
+        groups={held ? menu(held, false) : []}
         onClose={() => setHeld(null)}
       />
-    </View>
+    </TabPage>
   );
 }
 
@@ -305,7 +326,7 @@ function OlderHead({ count, day, open, onToggle, onPutAway }: { count: number; d
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
-  countRow: { flexDirection: "row", alignItems: "baseline", gap: 6, paddingHorizontal: 4, marginTop: -4 },
+  countRow: { flexDirection: "row", alignItems: "baseline", gap: 6, paddingHorizontal: 4 },
   count: { color: C.waiting, fontSize: T.title, fontWeight: "700", fontVariant: ["tabular-nums"] },
   countOf: { color: C.muted, fontSize: T.small, fontVariant: ["tabular-nums"] },
   nothingNew: { color: C.muted, fontSize: T.small, paddingHorizontal: 4 },
@@ -326,9 +347,9 @@ const styles = StyleSheet.create({
   olderTitle: { color: C.muted, fontSize: T.label, fontWeight: "600" },
   olderCount: { color: C.muted, fontWeight: "600", fontVariant: ["tabular-nums"] },
   olderNote: { color: C.faint, fontSize: T.note },
-  olderShow: { color: C.accent, fontSize: T.small, fontWeight: "600" },
+  olderShow: { color: C.link, fontSize: T.small, fontWeight: "600" },
   dayBtn: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 14 },
-  dayText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
+  dayText: { color: C.link, fontSize: T.small, fontWeight: "600" },
   done: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.panel, alignItems: "center", justifyContent: "center" },
   calm: { paddingTop: 80, alignItems: "center", gap: 16, paddingHorizontal: 24 },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, textAlign: "center", fontWeight: "700" },

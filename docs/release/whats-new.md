@@ -29,17 +29,30 @@
 
 Smaller changes: the Mac app opens on a new page, **Home** (**Esc** takes you to your threads). **⌘K**'s local model is off until you turn it on in Settings › Shortcuts and enter its address. Updates ask first, from this version on.
 
+### Starting for the first time
+
+- If no coding agent is installed, Home and New task say so before you write anything, with the line that installs Claude Code or Codex and a **Check again** button. If you have another agent Observatory runs, such as Codex, it offers to use that one.
+- A project you've just added no longer shows a change you didn't make. nebula keeps its hooks in the project's `.claude/settings.local.json`, and Observatory now leaves that file out of the repo's changes, through the repo's own `.git/info/exclude`. If your repo tracks the file, its changes still show.
+
 ### Home: say what needs doing
 
 ![Home on the Mac: a starry sky over a small observatory and a cat at a telescope, then a box with a task typed in. A row inside the box says it will start in storefront, in the main checkout, with Claude.](docs/release/home.jpg)
 
-- Home is one box for a task, a question or a list. It guesses the project from your projects' names and what their threads have been on, without asking a model.
+- Home is one box for a task, a question, a list or a thought. It guesses the project from your projects' names and what their threads have been on, without asking a model.
 - On the Mac, a row in the box lets you change the project, checkout, agent or model before you send. **Start** or **Return** begins the task after five seconds, with **Undo**. **⌘↵** starts it at once and opens it.
+- Say the model or effort in the task, such as "fix the badge with Sonnet on low effort", and it starts on that. The box shows it before you send, and it's for that thread only.
+- "Let's brainstorm…" or "brain dump:" starts a **chat**, which belongs to no project. When it isn't clear where your words should go, **Just chat** is offered beside the likeliest projects.
 - A question goes to your assistant, or to your top lead when there's no assistant, if one is running. A pasted list goes to Dispatch.
 - Each star over the box is one of your threads: click it to open it. Under the box are a short briefing and what needs you: leads first, then threads, each with what it asks. **All** opens Decisions, where you answer their questions. What a lead asks to merge or archive, you answer on its desk.
 - **⇧⌘H** opens and closes Home.
 
 On the iPhone, Home is the first tab. It has the box, with the same guess and Undo, and there questions and pasted lists go to the assistant.
+
+### Chats, for thinking out loud
+
+- A chat is told to talk with you, not to build. The **Chats** page lists them by day.
+- When part of a chat turns into work, it can offer that as a task, or offer to make or clone the project it needs. Nothing is made until you say so.
+- **Move to project…**, in an open chat, starts a thread there with the latest of what you both said.
 
 ### Threads in tabs and windows, on the Mac
 
@@ -71,6 +84,8 @@ A lead is woken less often, and hears when a thread didn't take its message.
 - Ask a project's lead by name, such as "ask the storefront lead for a status", from Home, the pet, Quick entry or the iPhone. It goes to that lead, if it's running, and it answers in its chat, which Home and the iPhone open for you.
 - Ask the assistant what's waiting on you, and it answers for every connected machine, leads' questions included. Ask what happened overnight, and it says what the threads on its own machine reported, such as failing checks. That needs its machine's server on 0.28.0, and an assistant that was already running needs a restart, in Settings › Assistant. The morning brief, if you've turned it on, lists the same questions.
 - If the assistant's machine is away, a question you ask it from Home or the pet on the Mac waits, up to five in all, and goes when it's back. After 12 hours it asks you before it's sent. Quitting the app drops it.
+- Ask the assistant to open a thread, a project, a page or a setting, and the app you wrote from goes there, with **Back**. If you've touched the app since, it offers a button instead.
+- Tell it to write to a thread or answer its question, and it does after five seconds, with **Undo**. It only reaches threads on its own machine. Both need its machine's server on 0.28.0 and the restart.
 - Tell the assistant to note or remember something and it keeps it. It brings a reminder up the next time you talk, not at a set time. This needs 0.28.0 and the restart too.
 - Answer the All projects chat or the assistant in words, such as "1 A, 2 B", and change an answer later.
 
@@ -87,6 +102,7 @@ A lead is woken less often, and hears when a thread didn't take its message.
 
 ### Decisions, Ideas and the other pages
 
+- **Decisions** is the one place to answer, a card at a time. A card with several questions asks them one by one, then shows your answers before they go. **Something else…** answers in your own words, and **Later** puts a card off until a time you pick.
 - **Decisions** has your leads' questions too, on the Mac and the iPhone. A project's lead is one card and counts once, however much it asks, and each answer goes to the question it's for. What a lead asks to merge or archive stays on its desk, and the All projects lead's questions stay in its chat.
 - **Decisions** also lists every answer before it sends several at once, and **Pick recommended** has an Undo. When a card comes up by itself, answer keys do nothing for the first second, so a press meant for the card before can't answer it.
 - **Ideas** is a wall of cards in their projects' colors, and can show only what's overdue or due soon.
@@ -94,22 +110,25 @@ A lead is woken less often, and hears when a thread didn't take its message.
 - **Usage counts every connected machine**, together or one at a time, and sets today beside yesterday at the same hour. Budgets can be set there or in Settings › Dispatch & automations.
 - **Metrics** says when an error last happened, in which version and, from now on, on which screens. It also shows how tasks went, such as how long they took to merge. When Observatory's own errors jump, it tells you once: a card, a Mac notification and a phone push. **Note how I use Observatory**, in Settings › Privacy, turns all of this off. If the counts are kept on another machine, its server needs 0.28.0 for these.
 - **Your week**, in Metrics and on the iPhone, suggests at most three things worth fixing, and later says whether a fix you picked helped. It's off until you turn on **Suggest what to fix, once a week** in Settings › Privacy, which needs **Note how I use Observatory** on. On Monday mornings your own Claude then gets the counts and your notes on marked moments, which go to whoever runs your Claude. It starts nothing. A second switch, also off, adds what you wrote in projects you tick.
-- **Activity**, for the machine you're on, names the thread behind each process, and can pause, resume or stop a thread with the builds and other processes running under it.
+- **Activity** has a card for each machine: how busy it is, and what it comes from, heaviest first. It can pause, resume or stop a thread with the builds and other processes running under it. For another machine, its server needs 0.28.0.
 
 ### Find a thread by what was said in it
 
-The sidebar's filter finds threads by what you or the agent said, on every connected machine, once you let it index your conversations.
+The sidebar's filter finds threads by what you or the agent said, on every connected machine, once you let it index your conversations. It also finds every project by name, hidden ones too, and lists the threads it found under theirs.
 
 ### New task, reworked
 
 - The task box comes first, and one line says where the task will run. You can name it, add a note or skip the setup script.
 - It offers the agents that are on where the task will run, including one you've turned on only on another machine.
+- The project list can make a **New project…** or clone one from its address.
+- When a task in Dispatch can't start, it says why in plain words, with **Retry**.
 - Tasks start by what their machine has free, instead of at a fixed count. A number you've already set is kept.
 - In Claude Code threads, `cargo` builds, tests and checks take turns: one at a time on a machine, or two with 24 GB of memory. They don't start with under 5 GB of disk free, and give up after waiting 20 minutes. `OBSERVATORY_HEAVY=off` skips this.
 
 ### Models and other agents
 
-- The model menu lists the versions Claude Code or Codex has on that machine, finds one as you type, and has an effort slider.
+- The model menu lists the versions Claude Code or Codex has on that machine, finds one as you type, and sets the effort in one row.
+- In a running Codex thread, the menu shows the effort it's at, and switches that thread's model and effort in place. It needs a Codex that can switch mid-thread, and says so if yours can't. For a thread on another machine, that machine needs 0.28.0 to show the effort.
 - When a thread hits its limit, continue it in another agent, such as Codex.
 - Or let it wait: a Claude Code or Codex thread continues a minute after the limit resets. If its message doesn't say when, the time now comes from your plan. The machine it runs on needs the app open, or a server on 0.28.0 running. **Continue after a usage limit**, in Settings › Agents, turns this off on that machine.
 - A Claude Code thread stopped at a limit now shows as Needs you, and a message you send it waits until there's room. Observatory never picks the menu's paid options. This needs 0.28.0 on the thread's machine.
@@ -128,6 +147,8 @@ The sidebar's filter finds threads by what you or the agent said, on every conne
 - On the Mac, one button by **Read** and **Terminal** offers what the thread is on: its changes, file, preview or pull request. Nothing opens until you click it.
 - Pictures enlarge where they are, to flip through and comment on. Click outside one to put it back.
 - Long pastes, pictures and videos show as attachments instead of file paths, in what you've sent and, for pictures and videos, in the reply box.
+- The **+** by every box attaches files (**⇧⌘U**), a folder or a screenshot, and you can paste them too.
+- A thread opens where you were reading it, and each list keeps its own place.
 - Drop a file from your Mac on another machine's thread and it's copied there first, up to 1 GB, so the agent can open it.
 
 ### On the iPhone
@@ -138,6 +159,9 @@ Updating the Mac app doesn't update the iPhone app. This version needs [a new bu
 - New task offers every agent installed on the machine, Codex included, unless you've turned it off there. That machine's server needs 0.28.0.
 - Attach photos and videos to a reply, a new task or a chat with a lead or the assistant. Tap Send and lock the phone: the thread's machine sends the message once they arrive. That machine needs 0.28.0 too.
 - The phone's web page, which needs no build, lists questions from threads and leads under **Waiting**, not only prompts.
+- It uses iOS's own tabs, menus and search. Swipe a thread's row to archive it, with Undo, or to mark it read.
+- A command that can't be undone, such as `rm -rf` or a force push, is shown whole before you approve it. "Yes" and "Go ahead" read the thread again first, and aren't sent if it has moved on.
+- A task you send from Home while its machine is away waits, and starts once the machine is back. You can cancel it.
 - The app stutters far less while your machines are busy, and the chat stays still unless a message really moves.
 - Drafts survive a restart.
 
@@ -147,6 +171,9 @@ Updating the Mac app doesn't update the iPhone app. This version needs [a new bu
 - On the Mac, when a thread asks to run a long script, the card shows all of it, or says when its top is cut off.
 - A builder and its reviewers show as one row, with the stage the work is at.
 - Web links can open in tabs in the app.
+- **App size**, in Settings › Appearance, draws the whole Mac app smaller or larger.
+- When a review fails a pull request, the thread that built it is told, if that thread is still open.
+- Observatory has a new icon on the Mac.
 - A project can list folders and files it can make again in a `.rebuildable` file at its root, so they don't keep a merged worktree. The file counts once it's on the default branch.
 - Shift-click a thread to mark it active, and ⇧⌘-click to pick a run of them.
 - Connect n8n in Settings to see your pipelines and their failures, on the Mac and the phone. On the Mac, **Run now** asks before a workflow's first run.

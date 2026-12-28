@@ -77,8 +77,9 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   **Home** opens with the app. **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
   them). Hover a page for its name and shortcut. **Settings** is at the foot.
 - **All threads** opens the Threads page across projects and machines. **Active** means every
-  unarchived thread here. **Needs you** includes failed pipelines. **Working** shows turns in
-  progress and **Done** shows finished turns. **Archived** keeps their history. Filter by project
+  unarchived thread here. **Needs you** has open questions, threads at a usage limit and failed
+  pipelines. **Working** shows turns in progress and **Done** the finished turns that leave nothing
+  open. **Archived** keeps their history. Filter by project
   and sort by last activity, status, name, project, branch, machine or pull request.
 - **Mini board** in `⌘K` keeps a small window on top with waiting, working and finished threads.
   **Map** draws projects and their threads and shows traffic between agents.
@@ -86,7 +87,8 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   finished while you were away, or flagged to follow up, across projects. Each row has the
   thread's agent icon and name (bold while unread), what kind it is, its age, what it's asking or what
   it did, and its project and branch. Click one to open it. On hover, **Answer** replies from the
-  feed, ✓ clears a flag and **Archive** archives it (with Undo). The rail's Inbox shows how many
+  feed, ✓ clears a flag and **Archive** archives it (with Undo). Right-click one for its thread's
+  menu; one marked active (`⇧`-click, or `A`) has the active edge. The rail's Inbox shows how many
   are waiting on you.
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
@@ -218,12 +220,16 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
   `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
   marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
+  A chat is marked the same way on the Chats page and Home; Active lists those after the projects.
   From a search, the Active chip or All threads, **Show in the list** in a thread's right-click
   menu goes to its row under its project; the open thread's **⋯** has it too, with **Mark active**.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
   did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
-- A coloured word says what the thread is doing. Hover an idle, read thread's dot for **Done**
+- A coloured word says what the thread is doing: **Needs you** while a question of its waits in
+  Decisions (one put off with Later too), **Limit reached** until its usage limit resets or it goes
+  on by itself, and **Done** only when neither is so. A thread at work says **Working**, even with an
+  old question open. Its header, the stage in its top bar and the phone say the same. Hover an idle, read thread's dot for **Done**
   to archive it with Undo. Settings › Sessions can show its latest pictures under the row.
 - **Terminal**: attach to any agent or shell. Shift+Enter inserts a newline in Claude Code.
   `⌘↑`/`⌘↓` page through the scrollback and `⇧⌘↑`/`⇧⌘↓` jump to either end; hold `⌥` while
@@ -237,7 +243,7 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
 - **Right-click a thread**, in any list of them, for its menu, in the order you'd use it: send
   it a prompt or review its changes; mark it active (`A`), flag it (`F`) or pin it; rename,
   duplicate or **Move to project…**, which starts a new thread in another project with a brief
-  of this one; then four submenus: **Label** (color, tags, priority), **Agent** (restart,
+  of this one (it's in an open thread's `⋯` too); then four submenus: **Label** (color, tags, priority), **Agent** (restart,
   **Continue in another agent…** (below), how carefully it's checked), **Branch** (run or stop
   the dev server, open the worktree, the branch note, delete the worktree) and **Copy** (name,
   branch, path); then Archive, and Delete last. Its row is ringed while the menu is up. In the
@@ -263,8 +269,8 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   named from the task's telling words, past any branch already there, or for the time when the
   task is empty; type over it to name it yourself. `⌘↵` starts from anywhere in the box, the foot
   says which step a start is on, and a notice says where it went when that's a new worktree or
-  another machine. Leave the task empty to start idle. Drop files into the task. The box keeps an
-  unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
+  another machine. Leave the task empty to start idle. Attach files with **+**, a drop
+  or a paste; a task starting on another machine takes them along. The box keeps an unfinished draft. **More options** lets you name the thread, leave a branch note, skip setup or
   keep the dialog open for another task.
   When the box opens on Claude or Codex and its plan on this Mac is nearly full with room on the
   other's, or full with the other's not, a line under the run line says what each has left and when
@@ -297,7 +303,8 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
 - **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
   project it's for. The line in the box says where your words will go before you send them, going by
   each project's name and what its threads have been on; click any part of it to change the project,
-  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
+  checkout, agent or model. Say the model or effort in the task ("fix the badge with Sonnet on low effort") and
+  that's what it starts on, for that thread only. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
@@ -309,13 +316,22 @@ Codex and Cursor don't ask. By default, nebula starts them with their permission
   asleep when nothing does, and a task that starts crosses as a shooting star. The far stars drift and twinkle, and
   by day clouds go over; under Reduce motion they keep still. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
-- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. Switch
-  Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
+- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. There's no
+  mode to pick: start with "let's brainstorm…", "brain dump:" or "think through…" in Home's box, or pick **A chat,
+  in no project** where the box says where it goes (or New chat, in `⌘K` or at the top of the list). It starts at
   once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
-  offers that as a task, and you pick the project. They live in `~/.local/share/observatory/chats` on your
-  assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
-  under the box.
+  offers that as a task, and you pick the project. **Move to project…**, over an open chat or in its right-click
+  menu, carries the whole chat on in a project: a new thread starts there with what you both said, the latest
+  16,000 characters of it. When it needs a project you don't have yet, the chat offers one, to make or to clone:
+  press the button, check the name, and the chat goes on there. Where New task lets you pick the project, its list
+  ends in **New project…** and **Clone from URL…** too. Chats live in `~/.local/share/observatory/chats` on your
+  assistant's machine, or on this Mac when that's away. The iPhone app has your chats in Recent on its Home, and
+  all of them behind **All chats**.
+- **The iPhone's Home** has the same one box at its foot: a task, a question or a thought, typed or dictated. The line
+  over the words says where they go, and the pill under them which model and effort they start on; tap either to change
+  it, or say it. Over the box, the assistant with the last thing it said, what needs you, and what moved last, tasks
+  and chats together. New task has the model and effort too.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
@@ -366,6 +382,15 @@ search, ⌘K and the phone.
   branch; the phone shows it. A thread started on another machine with `observatory spawn` shows as
   before. A push that waited isn't sent more than an hour after its thread finished, or a day after
   it stopped; the lists still have it.
+- **A failed review goes to the thread that built the pull request.** When a review thread ends without
+  merging and its comment on GitHub says why, the builder gets one message from Observatory with the
+  number, the comment's address and how it opens. It's woken if it's asleep; at work, it's told when
+  its turn ends. When the builder is archived, has stopped or can't be found, the project's lead
+  hears so; with no lead, the review is flagged for follow-up with a notice. A builder on another
+  machine is told while the app is open on one that has both; with every app closed, the lead hears.
+  The same goes for a review that isn't a thread here, such as a job that reviews pull requests: a
+  comment by the repo owner's own account that keeps the newest commit out is passed on, and nobody
+  else's is.
 - **Counts are of work, not threads.** "2 working" is two pieces of work.
 - **Archive, Close and Done take the whole row**, with one Undo. If a
   review in it is still at work or wants you, the row stays and says so, with **Archive anyway**. A
@@ -411,11 +436,14 @@ search, ⌘K and the phone.
 - **Under the reply box**, change the project's permission level on the machine running it.
   Run free needs a new start for bypass mode. Pick a model and effort where available.
   The model menu lists the versions Claude Code or Codex has on that machine: type to find one
-  ("opus 5.5"), or open **More models** for the older ones. Effort is a slider with the levels that
-  model takes. The menu stays open, so you can set both.
-  Claude Code gets the command when idle and can remember it for later sessions. For CLIs
-  without a live switch, the choice changes launch settings for new threads. The model menu also
-  lists your other agents: pick one and a new thread carries on there (**Continue with…**, above).
+  ("opus 5.5"), or open **More models** for the older ones. Effort is one row with the levels that
+  model takes, on the one the thread's last request ran at (a Codex thread that was never given
+  one is on its model's default, and it says so). The menu stays open, so you can set both.
+  Claude Code and Codex get the command when idle. Claude Code can remember it for later
+  sessions; Codex keeps it to that thread. For CLIs without a live switch, the choice changes
+  launch settings for new threads. The model menu also lists the other agents on that machine:
+  pick one, choose its model and effort, and a new thread carries on there (**Continue with…**,
+  above).
 - **It follows the thread's end** as replies come in, and stops only when you scroll up yourself
   (a picture loading or a fold opening never moves you). Past a short way up, **Jump to latest**
   takes you back. Switch to another thread and back, and it opens where you were reading, unless
@@ -488,6 +516,12 @@ search, ⌘K and the phone.
   grip, or focus the grip and press `↑` or `↓`, to change the order; one being sent can't move. Two
   or more get a header that folds them, with **Send all** to send them as one message. A long one
   shows its first lines until **Show full message**.
+- **Attach files** with the **+** beside the box: files or photos (`⇧⌘U`), a folder, or a screenshot
+  of the part of the screen you drag over. Or drop them, or paste them: a screenshot or a picture on
+  the clipboard is saved as a file, and files copied in Finder go in as themselves. Pictures and
+  videos show as thumbnails over the box and anything else as a chip with its name. For a thread on
+  another machine they're copied there first. The + also opens the `@` and `/` pickers. New task's
+  and Home's boxes and the lead chats have it too.
 - **Long pastes become a file**: a paste over 2,000 characters or 40 lines (or 256 KB) is saved
   on the machine the thread runs on and shows in the box as a "Pasted text · 500 lines" chip;
   click it to read the text. The reply carries it as `@<path>`, which Claude Code reads in. A paste
@@ -551,7 +585,7 @@ search, ⌘K and the phone.
   absolute, `~/`, or relative to the task's checkout, and a long path the agent's CLI broke across
   lines still counts, spaces and all.
 - **The preview opens over the terminal, or beside it** (Settings › Reading & previews). HTML
-  mockups render with their own CSS, images and scripts, at phone, tablet or full width; Markdown
+  mockups render with their own CSS, images and scripts, at a phone's or tablet's screen size or filling the pane; Markdown
   renders Mermaid diagrams. When the agent edits the file, the preview updates on its own. **Open in its app**
   accepts files in projects, temporary folders or Observatory's own folder. Programs and
   installers are refused.
@@ -561,7 +595,7 @@ search, ⌘K and the phone.
 - **Comment on a mockup.** Click **Comment** (or press `C`) in an HTML or Markdown preview, click
   what should change, and say how. Each comment gets a numbered pin. **Send** hands them all to the
   agent that made the file as one prompt (queued if it's mid-turn), or to another task in the
-  project. Sent pins turn grey, so when the preview reloads you can check each one was handled.
+  project. Once sent, the pins and their list clear, so you see the whole file again.
 - The thread's file list keeps what it showed. Pin a file, open several as tabs or send a
   path back to the agent. CSV files open as tables.
 - **A thread on another machine** previews the same way: its pictures, videos, documents and mockups
@@ -600,7 +634,9 @@ search, ⌘K and the phone.
   Observatory cleans a machine at a time. Worktrees made elsewhere for the project count too, in its
   `.claude/worktrees` and in folders for temporary files (`/tmp`, `/data/tmp`, `/data2/build`), once
   nothing has changed there for 30 minutes, no process is in them and every thread whose conversation
-  has the folder's path is done too. A thread at work whose conversation can't be read holds them all; one
+  has the folder's path is done too. A message you haven't sent keeps only the worktree its
+  thread is in, and so does a last reply that says it isn't finished but asks you nothing. A thread at
+  work whose conversation can't be read holds them all; one
   at rest doesn't. A reviewer's copy that only merged main into a pull request to try it goes once
   that pull request has merged, though its merge was never pushed.
   Anywhere else, and any folder whose name starts with `overnight`, is left alone. A worktree stays
@@ -760,6 +796,7 @@ search, ⌘K and the phone.
 - **Dispatch** (`⇧⌘N`): paste a to-do list, and one headless call to your agent CLI routes each
   item to a project. Edit the plan, then dispatch it a few tasks at a time, and follow them on one
   board. Save an item for later in Ideas or tick **Stop for my OK on its plan**.
+  Tasks that couldn't start are listed under the box with why, to **Retry** or dismiss.
   On the board, approve the plan, redirect the task or cancel it.
 - **Dispatch board** tracks the queue and work in progress. Set a session limit and choose
   isolated worktrees or a shared checkout per project. Route personal items to yourself or
@@ -771,9 +808,14 @@ search, ⌘K and the phone.
   the task. Configure the command with read-only access.
 - Optional project leads can start tasks and receive their reports, within the level you set.
   A top lead can coordinate across projects.
-  **All projects** (the top lead) and **Assistant** open on what you two said last, with a desk beside
-  the chat: each project's lead and what it asks you, the threads waiting on you and what's running.
-  The top lead's also has what it handed over and whether that went; the assistant's, the tasks it started.
+  **A lead's page, All projects and Assistant share one layout.** An open question holds the page, the
+  first one large and any others small under it; with nothing open, the talk has the page. Beside it a
+  pane says what needs you, then what's working, with the rest a line each to open: what landed and
+  what's left over for a project's lead, what it handed over for the top lead, the tasks it started for
+  the assistant. **Something else…** under the options is the one in Decisions: say what to change, or answer
+  in your own words. **More context** beside it isn't an answer: that one question is asked again with
+  its background, and the others stay as they are. In a narrow window the pane is a line over the talk. **⋯** at the top right has the
+  terminal, the lead's level, its settings and its project's lead on another machine.
 - **Threads can work with other agents.** Off until you turn on **Let threads work with other
   agents** in Settings › Agents. Then ask any thread to bring in another agent ("get Codex to review
   this"): it starts a teammate on Claude Code, Codex, Cursor, Pi or OpenCode as a thread of its own,
@@ -806,7 +848,7 @@ search, ⌘K and the phone.
   tells it what happened, while your Mac sleeps. An open app then shows what's done and doesn't act;
   it takes over when the serve is off, gone or too old, and hands back. The rules and limits are the
   app's own, and what they count is kept beside the lead, so a handover starts nothing over. A
-  release waits for the Mac. The desk says which machine acts, or in amber that nothing can, since
+  release waits for the Mac. The desk's **⋯** menu says which machine acts, and the page itself, in amber, when nothing can, since
   when and why; its log says which machine did each thing. **Settings › Machines › Project leads**
   has a switch for each machine, on to begin with. The machine needs Node.js 20 or later, and to
   have heard of the lead from the desktop app once.
@@ -816,6 +858,8 @@ search, ⌘K and the phone.
   running, for up to 12 hours after its turn, while the app or the machine's server is on. If its
   session closes on them all the same, its lead is told (besides that it finished or stalled), and
   once it's started again the Read view shows them as stopped.
+- **A lead reads your notes without asking.** Your Obsidian vault and Claude's memory notes are open to
+  it, as they are to threads. It never changes them, and anything else outside its project still asks.
 - **A lead hears when a thread didn't take its message.** A NUDGE or REPLY to a thread that's asleep
   with messages already waiting starts the thread, and says it's waiting rather than sent. A thread
   that doesn't start in 20 seconds, or starts no turn within a minute, is said once, with why; one
@@ -968,6 +1012,12 @@ See [the server guide](SERVE.md) for scope rules and setup.
   channels. **Tasks** shows progress and failed pipelines. Hold a failure to retry or dismiss it. **Decisions** answers questions
   and terminal prompts. Search across machines or jump to the next thread waiting.
   **Projects** groups checkouts by remote. Add projects, start tasks and open shells with extra terminal keys.
+- Ask the assistant, on the phone or the Mac, to open a thread, project, page or setting:
+  "open the login thread", "open settings for leads". The app you wrote on goes there, with
+  **Back**. If you've touched it since, it leaves you a button instead.
+- Or to write to a thread for you: "tell the docs thread to use the new name", "reply 2 A to
+  the login thread". It waits five seconds with **Undo**, then goes, with the phone locked too.
+  An answer goes only while the thread still asks that. Threads on the assistant's machine only.
 - Read and stop turns, use saved quick commands and retry failed sends. Attach photos or
   videos to a reply, a chat or a new task, press Send and lock the phone: the thread's machine
   sends the message once they've arrived. Dictation needs Whisper configured on the machine running the thread.
@@ -1006,14 +1056,34 @@ each machine, and says so when something waits.
   and a lead hears it.
 - **Settings › Dispatch & automations › Sessions at once** is the most that work at once on each
   machine. **Automatic**, the default, goes by its cores and memory, between 4 and 12.
+- **When a machine disconnects,** the list and the thread remember if it was low on memory
+  in the two minutes before the drop. That note lasts through retries until the connection
+  returns. A known server shutdown or this Mac going offline takes precedence.
 - **Full builds take turns.** In a Claude Code thread, `cargo build`, `test`, `clippy`, `check`,
-  `bench`, `doc`, `install` and `nextest` wait for a turn: one at a time on a machine, two with 24 GB
-  of memory or more. The thread sees why it waits ("waiting: 2 heavy steps are running on pc (cargo
-  test in fix-login, …)"). A turn is let go when its command ends, even if it's killed. A wait gives
+  `bench`, `doc`, `install` and `nextest` wait for a turn: one at a time on Linux, also shared by the PC sandbox prebuild and
+  server updater. Linux also queues the compilation part of `cargo run`. A Linux build waits for at least 6 GiB available (a quarter of RAM on smaller
+  hosts), or more if swap is nearly full. Other systems allow two builds with 24 GB of memory
+  or more. The thread sees why it waits ("waiting: 2 heavy steps are running on pc (cargo
+  test in fix-login, …)"). On Linux a build keeps its turn if its supervisor is killed while the command still runs. A wait gives
   up after 20 minutes with exit code 75, having run nothing, and so does a build at once when its
   disk has under 5 GB free. Any other heavy command can join with
   `observatory heavy -- <command>`; `observatory heavy` alone lists the turns; and
   `OBSERVATORY_HEAVY=off` skips them. Other agents' threads can use the command if it's on their PATH.
+- **On Linux, test runs, dev servers and browsers wait for room too.** In a Claude Code thread, a
+  JavaScript test run (`npm test`, `vitest`, `jest`, `playwright test`, `node --test`, and the same
+  through npx, pnpm, yarn or bun) takes one of two turns of its own, one on a machine with under
+  24 GB, so it never waits behind a build. A dev server (`vite`, `next dev`, `npm run dev`) or a
+  browser (Chrome, or a Node script that opens Playwright or Puppeteer) waits only for memory and
+  holds no turn once it's up. Each needs what counts as low above to stay free, plus 2 GB while a
+  build or test run is under way and 1 GB for each server or browser started in the last minute. The
+  thread sees "waiting: memory is low on pc (2 GB of 31 GB free)", and the 20 minutes, the exit code
+  75 and `OBSERVATORY_HEAVY=off` are the same. Installs, linting, builds, `--version` and a single
+  `node --test` file aren't held. What a test run starts doesn't wait, except a full Rust build, which
+  takes its own turn.
+- **Not covered:** Codex and other agents' threads, whose PATH Observatory doesn't set; browsers an
+  MCP server opens; Python's Playwright; and code piped into `node`. Put
+  `observatory heavy --kind start --` before a server or a browser, or `--kind test --` before a test
+  run, to have it wait.
 - **Finished threads clean up after themselves.** When a worktree is removed, the servers its
   threads started are stopped. When its PR merged but it stays (it has a `.env`, say), its servers
   are stopped and its build output (`target`, `dist`, `.next` and the like, where git ignores them)
@@ -1144,8 +1214,10 @@ or install Claude Code status hooks for more precise wait detection. Session set
 idle timeouts and prewarming. **Remember the last
 agent**, under Terminal app, carries a session's agent and model to the next one there.
 
-Each Settings page starts with a summary. Reading settings include text size, width, chat
-bubbles and whether to preselect a recommended answer.
+Each Settings page starts with a summary. **App size**, under Appearance, makes the whole app
+smaller or larger in every window but Quick entry's: text, icons and spacing. Reading settings
+include text size, width, chat bubbles and whether to preselect a recommended answer; a short
+sample under Text size shows what you pick.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
 **↺** beside it (on hover, or when you're on it) puts it back. A section with one has the
@@ -1183,7 +1255,9 @@ than it usually does (ten times or more, and three times its usual), or an error
 happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
 the top of Metrics and at the top of the phone's Tasks. It says how many, what's usual, on which screens and
 in which version. **Start a fix** opens New task with that filled in, when you have Observatory's own project;
-nothing starts by itself. × puts it away on every device. The same error isn't told again unless it stopped
+nothing starts by itself. Once a thread is on it, on any device, the card names that thread and where it stands,
+with **Open fix**; **Start another** comes back when it's put away or stops with an error. × puts the card
+away on every device. The same error isn't told again unless it stopped
 for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
 
 **Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in
@@ -1227,7 +1301,7 @@ was on) and a picture of the window to a folder under `moments/` beside the log,
 folder's path. A card in the corner takes a line on what you saw, and the app stays yours to use
 meanwhile. Click its picture to fill the window with it and drag to box what you mean (⌘Z takes a
 box back, and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
-screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent and a model (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
+screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent, a model and an effort (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
 own worktree and open a PR for a second agent to review and merge. Those tasks wait in
 Dispatch's queue with the rest and run two at a time, so you can mark as many as you like. The
 minute is kept in memory whether or not the log is on, and only written when you press it. The

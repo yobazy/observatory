@@ -3,7 +3,7 @@
 // face, and a small line for an event. Under a reply, a chip for each thread
 // it names (ThreadChips.tsx).
 import { startedIn } from "../nebula/assistant";
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useState } from "react";
 import { messageAfter } from "../nebula/replyPassage";
 import type { LeadEntry } from "../nebula/leadChat";
 import { splitAsks, taskStep, withoutClose, type ChatItem, type ChatTask } from "../nebula/projectChat";
@@ -12,7 +12,8 @@ import type { Entry } from "../nebula/transcript";
 import { saidShort } from "../nebula/topTalk";
 import { LeadAvatar } from "./LeadAvatar";
 import { ThreadChips } from "./ThreadChips";
-import { Md, Reply, SentBody, useReveal } from "./reader";
+import { Fold } from "./Fold";
+import { Md, Reply, SentBody } from "./reader";
 import "./leadTalk.css";
 
 /** What a lead's reply needs to answer its decisions: whether it still takes
@@ -31,15 +32,25 @@ export type ReplyBits = {
   onBack?: () => void;
   /** It still waits on you: stop asking. */
   onAway?: () => void;
+  /** Another reply's question comes first: its own are set small. */
+  small?: boolean;
   /** Nothing of it waits on you any more: answered, asked again or put away. */
   settled?: boolean;
   onPick: (n: number, letter: string) => void;
   /** Enter on what's picked, or a double click: send it. */
   onConfirm?: () => void;
+  /** Enter in an answer of your own: done with that question. */
+  onKept?: () => void;
+  /** Asks for a question again with the background, and whether that's on its way. */
+  onContext?: (question: string, n: number) => void;
+  gettingContext?: (question: string) => boolean;
   landed?: string | null;
   thread?: { n: number; entries: Entry[] };
   marks?: Record<number, "revised" | "superseded">;
 };
+
+/** A reply with nothing on it to answer, change or fill in. */
+export const SAID: ReplyBits = { live: false, sent: true, picks: {}, settled: true, onPick: () => {} };
 
 /** The lead's face beside the first reply of a run; the space it takes
  *  beside the rest, so their bubbles line up. */
@@ -47,13 +58,14 @@ export function SayAvatar({ lead, first }: { lead: LeadEntry; first: boolean }) 
   return first ? <LeadAvatar pet={lead.pet} size={30} className="chat-say-pet" /> : <span className="chat-say-pet is-gap" aria-hidden />;
 }
 
-export function ChatLine({
+/** Drawn again only when what it shows changes: a long talk has hundreds, and
+ *  each letter you type redraws the page they're on. */
+export const ChatLine = memo(function ChatLine({
   item,
   under,
   lead,
   day,
   first,
-  fresh,
   reply,
   onAnswer,
   entries,
@@ -65,8 +77,6 @@ export function ChatLine({
   lead: LeadEntry;
   day: string | undefined;
   first: boolean;
-  /** It landed while the chat was open: its words fade in. */
-  fresh: boolean;
   reply?: ReplyBits;
   /** Its questions for you are still open: answering one focuses the box. */
   onAnswer?: (question: string) => void;
@@ -76,8 +86,6 @@ export function ChatLine({
   yours?: { box: string; going: string[] };
 }) {
   const after = useMemo(() => messageAfter(entries ?? []), [entries]);
-  const said = useRef<HTMLDivElement>(null);
-  useReveal(said, fresh && item.kind === "pet");
   const line = (() => {
     switch (item.kind) {
       case "me":
@@ -91,13 +99,13 @@ export function ChatLine({
         );
       case "pet": {
         const { body, asks } = splitAsks(item.text);
-        const { settled, onBack, onAway, ...bits } = reply ?? {};
+        const { settled, onBack, onAway, small, ...bits } = reply ?? {};
         return (
-          <div className="chat-said" ref={said}>
+          <div className="chat-said" data-rows>
             {body && (
-              <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}`} data-n={item.n}>
+              <div className={`chat-say is-pet${first ? "" : " is-more"}${settled ? " is-settled" : Object.keys(reply?.answered ?? {}).length ? " is-part" : ""}${small ? " is-small" : ""}`} data-n={item.n}>
                 <SayAvatar lead={lead} first={first} />
-                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} home={{ id: `${lead.agentId}:${item.n}`, said: after.get(item.n) ?? (yours?.going.join("\n\n") || null), box: yours?.box }} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack" | "onAway">)} />}
+                {reply && <Reply text={lead.projectId === null ? withoutClose(body) : body} from={lead.agentId} home={{ id: `${lead.agentId}:${item.n}`, said: after.get(item.n) ?? (yours?.going.join("\n\n") || null), box: yours?.box }} prose="chat-bubble chat-md" {...(bits as Omit<ReplyBits, "settled" | "onBack" | "onAway" | "small">)} />}
                 <SaidAt at={item.at} />
               </div>
             )}
@@ -139,21 +147,25 @@ export function ChatLine({
       {line}
     </>
   );
-}
+});
 
 /** When it was said, beside it while the pointer is there. */
+const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const SaidAt = ({ at }: { at: number }) =>
-  at ? <time className="chat-at">{new Date(at * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}</time> : null;
+  at ? <time className="chat-at">{clock.format(at * 1000)}</time> : null;
 
 /** Another thread's question, with what it was told folded in. */
 function AskedLine({ text, answer }: { text: string; answer: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="chat-asked">
-      <summary className="chat-event" title="Show what it was told">
+    <div className={`chat-asked${open ? " is-open" : ""}`}>
+      <button type="button" className="chat-event" aria-expanded={open} title={open ? undefined : "Show what it was told"} onClick={() => setOpen(!open)}>
         <span>{text}</span>
-      </summary>
-      <Md text={answer} className="chat-md" />
-    </details>
+      </button>
+      <Fold open={open}>
+        <Md text={answer} className="chat-md" />
+      </Fold>
+    </div>
   );
 }
 

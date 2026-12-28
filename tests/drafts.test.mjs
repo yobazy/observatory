@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addToDraft, attachToDraft, draftFor, fileTarget, filesFor, joinDraft, keepDraft, onDraftAdded, picturesIn, splitDraft, withPath, withoutToken } from '../src/nebula/drafts.ts';
+import { addToDraft, attachToDraft, draftFor, fileTarget, filesFor, joinDraft, keepDraft, onDraftAdded, pathOf, picturesIn, splitDraft, withPath, withoutToken } from '../src/nebula/drafts.ts';
 
 test('a path goes at the end of what you wrote, once', () => {
   assert.equal(withPath('', '/r/a.html'), '/r/a.html');
@@ -97,10 +97,11 @@ test('a dropped picture is attached: the box keeps your words, and what is sent 
   assert.deepEqual(filesFor('p1'), []);
 });
 
-test('other files stay in your words, and so does a path you typed', () => {
-  attachToDraft('p2', ['/r/a.png', '/r/notes.md']);
-  assert.equal(boxOf('p2'), '/r/notes.md');
-  assert.deepEqual(filesFor('p2'), ['/r/a.png']);
+test('any file is attached, and a path you typed stays in your words', () => {
+  attachToDraft('p2', ['/r/a.png', "/r/it's notes.md", '/r/src/']);
+  assert.equal(boxOf('p2'), '');
+  assert.deepEqual(filesFor('p2'), ['/r/a.png', "'/r/it'\\''s notes.md'", '/r/src/']);
+  assert.deepEqual(filesFor('p2').map(pathOf), ['/r/a.png', "/r/it's notes.md", '/r/src/']);
   keepDraft('p2', '');
   keepDraft('p2', 'make /r/a.png the icon');
   attachToDraft('p2', ['/r/a.png']);

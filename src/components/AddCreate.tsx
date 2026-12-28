@@ -3,7 +3,7 @@
 // init and an empty first commit, added and opened. Import: the repos found
 // in a browsed folder, ticked, added one by one or into a sidebar folder.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addAndOpen, createProjectOn, importRepos, isFreeOn, projectAt, type RepoScan } from "../nebula/addProjectOps";
+import { createProjectOn, importRepos, isFreeOn, projectAt, type RepoScan } from "../nebula/addProjectOps";
 import { baseName, joinPath, nameProblem, relativeTo, tildify } from "../nebula/addSource";
 import { flash } from "../nebula/store";
 import { AddFoot, useParent } from "./AddClone";
@@ -12,7 +12,7 @@ import type { ViewProps } from "./AddProjectDialog";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function CreateView(p: ViewProps) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(p.seed);
   const { parent, change } = useParent(p);
   const [taken, setTaken] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,7 +43,7 @@ export function CreateView(p: ViewProps) {
     setError(null);
     try {
       const made = await createProjectOn(p.machine, parent, n);
-      await addAndOpen(p.machine, made, "create", p.level);
+      await p.add(made, "create");
       p.setBusy(false);
       p.onClose();
     } catch (e) {

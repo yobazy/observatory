@@ -2,6 +2,7 @@
 // is (stages.ts): working, needs you, in review, ready, merged, quiet. A card
 // per branch opens its thread; Merged cards offer to clean up by hand
 // (cleanupPolicy.ts).
+import { treeName } from "../nebula/copies";
 import { useMemo, useRef, useState } from "react";
 import { SharedBoard } from "./SharedBoard";
 import { byName } from "../nebula/byName";
@@ -44,15 +45,15 @@ async function cleanUpMerged(ids: string[], force: boolean) {
     const v = mergedVerdicts(s, Date.now()).get(id);
     if (!wt) continue;
     if (!v || v.keep) {
-      flash(`Kept ${wt.branch}: ${v?.keep ?? "its PR no longer reads as merged here"}`);
+      flash(`Kept ${treeName(wt)}: ${v?.keep ?? "its PR no longer reads as merged here"}`);
       continue;
     }
     const keep = await gitKeeps(wt, { head: v.head, merged: true, anyLocalFiles: true });
     if (keep) {
-      flash(`Kept ${wt.branch}: ${keep}`);
+      flash(`Kept ${treeName(wt)}: ${keep}`);
       continue;
     }
-    await cleanUp(wt, force, true, `Cleaned up ${wt.branch}: its PR merged`);
+    await cleanUp(wt, force, true, `Cleaned up ${treeName(wt)}: its PR merged`);
   }
 }
 

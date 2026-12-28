@@ -20,6 +20,8 @@ export interface ModelOption {
   line: string;
   /** The effort levels it takes, lowest first; none when it has no effort. */
   efforts: string[];
+  /** The level it runs at when nothing asks for another, if the CLI says. */
+  defaultEffort?: string | null;
   /** Kept behind "More models". */
   older: boolean;
 }
@@ -72,7 +74,7 @@ export function codexOptions(rows: readonly CodexModel[]): ModelOption[] {
   return rows.map((m, i) => {
     const own = parts[i];
     const older = !!own && parts.some((o) => !!o && o[1] === own[1] && o[3] === own[3] && newer(o[2], own[2]));
-    return { id: m.slug, name: m.name || m.slug, line: older ? "" : (m.line ?? "").replace(/\.$/, ""), efforts: m.efforts, older };
+    return { id: m.slug, name: m.name || m.slug, line: older ? "" : (m.line ?? "").replace(/\.$/, ""), efforts: m.efforts, ...(m.defaultEffort ? { defaultEffort: m.defaultEffort } : {}), older };
   });
 }
 
@@ -91,6 +93,12 @@ export function currentModel(models: readonly ModelOption[], ran: string | null 
   if (models.some((m) => m.resolved)) return null;
   const family = /opus|sonnet|haiku|fable/.exec(want)?.[0];
   return models.find((m) => m.id === family) ?? null;
+}
+
+/** The effort said for a thread: "default", as Codex's log has it when nothing
+ *  asked for another, is the level its model runs at by itself. */
+export function effortOn(models: readonly ModelOption[], now: { model: string | null; effort: string | null; ran: string | null }): string | null {
+  return now.effort === "default" ? (currentModel(models, now.ran, now.model)?.defaultEffort ?? null) : now.effort;
 }
 
 /** An alias as the version it runs, so it can be said in full: "opus" →

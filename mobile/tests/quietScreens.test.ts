@@ -56,6 +56,22 @@ describe("a lead's chat as rows", () => {
     expect(now.length).toBe(was.length + 1);
   });
 
+  const update = (n: number, k = 1) => said(n, "you", Array.from({ length: k }, (_, i) => `[observatory] PR merged #${n}${i}: Fix it on fix-${n}${i} (agent a${n}${i})`).join("\n"));
+
+  it("folds a run of updates into one line over the latest, which stays the same line as more come", () => {
+    const log = [said(1, "claude", "On it."), update(2, 3), update(3, 2), said(4, "claude", "All in.")];
+    const now = rows(log).filter((r) => r.kind !== "time");
+    expect(now.map((r) => r.kind)).toEqual(["said", "events", "event", "said"]);
+    const run = now[1] as Extract<(typeof now)[number], { kind: "events" }>;
+    expect(run.rows).toHaveLength(4);
+    expect(now[2]).toMatchObject({ text: "#31 merged" });
+    // One more: the same row, a line longer.
+    const more = rows([...log.slice(0, 3), update(5)]).filter((r) => r.kind !== "time");
+    expect(more[1]).toMatchObject({ key: run.key, kind: "events" });
+    // Three are short enough to read as they are.
+    expect(rows([said(1, "claude", "On it."), update(2, 3)]).filter((r) => r.kind !== "time").map((r) => r.kind)).toEqual(["said", "event", "event", "event"]);
+  });
+
   it("ends in the typing bubble while it works", () => {
     expect(rows([said(1, "you", "Start it")], true).at(-1)?.kind).toBe("typing");
     expect(rows([said(1, "you", "Start it")]).some((r) => r.kind === "typing")).toBe(false);

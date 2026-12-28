@@ -1,0 +1,321 @@
+/* Decisions as a deck (DecisionDeck.tsx): the open card has a surface in a
+   breath of its project's color, the next ones' edges show over it, and an
+   answered one is thrown clear of the one under it. */
+.inbox {
+  --deck-top: clamp(80px, 11vh, 132px);
+}
+.inbox-pane > .inbox-item,
+.deck-edge,
+.deck-trail > *,
+.deck-recap > li {
+  --hue: hsl(var(--pc, 220) 72% 68%);
+}
+:root[data-mode="light"] :is(.inbox-pane > .inbox-item, .deck-edge, .deck-trail > *, .deck-recap > li) {
+  --hue: hsl(var(--pc, 220) 58% 42%);
+}
+.inbox-pane {
+  overflow-x: hidden;
+}
+.inbox-pane > .inbox-item {
+  --card: color-mix(in srgb, var(--hue) 5%, color-mix(in srgb, var(--raised) 45%, var(--panel)));
+  z-index: 1;
+  align-self: start;
+  max-width: 776px;
+  margin-block: var(--deck-top) 24px;
+  padding: 20px 28px 24px;
+  border: 1px solid color-mix(in srgb, var(--hue) 24%, var(--line));
+  border-radius: 20px;
+  background: linear-gradient(color-mix(in srgb, var(--hue) 9%, transparent), transparent 150px) var(--card);
+  box-shadow: var(--shadow-float);
+  transform-origin: 50% 0;
+}
+.inbox-pane > .inbox-item:has(.is-pictured),
+.inbox-pane:has(.inbox-item:not(.is-leaving) .is-pictured) > .deck-behind {
+  max-width: 1400px;
+}
+.inbox-item .inbox-compose {
+  background: var(--card);
+}
+.inbox-item .inbox-compose::before {
+  background: linear-gradient(to top, var(--card), transparent);
+}
+.inbox-item > .inbox-head > .picon {
+  flex: none;
+  align-self: center;
+  margin-right: -4px;
+}
+
+/* ---- the next ones ---- */
+.inbox-pane > .deck-behind {
+  position: relative;
+  z-index: 0;
+  align-self: start;
+  max-width: 776px;
+  height: 0;
+  margin-top: var(--deck-top);
+  padding: 0;
+}
+.deck-edge {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  height: 72px;
+  padding: 5px 20px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--hue) 22%, var(--line));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--hue) 10%, var(--panel));
+  color: color-mix(in srgb, var(--hue) 45%, var(--muted));
+  font: inherit;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: left;
+  transform-origin: 50% 0;
+  transition:
+    transform var(--t-ui) var(--ease-snappy),
+    opacity var(--t-ui) var(--ease-smooth);
+}
+.deck-edge > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.deck-edge:hover {
+  color: var(--text);
+}
+.deck-edge[data-depth="1"] {
+  z-index: 3;
+  transform: translateY(-28px) scale(0.965);
+}
+.deck-edge[data-depth="2"] {
+  z-index: 2;
+  opacity: 0.75;
+  transform: translateY(-53px) scale(0.93);
+}
+.deck-edge[data-depth="3"] {
+  z-index: 1;
+  opacity: 0.4;
+  transform: translateY(-66px) scale(0.895);
+}
+.deck-edge[data-depth="3"] > span {
+  visibility: hidden;
+}
+@starting-style {
+  .deck-edge {
+    opacity: 0;
+    transform: translateY(-60px) scale(0.86);
+  }
+}
+
+/* ---- how cards move ---- */
+/* The next one comes up from its place in the deck; it was under the one
+   before, so it needn't wait for it to go. */
+.inbox-pane[data-way="fwd"] > .inbox-item,
+.inbox-pane[data-way="after"] > .inbox-item {
+  animation: deck-rise var(--t-ui) var(--ease-snappy);
+}
+.inbox-pane[data-way="back"] > .inbox-item {
+  animation: deck-return var(--t-ui) var(--ease-snappy);
+}
+.inbox-pane > .inbox-item.is-leaving {
+  z-index: 2;
+  pointer-events: none;
+  animation: deck-throw var(--t-ui) var(--ease-smooth) forwards;
+}
+.inbox-pane > .inbox-item[data-ghost] {
+  z-index: 2;
+}
+.inbox-pane > .inbox-item[data-ghost] .qa .qa-choice.is-picked::before {
+  animation: none;
+}
+@keyframes deck-rise {
+  from {
+    transform: translateY(-28px) scale(0.965);
+  }
+}
+@keyframes deck-return {
+  from {
+    opacity: 0;
+    transform: translateX(-30%) rotate(-3deg);
+  }
+}
+@keyframes deck-throw {
+  /* Off the page whole: faded on the way, its words would cross the next one's. */
+  to {
+    transform: translate(calc(-60% - 50cqw), -4%) rotate(-8deg);
+  }
+}
+
+/* ---- options as keys: a lip under each, that a press takes up ---- */
+.ask-stage .rd-picks:not(.is-pictured) .rd-pick,
+.inbox-item > .qa .qa-choice {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--text) 13%, transparent);
+}
+.ask-stage .rd-picks:not(.is-pictured) .rd-pick:active:not(:disabled),
+.ask-stage .rd-picks:not(.is-pictured) .rd-pick.is-on,
+.inbox-item > .qa .qa-choice:active:not(:disabled),
+.inbox-item > .qa .qa-choice.is-picked {
+  box-shadow: none;
+  transform: translateY(2px);
+}
+.inbox-item > .qa .qa-choice.is-picked {
+  border-color: var(--accent);
+  opacity: 1;
+}
+.inbox-item > .qa .qa-choice.is-picked kbd {
+  background: var(--accent);
+  color: var(--night);
+}
+/* The one picked fills from its key. */
+.ask-stage .rd-picks:not(.is-pictured) .rd-pick.is-on,
+.ask-stage .rd-picks:not(.is-pictured) .rd-pick.is-on:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.ask-stage .rd-picks:not(.is-pictured) .rd-pick.is-on::before,
+.inbox-item > .qa .qa-choice.is-picked::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  transform-origin: 0 50%;
+  animation: deck-fill var(--t-micro) var(--ease-smooth);
+}
+.ask-stage .rd-picks:not(.is-pictured) .rd-pick,
+.inbox-item > .qa .qa-choice {
+  isolation: isolate;
+}
+@keyframes deck-fill {
+  from {
+    opacity: 0;
+    transform: scaleX(0.05);
+  }
+}
+
+/* ---- the trail ---- */
+.deck-trail {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  height: 14px;
+  padding: 0 12px;
+}
+.deck-trail > * {
+  flex: 1;
+  min-width: 0;
+  height: 14px;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+}
+.deck-trail > ::before {
+  content: "";
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  transition: background-color var(--t-micro) var(--ease-smooth);
+}
+.deck-trail > button:hover::before {
+  background: color-mix(in srgb, var(--text) 50%, transparent);
+}
+.deck-trail > .is-ready::before {
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.deck-trail > .is-lost::before {
+  background: var(--st-error);
+}
+.deck-trail > .is-on::before {
+  background: var(--text);
+}
+.deck-trail > .is-done::before {
+  background: var(--hue);
+  animation: deck-land var(--t-view) var(--ease-bouncy);
+}
+@keyframes deck-land {
+  from {
+    opacity: 0;
+    transform: scaleY(3.5);
+  }
+}
+.inbox-tally {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- nothing left ---- */
+.deck-recap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 620px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.deck-recap > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--hue) 26%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--hue) 10%, var(--panel));
+  font-size: 14px;
+  animation: deck-deal var(--t-ui) var(--ease-snappy) calc(var(--i) * 40ms) backwards;
+}
+.deck-recap b {
+  color: var(--hue);
+  font-variant-numeric: tabular-nums;
+}
+@keyframes deck-deal {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise-panel));
+  }
+}
+
+@container inbox (max-width: 860px) {
+  .inbox-pane > .inbox-item {
+    padding: 16px 18px 18px;
+  }
+}
+/* A short window: the question before the deck. */
+@media (max-height: 740px) {
+  .inbox {
+    --deck-top: 38px;
+  }
+  .deck-edge:not([data-depth="1"]) {
+    display: none;
+  }
+}
+/* Nothing travels: one card fades into the next. */
+@media (prefers-reduced-motion: reduce) {
+  .inbox-pane[data-way] > .inbox-item,
+  .deck-trail > .is-done::before,
+  .ask-stage .rd-picks:not(.is-pictured) .rd-pick.is-on::before,
+  .inbox-item > .qa .qa-choice.is-picked::before {
+    animation-name: deck-fade;
+  }
+  .inbox-pane > .inbox-item.is-leaving {
+    animation-name: deck-fade-out;
+  }
+  .deck-edge {
+    transition: opacity var(--t-ui) var(--ease-smooth);
+  }
+}
+@keyframes deck-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes deck-fade-out {
+  to {
+    opacity: 0;
+  }
+}

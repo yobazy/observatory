@@ -20,7 +20,16 @@ const REQUEST_TIMEOUT_MS = 60_000;
 /** `cols` and `rows`: the PTY's size, missing from an older server. */
 export type Tail = { cols?: number; rows?: number; end_seq: number; data: Uint8Array } | null;
 
-export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** The app's own slip, not something a machine said: its words are for a log. */
+const SLIP = /^(cannot read propert|cannot convert|undefined is not|null is not|json parse error|unexpected token|.{1,80} is not (a function|an object|iterable))/i;
+
+/** What went wrong, in words to show. */
+export const errText = (e: unknown): string => {
+  const said = e instanceof Error ? e.message : String(e);
+  if (!SLIP.test(said)) return said;
+  console.warn(said);
+  return "Something went wrong. Try again";
+};
 
 type InputTap = (hostId: string, session: SessionRef, data: string) => void;
 const inputTaps = new Set<InputTap>();
@@ -126,13 +135,14 @@ export class HostClient {
   }
 
   /** The end of a live session's output without attaching to it; null when
-   *  it has no live terminal, or no answer in 5 s. */
+   *  it has no live terminal. No answer in 5 s is an error: the machine's,
+   *  not the thread's. */
   tailOutput(session: SessionRef, maxBytes: number): Promise<Tail> {
     const req_id = this.nextReqId++;
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       this.tails.set(req_id, resolve);
       const drop = () => {
-        if (this.tails.delete(req_id)) resolve(null);
+        if (this.tails.delete(req_id)) reject(new Error("Its machine didn't answer"));
       };
       this.send("TailOutput", { req_id, session, max_bytes: maxBytes, after_seq: null }).catch(drop);
       setTimeout(drop, 5_000);

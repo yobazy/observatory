@@ -21,7 +21,6 @@ export interface MockComment {
   id: string;
   target: Target;
   note: string;
-  sent: boolean;
 }
 
 const NOUN: Record<string, string> = {
@@ -55,7 +54,7 @@ function describeTarget(t: Target, kind: CommentKind): string {
   return `The <${t.tag}>${quoted}${t.selector ? ` (${t.selector})` : ""}`;
 }
 
-/** The prompt for the unsent comments on `path`. */
+/** The prompt for the comments on `path`. */
 export function commentPrompt(path: string, kind: CommentKind, comments: MockComment[]): string {
   // One compact block per comment: what and the change, then what helps
   // find it (pickLines()), indented under it.

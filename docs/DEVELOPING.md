@@ -123,7 +123,13 @@ keep their prefs in one folder.
 clicking for it: `state`, `view`, `select`, `click`, `type`, `key`, `shot` and more (run it with
 `-h`). `scripts/drive replay <moment dir>` puts a marked moment's view and thread back on screen.
 `scripts/drive run <steps>` does a whole list of those in one go, one per line, and stops at the
-first that fails; its `shot before` and `shot after` land numbered in one folder.
+first that fails; its `shot before` and `shot after` land numbered in one folder. It reaches only a
+sandbox: `scripts/drive --live` is for the live Observatory Dev, the one you work in, and nothing in
+the environment stands in for the flag.
+
+The sandbox app on a Mac still shares the dev build's prefs folder with Observatory Dev, so it
+connects to the machines paired there and shows their threads. Give it a throwaway `HOME`
+(with `CARGO_HOME` and `RUSTUP_HOME` still naming the real ones, for the build).
 
 To try threads working together (`observatory team`) there, start the sandbox with `FAKE_TEAM` set
 to the dev build's command, `FAKE_TEAM=~/.config/observatory/dev/bin/observatory scripts/sandbox.sh
@@ -163,7 +169,44 @@ DRAFT=1 node scripts/demo/film.mjs all   # the same at 1080p, in a third of the 
 ## Building in several worktrees
 
 `scripts/sandbox.sh` and the threads' own `cargo` take turns at full builds (`observatory heavy`),
-so worktrees can be built in side by side without more than two compiling at once.
+as does the Linux server updater. Linux gives one build turn per user. Builds default to two
+Cargo jobs. The Linux Cargo shim queues the build part of `cargo run` (including Tauri rebuilds).
+Cargo then starts its program through a runner that releases the turn. This needs util-linux
+`flock`. The Mac keeps its usual one or two turns.
+
+For Linux shells outside a thread, put the generated `~/.config/observatory/bin` first on PATH
+or use `observatory heavy -- <command>`. A direct call to a toolchain binary or another user's
+CI runs outside this queue. A Linux sandbox without an installed Observatory or a thread's
+command exits 75. Update the installed server first when upgrading the shim.
+
+On Linux a thread also finds `node`, `npm`, `npx`, `pnpm`, `yarn`, `bun`, Chrome and Firefox in that
+folder, each only where the machine has the real one. They're links to one script
+(`load/js-shim.sh`), which asks `observatory heavy --as-needed`; `load/sort.rs` reads the command, and
+the script in `package.json` behind it, and says what it is:
+
+- A **test run** takes a `test` turn: two at a time with 24 GB or more, else one. It's apart from the
+  build's turn because a run is short and small beside a build, and would wait minutes behind one.
+- A **dev server or a browser** (`start`) waits in line for memory, then `heavy` becomes it by `exec`:
+  the same PID, and no turn held.
+- **Anything else** is run as it was typed. `node` starts most programs here, so its link asks only
+  about `--test`, the known tools and code that names Playwright or Puppeteer.
+
+Inside a test run, servers, browsers and more test runs go at once, and `cargo` takes the build's turn.
+Nothing holding that turn, or the sandbox app's, waits for a test run's, so they can't wait for each
+other. If no installed Observatory knows `--as-needed`, these run without waiting, where `cargo`
+refuses. A tool that isn't in `TOOLS` in `sort.rs` isn't held: add it there. To try it with little
+memory, give one shell a `/proc/meminfo` of its own instead of filling the machine:
+
+```sh
+sed 's/^MemAvailable:.*/MemAvailable: 2000000 kB/' /proc/meminfo >/tmp/low
+sudo unshare -m sh -c 'mount --bind /tmp/low /proc/meminfo; exec sudo -u '"$USER"' -i'
+```
+
+On pc, `~/.config/observatory/turns/systemd-limits` is an empty opt-in file. With a user systemd
+manager (tested with 255), it puts each guarded build in a scope with 6 GiB MemoryHigh, 8 GiB
+MemoryMax and 1 GiB MemorySwapMax. This also bounds programs started by `cargo run`. If a scope
+cannot start the build fails. Remove the file to disable scopes while keeping the queue.
+The systemd updater has its own limits. These limits leave the daemon and other threads alone.
 
 Each worktree's `src-tauri/target` is a full build of its own unless you share cargo's build folder:
 
@@ -214,6 +257,18 @@ thread is tied to a folder by its path in the thread's log, however it's written
 shell. The folder's bare name isn't enough, since `usage` is a word in nearly every log, unless a
 program made the name up (`agent-a5dab5da4fc370713`). A log that can't be found or read counts only
 while its thread is at work, waiting on you, or changed in the last 30 minutes.
+Two things keep only the worktree the thread is listed in, and any folder that worktree is inside, not
+the other folders its log has: a message you haven't sent in its box, and a last reply that says it
+isn't finished ("🟠 Keep open: a review is running") without asking you anything. Everything else that
+holds a thread (a pin, a queued message, a question, a "Needs you", a list for you to tick) holds those
+too. So does a status that isn't plainly the agents' own business: one with any word
+`autoclean/status.rs` doesn't know counts as waiting on you.
+
+A message a thread hasn't taken up also holds it. Claude Code keeps that queue in memory and logs what
+goes in and out, so when the process ends, what waited is gone and no line says so
+(`autoclean/waiting.rs`). Once another process takes the conversation up (its `SessionStart:resume` hook
+is in the log), the last one's notices that a thread is idle and news of background jobs stop
+counting. A message, or anything that can't be told from one, goes on counting.
 
 A commit that was never pushed keeps a worktree, but for a merge that adds nothing
 (`test_merge.rs`): when `git show --remerge-diff` has nothing to show, both sides of it have to have
@@ -232,7 +287,8 @@ landed instead.
   on another machine (docs/SERVE.md).
 - `src-tauri/src/team/`: `observatory team`, threads on one machine starting teammates and trading
   mail (docs/SERVE.md); `src/nebula/team.ts` and `reader/TeamRoster.tsx` show a thread's team.
-- `src-tauri/src/load/`: a machine's CPU, memory and disk, `observatory heavy` (turns at full builds) and
+- `src-tauri/src/load/`: a machine's CPU, memory and disk, `observatory heavy` (turns at full builds and
+  test runs, and servers and browsers waiting for memory) and
   the sweep of what finished threads leave behind. `src/nebula/machineLoad.ts` and `launchOrder.ts`
   decide from the first what starts.
 - `src-tauri/src/settings.rs`: writes nebula's settings the way the TUI does.

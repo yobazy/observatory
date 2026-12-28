@@ -2,6 +2,7 @@
 // head has no room for (a new task, Draft the commit message, start the
 // project, open it in an editor, a new shell, its archived threads) ahead of the branch's own menu
 // (open, review, note, delete).
+import { treeName } from "../nebula/copies";
 import { request } from "../nebula/client";
 import { attempt } from "../nebula/attempt";
 import { flash, getState, setState, useAppState } from "../nebula/store";
@@ -36,7 +37,7 @@ export function BranchMore({
   const running = !!runTerminal(state, worktree.id)?.alive;
   const commit = !!git && !("error" in git) && shipKind(git, worktree) === "commit";
   const extra: MenuItem[] = [
-    { label: `New task on ${worktree.branch}`, run: onNewTask },
+    { label: `New task on ${treeName(worktree)}`, run: onNewTask },
     ...(commit
       ? [
           {
@@ -67,7 +68,7 @@ export function BranchMore({
       <button
         className="icon-btn band-more"
         aria-haspopup="menu"
-        aria-label={`More for ${worktree.branch}`}
+        aria-label={`More for ${treeName(worktree)}`}
         title="New task, Draft, start, open in an editor, a new shell, archived threads, and the branch's menu"
         onClick={(e) => onMenu(e, { Worktree: worktree, extra })}
       >
