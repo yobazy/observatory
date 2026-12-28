@@ -55,6 +55,8 @@ import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import type { LeadEntry } from "@shared/nebula/leadChat";
 import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
+import { sure } from "@/lib/sure";
+import { menuGone } from "@/nebula/threadActions";
 import { C, R, T, TAP } from "@/theme";
 
 /** A thread's row, with the piece of work it's of. */
@@ -77,7 +79,7 @@ type Section = {
 };
 
 const FOLDED = "observatory.projectsFolded";
-type Open = { kind: "menu"; group: ProjectGroup } | { kind: "where"; group: ProjectGroup } | { kind: "remove"; at: Location };
+type Open = { kind: "menu"; group: ProjectGroup } | { kind: "where"; group: ProjectGroup };
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -105,7 +107,7 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
     void AsyncStorage.setItem(FOLDED, JSON.stringify([...next])).catch(() => {});
   };
   const list = useRef<SectionList<Row, Section>>(null);
-  const later = (next: Open) => setTimeout(() => setOpen(next), 350);
+  const later = (next: () => void) => void setTimeout(next, menuGone());
 
   const leads = useDeferredValue(useLeadsAcross());
   const foldWork = useFoldRows(machines);
@@ -183,12 +185,13 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
     router.push({ pathname: "/new", params: { project: at.projectId, host: at.hostId } });
   }, []);
 
-  const menu = (g: ProjectGroup): SheetAction[][] => {
+  const menuOf = (g: ProjectGroup): SheetAction[][] => {
     const others = elsewhere(g);
     return [
       // S95: its settings, on its first machine reached (the page switches).
-      [{ label: "New task here", onPress: () => startIn(g) }, { label: "Settings", onPress: () => router.push(projectSettingsHref(g)) }],
+      [{ label: "New task here", symbol: "plus", onPress: () => startIn(g) }, { label: "Settings", symbol: "slider.horizontal.3", onPress: () => router.push(projectSettingsHref(g)) }],
       g.locations.map((l) => ({
+        symbol: "terminal",
         label: `Terminal on ${l.hostName}${several(g, l)}`,
         detail: l.online ? undefined : "not reached",
         onPress: () =>
@@ -198,12 +201,13 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
         ? [
             {
               label: "Add to another machine…",
+              symbol: "plus.square.on.square",
               detail: others.length === 1 ? others[0].name : undefined,
-              onPress: () => (others.length === 1 ? addOn(g, others[0].id) : later({ kind: "where", group: g })),
+              onPress: () => (others.length === 1 ? addOn(g, others[0].id) : later(() => setOpen({ kind: "where", group: g }))),
             },
           ]
         : [],
-      g.locations.map((l) => ({ label: `Remove from ${l.hostName}${several(g, l)}`, destructive: true, onPress: () => later({ kind: "remove", at: l }) })),
+      g.locations.map((l) => ({ label: `Remove from ${l.hostName}${several(g, l)}`, destructive: true, symbol: "trash", onPress: () => later(() => askRemove(l)) })),
     ];
   };
 
@@ -217,6 +221,13 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
       toast(errText(e));
     }
   };
+
+  const askRemove = (at: Location) =>
+    sure(`Remove ${at.name} from ${at.hostName}?`, `Its folder stays where it is, and its threads on ${at.hostName} go with it. You can add the folder again later.`, "Remove", () => void remove(at));
+  // Through a ref, so the headers keep one function and aren't drawn again for it.
+  const nowMenu = useRef(menuOf);
+  nowMenu.current = menuOf;
+  const menu = useCallback((g: ProjectGroup) => nowMenu.current(g), []);
 
   const openThread = useCallback((r: HostThread) => {
     haptic.tap();
@@ -286,7 +297,7 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
             )}
           </View>
         }
-        renderSectionHeader={({ section }) => <Head section={section} fixed={searching} note={section.first && section.group.key === focusKey ? focusNote : null} onFold={onFold} onMenu={onMenu} />}
+        renderSectionHeader={({ section }) => <Head section={section} fixed={searching} note={section.first && section.group.key === focusKey ? focusNote : null} onFold={onFold} onMenu={onMenu} menu={menu} />}
         renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} yours={yours} />}
         renderSectionFooter={({ section }) => <Foot section={section} searching={searching} onMore={onMore} onStart={startIn} />}
         ListEmptyComponent={
@@ -330,31 +341,23 @@ export function ProjectList({ title, head }: { title: string; head?: ReactNode }
     <TabPage title={title} tools={groups.length ? [every, plus] : [plus]} search={groups.length ? search : undefined}>
       {shownList}
       <ToTop list={list} />
-      <Sheet open={open?.kind === "menu"} title={open?.kind === "menu" ? open.group.name : undefined} onClose={() => setOpen(null)} groups={open?.kind === "menu" ? menu(open.group) : []} />
+      <Sheet open={open?.kind === "menu"} title={open?.kind === "menu" ? open.group.name : undefined} onClose={() => setOpen(null)} groups={open?.kind === "menu" ? menuOf(open.group) : []} />
       <Sheet
         open={open?.kind === "where"}
         title={open?.kind === "where" ? `Add ${open.group.name} to` : undefined}
         onClose={() => setOpen(null)}
         groups={open?.kind === "where" ? [elsewhere(open.group).map((h) => ({ label: h.name, onPress: () => addOn(open.group, h.id) }))] : []}
       />
-      <Sheet
-        open={open?.kind === "remove"}
-        title={open?.kind === "remove" ? `Remove ${open.at.name} from ${open.at.hostName}?` : undefined}
-        onClose={() => setOpen(null)}
-        groups={open?.kind === "remove" ? [[{ label: "Remove", destructive: true, onPress: () => void remove(open.at) }]] : []}
-      >
-        {open?.kind === "remove" ? <Text style={styles.ask}>Its folder stays where it is, and its threads on {open.at.hostName} go with it. You can add the folder again later.</Text> : null}
-      </Sheet>
     </TabPage>
   );
 }
 
 /** What's over a project's threads on a machine: the project's header, the
  *  machine's name where it's on several, and its lead's chat. */
-const Head = memo(function Head({ section, fixed, note, onFold, onMenu }: { section: Section; fixed: boolean; note: string | null; onFold(g: ProjectGroup, shut: boolean): void; onMenu(g: ProjectGroup): void }) {
+const Head = memo(function Head({ section, fixed, note, onFold, onMenu, menu }: { section: Section; fixed: boolean; note: string | null; onFold(g: ProjectGroup, shut: boolean): void; onMenu(g: ProjectGroup): void; menu(g: ProjectGroup): SheetAction[][] }) {
   return (
     <>
-      {section.first ? <ProjectHead group={section.group} folded={section.folded} total={section.total} waiting={section.waiting} fixed={fixed} note={note} onFold={onFold} onMenu={onMenu} /> : null}
+      {section.first ? <ProjectHead group={section.group} folded={section.folded} total={section.total} waiting={section.waiting} fixed={fixed} note={note} onFold={onFold} onMenu={onMenu} menu={menu} /> : null}
       {section.machine ? (
         <Text style={[styles.machine, !section.first && styles.machineNext]} accessibilityRole="header">
           {section.machine.name}
@@ -425,5 +428,4 @@ const styles = StyleSheet.create({
   link: { color: C.link, fontSize: T.small },
   noProjects: { paddingTop: 40 },
   note: { color: C.faint, fontSize: T.note, lineHeight: 18, paddingHorizontal: 20, paddingTop: 16 },
-  ask: { color: C.text, fontSize: T.body, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },
 });

@@ -11,10 +11,10 @@
 // when something comes in. Closing, it keeps what it said (the caller may
 // have let go of what it was about). Taller than the screen, its rows
 // scroll and Cancel stays in reach.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollViewProps } from "react-native";
 import { GestureDetector, GestureHandlerRootView, useNativeGesture } from "react-native-gesture-handler";
-import Animated, { Easing, interpolate, ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, interpolate, ReduceMotion, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { FullWindowOverlay } from "react-native-screens";
 import { DUR, SPRING } from "@/lib/joy";
@@ -59,6 +59,34 @@ interface SheetProps {
   above?: boolean;
   /** Can't be dragged away for now: it's busy. */
   held?: boolean;
+}
+
+/** What a sheet's own scrolling list pulls it by. */
+const Pull = createContext<{ rows: ReturnType<typeof useSheetDrag>; list: ReturnType<typeof useNativeGesture>; scrolled: SharedValue<number> } | null>(null);
+
+/** The scrolling part of a sheet that brings its own: pulled down from its
+ *  top, the sheet comes along, as with its rows. One a sheet, and none of
+ *  `groups` beside it. */
+export function SheetScroll({ style, children, ...rest }: ScrollViewProps) {
+  const pull = use(Pull);
+  const own = useSharedValue(0);
+  const scrolled = pull?.scrolled ?? own;
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrolled.value = e.contentOffset.y;
+  });
+  const list = (
+    <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} bounces={false} {...rest} style={style}>
+      {children}
+    </Animated.ScrollView>
+  );
+  if (!pull) return list;
+  return (
+    <GestureDetector gesture={pull.rows}>
+      <View style={{ flexShrink: 1 }} collapsable={false}>
+        <GestureDetector gesture={pull.list}>{list}</GestureDetector>
+      </View>
+    </GestureDetector>
+  );
 }
 
 export function Sheet(props: SheetProps) {
@@ -111,6 +139,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
   const handle = useSheetDrag(drag);
   const list = useNativeGesture({});
   const rows = useSheetDrag(drag, list);
+  const pull = useMemo(() => ({ rows, list, scrolled }), [rows, list, scrolled]);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrolled.value = e.contentOffset.y;
   });
@@ -166,7 +195,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
           ) : null}
         </View>
         </GestureDetector>
-        {children}
+        <Pull.Provider value={pull}>{children}</Pull.Provider>
         {groups?.some((g) => g.length) ? (
           // Its rows at their own height, until there's no room for them all.
           // Pulled down from its first row, the sheet comes along.

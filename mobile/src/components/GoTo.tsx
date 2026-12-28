@@ -6,7 +6,7 @@
 // (nebula/goToView.ts, ranked by the shared goTo.ts). Each row says on its
 // right whether it needs you or is new, and on which machine. A tap opens it.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { goToLabel } from "@shared/nebula/goTo";
 import { useTreeNames } from "@/nebula/copies";
@@ -18,7 +18,7 @@ import { channelHref, threadHref } from "@/nebula/routes";
 import { track } from "@/metrics/track";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardHeight } from "@/lib/keyboard";
-import { Sheet } from "./Sheet";
+import { Sheet, SheetScroll } from "./Sheet";
 import type { Tool } from "./tools";
 import { ProjectMark } from "./ProjectMark";
 import { ThreadMark } from "./ThreadMark";
@@ -88,7 +88,7 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
           ref={input}
           value={query}
           onChangeText={setQuery}
-          placeholder="Search channels, tasks and threads"
+          placeholder="Search projects, tasks and threads"
           placeholderTextColor={C.faint}
           style={styles.input}
           autoCorrect={false}
@@ -99,10 +99,10 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
             const first = sections[0]?.rows[0];
             if (first) go(first);
           }}
-          accessibilityLabel="Search channels, tasks and threads"
+          accessibilityLabel="Search projects, tasks and threads"
         />
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: keyboard + 12 }}>
+      <SheetScroll keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ paddingBottom: keyboard + 12 }}>
         {!tasks.loaded && !rows.length ? (
           <Text style={styles.empty}>Connecting…</Text>
         ) : !sections.length ? (
@@ -121,7 +121,7 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
             </View>
           ))
         )}
-      </ScrollView>
+      </SheetScroll>
     </View>
   );
 }
