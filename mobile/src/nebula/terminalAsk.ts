@@ -192,8 +192,22 @@ export const isHintLine = (line: string) => {
 /** What a question is about, without the rules a CLI draws round a command:
  *  on a card, three lines of one were a name, a note and a rule, and never
  *  the command itself. On a card without its blank lines too. */
+const FRAME = /^\s*[─━╌╍┄┅┈┉]{3,}\s*$/;
+
+/** The CLI's own words over what it asks about ("Bash command", and what it's
+ *  for), apart from the thing itself: the rows over its first rule, else a
+ *  first one set off by a blank line. Unsure, there's no head: a command is
+ *  never read as words. */
+export function detailHead(detail: string[]): { head: string[]; rest: string[] } {
+  const rule = detail.findIndex((l) => FRAME.test(l));
+  const n = rule >= 0 ? rule : detail.length > 2 && detail[0].trim() && !detail[1].trim() ? 1 : 0;
+  const rest = detail.slice(n);
+  if (n > 4 || !rest.some((l) => l.trim() && !FRAME.test(l))) return { head: [], rest: detail };
+  return { head: detail.slice(0, n).map((l) => l.trim()).filter(Boolean), rest };
+}
+
 export function shownDetail(detail: string[], compact: boolean): string {
-  const rows = detail.filter((l) => !/^\s*[─━╌╍┄┅┈┉]{3,}\s*$/.test(l));
+  const rows = detail.filter((l) => !FRAME.test(l));
   return (compact ? rows.filter((l) => l.trim()) : rows).join("\n").trim();
 }
 

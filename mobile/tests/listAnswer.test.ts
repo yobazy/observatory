@@ -88,3 +88,28 @@ describe("picking a row reached by arrow keys", () => {
     expect(sent).toEqual(["\x1b[B"]);
   });
 });
+
+describe("a Yes to a command", () => {
+  const rule = "─".repeat(60);
+  const permission = (command: string) => [rule, " Bash command", "", `   ${command}`, "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel"];
+  const yes = (lines: string[]) => {
+    const ask = readAsk(lines);
+    if (ask?.kind !== "question") throw new Error("not read");
+    return { q: ask.q, c: ask.q.choices[0] };
+  };
+  beforeEach(() => {
+    sent = [];
+  });
+  it("goes to the one you read", async () => {
+    const { q, c } = yes(permission("npm test"));
+    screens = [permission("npm test")];
+    await answer("pc", a1, q, c);
+    expect(sent.join("")).toContain("1");
+  });
+  it("never to another that took its place under the same words", async () => {
+    const { q, c } = yes(permission("npm test"));
+    screens = [permission("rm -rf data")];
+    await expect(answer("pc", a1, q, c)).rejects.toThrow("isn't asking that any more");
+    expect(sent).toEqual([]);
+  });
+});

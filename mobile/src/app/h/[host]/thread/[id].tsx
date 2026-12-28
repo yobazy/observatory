@@ -14,8 +14,8 @@ import { useTreeNames } from "@/nebula/copies";
 import { notePr, useThreadWork } from "@/nebula/items";
 import { Reaching } from "@/components/Reaching";
 import { WorkBar } from "@/components/WorkBar";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp, useHost, useLive } from "@/nebula/store";
@@ -25,6 +25,7 @@ import { useTranscriptRead } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { menuGone, threadActions } from "@/nebula/threadActions";
 import { AskPanel } from "@/components/AskPanel";
+import { useFoot } from "@/nebula/footRoom";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { useLayoutOnChange } from "@/lib/motion";
 import { useSettled } from "@/lib/settled";
@@ -117,6 +118,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   // You're typing or dictating a follow-up: the box stays under you when it
   // stops to ask, and gives way once you're done, or tap a card's option.
   const [writing, setWriting] = useState(false);
+  const [noting, setNoting] = useState(false);
+  const onFoot = useFoot();
   const picking = useTaps(`${hostId}/${id}`)?.n === cards.live && !!cards.card;
   const hold = writing && !picking;
   const work = useThreadWork(hostId, world, id);
@@ -180,7 +183,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   // What's at its foot: its question, a card's Send, or the reply box. One
   // taking another's place moves the conversation once, not in a jump.
   const answering = !!cards.card && agent?.status !== "running" && !hold;
-  const foot = ask && !writing ? "ask" : answering ? "answer" : "reply";
+  const foot = ask && !writing && !(noting && answering) ? "ask" : answering ? "answer" : "reply";
   useLayoutOnChange(foot, transcript !== undefined);
 
   // Its machine isn't reached yet: the shape of what's coming.
@@ -207,8 +210,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
-      <ThreadHead hostId={hostId} id={id} name={agent.name} where={where} fresh={fresh} />
-      <ThreadTools current={`${hostId}/${id}`} name={agent.name} actions={threadActions(hostId, agent, { here: "thread", pr, whole: work.builder?.id === id ? [work.builder, ...work.reviewers] : undefined, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), menuGone(true)) })} />
+      <ThreadTools hostId={hostId} id={id} where={where} fresh={fresh} current={`${hostId}/${id}`} name={agent.name} actions={threadActions(hostId, agent, { here: "thread", pr, whole: work.builder?.id === id ? [work.builder, ...work.reviewers] : undefined, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), menuGone(true)) })} />
       <MediaHost.Provider value={media}>
       <DropZone hostId={hostId} agentId={agent.id} off={agent.archived}>
       <OfflineBar hosts={[hostId]} />
@@ -264,11 +266,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
       ) : transcript === null ? null : (
         <ThreadChat hostId={hostId} agent={agent} transcript={transcript} out={out} cards={cards} files={files} tint={tint} hue={hue} live={live} onLiveSeen={onLiveSeen} />
       )}
+      <View style={styles.foot} onLayout={onFoot}>
       {foot === "ask" && ask ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={askFresh} bottom={insets.bottom} />
       ) : foot === "answer" && cards.card ? (
         // S80: the latest reply asks you to decide: Send 1 A · 2 B.
-        <AnswerBar hostId={hostId} agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={deliver} />
+        <AnswerBar hostId={hostId} agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={deliver} onWriting={setNoting} />
       ) : (
         <Composer
           hostId={hostId}
@@ -280,6 +283,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           asking={ask ? "It's asking you something" : cards.card && agent.status !== "running" ? "It has questions for you" : null}
         />
       )}
+      </View>
       </DropZone>
       </MediaHost.Provider>
       <Sheet
@@ -294,24 +298,29 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   );
 }
 
+/** iOS's header keeps its height, whatever the text size: two lines fit it to here. */
+const HEAD = 1.3;
+
 /** Its top bar: the header is set again only when what it says changes. */
-const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh }: { hostId: string; id: string; name: string; where: string; fresh: boolean }) {
+const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, next }: { hostId: string; id: string; name: string; where: string; fresh: boolean; /** Next is in the bar: iOS lets a title of ours run on under it. */ next: boolean }) {
+  const { width } = useWindowDimensions();
+  const room = { maxWidth: width - (next ? 220 : 190) };
   return (
     <Stack.Screen
       options={{
         headerTitle: () => (
-          <View style={styles.title} accessibilityRole="header">
+          <View style={[styles.title, room]} accessibilityRole="header">
             <View style={styles.titleRow}>
               <View style={styles.dotAt}>
                 {fresh ? <Ripple size={14} /> : null}
                 <MarkOf hostId={hostId} id={id} size={14} />
               </View>
-              <Text style={styles.name} numberOfLines={1}>
+              <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={HEAD}>
                 {name}
               </Text>
             </View>
             {where ? (
-              <Text style={styles.where} numberOfLines={1}>
+              <Text style={styles.where} numberOfLines={1} maxFontSizeMultiplier={HEAD}>
                 {where}
               </Text>
             ) : null}
@@ -322,16 +331,22 @@ const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh }: 
   );
 });
 
-/** Across from it: the next thread that needs you, and this one's actions. */
-function ThreadTools({ current, name, actions }: { current: string; name: string; actions: SheetAction[][] }) {
+/** It, and across from it the next thread that needs you, and this one's actions. */
+function ThreadTools({ current, name, actions, ...head }: { current: string; actions: SheetAction[][] } & Omit<ComponentProps<typeof ThreadHead>, "next">) {
   const next = useNextNeeding(current);
-  return <HeaderTools tools={[...(next ? [next] : []), { id: "more", symbol: "ellipsis", glyph: "more", label: `${name}: actions`, menu: actions }]} />;
+  return (
+    <>
+      <ThreadHead {...head} name={name} next={!!next} />
+      <HeaderTools tools={[...(next ? [next] : []), { id: "more", symbol: "ellipsis", glyph: "more", label: `${name}: actions`, menu: actions }]} />
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  foot: { flexShrink: 1 },
   outAlone: { justifyContent: "flex-end", gap: 12, padding: 14 },
-  title: { alignItems: "center", maxWidth: 210 },
+  title: { alignItems: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   unread: { flex: 1, padding: 16, gap: 12 },
   dotAt: { alignItems: "center", justifyContent: "center" },

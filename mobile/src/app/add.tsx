@@ -23,6 +23,7 @@ import { Segmented } from "@/components/Segmented";
 import { Sheet } from "@/components/Sheet";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
+import { useKeyboardHeight } from "@/lib/keyboard";
 import { C, MONO, R, SECTION, T } from "@/theme";
 import { Button } from "@/components/Button";
 import { EDGE } from "@/lib/edge";
@@ -38,6 +39,7 @@ const ASK = {
 
 export default function AddProject() {
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight(true);
   const params = useLocalSearchParams<{ clone?: string; name?: string; host?: string }>();
   const cloneFrom = params.clone;
   const [hostId, setHostId] = useState(() => defaultHost(getApp(), params.host));
@@ -292,7 +294,7 @@ export default function AddProject() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {up && !daemon && home ? <Text style={styles.muted}>nebula isn't answering on {host?.name}, so nothing can be added yet.</Text> : null}
       </ScrollView>
-      <View style={[styles.foot, { paddingBottom: insets.bottom + 12 }]}>
+      <View style={[styles.foot, { paddingBottom: (keyboard || insets.bottom) + 12 }]}>
         {picking && (
           <Button kind="plain" label="Cancel" onPress={() => setPicking(false)} style={styles.cancel} />
         )}

@@ -57,6 +57,9 @@ import { useHeaderOffset } from "@/lib/keyboard";
 import { C, LH, R, T, TAP } from "@/theme";
 // S80: a lead's reply written as a card, its decisions answered with taps.
 import { useThreadCards } from "@/nebula/useCards";
+import { useTaps } from "@/nebula/cardPicks";
+import { draftKey } from "@/nebula/drafts";
+import { useFoot } from "@/nebula/footRoom";
 import { eventLines } from "@/nebula/replyCards";
 // S105: your bubbles in the project's tint, times only where time has passed.
 import { mineTint } from "@/lib/bubbles";
@@ -269,7 +272,13 @@ export function LeadChat({
   );
 
   const tint = tintOf(lead);
-  const asking = !!ask;
+  // As a thread's: what you're writing stays under you till you're done, or tap a card's option.
+  const [writing, setWriting] = useState(false);
+  const [noting, setNoting] = useState(false);
+  const picking = useTaps(draftKey(hostId, agent.id))?.n === cards.live && !!cards.card;
+  const deciding = !!cards.card && !(writing && !picking);
+  const asking = !!ask && !writing && !(noting && deciding);
+  const onFoot = useFoot();
   const placeholder =
     answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
   const role = assistant ? (hostName ? `On ${hostName}` : "Yours") : top ? "Top lead" : "Lead";
@@ -302,7 +311,8 @@ export function LeadChat({
         <Veil on={!read && !unread}><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></Veil>
         {news ? <NewestButton list={rowsAt} /> : null}
       </View>
-      {ask ? (
+      <View style={styles.foot} onLayout={onFoot}>
+      {asking && ask ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={fresh} bottom={foot} />
       ) : activity === "prompt" ? (
         <View style={styles.prompt} accessibilityRole="alert">
@@ -312,7 +322,7 @@ export function LeadChat({
           </Pressable>
         </View>
       ) : null}
-      {!asking && cards.card ? (
+      {!asking && deciding && cards.card ? (
         // S80: its latest reply asks you to decide: Send 1 A · 2 B.
         <AnswerBar
           hostId={hostId}
@@ -323,10 +333,11 @@ export function LeadChat({
           skip={eventLines}
           placeholder={placeholder}
           sendWord={working || waiting ? "Queue" : "Send"}
+          onWriting={setNoting}
         />
       ) : null}
       {assistant ? <PlaceButton /> : null}
-      {!asking && !cards.card && (
+      {!asking && !deciding && (
         <LeadBox
           ref={input}
           hostId={hostId}
@@ -340,8 +351,11 @@ export function LeadChat({
           deliver={toLead}
           onSent={() => setAnswering(null)}
           instead={assistant ? goPlainly : undefined}
+          asking={ask ? "It's asking you something" : cards.card ? "It has questions for you" : null}
+          onWriting={setWriting}
         />
       )}
+      </View>
     </OverKeyboard>
     </MediaHost.Provider>
   );
@@ -364,6 +378,7 @@ function Gap() {
 
 const styles = StyleSheet.create({
   gap: { height: 12 },
+  foot: { flexShrink: 1 },
   above: { paddingHorizontal: 12, paddingTop: 10 },
   bareHead: {
     flexDirection: "row",
