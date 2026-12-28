@@ -12,8 +12,7 @@ import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
 import { sinceToday } from "../nebula/projectChat";
 import { reducedMotion } from "../nebula/reducedMotion";
 import { answer, type Choice, type Question } from "../nebula/screen";
-import { isActive, toggleActive } from "../nebula/organize";
-import { flash, getState, openSettings, useAppState } from "../nebula/store";
+import { flash, openSettings, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { sessionKey } from "../nebula/usageData";
 import { LeadAvatar, type AvatarStatus } from "./LeadAvatar";
@@ -40,7 +39,6 @@ export function LeadHead({ lead, agent, status, state, hand }: { lead: LeadEntry
     const level = card && levelOf(card);
     return [
       { label: "Open terminal", hint: runs || undefined, run: () => openLeadTerminal(agent.id) },
-      { label: isActive(getState(), agent) ? "Clear active mark" : "Mark active", keys: "⇧⌘A", run: () => void toggleActive(agent) },
       ...(card && projectId && level
         ? [
             {

@@ -4,7 +4,7 @@ import { chipProjects, parseChip } from '../src/nebula/listChips.ts';
 
 const P = (id) => ({ id, repo_path: `/r/${id}`, name: id });
 const projects = [P('a'), P('b'), P('c'), P('d')];
-const base = { pinned: [], visits: [], current: undefined };
+const base = { pinned: [], visits: [], active: {}, current: undefined };
 
 test('Pinned keeps the list order, not the order you pinned them', () => {
   const got = chipProjects('pinned', projects, { ...base, pinned: ['c', 'a', 'gone'] });
@@ -24,10 +24,13 @@ test('Recent lists every project you were in, not a fixed few', () => {
   assert.deepEqual(got.map((p) => p.id), ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']);
 });
 
+test('Active lists only projects with an active thread', () => {
+  const got = chipProjects('active', projects, { ...base, active: { b: 2, d: 0 } });
+  assert.deepEqual(got.map((p) => p.id), ['b']);
+});
+
 test('parseChip forgets anything it does not know', () => {
-  assert.equal(parseChip('pinned'), 'pinned');
-  // The chip that became the Active group: left on, it would show nothing.
-  assert.equal(parseChip('active'), null);
+  assert.equal(parseChip('active'), 'active');
   assert.equal(parseChip(''), null);
   assert.equal(parseChip('needs'), null);
   assert.equal(parseChip(null), null);

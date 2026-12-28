@@ -5,7 +5,7 @@
 import { useMemo } from "react";
 import { leadAsksOf } from "../nebula/assistant";
 import { useWaiting } from "../nebula/decisions";
-import { useLeads } from "../nebula/leadCalls";
+import { openLeadChat, useLeads } from "../nebula/leadCalls";
 import type { LeadEntry } from "../nebula/leadChat";
 import { useDeskRecords, waitingOnYou } from "../nebula/leadDeskStore";
 import { openAsks } from "../nebula/leadOpenAsks";
@@ -14,7 +14,6 @@ import { relativeTime } from "../nebula/status";
 import { useAppState } from "../nebula/store";
 import { since } from "../nebula/waiting";
 import { LeadAvatar } from "./LeadAvatar";
-import { leadClick } from "./leadClick";
 import { deskItems } from "./DeskQuestions";
 
 export interface LeadAsking {
@@ -62,7 +61,7 @@ export function LeadAsks({ rows, now }: { rows: LeadAsking[]; now: number }) {
       <ul className="feed-list">
         {rows.map(({ lead, names, at }) => (
           <li key={lead.agentId} className="feed-item has-edge is-waiting">
-            <button type="button" className="feed-row" onClick={(e) => leadClick(e, lead.agentId)} title={`Open ${lead.title}'s desk`}>
+            <button type="button" className="feed-row" onClick={() => openLeadChat(lead.agentId)} title={`Open ${lead.title}'s desk`}>
               <LeadAvatar pet={lead.pet} size={22} />
               <span className="feed-main">
                 <span className="feed-top">
@@ -84,7 +83,7 @@ export function LeadAsks({ rows, now }: { rows: LeadAsking[]; now: number }) {
 /** The same in a list of threads (Home): the lead, and what it asks by name. */
 export function LeadAskRow({ row: { lead, names, at } }: { row: LeadAsking }) {
   return (
-    <button type="button" className="side-row" onClick={(e) => leadClick(e, lead.agentId)} title={`Open ${lead.title}'s desk`}>
+    <button type="button" className="side-row" onClick={() => openLeadChat(lead.agentId)} title={`Open ${lead.title}'s desk`}>
       <span className="side-row-name">{lead.title}</span>
       <span className="side-row-age">{at ? relativeTime(at) : ""}</span>
       <span className="side-row-sub">

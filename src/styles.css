@@ -1078,6 +1078,16 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   font-variant-numeric: tabular-nums;
   color: var(--faint);
 }
+.list-chip.is-active.is-on {
+  border-color: color-mix(in srgb, var(--active-mark) 60%, var(--line));
+  background: color-mix(in srgb, var(--active-mark) 14%, transparent);
+}
+/* A project's active threads, under it while Active is on. */
+.active-threads {
+  margin: 0 0 4px 22px;
+  padding: 0;
+  list-style: none;
+}
 :is(.side-row, .feed-row).is-active-thread {
   box-shadow: inset 2px 0 0 var(--active-mark);
   border-radius: 0 var(--r-md) var(--r-md) 0;

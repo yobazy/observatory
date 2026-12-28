@@ -2,7 +2,6 @@
 // tasks pinned to the top of their branch, task colors, priorities, and tasks
 // marked to come back to. All of it lives in the desktop prefs beside the project
 // icons; the daemon (and so the TUI) keeps its own order.
-import { moveMark } from "./activeGroup.ts";
 import { allLanded } from "./landed";
 import { useEffect } from "react";
 import { onAgentStatus } from "./client";
@@ -332,11 +331,6 @@ export async function toggleActive(agent: Agent) {
   if (!saved) return;
   flash(on ? `Marked ${agent.name} active` : `${agent.name} is no longer marked active`);
 }
-
-/** Put a marked thread at place `to` of the Active group, whose rows on
- *  screen are `shown`. */
-export const moveActive = (id: string, to: number, shown: string[]) =>
-  save((prefs) => ({ ...prefs, activeThreads: moveMark(prefs.activeThreads ?? {}, shown, id, to) }));
 
 /** ⇧-click on a thread's row marks it active, or clears the mark, without
  *  opening it. Says if the click was that; ⇧⌘ picks a run instead (Sessions.tsx). */

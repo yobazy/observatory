@@ -108,11 +108,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   A key acts only on the card you're looking at: after an answer the next card takes a fresh press once
   it has been up a second, and typing on after a reply is sent never reaches it.
 - **Sidebar** can show projects and threads in separate columns or fold threads under each
-  project. Filter by Pinned or Recent.
-- **Active**: the threads, chats and leads you marked stand over both the Inbox and Threads, in the
-  order you marked them. A row's state changes, its place doesn't, and switching lists or scrolling one
-  leaves the group where it is. Drag a row to move it (`⌥↑`/`⌥↓`), **Answer** a waiting one there, and click
-  the heading to fold the group away. `⇧`-click clears a mark. The Inbox lists the rest.
+  project. Filter by Pinned, Recent or Active. Here Active means the threads you marked.
 - **While you were away**: turns that finished while you weren't looking, with a line on what
   each did (tests passed, files edited). A finished task stays under Follow up until you reply,
   archive it or tick it off.
@@ -191,11 +187,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
   `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
   marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
-  A chat is marked the same way on the Chats page and Home, and a lead by its face or its row.
-  From a search, the Active group or All threads, **Show in the list** in a thread's right-click
+  A chat is marked the same way on the Chats page and Home; Active lists those after the projects.
+  From a search, the Active chip or All threads, **Show in the list** in a thread's right-click
   menu goes to its row under its project; the open thread's **⋯** has it too, with **Mark active**.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
-  did and the end of its screen. The Active group's threads and the phone's list read the same way. In
+  did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
 - A coloured word says what the thread is doing: **Needs you** while a question of its waits in
   Decisions (one put off with Later too), **Limit reached** until its usage limit resets or it goes
@@ -954,7 +950,7 @@ that machine (S44):
   its tag where Open in editor would be.
 - A project cloned on both machines (matching folder names or the same GitHub owner and repo) is one project: pc's branches sit
   under the Mac's, each thread tagged.
-- **All · This Mac · pc** chips under Pinned and Recent filter the list to one machine.
+- **All · This Mac · pc** chips under Pinned, Recent and Active filter the list to one machine.
   Opening a thread the filter hides (from Waiting, ⌘K) shows every machine again.
 - Everything you do to a pc thread goes to pc: replies and answers, follow-ups, restart, archive,
   the terminal, the Read view's transcript, its git and pull request state. What only works on this
