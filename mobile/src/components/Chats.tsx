@@ -10,10 +10,15 @@ import { chatsAcross, type PhoneChat } from "@/nebula/chatPlace";
 import type { HostMachine } from "@/nebula/fleet";
 import { statusWord } from "@/nebula/home";
 import { threadHref } from "@/nebula/routes";
+import { rowActions, rowSwipes } from "@/nebula/rowSwipes";
+import { layoutNext } from "@/lib/motion";
+import { NATIVE_HOLD } from "@/lib/hold";
 import { haptic } from "@/lib/haptics";
 import { useMinute } from "@/lib/useMinute";
 import { C, LH, SECTION, SLOP, T } from "@/theme";
 import { RowCard } from "./RowCard";
+import { SwipeRow } from "./SwipeRow";
+import { ThreadHold } from "./ThreadHold";
 import { MarkOf } from "./ThreadMark";
 
 /** Listed before "Show all". */
@@ -27,7 +32,7 @@ export const Chats = memo(function Chats({ machines }: { machines: readonly Host
   // The machine is only worth saying when they're on more than one.
   const mixed = new Set(all.map((c) => c.hostId)).size > 1;
   const of = new Map(shown.map((c) => [c.agent, c]));
-  if (!all.length) return machines.some((m) => m.world.loaded) ? <Text style={styles.none}>Think out loud: an idea, a question, a brain dump. Your chats are listed here.</Text> : null;
+  if (!all.length) return null;
   return (
     <View style={styles.wrap}>
       {byDay(shown.map((c) => c.agent), now).map(({ day, chats }) => (
@@ -51,10 +56,16 @@ export const Chats = memo(function Chats({ machines }: { machines: readonly Host
 
 function ChatRow({ chat: { hostId, hostName, agent }, now, machine, first, last }: { chat: PhoneChat; now: number; machine: boolean; first: boolean; last: boolean }) {
   const said = lastSaid(agent);
+  const swipes = rowSwipes(hostId, agent, undefined, layoutNext);
   const age = relativeTime(chattedAt(agent), now);
   return (
     <RowCard first={first} last={last} inset={42}>
+      <SwipeRow swipes={swipes}>
+      <ThreadHold hostId={hostId} agent={agent}>
+      {(more) => (
       <Pressable
+        onLongPress={NATIVE_HOLD ? undefined : more}
+        {...rowActions(swipes, more)}
         onPress={() => {
           haptic.tap();
           router.push(threadHref(hostId, agent.id));
@@ -80,6 +91,9 @@ function ChatRow({ chat: { hostId, hostName, agent }, now, machine, first, last 
           ) : null}
         </View>
       </Pressable>
+      )}
+      </ThreadHold>
+      </SwipeRow>
     </RowCard>
   );
 }
@@ -93,6 +107,5 @@ const styles = StyleSheet.create({
   name: { flex: 1, color: C.text, fontSize: T.body, fontWeight: "500" },
   age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
   said: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
-  none: { color: C.muted, fontSize: T.small, lineHeight: LH.small, paddingHorizontal: 4, marginTop: 8 },
   all: { color: C.link, fontSize: T.small, paddingHorizontal: 20 },
 });

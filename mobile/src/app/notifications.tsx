@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
   value: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   chips: { flexDirection: "row", gap: 4, marginTop: 8, marginHorizontal: -4 },
   chip: { flex: 1, minHeight: TAP, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
-  chipOn: { backgroundColor: C.accent },
+  chipOn: { backgroundColor: C.picked },
   chipText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
-  chipTextOn: { color: C.accentInk, fontWeight: "700" },
+  chipTextOn: { fontWeight: "700" },
 });

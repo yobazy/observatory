@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
   acts: { flexDirection: "row", gap: 10, marginTop: 12, marginBottom: 6 },
   segments: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   segment: { minHeight: TAP, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, justifyContent: "center" },
-  segmentOn: { backgroundColor: C.accent },
+  segmentOn: { backgroundColor: C.picked },
   segmentText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
-  segmentTextOn: { color: C.accentInk, fontWeight: "700" },
+  segmentTextOn: { fontWeight: "700" },
 });

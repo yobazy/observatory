@@ -85,7 +85,7 @@ export const Progress = memo(function Progress({ hostId, agent, worktree, entrie
           {pr && prLine && !stage ? <Text style={{ color: prColor(pr) }}>{prLine}</Text> : null}
         </Text>
         <ContextMeter hostId={hostId} agentId={agent.id} />
-        <Chevron open={open} color={C.accent} />
+        <Chevron open={open} color={C.faint} />
       </Pressable>
       {open ? (
         <View style={styles.body}>
@@ -105,7 +105,7 @@ export const Progress = memo(function Progress({ hostId, agent, worktree, entrie
                 {filesWord} changed <Text style={{ color: C.done }}>+{files.plus}</Text> <Text style={{ color: C.error }}>−{files.minus}</Text>
               </Text>
               <Text style={styles.go}>Changes</Text>
-              <Glyph id="right" color={C.accent} size={11} />
+              <Glyph id="right" color={C.faint} size={11} />
             </Pressable>
           ) : null}
           {pr ? (
@@ -120,7 +120,7 @@ export const Progress = memo(function Progress({ hostId, agent, worktree, entrie
                 </Text>
               </View>
               <Text style={styles.go}>GitHub</Text>
-              <Glyph id="right" color={C.accent} size={11} />
+              <Glyph id="right" color={C.faint} size={11} />
             </Pressable>
           ) : null}
           {context ? (
