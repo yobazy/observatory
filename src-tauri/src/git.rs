@@ -174,10 +174,12 @@ fn status(dir: &Path, base: Option<&str>) -> Result<GitStatus, String> {
         return Err(MISSING.to_string());
     }
     let mut s = GitStatus::default();
-    parse_status(
-        &git(dir, &["status", "--porcelain=v2", "--branch", "-z"])?,
-        &mut s,
-    );
+    let read = || git(dir, &["status", "--porcelain=v2", "--branch", "-z"]);
+    let mut out = read()?;
+    if crate::local_settings::keep_out(dir, &out) {
+        out = read()?;
+    }
+    parse_status(&out, &mut s);
     // A repo with no commits has no HEAD to diff or log against.
     if let Ok(out) = git(dir, &["diff", "--shortstat", "HEAD"]) {
         parse_shortstat(&out, &mut s);
@@ -561,6 +563,13 @@ pub async fn git_push_ff(path: PathBuf, main: Option<String>) -> Result<(), Stri
     tauri::async_runtime::spawn_blocking(move || push_ff(&path, main.as_deref()))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// The untracked and unstaged files `status` counts, for other files' tests.
+#[cfg(test)]
+pub(crate) fn run_status(dir: &Path) -> (u32, u32) {
+    let s = status(dir, None).unwrap();
+    (s.untracked, s.unstaged)
 }
 
 #[cfg(test)]
