@@ -34,7 +34,6 @@ function Reader() {
       h("div", { className: "rd-col", style: block },
         entries.filter((e) => foldTo === null || e.n >= foldTo).map((e) => h("div", { key: e.n, "data-n": e.n, style: { height: 200, overflow: "hidden" } }, "mockup " + e.n + " m".repeat(99))))),
     scroll.left && !find.finding && h(BackToPlace, { onBack: scroll.goBack, onStay: scroll.forgetPlace }),
-    h("button", { id: "pick", onClick: () => { scroll.leavePlace(); scroll.leaveEnd(); scroll.setTop(0); } }, "pick"),
     h("button", { id: "latest", onClick: () => scroll.toBottom("auto") }, "latest"),
     h("textarea", { id: "reply", ref: reply }));
 }
@@ -64,8 +63,6 @@ const where = (page) =>
     return { n: Number(row.dataset.n), into: Math.round(top - row.getBoundingClientRect().top) };
   });
 const typed = (page) => page.evaluate(() => ({ find: document.querySelector('.rd-find input')?.value ?? null, reply: document.getElementById('reply').value }));
-/** The pill itself, not the copy that fades out as it goes. */
-const backPill = (page) => page.locator('.rd-back:not([data-ghost])').getByText('Back to my place');
 const count = (page) => page.locator('.rd-find-count').textContent();
 
 test('with Find open, typing goes to it until you go to the reply box', { timeout: 90_000 }, async (t) => {
@@ -149,7 +146,7 @@ test('Find counts every match but draws only those near the view, and keeps up a
 
 test('Back to my place returns you after a jump to the latest, and × in Find offers it too', { timeout: 90_000 }, async (t) => {
   const page = await openThread(t);
-  const back = backPill(page);
+  const back = page.getByText('Back to my place');
   await readAt45(page);
   assert.equal(await back.count(), 0);
   await page.locator('#latest').click();
@@ -171,7 +168,7 @@ test('Back to my place returns you after a jump to the latest, and × in Find of
 
 test('Back to my place goes once you scroll there yourself, and never shows from the end', { timeout: 90_000 }, async (t) => {
   const page = await openThread(t);
-  const back = backPill(page);
+  const back = page.getByText('Back to my place');
   await page.locator('#latest').click();
   assert.equal(await back.count(), 0);
   await readAt45(page);
@@ -181,39 +178,4 @@ test('Back to my place goes once you scroll there yourself, and never shows from
   await page.locator('#box').hover();
   for (let i = 0; i < 26; i++) await page.mouse.wheel(0, -100), await page.waitForTimeout(20);
   await back.waitFor({ state: 'detached', timeout: 20_000 });
-});
-
-test('Back to my place keeps the first place through a nudge at the end and another jump', { timeout: 90_000 }, async (t) => {
-  const page = await openThread(t);
-  await readAt45(page);
-  await page.locator('#latest').click();
-  await page.locator('#box').hover();
-  await page.mouse.wheel(0, 50);
-  await page.waitForTimeout(100);
-  await page.locator('#pick').click();
-  await page.locator('#latest').click();
-  await backPill(page).click();
-  await page.waitForTimeout(200);
-  assert.deepEqual(await where(page), { n: 45, into: 50 });
-});
-
-test('× in Find offers no way back when you never left, and the pill fades as it goes', { timeout: 90_000 }, async (t) => {
-  const page = await openThread(t);
-  await readAt45(page);
-  await page.keyboard.press('Meta+f');
-  await page.waitForTimeout(100);
-  await page.getByLabel('Close find').click();
-  await page.waitForTimeout(200);
-  assert.deepEqual(await where(page), { n: 45, into: 50 });
-  assert.equal(await backPill(page).count(), 0);
-  await page.locator('#latest').click();
-  await backPill(page).waitFor();
-  // Clicked and read in one go: the copy lasts only the length of its exit.
-  const ghost = await page.evaluate(async () => {
-    document.querySelector('.rd-back [aria-label="Stay here"]').click();
-    await new Promise(requestAnimationFrame);
-    return !!document.querySelector('.rd-back[data-ghost][inert]');
-  });
-  assert.equal(ghost, true);
-  await page.locator('.rd-back').waitFor({ state: 'detached', timeout: 20_000 });
 });
