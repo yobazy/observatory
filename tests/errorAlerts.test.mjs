@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alertLine, alertTitle, fixOf, fixOver, fixTask, readAlerts } from '../src/nebula/errorAlerts.ts';
+import { alertLine, alertTitle, fixOf, fixStand, fixTask, readAlerts, startsFix } from '../src/nebula/errorAlerts.ts';
 
 const a = { id: 'x', app: 'desktop', name: 'js', kind: 'uncaught', count: 41, usual: 3, fresh: false, version: '0.28.0', screens: [{ name: 'inbox', count: 25 }], at: Date.parse('2026-12-24T09:00:00Z') };
 
@@ -52,7 +52,33 @@ test('an open fix comes before one put away, then the newest; one told ten more 
   assert.equal(fixOf(a, [told, at('new', 2, false)], 'told').id, 'new');
 });
 
-test('another can be started once a fix is put away or stopped, not while it runs or has finished', () => {
-  const over = (status, archived = false) => fixOver({ status, archived });
-  assert.deepEqual([over('running'), over('needs_feedback'), over('finished'), over('terminated'), over('finished', true)], [false, false, false, true, true]);
+const HOUR = 3_600_000;
+const ended = 100 * HOUR;
+const stand = (more, last = ended - HOUR, merged = false) => fixStand({ last }, { archived: false, archived_at: 0, status: 'finished', status_changed_at: ended, ...more }, merged);
+
+test('a fix is under way until it is merged, put away or stopped', () => {
+  assert.equal(fixStand({ last: 1 }, null), 'none');
+  assert.equal(stand({ status: 'running' }), 'on');
+  assert.equal(stand({ status: 'finished' }), 'on');
+  assert.equal(stand({ status: 'terminated' }), 'stopped');
+  assert.equal(stand({ status: 'finished' }, undefined, true), 'done');
+  // Told something more after its merge.
+  assert.equal(stand({ status: 'running' }, undefined, true), 'on');
+  assert.equal(stand({ archived: true, archived_at: ended }), 'done');
+  assert.equal(stand({ archived: true, archived_at: ended, status: 'terminated' }), 'done');
+});
+
+test('an error still happening a day after its fix finished is told of again, not one from before the apps had it', () => {
+  const away = { archived: true, archived_at: ended, status_changed_at: ended - 50 * HOUR };
+  assert.equal(stand(away, ended + 23 * HOUR), 'done');
+  assert.equal(stand(away, ended + 25 * HOUR), 'again');
+  assert.equal(stand({}, ended + 25 * HOUR, true), 'again');
+  // An answer that doesn't say when it last happened.
+  assert.equal(fixStand({}, { archived: true, archived_at: ended, status: 'finished', status_changed_at: ended }), 'done');
+});
+
+test('a fix can be started only when nobody is on it and it is still happening', () => {
+  assert.deepEqual(['none', 'on', 'stopped', 'done', 'again'].map(startsFix), ['Start a fix', null, 'Start a new fix', null, 'Start a new fix']);
+  assert.equal(alertTitle(a, 'on'), "A fix for Observatory's desktop app is under way");
+  assert.equal(alertTitle(a, 'again'), "Observatory's desktop app is still failing after its fix");
 });
