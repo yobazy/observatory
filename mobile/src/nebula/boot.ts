@@ -8,6 +8,9 @@ import { DEV_SAME_ORIGIN, authHeaders, hello, socketFor } from "@/api/api";
 import { HubSocket } from "@/api/socket";
 import { back, putAway } from "./beforeAway";
 import "./outboxAway";
+import { router } from "expo-router";
+import { sayWent } from "./answersAway";
+import { threadHref } from "./routes";
 import { openWs } from "./client";
 import { createConns, useConns } from "./conns";
 import { getApp, setApp } from "./store";
@@ -64,6 +67,7 @@ export async function boot() {
       back();
       conns.resume();
       conns.retryNow();
+      sayWent((h, a) => () => router.push(threadHref(h, a)));
     }
   });
 }

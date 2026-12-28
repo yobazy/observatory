@@ -111,7 +111,7 @@ function Settings() {
                 icon="machine"
                 tint={up ? TINT.blue : TINT.grey}
                 label={h.name}
-                sub={older ? older.title : null}
+                sub={older ? "Update available" : null}
                 a11y={`${h.name}, ${state}${older ? `. ${older.title}. ${older.how}` : ""}`}
                 onPress={() => (st === "revoked" ? router.push({ pathname: "/pair", params: { host: h.address, again: h.id } }) : setMenu(h))}
                 right={

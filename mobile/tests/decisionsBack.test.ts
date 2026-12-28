@@ -19,7 +19,8 @@ vi.mock("react", () => ({ createContext: () => null, useContext: () => null, use
 
 import { useDecisions } from "@/nebula/decisions";
 import { BACK_MS, laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS, wasUnsent } from "@/nebula/laterSend";
-import { setTaps, tapsOf } from "@/nebula/cardPicks";
+import { noteCardSent, setTaps, tapsOf } from "@/nebula/cardPicks";
+import { sayWent, wentAway } from "@/nebula/answersAway";
 import { putAway } from "@/nebula/beforeAway";
 import { replyDeliver } from "@/nebula/outbox";
 import { setScreenReader, setSpeaker } from "@/nebula/toast";
@@ -90,6 +91,20 @@ describe("an answer held as the phone is put away", () => {
     expect(close).not.toHaveBeenCalled();
     await until(m, () => close.mock.calls.length > 0);
     expect(m.typed("pc").at(-1)).toEqual(["away-2", "\r"]);
+  });
+});
+
+describe("back after an answer went as the phone was put away", () => {
+  it("says what went and where, once; nothing for one that didn't", () => {
+    const k = { id: "pc/w:3", key: "pc/w", n: 3, picks: { 1: "B" } };
+    noteCardSent("pc/w", { n: 3, picks: { 1: "B" } });
+    wentAway(k, "1 B");
+    wentAway({ ...k, id: "pc/no:3", key: "pc/no" }, "1 A");
+    const open = vi.fn(() => () => {});
+    sayWent(open);
+    expect(open).toHaveBeenCalledWith("pc", "w");
+    sayWent(open);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });
 

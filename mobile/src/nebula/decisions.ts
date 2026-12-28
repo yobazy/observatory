@@ -39,6 +39,7 @@ import { PutAway } from "./putAway";
 import { keepAwayIn, tellAway } from "./awaySync";
 import { track } from "@/metrics/track";
 import { sendingTo } from "./outbox";
+import { wentAway } from "./answersAway";
 import { beforeAway } from "./beforeAway";
 import { settled as repliesIn } from "./outboxAway";
 import { inLanes, ThreadReads } from "./decisionReads";
@@ -336,7 +337,11 @@ function leaveUnsent(ks: readonly Keep[]) {
 /** The phone's put away: what's held goes now, to each machine that's there,
  *  rather than wait for you to be back (decided 2026-12-27). Undo ends with it. */
 function sendHeld() {
-  for (const k of keeps()) if (online(getApp(), hostOfKey(k.key))) sendNow(k.id);
+  for (const k of keeps()) {
+    if (!online(getApp(), hostOfKey(k.key))) continue;
+    wentAway(k, laterOf(k.id)?.label ?? "");
+    sendNow(k.id);
+  }
 }
 // The sockets stay for it as they do for a reply that was on its way.
 beforeAway(() => (sendHeld(), repliesIn()));

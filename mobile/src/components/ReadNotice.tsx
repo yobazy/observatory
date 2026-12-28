@@ -4,10 +4,10 @@ import { Button } from "./Button";
 import { EDGE } from "@/lib/edge";
 
 /** For lists with pull-to-refresh. Keep the machine's own explanation visible. */
-export function ReadNotice({ subject, error, hint = "Pull down to try again.", onAgain }: { subject: string; error?: string | null; /** What to do about it, if there's something here. */ hint?: string | null; /** Tries again. */ onAgain?(): void }) {
+export function ReadNotice({ subject, error, hint = "Pull down to try again.", title, onAgain }: { subject: string; /** In place of "Couldn't load…". */ title?: string; error?: string | null; /** What to do about it, if there's something here. */ hint?: string | null; /** Tries again. */ onAgain?(): void }) {
   return (
     <View style={styles.card} accessibilityRole={error ? "alert" : undefined}>
-      <Text style={styles.title}>{error ? `Couldn’t load ${subject}` : `Reading ${subject}…`}</Text>
+      <Text style={styles.title}>{error ? (title ?? `Couldn’t load ${subject}`) : `Reading ${subject}…`}</Text>
       {error ? (
         <>
           <Text style={styles.reason}>{error}</Text>

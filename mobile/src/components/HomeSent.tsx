@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Out } from "@shared/nebula/homeOut";
 import { homeOut, takeBackWaiting, undoHome, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
-import { useWaits } from "@/nebula/startWait";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
@@ -40,9 +39,8 @@ export function HomeSent() {
 }
 
 function SentRow({ o }: { o: Out<HomeHow> }) {
-  const waits = useWaits(o.id);
   const on = o.how.on ? ` · ${o.how.on}` : "";
-  const words = waits ? `Starts in ${o.where} once ${o.how.at.hostName} is back` : o.how.chat && o.state === "starting" ? `Starting the chat${on}…` : {
+  const words = o.waits ? `Starts in ${o.where} once ${o.how.at.hostName} is back` : o.how.chat && o.state === "starting" ? `Starting the chat${on}…` : {
     held: `Starting in ${o.where}${on}…`,
     starting: `Starting in ${o.where}${on}…`,
     started: `Started in ${o.where}${on}`,
@@ -73,7 +71,8 @@ function SentRow({ o }: { o: Out<HomeHow> }) {
         </Text>
       </View>
       {o.state === "held" ? act("Undo", () => undoHome(o.id)) : null}
-      {waits ? act("Cancel", () => takeBackWaiting(o.id)) : null}
+      {o.waits ? act("Cancel", () => takeBackWaiting(o.id)) : null}
+      {o.state === "failed" && !o.maybe ? act("Retry", () => void homeOut.again(o.id)) : null}
       {o.state === "failed" ? act("Edit", () => undoHome(o.id)) : null}
       {o.state === "started" && o.thread
         ? act("Open", () => {
