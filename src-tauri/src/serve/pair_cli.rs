@@ -7,6 +7,7 @@
 use super::devices::{show_code, Devices, OFFER_TTL};
 use super::pairing::{link, now};
 use serde_json::Value;
+use std::io::IsTerminal;
 
 /// `observatory pair …` runs this instead of the app.
 pub const FLAG: &str = "pair";
@@ -16,7 +17,8 @@ const USAGE: &str = "Usage: observatory pair [--host HOST[:PORT]] [--port N]
        observatory pair --revoke ID
 
   (no flag)  print a one-time pairing code, good for 10 minutes, and the
-           observatory://pair link the phone app opens
+           observatory://pair link the phone app opens, drawn as a QR
+           code too for the phone's camera
   --host   the address the phone reaches this server at, such as
            pc.example.ts.net:7443 (default: the tailscale serve address
            that proxies to --port)
@@ -56,6 +58,24 @@ fn host_from_tailscale(port: u16) -> Option<String> {
         .output()
         .ok()?;
     serve_host(&String::from_utf8_lossy(&out.stdout), port)
+}
+
+/// `text` as a QR code of half blocks, dark on light whatever the terminal's
+/// own colours are, with the quiet edge a camera needs.
+fn qr(text: &str) -> Option<String> {
+    use qrcode::render::unicode::Dense1x2;
+    let code = qrcode::QrCode::new(text).ok()?;
+    // Drawn as white blocks on black, said outright.
+    let drawn = code
+        .render::<Dense1x2>()
+        .dark_color(Dense1x2::Light)
+        .light_color(Dense1x2::Dark)
+        .build();
+    let rows: Vec<String> = drawn
+        .lines()
+        .map(|l| format!("\x1b[97;40m{l}\x1b[0m"))
+        .collect();
+    Some(rows.join("\n"))
 }
 
 fn when(secs: u64) -> String {
@@ -162,7 +182,11 @@ pub fn run(args: &[String]) -> i32 {
     match host {
         Some(h) => {
             println!("Server:       https://{h}");
-            println!("Link:         {}", link(&h, &code));
+            let link = link(&h, &code);
+            println!("Link:         {link}");
+            if let Some(code) = std::io::stdout().is_terminal().then(|| qr(&link)).flatten() {
+                println!("\nOr point the phone's camera at this:\n\n{code}");
+            }
         }
         None => println!(
             "No tailscale serve address proxies to 127.0.0.1:{port}; type the server's \
@@ -175,6 +199,22 @@ pub fn run(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pairing_link_draws_as_even_rows_that_fit_a_terminal() {
+        let drawn = qr("observatory://pair?host=pc.example.ts.net:7443&code=ABCDEFGH").unwrap();
+        let rows: Vec<usize> = drawn
+            .lines()
+            .map(|l| {
+                l.trim_start_matches("\x1b[97;40m")
+                    .trim_end_matches("\x1b[0m")
+                    .chars()
+                    .count()
+            })
+            .collect();
+        assert!(rows.iter().all(|n| *n == rows[0]));
+        assert!(rows[0] <= 60 && rows.len() <= 30, "{rows:?}");
+    }
 
     #[test]
     fn the_host_is_the_serve_address_that_proxies_to_this_port() {
