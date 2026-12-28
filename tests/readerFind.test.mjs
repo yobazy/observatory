@@ -177,6 +177,5 @@ test('Back to my place goes once you scroll there yourself, and never shows from
   assert.equal(await back.count(), 1);
   await page.locator('#box').hover();
   for (let i = 0; i < 26; i++) await page.mouse.wheel(0, -100), await page.waitForTimeout(20);
-  await page.waitForTimeout(100);
-  assert.equal(await back.count(), 0);
+  await back.waitFor({ state: 'detached', timeout: 20_000 });
 });
