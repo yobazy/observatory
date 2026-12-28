@@ -1,6 +1,6 @@
 # Folding Decisions into the Inbox: the plan
 
-Written 2026-12-27. A plan only: nothing here is built. It follows from less-bouncing.md (#682), which found
+Written 2026-12-27. Both questions are settled and step 1 is up for review. It follows from less-bouncing.md (#682), which found
 two pages answering "what needs me?".
 
 ## In short
@@ -32,10 +32,11 @@ Resolved, folded.
 - **Asking you** is Decisions' own list: prompts, questions in replies, and leads. It takes the place of "Leads
   asking you" and "Waiting on you". A lead that only asks to merge or archive stays in it, and opens its desk.
 - Its heading has **Answer one by one**. That opens the cards where the thread was, as `⌥⌘J` does.
-- With the cards open, the row of the card you're on is lit, and clicking another goes to its card. Esc or Done
-  goes back to the thread you were in, where you were reading.
+- With the cards open, the row of the card you're on is lit. Clicking a row opens its thread, there too. Esc or
+  Done goes back to the thread you were in, where you were reading.
 - The Decisions icon leaves the rail. The count in the status bar stays, and opens the cards.
-- The heading, the cards and the status bar all show the same number, from the same list.
+- The cards and the status bar show the same number, from the same list. The heading counts its own rows, and says
+  so when more cards are up in Active.
 
 Threads in the Active group aren't listed again under Asking you, but they do get a card, and they count.
 
@@ -44,7 +45,7 @@ Threads in the Active group aren't listed again under Asking you, but they do ge
 1. **One list and one number.** The Inbox's two groups become Asking you, read from Decisions' list
    (`useWaitingNow`), with Later and Resolved at the foot. Decisions itself is untouched, so this can ship alone.
 2. **The cards beside the list.** `⌥⌘J` and the new button open them with the Inbox showing. The cards' own
-   pull-down list goes, since the Inbox is that list.
+   pull-down list stays: it's how you jump to a card, since a row opens a thread.
 3. **Take the old way in away.** The rail icon goes, and the wording in ⌘K, Home, the assistant and
    docs/FEATURES.md follows.
 
@@ -57,16 +58,15 @@ The iPhone app keeps its Decisions tab: it has no Inbox beside it, so nothing th
   prompts, and the full count sits on the Asking you heading. If that still nags, questions over a week old fold.
 - **Decisions was given the page to itself on purpose.** Showing the list beside it undoes part of that. `⌘B`
   still hides the list, and that choice should be remembered for the cards.
-- **A row that moves while you reach for it.** Asking you keeps the order cards are asked in, oldest first, so a new
-  one joins at the end.
+- **A row that moves while you reach for it.** Asking you keeps the cards' own order (prompts first, then the newest),
+  so going down it and going through the cards are the same walk.
 - **Answers going to the wrong place.** That code took many reviews. None of the steps touches it, and a review
   should fail one that does.
 
 ## Decisions
 
 1. With the cards open, the Inbox stays beside them (decided 2026-12-28).
-2. Still open: does clicking a row under Asking you open its card (suggested, the thread is one click further), or its thread as
-   now?
+2. Clicking a row under Asking you opens its thread, as now (decided 2026-12-28).
 
 ## How we'd know
 
