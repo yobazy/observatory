@@ -37,6 +37,8 @@ import { track } from "@/metrics/track";
 import { AskPanel } from "./AskPanel";
 import { DecisionReply } from "./DecisionReply";
 import { Skeleton } from "./Motion";
+import { HoldArea, HoldItems } from "./HoldMenu";
+import type { SheetAction } from "./Sheet";
 import { MoreButton } from "./MoreButton";
 import { ProjectMark, type MarkPlace } from "./ProjectMark";
 import { sameProps } from "@/lib/same";
@@ -53,6 +55,7 @@ export const DecisionCard = memo(function DecisionCard({
   project,
   places,
   onMore,
+  menu,
   onAnswered,
   onPutAway,
 }: {
@@ -64,6 +67,8 @@ export const DecisionCard = memo(function DecisionCard({
   project?: string;
   places?: MarkPlace[];
   onMore(d: Decision): void;
+  /** Its actions, for the menu its head opens when held. */
+  menu(d: Decision): SheetAction[][];
   /** It went: take it from the list. */
   onAnswered(d: Decision): void;
   onPutAway(d: Decision): void;
@@ -136,6 +141,7 @@ export const DecisionCard = memo(function DecisionCard({
       ) : null}
       <GestureDetector gesture={swipe.gesture}>
       <Animated.View style={[styles.card, card]}>
+        <HoldArea items={() => <HoldItems groups={menu(d)} />}>
         <View style={styles.head}>
           <Pressable
             style={({ pressed }) => [styles.headMain, pressed && { opacity: 0.6 }]}
@@ -169,6 +175,7 @@ export const DecisionCard = memo(function DecisionCard({
             <MoreButton label={`${agent.name}: more`} onPress={() => onMore(d)} />
           </View>
         </View>
+        </HoldArea>
         {d.w.prompt ? <PromptBody d={d} onAnswered={() => leave("answered")} /> : <DecisionReply d={d} open={open} onOpen={setOpen} onAnswered={() => leave("answered")} />}
       </Animated.View>
       </GestureDetector>

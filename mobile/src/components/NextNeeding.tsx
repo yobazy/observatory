@@ -46,7 +46,7 @@ export function useNextNeeding(current: string): Tool | null {
     id: "next",
     symbol: "chevron.right",
     glyph: "right",
-    words: `${count} ›`,
+    words: "Next",
     label: next
       ? `Next needing you: ${next.agent.name}${next.hostName && next.hostId !== current.split("/")[0] ? ` on ${next.hostName}` : ""}. ${count} waiting`
       : `${pipes} ${pipes === 1 ? "pipeline" : "pipelines"} failing: open Tasks`,

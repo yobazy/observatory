@@ -11,6 +11,8 @@ import { noteTouch } from "@/nebula/appSaid";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C } from "@/theme";
+import { useWriting } from "@/lib/putDown";
+import { AskingLine } from "./Composer";
 import { Attached } from "./Attach";
 import { ReplyField, RoundButton, type ReplyInput } from "./ReplyField";
 
@@ -26,6 +28,8 @@ export function LeadBox({
   deliver,
   onSent,
   instead,
+  asking,
+  onWriting,
   ref,
 }: {
   hostId: string;
@@ -43,8 +47,12 @@ export function LeadBox({
   onSent(): void;
   /** Takes the words instead of sending them ("open the login thread"); false when it doesn't. */
   instead?(words: string): boolean;
+  /** What waits for the box to be put down, in words. */
+  asking?: string | null;
+  onWriting?(on: boolean): void;
   ref?: Ref<ReplyInput>;
 }) {
+  const { mic, onFocused, onMic } = useWriting(onWriting);
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
   const keyboard = useKeyboardUp(true);
   // Photos and videos going up are a message too.
@@ -59,8 +67,9 @@ export function LeadBox({
   return (
     <View style={[styles.foot, { paddingBottom: (keyboard ? 0 : foot) + 8 }]}>
       {agent.archived ? null : <Attached hostId={hostId} agentId={agent.id} draft={text} />}
+      {asking ? <AskingLine words={asking} mic={mic} /> : null}
       <View style={styles.bar}>
-        <ReplyField ref={ref} hostId={hostId} agentId={agent.id} off={agent.archived} text={text} setText={(t) => (noteTouch(), setText(t))} placeholder={placeholder} label={`Message ${title}`} border={border}>
+        <ReplyField ref={ref} hostId={hostId} agentId={agent.id} off={agent.archived} text={text} setText={(t) => (noteTouch(), setText(t))} placeholder={placeholder} label={`Message ${title}`} border={border} onFocused={onFocused} onMic={onMic}>
           <RoundButton onPress={submit} disabled={!canSend} label={sendWord} />
         </ReplyField>
       </View>

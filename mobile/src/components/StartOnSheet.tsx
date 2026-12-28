@@ -3,7 +3,7 @@
 // it is now, whether you picked it, said it in the task or neither. The rows
 // are the desktop's (startModel.ts).
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import type { ModelOption } from "@shared/nebula/modelCatalog";
 import { pickModel, startMenu, THIS_THREAD } from "@shared/nebula/startModel";
@@ -16,7 +16,7 @@ import { C, LH, R, SECTION, SLOP, T, TAP } from "@/theme";
 import { Option, PickGroup } from "./PickRow";
 import { Press } from "./Motion";
 import { Segments } from "./SettingRows";
-import { Sheet } from "./Sheet";
+import { Sheet, SheetScroll } from "./Sheet";
 import { Button } from "./Button";
 import { Chevron } from "./icons/Chevron";
 
@@ -66,7 +66,7 @@ function Body({ on, models, kinds, hand, onHand, onClose }: Omit<Props, "open">)
   };
   return (
     <View style={styles.body}>
-      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={styles.in} alwaysBounceVertical={false}>
+      <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={styles.in} alwaysBounceVertical={false}>
         {kinds && kinds.length > 1 ? (
           <Segments label="Agent" choices={kinds.map((k) => ({ id: k, label: KIND_LABEL[k] }))} current={kind} onPick={(k) => (layoutNext(), setOlder(false), onHand({ kind: k as AgentKind }))} />
         ) : null}
@@ -93,7 +93,7 @@ function Body({ on, models, kinds, hand, onHand, onClose }: Omit<Props, "open">)
           </View>
         ) : null}
         <Text style={styles.note}>{menu ? (menu.noEffort ? `${menu.noEffort} ${THIS_THREAD}` : THIS_THREAD) : kind ? `${KIND_LABEL[kind]} picks its own model.` : "Its machine hasn't said which agents it has yet."}</Text>
-      </ScrollView>
+      </SheetScroll>
       <View style={styles.acts}>
         {hand.kind || mine ? <Button kind="plain" label="Reset" onPress={() => onHand({})} style={{ flex: 1 }} /> : null}
         <Button label="Done" onPress={onClose} style={{ flex: 1 }} />

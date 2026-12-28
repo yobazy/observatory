@@ -5,6 +5,7 @@
 // day, and parking idle ones. One row each: one value when the machines
 // agree, "pc: Careful · Mac: Standard" when not. A change goes to every
 // machine reached; one that isn't says it's out of step.
+import { UNDER_BAR } from "@/components/TabPage";
 import { useCallback, useMemo, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -79,7 +80,7 @@ export default function EveryThread() {
   };
 
   return (
-    <ScrollView
+    <ScrollView {...UNDER_BAR}
       contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}
       refreshControl={
         <RefreshControl

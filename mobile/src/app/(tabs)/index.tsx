@@ -47,6 +47,9 @@ import { RoundButton } from "@/components/ReplyField";
 import { StartOnPill, StartOnSheet } from "@/components/StartOnSheet";
 import { TabPage, UNDER_BAR } from "@/components/TabPage";
 import { WeekLine } from "@/components/WeekLine";
+import { Glass } from "@/components/Glass";
+import { useFoot } from "@/nebula/footRoom";
+import { alpha } from "@/lib/colors";
 import { withHeard } from "@/lib/dictation";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { asTab } from "@/lib/tabs";
@@ -77,6 +80,12 @@ function Home() {
   const insets = useSafeAreaInsets();
   // iOS's tab bar is part of it; ours, on the web, sits under the page. The keyboard covers both.
   const foot = useKeyboardUp(true) || Platform.OS !== "ios" ? 0 : insets.bottom;
+  /** How tall the box and what's round it are. */
+  const [dock, setDock] = useState(180);
+  const onFoot = useFoot();
+  /** The mic is on, or its words are on their way. */
+  const [hearing, setHearing] = useState(false);
+  const [writing, setWriting] = useState(false);
   const focused = useIsFocused();
   useEffect(() => {
     homeShowing(focused);
@@ -278,10 +287,24 @@ function Home() {
     router.push({ pathname: "/new", params });
   };
 
+  // Nothing in it and the keyboard down, it's one line, and the list has the room.
+  // The mic stays where it is while it's on: moved, it would stop.
+  const calm = useRef(true);
+  if (!hearing) calm.current = !text && !writing && !note && !chatting && !byHand.where && !byHand.on;
+  const rest = calm.current;
+  const plus = (
+    <Press onPress={more} hitSlop={4} accessibilityRole="button" accessibilityLabel="More options: photos, branch, terminal" style={styles.plus}>
+      <Glyph id="plus" color={C.text} size={16} />
+    </Press>
+  );
+  const mic = dictation && dictateOn ? <Mic hostId={dictateOn} size={40} onBusy={setHearing} onText={(heard) => type(withHeard(text, heard))} /> : null;
+
   return (
     <TabPage title="Home" tools={[go.tool]}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...UNDER_BAR}>
+      {/* The list goes on under the box and the tab bar, and ends over them. */}
+      <View style={{ flex: 1 }}>
+      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={[styles.wrap, { paddingBottom: dock + DIM }]} scrollIndicatorInsets={{ bottom: dock }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...UNDER_BAR}>
         <OfflineBar said={!anyLoaded} />
         <HomeNotes />
         <WeekLine on={focused} />
@@ -289,7 +312,9 @@ function Home() {
       </ScrollView>
 
       <ToTop list={page} />
-      <View style={[styles.dock, { paddingBottom: 8 + foot }]}>
+      <View style={[styles.dock, { paddingBottom: 8 + foot }]} pointerEvents="box-none" onLayout={(e) => (setDock(Math.round(e.nativeEvent.layout.height)), onFoot(e))}>
+        <View style={styles.fade} pointerEvents="none" />
+        <View style={styles.dim} pointerEvents="none" />
         <HomeSent />
         {chips.length || (route.to === "nobody" && !route.quiet) ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.chipsOut} contentContainerStyle={styles.chips} accessibilityLabel="Which project is it for?">
@@ -305,8 +330,8 @@ function Home() {
             ) : null}
           </ScrollView>
         ) : null}
-        <View style={styles.box}>
-          <Pressable
+        <Glass style={styles.box}>
+          {rest ? null : <Pressable
             onPress={() => (haptic.tap(), Keyboard.dismiss(), setSheet("where"))}
             hitSlop={{ top: 6, bottom: 4 }}
             style={({ pressed }) => [styles.dest, pressed && { opacity: 0.6 }]}
@@ -319,7 +344,9 @@ function Home() {
               {group && !chat && place?.online ? `  ${line}` : line}
             </Text>
             <Chevron color={C.muted} />
-          </Pressable>
+          </Pressable>}
+          <View style={rest && styles.resting}>
+          {rest ? plus : null}
           <TextInput
             selectionColor={C.accent}
             value={text}
@@ -327,7 +354,9 @@ function Home() {
             placeholder="A task, a question, a thought…"
             placeholderTextColor={C.faint}
             multiline
-            style={styles.input}
+            onFocus={() => (layoutNext(), setWriting(true))}
+            onBlur={() => (layoutNext(), setWriting(false))}
+            style={[styles.input, rest && styles.atRest]}
             accessibilityLabel="A task, a question, a thought"
             // A keyboard on the web preview or an iPad: ↵ sends, ⇧↵ is a new line.
             onKeyPress={(e) => {
@@ -337,16 +366,17 @@ function Home() {
               send();
             }}
           />
-          {note || because ? <Text style={[styles.because, note && { color: C.amber }]}>{note ?? because}</Text> : null}
-          <View style={styles.foot}>
-            <Press onPress={more} hitSlop={4} accessibilityRole="button" accessibilityLabel="More options: photos, branch, terminal" style={styles.plus}>
-              <Glyph id="plus" color={C.text} size={16} />
-            </Press>
-            <View style={styles.pillAt}>{starts ? <StartOnPill on={on} models={on.kind ? agents.models(on.kind) : []} onPress={() => (Keyboard.dismiss(), setSheet("on"))} /> : null}</View>
-            {dictation && dictateOn ? <Mic hostId={dictateOn} size={40} onText={(heard) => type(withHeard(text, heard))} /> : null}
-            <RoundButton label={label} onPress={send} disabled={!goes} />
+          {rest ? mic : null}
           </View>
-        </View>
+          {note || because ? <Text style={[styles.because, note && { color: C.amber }]}>{note ?? because}</Text> : null}
+          {rest ? null : <View style={styles.foot}>
+            {plus}
+            <View style={styles.pillAt}>{starts ? <StartOnPill on={on} models={on.kind ? agents.models(on.kind) : []} onPress={() => (Keyboard.dismiss(), setSheet("on"))} /> : null}</View>
+            {mic}
+            <RoundButton label={label} onPress={send} disabled={!goes || hearing} />
+          </View>}
+        </Glass>
+      </View>
       </View>
 
       <HomeWhere
@@ -386,14 +416,22 @@ function Chip({ label, a11y, asked, onPress, children }: { label: string; a11y: 
   );
 }
 
+/** Over the box, the list fades out this far. */
+const DIM = 36;
+
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 16, paddingBottom: 20, gap: 14 },
-  dock: { paddingHorizontal: 12, paddingTop: 8, gap: 8, backgroundColor: C.night },
-  box: { backgroundColor: C.panel, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  wrap: { paddingHorizontal: 16, gap: 14 },
+  dock: { paddingHorizontal: 12, paddingTop: 8, gap: 8, position: "absolute", left: 0, right: 0, bottom: 0 },
+  // The list is gone by the time it's under them: no words show between them.
+  dim: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: alpha(C.night, 0.95) },
+  fade: { position: "absolute", top: -DIM, left: 0, right: 0, height: DIM, experimental_backgroundImage: `linear-gradient(to bottom, ${alpha(C.night, 0)}, ${alpha(C.night, 0.95)})` },
+  box: { borderRadius: 22, overflow: "hidden" },
   dest: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 14, paddingTop: 8 },
   destName: { color: C.text, fontWeight: "700" },
   line: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },
   input: { color: C.text, fontSize: T.title, lineHeight: 24, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6, minHeight: TAP, maxHeight: 168, textAlignVertical: "top" },
+  resting: { flexDirection: "row", alignItems: "center", paddingLeft: 8, paddingRight: 8, paddingVertical: 6 },
+  atRest: { flex: 1, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 10 },
   because: { color: C.faint, fontSize: T.note, lineHeight: LH.note, paddingHorizontal: 14 },
   foot: { flexDirection: "row", alignItems: "center", gap: 8, padding: 8 },
   plus: { width: 40, height: 40, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },

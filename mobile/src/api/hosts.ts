@@ -56,13 +56,19 @@ async function saveList(hosts: Host[]) {
 }
 
 export async function addHost(host: Host): Promise<Host[]> {
-  const hosts = (await loadHosts()).filter((h) => h.id !== host.id);
-  hosts.push(host);
+  // Paired again, it stays where it is on the list.
+  const was = await loadHosts();
+  const hosts = was.some((h) => h.id === host.id) ? was.map((h) => (h.id === host.id ? host : h)) : [...was, host];
   if (host.token) await keychain.set(tokenKey(host.id), host.token);
   await saveList(hosts);
   await setCurrentHost(host.id);
   return hosts;
 }
+
+/** The machine on the list that's paired again: the one it was opened for, or
+ *  the one at the same address. Null for a new one. */
+export const pairedBefore = (hosts: readonly Host[], address: string, id?: string): Host | null =>
+  hosts.find((h) => h.id === id) ?? hosts.find((h) => !h.sameOrigin && h.address.toLowerCase() === address.toLowerCase()) ?? null;
 
 /** Rename it or point it at another address (home LAN vs tailnet): this
  *  only changes where this phone connects, never the pairing. */

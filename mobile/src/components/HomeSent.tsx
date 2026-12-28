@@ -1,5 +1,6 @@
-// What's been sent from Home's box, newest first, over the box until you put
-// it away: the hold with its Undo, then where it started and on what.
+// What's been sent from Home's box, newest first, over the box for a
+// moment: the hold with its Undo, then where it started and on what.
+import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Out } from "@shared/nebula/homeOut";
@@ -11,11 +12,22 @@ import { C, LH, R, T, TAP } from "@/theme";
 
 /** Over the box at once; the rest are in the list as threads. */
 const SHOWN = 2;
+const STAYS_MS = 8_000;
 
 export function HomeSent() {
   const out = useHomeOut();
   // One that failed always shows: its words are only there.
   const shown = out.filter((o, i) => i < SHOWN || o.state === "failed");
+  // Started, it's in the list as a thread: its row goes a moment later.
+  const done = out.filter((x) => x.state === "started").map((x) => x.id).join(" ");
+  useEffect(() => {
+    if (!done) return;
+    const t = setTimeout(() => {
+      layoutNext();
+      for (const id of done.split(" ")) homeOut.dismiss(id);
+    }, STAYS_MS);
+    return () => clearTimeout(t);
+  }, [done]);
   if (!shown.length) return null;
   return (
     <View style={{ gap: 8 }}>

@@ -34,7 +34,8 @@ interface Props {
 export function TimeSheet({ open, onClose, ...rest }: Props) {
   return (
     <Sheet open={open} title={rest.title} onClose={onClose}>
-      <Body {...rest} onClose={onClose} />
+      {/* Its wheels start where the time is, so each opens on its own. */}
+      <Body key={`${rest.title}/${rest.value}`} {...rest} onClose={onClose} />
     </Sheet>
   );
 }

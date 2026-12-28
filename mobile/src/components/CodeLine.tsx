@@ -1,5 +1,5 @@
 // One line of code: its number, then its text coloured (syntax.ts).
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { tokenize, type TokKind } from "@/lib/syntax";
 import { C, MONO, T } from "@/theme";
@@ -41,8 +41,20 @@ export const CodeLine = memo(function CodeLine({
   );
 });
 
+/** Drawn at no height: the longest line holds the width for a list that draws
+ *  only what's near the screen, so it doesn't jump as others come in. */
+export const Widest = memo(function Widest({ lines, path }: { lines: string[]; path: string }) {
+  const text = useMemo(() => lines.reduce((w, l) => (l.length > w.length ? l : w), ""), [lines]);
+  return (
+    <View style={styles.widest} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <CodeLine n="" text={text} path={path} width={String(lines.length).length} />
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
   row: { flexDirection: "row", paddingRight: 16 },
+  widest: { height: 0, overflow: "hidden" },
   num: { color: C.faint, fontFamily: MONO, fontSize: T.caption, lineHeight: 19, textAlign: "right", marginRight: 10 },
   sign: { fontFamily: MONO, fontSize: T.caption, lineHeight: 19, width: 12 },
   code: { fontFamily: MONO, fontSize: T.caption, lineHeight: 19, color: C.text },

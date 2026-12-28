@@ -24,7 +24,7 @@ vi.mock("react-native", () => {
   };
 });
 vi.mock("expo-router/react-navigation", () => ({ HeaderHeightContext: {} }));
-vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 34 }) }));
+vi.mock("react-native-safe-area-context", () => ({ initialWindowMetrics: null, useSafeAreaInsets: () => ({ bottom: 34 }) }));
 vi.mock("@/theme", () => ({ C: {}, LH: {}, T: {} }));
 vi.mock("@/components/Button", () => ({ Button: (p: Record<string, unknown>) => createElement("button", p) }));
 

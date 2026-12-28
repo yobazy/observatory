@@ -7,6 +7,7 @@
 // and the brief, for every machine; the page says which that is. It opens
 // on the day strip (S108): the quiet hours, check-ins and brief drawn on a
 // day, the quiet hours' edges dragged there.
+import { UNDER_BAR } from "@/components/TabPage";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -82,7 +83,7 @@ export default function Notifications() {
   const time = (key: Editing["key"], title: string, value: string, hint: string) => () => setEditing({ key, title, value, hint });
 
   return (
-    <ScrollView
+    <ScrollView {...UNDER_BAR}
       contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}
       refreshControl={
         <RefreshControl
@@ -186,7 +187,7 @@ export default function Notifications() {
         <OpenRow label={p.checkIns.length ? "Add a time" : "Add a check-in"} value={p.checkIns.length ? "" : "None now"} disabled={!ready} onPress={time("checkIn", "New check-in", "", "What finished since the last one, in one push.")} />
       </RowGroup>
 
-      <RowGroup title="Morning brief" note="One push a day, after quiet hours: what finished overnight, what waits on you, and the Matrix's top idea. Opening the app shows it at the top of Chat.">
+      <RowGroup title="Morning brief" note="One push a day, after quiet hours: what finished overnight, what waits on you, and your top idea. Opening the app shows it at the top of the assistant's chat.">
         <SwitchRow label="Morning brief" value={asClock(briefWords(p))} on={p.briefOn} disabled={!ready} onChange={(on) => set("briefOn", on, "Morning brief", on ? `at ${p.briefAt}` : "off")} />
         <RowLine />
         <OpenRow
@@ -198,8 +199,6 @@ export default function Notifications() {
       </RowGroup>
 
       <TimeSheet
-        // Its wheels start where the time is, so each opens on its own.
-        key={`${editing?.key}/${editing?.value}`}
         open={!!editing}
         title={editing?.title ?? ""}
         value={editing?.value ?? ""}
@@ -225,5 +224,5 @@ const styles = StyleSheet.create({
   chip: { flex: 1, minHeight: TAP, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   chipOn: { backgroundColor: C.picked },
   chipText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
-  chipTextOn: { fontWeight: "700" },
+  chipTextOn: { color: C.accent, fontWeight: "700" },
 });

@@ -560,13 +560,14 @@ export function answered(d: Decision) {
 
 /** Put away, as the desktop's Put away: it stays away (kept on the phone)
  *  until its thread asks something new. */
-export function putAway(d: Decision) {
+export function putAway(d: Decision): string[] {
   // An answer held with Undo doesn't go once its card is put away.
   undoLater(d.id);
   const keys = putAwayKeys(d.key, d.w);
   void away.add(keys);
   tellAway(keys);
   track("action", "decision.put_away", { kind: d.w.prompt ? "prompt" : "card" }, d.hostId);
+  return keys;
 }
 
 /** Put these away at once ("older than a day"); the keys, for Undo. */
