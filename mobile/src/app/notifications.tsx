@@ -7,22 +7,18 @@
 // and the brief, for every machine; the page says which that is. It opens
 // on the day strip (S108): the quiet hours, check-ins and brief drawn on a
 // day, the quiet hours' edges dragged there.
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  BRIEF_AT,
   briefWords,
   checkInWords,
   DAY_NAMES,
   DAY_SHORT,
   daysKept,
   daysWords,
-  minutesOf,
   hhmm,
-  QUIET_FROM,
-  QUIET_TO,
   quietWords,
   readPushPrefs,
   type PushPrefKeys,
@@ -30,14 +26,16 @@ import {
 import { changePush, loadMachine, useMachineSettings } from "@/nebula/machineSettings";
 import { useAssistant } from "@/nebula/assistant";
 import { useApp } from "@/nebula/store";
-import { toast } from "@/nebula/toast";
 import { isOnline } from "@shared/hub/fleet";
 import { QuietStrip } from "@/components/QuietStrip";
-import { OpenRow, PageNote, RowGroup, RowLine, rowStyles, Segments, SwitchRow, TextSheet } from "@/components/SettingRows";
+import { OpenRow, PageNote, RowGroup, RowLine, rowStyles, Segments, SwitchRow } from "@/components/SettingRows";
+import { TimeSheet } from "@/components/TimeSheet";
+import { asClock } from "@/lib/clock";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, T, TAP } from "@/theme";
 
-type Editing = { key: "quietFrom" | "quietTo" | "briefAt" | "checkIns"; title: string; value: string; hint: string; placeholder: string };
+type Editing = { key: "quietFrom" | "quietTo" | "briefAt" | "checkIn"; title: string; value: string; hint: string };
+const WORDS = { quietFrom: "Quiet from", quietTo: "Quiet until", briefAt: "Morning brief" } as const;
 
 export default function Notifications() {
   const { host } = useLocalSearchParams<{ host?: string }>();
@@ -76,20 +74,12 @@ export default function Notifications() {
     const next = p.quietDays.map((on, i) => (i === d ? !on : on));
     set("quietDays", daysKept(next), "Quiet nights", daysWords(next));
   };
-  const save = (e: Editing, text: string) => {
-    if (e.key === "checkIns") {
-      const parts = text.split(/[,\s]+/).filter(Boolean);
-      const times = parts.map(minutesOf);
-      if (times.some((t) => t === null)) return toast(`"${parts[times.indexOf(null)]}" isn't a time: write 24-hour times like 12:00`, 4_000);
-      const list = [...new Set(times as number[])].sort((a, b) => a - b).map(hhmm);
-      return set("checkIns", list, "Check-ins", checkInWords(list));
-    }
-    const t = minutesOf(text.trim());
-    if (t === null) return toast(`"${text.trim()}" isn't a time: write it like 22:00`, 4_000);
-    const words = { quietFrom: "Quiet from", quietTo: "Quiet until", briefAt: "Morning brief" }[e.key];
-    set(e.key, hhmm(t), words, hhmm(t));
+  /** The check-ins with `was` made `now`: one more, moved, or gone. */
+  const checkIn = (was: string, now: string | null) => {
+    const list = [...new Set([...p.checkIns.filter((c) => c !== was), ...(now ? [now] : [])])].sort();
+    set("checkIns", list, "Check-ins", checkInWords(list));
   };
-  const time = (key: Editing["key"], title: string, value: string, placeholder: string, hint: string) => () => setEditing({ key, title, value, placeholder, hint });
+  const time = (key: Editing["key"], title: string, value: string, hint: string) => () => setEditing({ key, title, value, hint });
 
   return (
     <ScrollView
@@ -124,19 +114,19 @@ export default function Notifications() {
       >
         <SwitchRow
           label="Quiet hours"
-          value={quietWords(p)}
+          value={asClock(quietWords(p))}
           on={p.quietOn}
           disabled={!ready}
           onChange={(on) => set("quietHours", on, "Quiet hours", on ? quietWords({ ...p, quietOn: true }) : "Off")}
         />
         <RowLine />
-        <OpenRow label="From" value={p.quietFrom} disabled={!ready || !p.quietOn} onPress={time("quietFrom", "Quiet from", p.quietFrom, QUIET_FROM, "24-hour, like 22:00.")} />
+        <OpenRow label="From" value={asClock(p.quietFrom)} disabled={!ready || !p.quietOn} onPress={time("quietFrom", "Quiet from", p.quietFrom, "Each night, from here.")} />
         <RowLine />
         <OpenRow
           label="Until"
-          value={p.quietTo}
+          value={asClock(p.quietTo)}
           disabled={!ready || !p.quietOn}
-          onPress={time("quietTo", "Quiet until", p.quietTo, QUIET_TO, "24-hour, like 08:00. The next morning when it's earlier than From.")}
+          onPress={time("quietTo", "Quiet until", p.quietTo, "The next morning, when it's earlier than From.")}
         />
         <RowLine />
         <View style={[styles.days, (!ready || !p.quietOn) && { opacity: 0.6 }]}>
@@ -187,32 +177,39 @@ export default function Notifications() {
         title="Check-ins"
         note={`One push listing what finished since the last, opening Tasks. None when nothing did.${isHome || !home ? "" : ` ${home.name}'s times are the ones that count.`}`}
       >
-        <OpenRow
-          label="Times"
-          value={p.pushFinished ? `${checkInWords(p.checkIns)} (finished pushes at once)` : checkInWords(p.checkIns)}
-          disabled={!ready}
-          onPress={time("checkIns", "Check-in times", p.checkIns.join(", "), "12:00, 17:00", "24-hour times, separated by commas. Leave it empty for none.")}
-        />
+        {p.checkIns.map((c) => (
+          <Fragment key={c}>
+            <OpenRow label={asClock(c)} value={p.pushFinished ? "Finished pushes at once" : ""} disabled={!ready} onPress={time("checkIn", "Check-in", c, "What finished since the last one, in one push.")} />
+            <RowLine />
+          </Fragment>
+        ))}
+        <OpenRow label={p.checkIns.length ? "Add a time" : "Add a check-in"} value={p.checkIns.length ? "" : "None now"} disabled={!ready} onPress={time("checkIn", "New check-in", "", "What finished since the last one, in one push.")} />
       </RowGroup>
 
       <RowGroup title="Morning brief" note="One push a day, after quiet hours: what finished overnight, what waits on you, and the Matrix's top idea. Opening the app shows it at the top of Chat.">
-        <SwitchRow label="Morning brief" value={briefWords(p)} on={p.briefOn} disabled={!ready} onChange={(on) => set("briefOn", on, "Morning brief", on ? `at ${p.briefAt}` : "off")} />
+        <SwitchRow label="Morning brief" value={asClock(briefWords(p))} on={p.briefOn} disabled={!ready} onChange={(on) => set("briefOn", on, "Morning brief", on ? `at ${p.briefAt}` : "off")} />
         <RowLine />
         <OpenRow
           label="At"
-          value={p.briefAt}
+          value={asClock(p.briefAt)}
           disabled={!ready || !p.briefOn}
-          onPress={time("briefAt", "Morning brief at", p.briefAt, BRIEF_AT, "24-hour, like 08:30. Inside quiet hours, it waits for them to end.")}
+          onPress={time("briefAt", "Morning brief at", p.briefAt, "Inside quiet hours, it waits for them to end.")}
         />
       </RowGroup>
 
-      <TextSheet
+      <TimeSheet
+        // Its wheels start where the time is, so each opens on its own.
+        key={`${editing?.key}/${editing?.value}`}
         open={!!editing}
         title={editing?.title ?? ""}
-        value={editing?.value ?? ""}
+        value={editing?.value || (p.checkIns.length ? "" : "12:00")}
         hint={editing?.hint}
-        placeholder={editing?.placeholder}
-        onSave={(text) => editing && save(editing, text)}
+        onRemove={editing?.key === "checkIn" && editing.value ? () => checkIn(editing.value, null) : undefined}
+        onSave={(now) => {
+          if (!editing) return;
+          if (editing.key === "checkIn") return checkIn(editing.value, now);
+          set(editing.key, now, WORDS[editing.key], now);
+        }}
         onClose={() => setEditing(null)}
       />
     </ScrollView>

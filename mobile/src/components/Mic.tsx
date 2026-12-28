@@ -11,7 +11,7 @@ import { getApp, hostOf, useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { audioType, recClock } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
-import { C, R, T } from "@/theme";
+import { TAP, C, R, T } from "@/theme";
 import { Glyph } from "@/components/icons";
 
 export function useDictation(hostId: string | null | undefined): boolean {
@@ -109,6 +109,7 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
       disabled={state === "busy"}
       accessibilityRole="button"
       accessibilityLabel="Dictate"
+      hitSlop={Math.max(0, (TAP - size) / 2)}
       style={({ pressed }) => [styles.btn, { width: size, height: size }, pressed && { backgroundColor: C.press }]}
     >
       {state === "busy" ? <ActivityIndicator color={C.muted} size="small" /> : <MicGlyph />}

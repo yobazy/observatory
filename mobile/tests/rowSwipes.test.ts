@@ -7,7 +7,7 @@ vi.mock("@/nebula/decisions", () => ({ waitsOnYou: () => m.waits }));
 vi.mock("@/nebula/threadActions", () => ({ archiveRow: (_: string, a: { id: string }) => (m.did.push(`archive ${a.id}`), !m.stays) }));
 vi.mock("@/nebula/threadSettings", () => ({ markRead: (_: string, a: { id: string }) => m.did.push(`read ${a.id}`), unarchiveThread: (_: string, a: { id: string }) => m.did.push(`back ${a.id}`) }));
 
-import { rowSwipes, swipeActions } from "@/nebula/rowSwipes";
+import { rowSwipes, rowActions } from "@/nebula/rowSwipes";
 import { agent } from "./fixtures";
 
 const a = (over = {}) => ({ ...agent("a", "w1"), status: "finished" as const, unseen: false, archived: false, ...over });
@@ -35,9 +35,9 @@ it("reads every unread thread the row stands for, and says when one stays", () =
 });
 
 it("offers VoiceOver the same", () => {
-  const s = swipeActions(rowSwipes("mac", a({ unseen: true })))!;
+  const s = rowActions(rowSwipes("mac", a({ unseen: true })))!;
   expect(s.accessibilityActions.map((x) => x.name)).toEqual(["Archive", "Mark read"]);
   s.onAccessibilityAction({ nativeEvent: { actionName: "Archive" } });
   expect(m.did).toEqual(["archive a"]);
-  expect(swipeActions(rowSwipes("mac", a({ status: "running" })))).toBeNull();
+  expect(rowActions(rowSwipes("mac", a({ status: "running" })))).toBeNull();
 });

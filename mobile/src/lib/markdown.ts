@@ -1,6 +1,6 @@
 // The markdown an agent writes, read into blocks and runs of styled text for
 // the transcript to draw with native Text: headings, paragraphs, lists,
-// quotes, rules, fenced code and tables (kept as monospace text). Only what
+// quotes, rules, fenced code and tables. Only what
 // replies use; nothing is ever run as HTML. Pure, so its tests run under Node.
 
 export type Span = { text: string; bold?: boolean; italic?: boolean; code?: boolean; strike?: boolean; href?: string };
@@ -11,6 +11,8 @@ export type Block =
   | { kind: "item"; depth: number; marker: string; spans: Span[]; checked?: boolean }
   | { kind: "quote"; spans: Span[] }
   | { kind: "code"; lang: string; text: string }
+  /** `right`: the columns lined up on the right. */
+  | { kind: "table"; head: Span[][]; rows: Span[][][]; right: boolean[] }
   | { kind: "rule" };
 
 const FENCE = /^\s*(```+|~~~+)\s*([\w+-]*)/;
@@ -47,7 +49,7 @@ export function parseBlocks(md: string): Block[] {
       const rows: string[] = [];
       for (; i < lines.length && TABLE_ROW.test(lines[i]); i++) rows.push(lines[i].trim());
       i--;
-      out.push({ kind: "code", lang: "table", text: tableText(rows) });
+      out.push(readTable(rows));
       continue;
     }
     const h = HEADING.exec(line);
@@ -90,21 +92,23 @@ export function parseBlocks(md: string): Block[] {
   return out;
 }
 
-/** A table's rows lined up in columns, its divider row as a rule. */
-function tableText(rows: string[]): string {
+/** A table's rows as cells: the first is its head when a divider follows it. */
+function readTable(rows: string[]): Block {
   const cells = rows.map((r) =>
     r
       .replace(/^\||\|$/g, "")
-      .split("|")
-      .map((c) => c.trim().replace(/\*\*|`/g, "")),
+      // A `|` inside a cell is written `\|`.
+      .split(/(?<!\\)\|/)
+      .map((c) => c.trim().replace(/\\\|/g, "|")),
   );
-  const isDivider = (row: string[]) => row.every((c) => /^:?-{2,}:?$/.test(c));
-  const widths: number[] = [];
-  for (const row of cells) if (!isDivider(row)) row.forEach((c, i) => (widths[i] = Math.max(widths[i] ?? 0, c.length)));
-  return cells
-    .map((row) => (isDivider(row) ? widths.map((w) => "─".repeat(w)).join("─┼─") : row.map((c, i) => c.padEnd(widths[i] ?? 0)).join(" │ ")))
-    .map((l) => l.trimEnd())
-    .join("\n");
+  const at = cells.findIndex((row) => row.every((c) => /^:?-+:?$/.test(c)));
+  const spans = (row: string[]) => row.map((c) => parseInline(c));
+  return {
+    kind: "table",
+    head: at > 0 ? spans(cells[at - 1]) : [],
+    rows: cells.filter((_, i) => i !== at && !(at > 0 && i === at - 1)).map(spans),
+    right: at < 0 ? [] : cells[at].map((c) => /^-+:$/.test(c)),
+  };
 }
 
 const INLINE = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|(?<![\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])|(?<!\w)_(?!\s)([^_\n]+?)_(?!\w)|<(https?:\/\/[^>\s]+)>|(https?:\/\/[^\s)<>]+[^\s)<>.,;:!?'"])/g;
@@ -138,3 +142,11 @@ export function parseInline(text: string, base: Omit<Span, "text"> = {}): Span[]
 
 const sameStyle = (a: Omit<Span, "text">, b: Omit<Span, "text">) =>
   !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.code === !!b.code && !!a.strike === !!b.strike && a.href === b.href;
+
+/** What a block says, without its marks: a table's rows, cell by cell. */
+export function blockWords(b: Block): string {
+  const said = (spans: Span[]) => spans.map((s) => s.text).join("");
+  if ("spans" in b) return said(b.spans);
+  if (b.kind === "table") return [b.head, ...b.rows].map((r) => r.map(said).join(" · ")).join("\n");
+  return b.kind === "code" ? b.text : "";
+}

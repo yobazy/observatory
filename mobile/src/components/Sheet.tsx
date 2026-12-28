@@ -37,6 +37,8 @@ export interface SheetAction {
   /** What it does, in a few words, under the label. */
   note?: string;
   destructive?: boolean;
+  /** Its symbol, where iOS draws the menu (tools.tsx). */
+  symbol?: string;
   onPress(): void;
 }
 

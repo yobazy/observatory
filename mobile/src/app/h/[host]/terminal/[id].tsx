@@ -15,7 +15,6 @@ import { conn, errText } from "@/nebula/client";
 import { useHostId } from "@/nebula/routes";
 import { shellPlace } from "@/nebula/shell";
 import { toast } from "@/nebula/toast";
-import { Sheet } from "@/components/Sheet";
 import { haptic } from "@/lib/haptics";
 import { noteSize } from "@/nebula/screen";
 import { TerminalView, type TerminalHandle } from "@/terminal/TerminalView";
@@ -25,7 +24,7 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { C, T } from "@/theme";
 import { Mic, useDictation } from "@/components/Mic";
-import { MoreButton } from "@/components/MoreButton";
+import { HeaderTools } from "@/components/tools";
 import { Reaching } from "@/components/Reaching";
 
 const BASE_FONT = 12;
@@ -40,7 +39,6 @@ export default function Terminal() {
   const { world, socket } = useLive(hostId);
   const nameOf = useTreeNames();
   const name = tab ? (shellPlace(world, world.terminals[id], (wt) => nameOf(hostId, wt)) ?? world.terminals[id]?.name) : world.agents[id]?.name;
-  const [menu, setMenu] = useState(false);
   const up = socket === "up" && world.loaded && world.link.state === "connected";
   // What it last showed stays when the line drops; before that, why there's nothing.
   const [everUp, setEverUp] = useState(up);
@@ -147,14 +145,9 @@ export default function Terminal() {
         options={{
           title: name ?? "Terminal",
           headerStyle: { backgroundColor: C.term },
-          headerRight: tab
-            ? () => (
-                <MoreButton label="Terminal: actions" onPress={() => setMenu(true)} />
-              )
-            : undefined,
         }}
       />
-      <Sheet open={menu} title={name ?? "Terminal"} onClose={() => setMenu(false)} groups={[[{ label: "Close terminal", destructive: true, onPress: () => void close() }]]} />
+      {tab ? <HeaderTools tools={[{ id: "more", symbol: "ellipsis", glyph: "more", label: "Terminal: actions", menu: [[{ label: "Close terminal", symbol: "xmark", destructive: true, onPress: () => void close() }]] }]} /> : null}
       <OfflineBar hosts={[hostId]} said={!everUp} />
       {ended !== undefined && (
         <Text style={styles.ended}>{`The session ended${ended === null ? "" : ` (exit ${ended})`}.${tab ? "" : " Send a reply to start it again."}`}</Text>

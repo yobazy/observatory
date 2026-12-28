@@ -115,7 +115,13 @@ Home and Settings say to pair it again.
 
 ## What's in it
 
-- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's six (S75, S83): Home (S172: one
+- The shell is iOS's own: its tab bar (`(tabs)/_layout.tsx`, the router's native tabs), large titles
+  and header (`components/TabPage.tsx` on a tab, the stack's on the rest), and the buttons and
+  pull-down menus in it. A screen says its buttons once, as `Tool`s (`components/tools.tsx`): iOS
+  draws them with SF Symbols, the web preview draws ours and opens a menu as a sheet. Lists under a
+  tab's title take `UNDER_BAR` and `FOOT`. `lib/tabs.tsx` has the five and when each is first drawn.
+  All of it is in the builds out there, so it goes over the air.
+- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's five (S75, S83): Home (S172: one
   box that works out which project a task is for, `nebula/homeGuess.ts` and `homeDesk.ts` over the
   desktop's `homeRoute.ts` and `homeOut.ts`, then what needs you and Recent), the assistant's chat a tap away on it (`app/chat.tsx`),
   Tasks,
@@ -128,10 +134,10 @@ Home and Settings say to pair it again.
   now and Older, machine and project chips, what each thread waits on kept between launches:
   `components/DecisionReply.tsx`, `DecisionChips.tsx`, `nebula/decisionView.ts`, `laterSend.ts`,
   `decisionSend.ts`, `foundCache.ts`; round 2: the question leads, the button says what it sends (`Send ★ 1 B · 2 A`, `Use its 2 ★ picks`), a tap answers a one-decision card with Undo, the badge counts Waiting now; the reader's card shares `Options` and `CardSend.tsx`), Projects (each project once, its threads from every machine it's on,
-  `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Appearance: the desktop's themes from
+  `components/ProjectList.tsx`). `settings` is the last tab, which counts what wants you there (Machines, Notifications per machine, Appearance: the desktop's themes from
   `src/nebula/palettes.ts`, read once at launch from the keychain, `theme.ts`, so picking one restarts
   the app; Usage, App: version, updates). `usage` is the plan limits per machine, one card per account, opened from
-  Settings › Usage or Home's usage line. A machine on an older Observatory says so on its
+  Settings › Usage or the usage line on Projects. A machine on an older Observatory says so on its
   Machines row, with how to update it (`nebula/olderServer.ts`). A machine's screens are under `h/[host]/`: `thread/[id]`, `terminal/[id]` (a
   thread's, or a terminal tab's with `?kind=terminal`, such as a shell from a project's or a
   machine's ⋯: `nebula/shell.ts`), `changes/[id]`, `files/[id]`, `file`. `thread/[id]` takes an

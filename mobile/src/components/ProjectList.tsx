@@ -22,7 +22,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
 import { Reaching } from "@/components/Reaching";
 import { Empty } from "./Empty";
-import { TabHeader } from "./TabHeader";
+import { FOOT, NATIVE_SEARCH, TabPage, UNDER_BAR } from "./TabPage";
+import { OfflineBar } from "./OfflineBar";
+import { usePlus } from "./usePlus";
+import type { Tool } from "./tools";
 import { layoutNext } from "@/lib/motion";
 import { useSteady } from "@/lib/steady";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
@@ -37,12 +40,11 @@ import { matches, needsYou } from "@/nebula/home";
 import { projectSettingsHref, threadHref } from "@/nebula/routes";
 import { isAssistant } from "@shared/nebula/assistant";
 import { rowSwipes } from "@/nebula/rowSwipes";
-import { threadActions } from "@/nebula/threadActions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
+import { ThreadHold } from "./ThreadHold";
 import { ThreadRow } from "./ThreadRow";
 import { ProjectHead } from "./ProjectHead";
-import { MoreButton } from "./MoreButton";
 import { RowCard } from "./RowCard";
 import { SwipeRow } from "./SwipeRow";
 import { keepEach, sameProps } from "@/lib/same";
@@ -79,7 +81,7 @@ type Open = { kind: "menu"; group: ProjectGroup } | { kind: "where"; group: Proj
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
-export function ProjectList({ title, bottom, head }: { title: string; bottom: number; head?: ReactNode }) {
+export function ProjectList({ title, head }: { title: string; head?: ReactNode }) {
   // Deferred: a machine's news waits its turn behind a tap or a letter, and
   // drawing the list for it can be put off half way.
   const all = useDeferredValue(useProjectGroups());
@@ -88,12 +90,11 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   const hosts = useApp((s) => s.hosts);
   const focus = useApp((s) => s.focus);
   const [query, setQuery] = useState("");
+  const search = useMemo(() => ({ placeholder: "Search projects and threads", onChange: setQuery }), []);
   const [pulling, setPulling] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
-  const [held, setHeld] = useState<Row | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set());
-  const [allMenu, setAllMenu] = useState(false);
   useEffect(() => {
     void AsyncStorage.getItem(FOLDED).then((raw) => setFolded(readFolded(raw)));
   }, []);
@@ -105,8 +106,6 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   };
   const list = useRef<SectionList<Row, Section>>(null);
   const later = (next: Open) => setTimeout(() => setOpen(next), 350);
-  /** The machine's own name, as Copy link and notifications say it. */
-  const machineName = (id: string) => hosts.find((h) => h.id === id)?.machine ?? hosts.find((h) => h.id === id)?.name;
 
   const leads = useDeferredValue(useLeadsAcross());
   const foldWork = useFoldRows(machines);
@@ -224,10 +223,6 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     router.push(threadHref(r.hostId, r.agent.id));
   }, []);
 
-  const onHold = useCallback((r: Row) => {
-    haptic.heavy();
-    setHeld(r);
-  }, []);
   // Through a ref: folding goes by what's folded now, and the headers keep
   // the same handler.
   const foldRef = useRef((_: ProjectGroup, __: boolean) => {});
@@ -254,6 +249,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     () => (
       <SectionList
         ref={list}
+        {...UNDER_BAR}
         {...steady}
         // The dev web build's list never renders past its first batch: all at once there.
         initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
@@ -267,35 +263,31 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
         stickySectionHeadersEnabled={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: bottom }}
+        contentContainerStyle={{ paddingBottom: FOOT }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <TabHeader
-              title={title}
-              right={
-                groups.length ? (
-                  <MoreButton label="Projects: actions" onPress={() => setAllMenu(true)} />
-                ) : null
-              }
-            />
+            <OfflineBar said={!anyLoaded} />
             {head}
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search projects and threads"
-              placeholderTextColor={C.faint}
-              style={styles.search}
-              clearButtonMode="while-editing"
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search"
-              accessibilityLabel="Search projects and threads"
-            />
+            {NATIVE_SEARCH ? null : (
+              <TextInput
+                selectionColor={C.accent}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search projects and threads"
+                placeholderTextColor={C.faint}
+                style={styles.search}
+                clearButtonMode="while-editing"
+                autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+                accessibilityLabel="Search projects and threads"
+              />
+            )}
           </View>
         }
         renderSectionHeader={({ section }) => <Head section={section} fixed={searching} note={section.first && section.group.key === focusKey ? focusNote : null} onFold={onFold} onMenu={onMenu} />}
-        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} onHold={onHold} yours={yours} />}
+        renderItem={({ item, section, index }) => <Line row={item} now={now} first={index === 0} last={index === section.data.length - 1} onOpen={openThread} yours={yours} />}
         renderSectionFooter={({ section }) => <Foot section={section} searching={searching} onMore={onMore} onStart={startIn} />}
         ListEmptyComponent={
           query ? (
@@ -318,24 +310,26 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sections, steady.maintainVisibleContentPosition, now, query, pulling, onRefresh, title, head, bottom, groups.length > 0, anyLoaded, awayNames, focusKey, focusNote, toFocus],
+    [sections, steady.maintainVisibleContentPosition, now, query, pulling, onRefresh, title, head, groups.length > 0, anyLoaded, awayNames, focusKey, focusNote, toFocus],
   );
 
+  const plus = usePlus();
+  const every: Tool = {
+    id: "every",
+    symbol: "ellipsis",
+    glyph: "more",
+    label: "Projects: actions",
+    menu: [
+      [
+        { label: "Collapse all", symbol: "rectangle.compress.vertical", onPress: () => fold(setAll(groups, true)) },
+        { label: "Expand all", symbol: "rectangle.expand.vertical", onPress: () => (fold(setAll(groups, false)), setShowAll(new Set())) },
+      ],
+    ],
+  };
   return (
-    <>
-      <ToTop list={list} />
+    <TabPage title={title} tools={groups.length ? [every, plus] : [plus]} search={groups.length ? search : undefined}>
       {shownList}
-      <Sheet
-        open={allMenu}
-        title="Projects"
-        onClose={() => setAllMenu(false)}
-        groups={[
-          [
-            { label: "Collapse all", onPress: () => fold(setAll(groups, true)) },
-            { label: "Expand all", onPress: () => (fold(setAll(groups, false)), setShowAll(new Set())) },
-          ],
-        ]}
-      />
+      <ToTop list={list} />
       <Sheet open={open?.kind === "menu"} title={open?.kind === "menu" ? open.group.name : undefined} onClose={() => setOpen(null)} groups={open?.kind === "menu" ? menu(open.group) : []} />
       <Sheet
         open={open?.kind === "where"}
@@ -351,13 +345,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
       >
         {open?.kind === "remove" ? <Text style={styles.ask}>Its folder stays where it is, and its threads on {open.at.hostName} go with it. You can add the folder again later.</Text> : null}
       </Sheet>
-      <Sheet
-        open={!!held}
-        title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.item.lead, { here: "list", whole: held.item.members, machine: machineName(held.hostId) }) : []}
-        onClose={() => setHeld(null)}
-      />
-    </>
+    </TabPage>
   );
 }
 
@@ -405,12 +393,14 @@ const Foot = memo(function Foot({ section, searching, onMore, onStart }: { secti
 
 /** A thread's row in its project's card. Compared by value: every event
  *  works the rows out afresh, and most say what they said. */
-const Line = memo(function Line({ row, now, first, last, onOpen, onHold, yours }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; onHold(r: Row): void; /** Told as a swipe takes it from the list. */ yours(): void }) {
+const Line = memo(function Line({ row, now, first, last, onOpen, yours }: { row: Row; now: number; first: boolean; last: boolean; onOpen(r: Row): void; /** Told as a swipe takes it from the list. */ yours(): void }) {
   const swipes = rowSwipes(row.hostId, row.item.lead, row.item.members, yours);
   return (
     <RowCard first={first} last={last}>
       <SwipeRow swipes={swipes}>
-        <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={() => onHold(row)} swipes={swipes} />
+        <ThreadHold hostId={row.hostId} agent={row.item.lead} whole={row.item.members}>
+          {(more) => <ThreadRow row={row} now={now} of={row.item} hostId={row.hostId} onPress={() => onOpen(row)} onLongPress={more} swipes={swipes} />}
+        </ThreadHold>
       </SwipeRow>
     </RowCard>
   );
@@ -432,7 +422,7 @@ const styles = StyleSheet.create({
   start: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 20 },
   held: { opacity: 0.6 },
   noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  link: { color: C.accent, fontSize: T.small },
+  link: { color: C.link, fontSize: T.small },
   noProjects: { paddingTop: 40 },
   note: { color: C.faint, fontSize: T.note, lineHeight: 18, paddingHorizontal: 20, paddingTop: 16 },
   ask: { color: C.text, fontSize: T.body, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },

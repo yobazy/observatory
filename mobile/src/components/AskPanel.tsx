@@ -32,6 +32,8 @@ import { terminalHref } from "@/nebula/routes";
 import { announce, toast } from "@/nebula/toast";
 import { askId, gateOf } from "@/nebula/answerGate";
 import { haptic } from "@/lib/haptics";
+import { risky } from "@/lib/risky";
+import { layoutNext } from "@/lib/motion";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
 import { KeyRow, TypeIn } from "./TypeIn";
@@ -166,9 +168,7 @@ export function AskPanel({
             </Text>
           ) : null}
           {shownDetail(ask.q.detail ?? [], compact) ? (
-            <Text style={styles.detail} numberOfLines={compact ? 5 : 8}>
-              {shownDetail(ask.q.detail ?? [], compact)}
-            </Text>
+            <Detail text={shownDetail(ask.q.detail ?? [], compact)} lines={compact ? 5 : 8} />
           ) : null}
           {ask.q.prompt ? <Text style={[styles.prompt, compact && styles.promptSmall]}>{ask.q.prompt}</Text> : null}
           <View style={styles.choices}>
@@ -189,8 +189,8 @@ export function AskPanel({
               >
                 {c.checked === undefined ? <Text style={styles.key}>{c.keys ? "" : c.key}</Text> : <Tick on={ticked[c.label] ?? c.checked} />}
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>{c.label}</Text>
-                  {going === c.label ? <Text style={styles.note}>Sending…</Text> : done === c.label ? <Text style={[styles.note, styles.sent]}>✓ Sent</Text> : c.note ? <Text style={styles.note}>{c.note}</Text> : null}
+                  <Text style={styles.label}>{c.label.replace(/\s*\((?:esc|shift\+tab|ctrl\+\w)\)\s*$/i, "")}</Text>
+                  {going === c.label ? <Text style={styles.note}>Sending…</Text> : done === c.label ? <Text style={[styles.note, styles.sent]}>✓ Sent</Text> : c.note ? <Text style={styles.note}>{c.note.replace(/\s*\((?:esc|shift\+tab|ctrl\+\w)\)/gi, "")}</Text> : null}
                 </View>
               </Pressable>
             ))}
@@ -261,6 +261,55 @@ export function AskPanel({
   );
 }
 
+/** What a prompt is about, such as the command it would run: how it starts
+ *  and how it ends, with how much is between, and all of it on a tap. One
+ *  that does what can't be undone (risky.ts) is whole from the start. */
+function Detail({ text, lines }: { text: string; lines: number }) {
+  const [all, setAll] = useState(() => risky(text));
+  /** Its lines as they wrap here, once they're too many. */
+  const [cut, setCut] = useState<string[] | null>(null);
+  const join = (of: string[]) => of.map((l) => l.replace(/\n$/, "")).join("\n");
+  const between = cut ? cut.length - lines + 1 : 0;
+  return (
+    <Pressable
+      disabled={!cut}
+      onPress={() => {
+        haptic.tap();
+        layoutNext();
+        setAll((a) => !a);
+      }}
+      accessibilityRole={cut ? "button" : "text"}
+      accessibilityState={cut ? { expanded: all } : undefined}
+      style={({ pressed }) => [styles.detail, pressed && { opacity: 0.8 }]}
+    >
+      {/* Drawn whole and unseen, to tell whether the lines shown are all of it. */}
+      <Text
+        style={[styles.detailText, styles.measure]}
+        onTextLayout={(e) => {
+          const now = e.nativeEvent.lines.map((l) => l.text);
+          setCut(now.length > lines + 1 ? now : null);
+        }}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {text}
+      </Text>
+      {cut && !all ? (
+        <>
+          <Text style={styles.detailText}>{join(cut.slice(0, lines - TAIL))}</Text>
+          <Text style={styles.more}>{`Show ${between} more ${between === 1 ? "line" : "lines"}`}</Text>
+          <Text style={styles.detailText}>{join(cut.slice(-(TAIL - 1)))}</Text>
+        </>
+      ) : (
+        <Text style={styles.detailText}>{text}</Text>
+      )}
+      {cut && all ? <Text style={styles.more}>Show less</Text> : null}
+    </Pressable>
+  );
+}
+/** Of a cut one's lines, the last two and the row that says how many are out. */
+const TAIL = 3;
+
 /** A box a list's row is ticked in. */
 function Tick({ on }: { on: boolean }) {
   return <View style={[styles.tick, on && styles.tickOn]}>{on ? <Glyph id="check" color={C.accentInk} size={13} /> : null}</View>;
@@ -274,7 +323,10 @@ const styles = StyleSheet.create({
   leaving: { color: C.amber, fontSize: T.label, fontWeight: "600" },
   steps: { color: C.muted, fontSize: T.note },
   stepAt: { color: C.text, fontWeight: "600" },
-  detail: { fontFamily: MONO, fontSize: T.note, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
+  detail: { backgroundColor: C.term, borderRadius: R.row, padding: 10, gap: 8, overflow: "hidden" },
+  detailText: { fontFamily: MONO, fontSize: T.note, lineHeight: LH.note, color: C.text },
+  measure: { position: "absolute", top: 0, left: 10, right: 10, opacity: 0 },
+  more: { color: C.link, fontSize: T.small, fontWeight: "600" },
   prompt: { color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
   choices: { gap: 8 },
   choice: {
@@ -306,7 +358,7 @@ const styles = StyleSheet.create({
   keysText: { color: C.muted, fontSize: T.note, fontWeight: "600" },
   tick: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.6, borderColor: C.muted, alignItems: "center", justifyContent: "center" },
   tickOn: { backgroundColor: C.accent, borderColor: C.accent },
-  link: { color: C.accent, fontSize: T.label },
+  link: { color: C.link, fontSize: T.label },
   compact: { gap: 8, paddingVertical: 12 },
   promptSmall: { fontSize: T.label },
   choiceSmall: { minHeight: TAP, paddingVertical: 8 },
