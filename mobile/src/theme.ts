@@ -77,8 +77,9 @@ export function colorsFor(look: string, shade: Shade) {
     /** A small thing to tap in a line of its own ("Show 4 more"): ink, so the
      *  accent is left for the one thing to do, and what waits on you. */
     link: mixHex(p.text, p.muted, 0.7),
-    /** What's picked of a few side by side: a wash of the accent, under ink. */
-    picked: mixHex(p.accent, raised, light ? 0.22 : 0.26),
+    /** What's picked of a few side by side: a faint wash of the accent, and
+     *  its words in it. */
+    picked: mixHex(p.accent, raised, light ? 0.12 : 0.13),
     /** Words on the accent: ink on a dark theme's pale accent, white on a
      *  light one's deep accent. */
     accentInk: light ? "#ffffff" : p.panel,
