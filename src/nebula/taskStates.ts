@@ -28,7 +28,7 @@ export const TASK_STATES: { id: TaskState; label: string; hint: string }[] = [
 /** Why a task is where it is. `decide`: Decisions lists it (a card that
  *  asks, or a prompt); `prompt`: waiting on a prompt Decisions doesn't list
  *  (put away there, or one the phone can't answer). */
-export type Why = "decide" | "prompt" | "unread" | "working" | "starting" | "limit" | "ended" | "cut off" | "done" | "archived";
+export type Why = "decide" | "prompt" | "unread" | "working" | "starting" | "not started" | "limit" | "ended" | "cut off" | "done" | "archived";
 
 /** A thread as a task. Up next's are ideas (NextIdea). */
 export interface Task extends HostThread {
@@ -54,6 +54,10 @@ export interface TaskInput {
 /** How long an archived thread stays under Resolved. */
 export const ARCHIVED_SHOWN_MS = 24 * 3600_000;
 
+/** How long a thread that hasn't taken a prompt counts as starting: its
+ *  worktree's setup can take a while. */
+export const STARTING_MS = 3600_000;
+
 /** The assistant's thread is the chat, not a task (S97: by its folder,
  *  `~/.local/share/observatory/assistant/`, as assistant.ts knows it). */
 export { isAssistant };
@@ -71,7 +75,8 @@ export function stateOf(a: Agent, key: string, i: Pick<TaskInput, "limited" | "n
   // A limit stops it whatever the daemon calls it (Codex at its limit can look busy).
   if (i.limited?.has(key)) return { state: "stopped", why: "limit", since };
   if (a.status === "running") return { state: "working", why: "working", since };
-  if (a.status === "fresh") return { state: "working", why: "starting", since };
+  // Opened and never told anything, it isn't at work, however long it's been.
+  if (a.status === "fresh") return i.now - since < STARTING_MS ? { state: "working", why: "starting", since } : { state: "resolved", why: "not started", since };
   if (a.status === "terminated") return { state: "stopped", why: "ended", since };
   if (a.status === "disconnected") return { state: "stopped", why: "cut off", since };
   return a.unseen ? { state: "ready", why: "unread", since } : { state: "resolved", why: "done", since };

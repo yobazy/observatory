@@ -23,6 +23,7 @@ import {
   sections,
   type ProviderLimits,
   type Section,
+  rolled,
 } from "@shared/nebula/planLimits";
 import { loadAllLimits, useLimits, useLimitsWatch } from "@/nebula/limits";
 import { useApp } from "@/nebula/store";
@@ -71,7 +72,7 @@ export default function Usage() {
       {cards.map((c) => (
         <View key={c.hostIds.join(",")} style={styles.machine}>
           <Text style={styles.lead}>{c.hostIds.length > 1 ? `${namesOf(c.hostIds.map(nameOf))} · the same account` : `On ${nameOf(c.hostIds[0])}`}</Text>
-          {byMostUsed(c.report.providers).map((p) => (
+          {byMostUsed(rolled(c.report, now).providers).map((p) => (
             <Card key={p.provider} p={p} now={now} />
           ))}
         </View>

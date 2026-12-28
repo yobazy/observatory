@@ -20,36 +20,44 @@ import { useBlockHome } from "./context";
 import { Frame } from "./Words";
 
 export function DoBlock({ acts }: { acts: Act[] }) {
-  const { hostId, agentId, live } = useBlockHome();
+  const { hostId, agentId, latest } = useBlockHome();
   const wt = useApp((s) => {
     const world = s.live[hostId]?.world;
     return world?.worktrees[world.agents[agentId]?.worktree_id ?? ""];
   });
-  return (
-    <Frame title="" label="Next steps">
-      {acts.map((a) =>
-        a.act === "preview" ? (
-          <Preview key={`p ${a.path}`} path={a.path} root={wt?.path ?? ""} />
-        ) : a.act === "task" ? (
+  const step = (a: Act) => {
+    switch (a.act) {
+      case "preview":
+        return <Preview path={a.path} root={wt?.path ?? ""} />;
+      case "task":
+        return (
           <Step
-            key={`t ${a.text}`}
             said={a.text}
-            press={live ? "New task…" : null}
+            press={latest ? "New task…" : null}
             hint="Opens New task with these words, for you to read and start"
             run={() => router.push({ pathname: "/new", params: { task: a.text, host: hostId, ...(wt ? { project: wt.project_id } : {}) } })}
           />
-        ) : a.act === "project" ? (
+        );
+      case "project":
+        return (
           <Step
-            key={`n ${a.url ?? a.name}`}
             said={a.url ?? a.name}
-            press={live ? (a.url ? "Clone project…" : "New project…") : null}
+            press={latest ? (a.url ? "Clone project…" : "New project…") : null}
             hint="Opens Add a project with this filled in, for you to check first"
             run={() => router.push({ pathname: "/add", params: { host: hostId, ...(a.url ? { clone: a.url } : { name: a.name }) } })}
           />
-        ) : (
-          <Pull key={`m ${a.number}`} number={a.number} worktree={wt} />
-        ),
-      )}
+        );
+      case "merge":
+        return <Pull number={a.number} worktree={wt} />;
+    }
+  };
+  return (
+    <Frame title="" label="Next steps">
+      {acts.map((a, i) => (
+        <View key={JSON.stringify(a)} style={i > 0 && styles.next}>
+          {step(a)}
+        </View>
+      ))}
     </Frame>
   );
 }
@@ -113,6 +121,8 @@ function Pull({ number, worktree }: { number: number; worktree: { id: string; pa
 }
 
 const styles = StyleSheet.create({
+  // A line between two steps: each button belongs to the words over it.
+  next: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, paddingTop: 12, marginTop: 2 },
   step: { gap: 8 },
   said: { color: C.text, fontSize: T.label, lineHeight: LH.label },
   btn: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, borderWidth: 1, borderColor: C.line },

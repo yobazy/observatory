@@ -79,6 +79,11 @@ describe('the assistant on the phone', () => {
       { branch: 'fix-login', project: 'garden' },
       { branch: 'docs-pass', project: 'My Site' },
     ]);
+    // With what it runs on after it.
+    assert.deepEqual(startedIn('Started `fix-login` in garden, on Codex gpt-6.3 at medium effort.\nStarted a in Notes on Rust.'), [
+      { branch: 'fix-login', project: 'garden' },
+      { branch: 'a', project: 'Notes on Rust' },
+    ]);
     assert.deepEqual(startedIn('I started looking in garden.'), []);
   });
 
@@ -119,6 +124,16 @@ describe('the assistant on the phone', () => {
       withSystemRows(items, rows).map((x) => x.key),
       ['m0', 'p1', 'sys:agent-12:finished', 'm2'],
     );
+  });
+
+  it('says a task merged, not closed, once its branch has', () => {
+    const entries = [{ n: 1, kind: 'claude', text: 'Started fix-login in garden, on Codex gpt-6.3 at medium effort.', at: S }];
+    const w = world([agent('agent-12', 'wf', { status: 'finished', archived: true, status_changed_at: (S + 6) * 1000 })]);
+    const now = (S + 90) * 1000;
+    const label = (prOf) => assistantTasks(entries, w, now, prOf)[0].task.label;
+    assert.equal(label(() => ({ number: 12, state: 'merged' })), 'merged');
+    assert.equal(label(() => ({ number: 12, state: 'open' })), 'PR #12');
+    assert.equal(label(() => null), 'closed');
   });
 
   it("doesn't say a task finished when its thread finished before it was started", () => {

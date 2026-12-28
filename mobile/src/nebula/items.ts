@@ -89,6 +89,20 @@ const prOf: PrOf = (hostId, worktreeId) => prs.get(prKey(hostId, worktreeId));
 export function usePrOf(hostId: string, worktreeId: string | undefined): PullRequest | null | undefined {
   return usePrs().get(prKey(hostId, worktreeId ?? ""));
 }
+/** Each of a machine's branches' pull requests, asked for where it isn't known:
+ *  a lookup that's a new one only when something was read. */
+export function usePrLook(hostId: string, trees: readonly { id: string; path: string }[], up: boolean): (worktreeId: string) => PullRequest | null | undefined {
+  const read = usePrs();
+  const due = up ? trees.filter((t) => !askedAt.has(prKey(hostId, t.id))) : [];
+  const ids = due.map((t) => t.id).join();
+  useEffect(() => {
+    for (const w of due) askedAt.set(prKey(hostId, w.id), Date.now());
+    void inLanes(due, PR_LANES, () => false, (w) => askPr(hostId, w));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostId, ids]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (id: string) => read.get(prKey(hostId, id)), [hostId, read]);
+}
 const NONE: ReadonlyMap<string, WorkGroup> = new Map();
 const groupsAcross = (machines: readonly HostMachine[]) => (hostId: string) => {
   const m = machines.find((x) => x.hostId === hostId);

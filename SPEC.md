@@ -3352,3 +3352,25 @@ Acceptance criteria:
 - Given "go to tasks" in the assistant's chat, then the tab opens and Back returns to the chat (phone web build).
 
 Status: in review
+
+## The phone says what's true on a full account (S206)
+
+Asked for 2026-12-27: go through the phone app on the real machines, read-only, for bugs the sandbox misses. Eleven were found; "A all 11".
+
+### S206: What the phone shows of real threads can be read, answered and believed
+Type: fix · Risk: medium (reads prompts and answers them; words shared with the Mac) · Blocked by: S151, S186, S200
+As a user, I want the phone to show my real threads right, so that I can answer from it without opening the terminal.
+
+Acceptance criteria:
+- Given a prompt drawn on a wide terminal, then its command is read at that width, taken from the prompt's own lines; given no width can be told, then it has no buttons and nothing is pressed (tests).
+- Given a question left open in an earlier reply, then Decisions shows it with its options, and the answer names the reply it's for (tests, phone web build).
+- Given `obs-do` steps, then they're buttons on the newest reply; Merge opens the thread's own pull request on GitHub (tests, phone web build).
+- Given a long option, then it shows whole (phone web build).
+- Given a Needs you that only says nothing is needed, or lines telling its lead it's done, then nothing waits on you for it (tests).
+- Given a thread with nothing said in it for an hour, then it's "Not started" under Resolved, not Working (tests).
+- Given the assistant started a task "on Codex …", then its card finds the thread, and says Merged when its pull request has (tests, phone web build).
+- Given two weeks too far apart to compare, then the week says so and gives no percentage (tests).
+- Given a usage window that has reset since it was read, then it shows 0% used (phone web build).
+- Given four or more updates in a row in a lead's chat, then the earlier ones fold into one line and the latest stays; a long note shows three lines (tests, phone web build).
+
+Status: in review

@@ -96,7 +96,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   // A form goes from the opened card, whole and in view; folded, it says there's one.
   const beside = noteBeside(note, form);
   const main = form && !open ? null : mainOf(card, picks, !!beside.trim(), alongWith(id, card, beside, form).names);
-  const home: BlockHome = { hostId: d.hostId, agentId: d.agent.id, id, live: !out, waits: out?.state === "failed", asks: card.asks, picks: shown, pick: onPick, said: out?.text ?? null };
+  const home: BlockHome = { hostId: d.hostId, agentId: d.agent.id, id, live: !out, latest: !out, waits: out?.state === "failed", asks: card.asks, picks: shown, pick: onPick, said: out?.text ?? null };
   const onMain = () => {
     if (!main) return;
     if (main.kind === "send") sendCard(d, form);

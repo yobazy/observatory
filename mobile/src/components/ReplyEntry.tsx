@@ -136,6 +136,7 @@ export const ReplyEntry = memo(function ReplyEntry({
     agentId: agent.id,
     id: blocksId(hostId, agent, e.n),
     live: live && !answered && !out,
+    latest: after === undefined && !answered && !out,
     waits: out?.state === "failed",
     asks: card.asks,
     picks,
