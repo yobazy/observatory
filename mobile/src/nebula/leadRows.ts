@@ -9,11 +9,16 @@ import type { Agent } from "@shared/nebula/types";
 import { chatDividers } from "./chatDividers";
 import type { OutItem } from "./outbox";
 
+/** One of the app's lines: a thread finished, a pull request opened. */
+export type EventRow = { key: string; kind: "event"; text: string; thread?: string };
+
 export type LeadRow =
   | { key: string; kind: "time"; label: string }
   | { key: string; kind: "me"; text: string }
   | { key: string; kind: "out"; item: OutItem }
-  | { key: string; kind: "event"; text: string; thread?: string }
+  | EventRow
+  /** A run of its updates, but the last, folded into one line. */
+  | { key: string; kind: "events"; rows: EventRow[] }
   | { key: string; kind: "task"; task: ChatTask }
   | { key: string; kind: "ask"; ask: AskAction; done: string | null; n: number; at: number; thread?: string }
   | { key: string; kind: "said"; first: boolean; e: Entry }
@@ -36,6 +41,31 @@ export interface LeadRowsOf {
   working: boolean;
 }
 
+/** This many updates in a row fold into a line that says how many, over the
+ *  latest: a busy lead has dozens between two things it said to you. */
+const FOLD_FROM = 4;
+
+/** `rows` with each run of updates folded. A run is named by its first, so
+ *  one opened stays open as more come. */
+export function foldEvents(rows: readonly LeadRow[]): LeadRow[] {
+  const out: LeadRow[] = [];
+  let run: EventRow[] = [];
+  const end = () => {
+    if (run.length < FOLD_FROM) out.push(...run);
+    else out.push({ key: `${run[0].key}+`, kind: "events", rows: run.slice(0, -1) }, run[run.length - 1]);
+    run = [];
+  };
+  for (const r of rows) {
+    if (r.kind === "event") run.push(r);
+    else {
+      end();
+      out.push(r);
+    }
+  }
+  end();
+  return out;
+}
+
 export function leadRows({ items, agents, latest, named, failed, sent, queued, working }: LeadRowsOf): LeadRow[] {
   const out: LeadRow[] = [];
   const starts = runStarts(items);
@@ -45,6 +75,7 @@ export function leadRows({ items, agents, latest, named, failed, sent, queued, w
     if (time) out.push({ key: `d${it.key}`, kind: "time", label: time });
     out.push(...rowsOf(it, starts.has(it.key)));
   }
+  out.splice(0, out.length, ...foldEvents(out));
   for (const item of [...failed, ...sent, ...queued]) out.push({ key: item.id, kind: "out", item });
   const lastIsPet = items.length > 0 && items[items.length - 1].kind === "pet" && !sent.length && !queued.length;
   if (working) out.push({ key: "typing", kind: "typing", first: !lastIsPet });

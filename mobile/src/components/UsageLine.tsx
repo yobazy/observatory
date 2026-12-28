@@ -5,7 +5,7 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { headline } from "@shared/nebula/planLimits";
+import { headline, rolled } from "@shared/nebula/planLimits";
 import { useLimits, useLimitsWatch } from "@/nebula/limits";
 import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
@@ -24,7 +24,7 @@ function useHeadline() {
     return reports.length ? { providers: reports.flatMap((r) => r.providers) } : null;
   }, [byHost]);
   const now = useNow(all);
-  return all ? headline(all, now) : undefined;
+  return all ? headline(rolled(all, now), now) : undefined;
 }
 
 /** Settings › Usage: the same line as a row that opens the meters. */

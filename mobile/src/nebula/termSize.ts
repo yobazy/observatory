@@ -7,4 +7,7 @@ export const DEFAULT_SIZE = { cols: 100, rows: 40 };
 
 export const noteSize = (hostId: string, agentId: string, cols: number, rows: number) => sizes.set(`${hostId}/${agentId}`, { cols, rows });
 
-export const sizeFor = (hostId: string, agentId: string) => sizes.get(`${hostId}/${agentId}`) ?? DEFAULT_SIZE;
+/** The size this phone's terminal gave it, if it has. */
+export const notedSize = (hostId: string, agentId: string) => sizes.get(`${hostId}/${agentId}`);
+
+export const sizeFor = (hostId: string, agentId: string) => notedSize(hostId, agentId) ?? DEFAULT_SIZE;

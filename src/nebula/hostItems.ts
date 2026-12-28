@@ -80,7 +80,7 @@ export function foldRows<T extends HostThread>(rows: readonly T[], machines: rea
 
 /** Which of a piece of work's tasks the one row is: what waits on you first,
  *  then what stopped and won't go on by itself, then what's at work. */
-const LOUD: Why[] = ["decide", "prompt", "limit", "ended", "working", "starting", "cut off", "unread", "done", "archived"];
+const LOUD: Why[] = ["decide", "prompt", "limit", "ended", "working", "starting", "cut off", "unread", "done", "not started", "archived"];
 
 /** Tasks with each piece of work once. What's archived gives way to what's
  *  still open. */

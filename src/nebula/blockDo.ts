@@ -6,6 +6,7 @@
 // refusal has a test.
 import { cloneSource, nameProblem } from "./addSource.ts";
 import { oneLine, seen } from "./blockText.ts";
+import type { PullRequest } from "./prFold.ts";
 import type { PrState } from "./prs.ts";
 import { mergeStep } from "./prReview.ts";
 
@@ -16,8 +17,8 @@ export interface Do {
 }
 
 const MOST = 4;
-/** Short enough to be read whole beside its button. */
-const LONGEST_TASK = 300;
+/** A paragraph: it's all shown beside its button, and again in New task. */
+const LONGEST_TASK = 800;
 
 /** A repository on a git host, in plain characters: never a file, a folder,
  *  a port or a name to sign in with. */
@@ -73,6 +74,8 @@ export interface Merging {
   checked: boolean;
   title: string;
 }
+/** A pull request's own page. */
+const PULL = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)$/;
 export type MayMerge = { ok: true; pr: Merging } | { ok: false; why: string };
 
 const no = (why: string): MayMerge => ({ ok: false, why });
@@ -96,11 +99,19 @@ export function mayMerge(number: number, wt: { branch: string; is_main: boolean 
   if (p.head !== wt.branch || p.fork) return notOwn;
   if (p.state === "merged") return no(`${n} is merged`);
   if (p.state !== "open") return no(`${n} is ${p.state === "draft" ? "a draft" : "closed"}`);
-  const at = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/(\d+)$/.exec(p.url);
+  const at = PULL.exec(p.url);
   if (!p.base || !p.headOid || p.fork !== false || !at || Number(at[2]) !== number) return no(`GitHub hasn't said where ${n} merges`);
   if (![p.head, p.base, at[1]].every((x) => NAME.test(x))) return no(`${n}'s branch has a name that can't be shown plainly; merge it on GitHub`);
   if (p.mergeQueue || mergeStep(p)?.kind !== "merge") return no(`${n} isn't ready to merge`);
   return { ok: true, pr: { number, commit: p.headOid, repo: at[1], head: p.head, base: p.base, checked: p.checks === "passing", title: titleOf(p.title) } };
+}
+
+/** Where pull request `number` is on GitHub, when it's the thread's own (`pr`,
+ *  its branch's): the phone opens it there rather than merging. */
+export function ownPull(number: number, wt: { branch: string; is_main: boolean } | undefined, pr: PullRequest | null | undefined): string | null {
+  if (!wt || wt.is_main || !pr || pr.number !== number || pr.head !== wt.branch || pr.fork) return null;
+  const at = PULL.exec(pr.url);
+  return at && Number(at[2]) === number ? pr.url : null;
 }
 
 /** Its title, someone's words: nothing unseen in it, no quote marks to end the

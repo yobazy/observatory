@@ -18,7 +18,7 @@ import { mix } from "@/lib/colors";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
 import { justMerged } from "@/lib/joy";
-import { celebrate, native, useReduceMotion } from "@/lib/motion";
+import { celebrate, layoutNext, native, useReduceMotion } from "@/lib/motion";
 import { useAwake } from "@/nebula/asleep";
 import { Burst } from "./Motion";
 import { Glyph } from "./icons";
@@ -86,9 +86,33 @@ export function Question({ lead, first, text, onAnswer }: { lead: LeadEntry; fir
   );
 }
 
+/** Past this an app's line is a note, such as what the top lead passed on: its
+ *  first lines, and the rest on a tap. */
+const NOTE_CHARS = 160;
+
 /** One of the app's [observatory] lines; one about a thread opens it. */
 export function EventLine({ hostId, text, thread }: { hostId: string; text: string; thread?: string }) {
-  if (!thread) return <Text style={styles.event}>{text}</Text>;
+  const [all, setAll] = useState(false);
+  if (!thread) {
+    if (text.length <= NOTE_CHARS) return <Text style={styles.event}>{text}</Text>;
+    return (
+      <Pressable
+        onPress={() => {
+          haptic.tap();
+          layoutNext();
+          setAll(!all);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: all }}
+        style={({ pressed }) => [styles.eventNote, pressed && { opacity: 0.7 }]}
+      >
+        <Text style={styles.event} numberOfLines={all ? undefined : 3}>
+          {text}
+        </Text>
+        <Text style={styles.eventMore}>{all ? "Show less" : "Show all"}</Text>
+      </Pressable>
+    );
+  }
   // A finished one's tick is drawn, not typed.
   const done = text.startsWith("✓ ");
   return (
@@ -101,7 +125,7 @@ export function EventLine({ hostId, text, thread }: { hostId: string; text: stri
       style={({ pressed }) => [styles.eventLink, pressed && { backgroundColor: C.press }]}
     >
       {done ? <Glyph id="check" color={C.done} size={13} /> : null}
-      <Text style={[styles.event, styles.eventText]}>{done ? text.slice(2) : text}</Text>
+      <Text style={[styles.event, styles.eventText]} numberOfLines={3}>{done ? text.slice(2) : text}</Text>
       <Chevron color={C.faint} size={11} />
     </Pressable>
   );
@@ -218,6 +242,8 @@ const styles = StyleSheet.create({
   small: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", borderRadius: R.pill, paddingHorizontal: 18 },
   smallText: { fontSize: T.small, fontWeight: "700" },
   event: { color: C.faint, fontSize: T.note, textAlign: "center" },
+  eventNote: { alignSelf: "center", maxWidth: "86%", minHeight: TAP, gap: 4 },
+  eventMore: { color: C.accent, fontSize: T.note, fontWeight: "600", textAlign: "center" },
   eventLink: { alignSelf: "center", maxWidth: "86%", flexDirection: "row", alignItems: "center", gap: 6, minHeight: TAP, paddingHorizontal: 14, borderRadius: R.pill },
   eventText: { color: C.muted, flexShrink: 1 },
   task: { marginLeft: FACE + 8, gap: 8, padding: 11, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, backgroundColor: C.night },

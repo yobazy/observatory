@@ -43,7 +43,9 @@ describe('every thread as a task, by where it stands', () => {
   it('puts each status in its state, the unread one Ready and the one at a limit Stopped, and leaves out leads and the assistant', () => {
     const pc = machine('pc', [
       agent('run', 'wg', { status: 'running', status_changed_at: at(1) }),
-      agent('new', 'wg', { status: 'fresh', status_changed_at: at(1) }),
+      agent('new', 'wg', { status: 'fresh', status_changed_at: at(0.2) }),
+      agent('untold', 'wg', { status: 'fresh', status_changed_at: at(24 * 8) }),
+      agent('told', 'wg', { status: 'fresh', status_changed_at: at(2), recent_prompts: [{ text: 'fix the bug', at: at(2) }] }),
       agent('ask', 'wg', { status: 'finished', status_changed_at: at(2) }),
       agent('prompt', 'wg', { status: 'needs_feedback', status_changed_at: at(3) }),
       agent('unread', 'wg', { status: 'finished', unseen: true, status_changed_at: at(4) }),
@@ -62,6 +64,9 @@ describe('every thread as a task, by where it stands', () => {
     assert.deepEqual(where(tasks), {
       'pc/run': 'working:working',
       'pc/new': 'working:starting',
+      // Opened eight days ago and never told anything.
+      'pc/untold': 'resolved:not started',
+      'pc/told': 'working:starting',
       'pc/ask': 'ready:decide',
       'pc/prompt': 'ready:decide',
       'pc/unread': 'ready:unread',
