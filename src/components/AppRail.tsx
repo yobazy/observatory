@@ -6,10 +6,10 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/app-rail/app-rail-layout.ts
 import { oneEach } from "../nebula/itemsNow";
 import { chatsIn } from "../nebula/chats";
-import { setState, useAppState } from "../nebula/store";
+import { setState, useAppState, waitingAgents } from "../nebula/store";
 import { offWords, useWaitingNow } from "../nebula/laterStore";
 import { useLaterBack } from "../nebula/laterStore";
-import { useAskingYou } from "./useAskingYou";
+import { useLeadsAsking } from "./LeadAsksRow";
 import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { useBatches } from "../nebula/batch";
 import { dirtyWorktrees } from "../nebula/uncommitted";
@@ -46,11 +46,9 @@ export function AppRail({
   const state = useAppState();
   const { page } = useSidebarPrefs();
   const view = state.view;
-  // Prompts only: a question an old reply left open would keep it lit for good.
-  const you = useAskingYou();
-  const waiting = oneEach(state, you.threads.filter((a) => a.status === "needs_feedback")).length;
+  const waiting = oneEach(state, waitingAgents(state)).length;
   const failing = usePipelineFailures().rows.length;
-  const asking = you.leads.length;
+  const asking = useLeadsAsking().length;
   const { now, off } = useWaitingNow();
   const decisions = now?.length ?? 0;
   useLaterBack();
@@ -81,7 +79,7 @@ export function AppRail({
           label="Inbox"
           keys="⇧⌘S"
           aria="Shift+Meta+S"
-          detail={`${waiting ? `${waiting} at a prompt. ` : ""}${asking ? `${asking} ${asking === 1 ? "lead" : "leads"} asking you. ` : ""}${failing ? `${failing} ${failing === 1 ? "pipeline" : "pipelines"} failing. ` : ""}Asking you something, finished while you were away, follow up and failed pipelines, in one feed. ⌘J opens the next one waiting.`}
+          detail={`${waiting ? `${waiting} waiting on you. ` : ""}${asking ? `${asking} ${asking === 1 ? "lead" : "leads"} asking you. ` : ""}${failing ? `${failing} ${failing === 1 ? "pipeline" : "pipelines"} failing. ` : ""}Waiting on you, finished while you were away, follow up and failed pipelines, in one feed. ⌘J opens the next one waiting.`}
           on={listShown && page === "inbox"}
           onClick={() => onPage("inbox")}
           count={waiting + failing + asking}

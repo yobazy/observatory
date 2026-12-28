@@ -186,7 +186,7 @@ function RailRow({
 
 /** A decision you answered: what it asked and what you said. A click
  *  opens its thread, while it's still there. */
-export function ResolvedRow({ r }: { r: Resolved }) {
+function ResolvedRow({ r }: { r: Resolved }) {
   const agent = useAppState().agents[r.id];
   return (
     <button

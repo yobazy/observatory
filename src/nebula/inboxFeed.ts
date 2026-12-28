@@ -1,7 +1,7 @@
 // The Inbox: one feed of what needs you, across projects, built from the
 // same lists the By status lanes read (Waiting on you, While you were away,
-// Follow up). A thread shows once, as the most urgent thing it is: asking
-// you something (a prompt, or a question its last reply left open), then finished while you were away, then flagged to follow up.
+// Follow up). A thread shows once, as the most urgent thing it is: waiting
+// on you, then finished while you were away, then flagged to follow up.
 // Waiting rows come first, then the rest, each newest first. Kept free of
 // the app so its tests run under plain Node.
 import type { Agent } from "./types.ts";
@@ -38,8 +38,6 @@ export function inboxFeed(waiting: Agent[], away: Agent[], followUps: { agent: A
       return true;
     });
   const newest = (a: FeedRow, b: FeedRow) => b.at - a.at;
-  // As Decisions has them: a prompt holds up a turn under way.
-  const asked = (a: FeedRow, b: FeedRow) => Number(b.agent.status === "needs_feedback") - Number(a.agent.status === "needs_feedback") || newest(a, b);
   const first = take(waiting.filter((a) => !a.archived).map((agent) => ({ agent, kind: "waiting" as const, at: agent.status_changed_at })));
   const rest = [
     ...take(away.map((agent) => ({ agent, kind: "finished" as const, at: agent.status_changed_at }))),
@@ -51,7 +49,7 @@ export function inboxFeed(waiting: Agent[], away: Agent[], followUps: { agent: A
         .map(({ agent, at }) => ({ agent, kind: "followup" as const, at })),
     ),
   ];
-  return [...first.sort(asked), ...rest.sort(newest)];
+  return [...first.sort(newest), ...rest.sort(newest)];
 }
 
 /** The feed with one row per piece of work (S161): its threads' most urgent

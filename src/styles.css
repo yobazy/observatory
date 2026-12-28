@@ -16801,22 +16801,6 @@ button.status-row:focus-visible {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.feed-one-by-one {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 500;
-}
-/* Later and Resolved, folded at the Inbox's foot. */
-.feed-aside {
-  display: grid;
-  gap: 6px;
-  margin-top: 14px;
-}
-.feed-aside .group-btn {
-  font-size: 11px;
-  letter-spacing: 0.02em;
-  text-transform: none;
-}
 .feed-item {
   position: relative;
 }

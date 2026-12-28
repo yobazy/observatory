@@ -51,23 +51,33 @@ export function useLeadsAsking(): LeadAsking[] {
   );
 }
 
-/** Its row in the Inbox. */
-export function LeadAskItem({ row: { lead, names, at }, now }: { row: LeadAsking; now: number }) {
+export function LeadAsks({ rows, now }: { rows: LeadAsking[]; now: number }) {
+  if (!rows.length) return null;
   return (
-    <li className="feed-item has-edge is-waiting">
-      <button type="button" className="feed-row" onClick={(e) => leadClick(e, lead.agentId)} title={`Open ${lead.title}'s desk`}>
-        <LeadAvatar pet={lead.pet} size={22} />
-        <span className="feed-main">
-          <span className="feed-top">
-            <span className="feed-name">{lead.title}</span>
-            <span className="feed-age">{at ? relativeTime(at, now) : ""}</span>
-          </span>
-          <span className="feed-sub">
-            <span className="feed-text">{names.join(", ")}</span>
-          </span>
-        </span>
-      </button>
-    </li>
+    <section className="feed-group is-waiting" aria-label="Leads asking you">
+      <h3 className="feed-day">
+        Leads asking you
+        <span className="feed-day-count">{rows.length}</span>
+      </h3>
+      <ul className="feed-list">
+        {rows.map(({ lead, names, at }) => (
+          <li key={lead.agentId} className="feed-item has-edge is-waiting">
+            <button type="button" className="feed-row" onClick={(e) => leadClick(e, lead.agentId)} title={`Open ${lead.title}'s desk`}>
+              <LeadAvatar pet={lead.pet} size={22} />
+              <span className="feed-main">
+                <span className="feed-top">
+                  <span className="feed-name">{lead.title}</span>
+                  <span className="feed-age">{at ? relativeTime(at, now) : ""}</span>
+                </span>
+                <span className="feed-sub">
+                  <span className="feed-text">{names.join(", ")}</span>
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

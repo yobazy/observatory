@@ -80,11 +80,6 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   ＋'s menu opens each way directly. Every way has a **Permissions** pick (Ask me, Reviewer
   approves, Run free, each with its line), set to the app's default: each project it adds keeps
   that level as its own, on a paired machine too. The new project opens, with "Added <name>".
-- **Asking you**, at the top of the Inbox: every prompt, every question a reply left open (until it's
-  answered, put off or put away, read or not) and every lead with something to ask, from the same list as
-  Decisions. A row opens its thread or desk; **Answer one by one** opens Decisions. What you put off and
-  what you answered in the last day are folded at the Inbox's foot. The number on the Inbox's icon counts
-  prompts, leads and failed pipelines, not questions left open.
 - **Waiting on you**: every session blocked on a permission prompt or a question, across all
   projects. `⌘J` cycles through them, and you get a macOS notification and a dock badge. A
   permission prompt's choices show as buttons above the terminal, so you can answer without

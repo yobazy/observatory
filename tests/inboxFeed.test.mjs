@@ -15,12 +15,6 @@ test('waiting threads come first, then the rest, each newest first', () => {
   assert.deepEqual(ids(rows), ['waiting:w-new', 'waiting:w-old', 'followup:flag', 'finished:done']);
 });
 
-test('a question left open is asked after the prompts, and keeps its place there once read', () => {
-  const asks = agent('asks', 'finished', 500);
-  const rows = inboxFeed([asks, agent('prompt', 'needs_feedback', 100)], [], [{ agent: asks, at: 600 }]);
-  assert.deepEqual(ids(rows), ['waiting:prompt', 'waiting:asks']);
-});
-
 test('a thread shows once, as the most urgent thing it is', () => {
   const both = agent('both', 'finished', 200, { unseen: true });
   const asking = agent('asking', 'needs_feedback', 300);
