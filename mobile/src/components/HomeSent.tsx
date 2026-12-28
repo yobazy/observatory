@@ -4,7 +4,8 @@ import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Out } from "@shared/nebula/homeOut";
-import { homeOut, undoHome, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
+import { homeOut, takeBackWaiting, undoHome, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
+import { useWaits } from "@/nebula/startWait";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
@@ -17,7 +18,7 @@ const STAYS_MS = 8_000;
 export function HomeSent() {
   const out = useHomeOut();
   // One that failed always shows: its words are only there.
-  const shown = out.filter((o, i) => i < SHOWN || o.state === "failed");
+  const shown = out.filter((o, i) => i < SHOWN || o.state === "failed" || o.state === "starting");
   // Started, it's in the list as a thread: its row goes a moment later.
   const done = out.filter((x) => x.state === "started").map((x) => x.id).join(" ");
   useEffect(() => {
@@ -39,8 +40,9 @@ export function HomeSent() {
 }
 
 function SentRow({ o }: { o: Out<HomeHow> }) {
+  const waits = useWaits(o.id);
   const on = o.how.on ? ` · ${o.how.on}` : "";
-  const words = o.how.chat && o.state === "starting" ? `Starting the chat${on}…` : {
+  const words = waits ? `Starts in ${o.where} once ${o.how.at.hostName} is back` : o.how.chat && o.state === "starting" ? `Starting the chat${on}…` : {
     held: `Starting in ${o.where}${on}…`,
     starting: `Starting in ${o.where}${on}…`,
     started: `Started in ${o.where}${on}`,
@@ -71,6 +73,7 @@ function SentRow({ o }: { o: Out<HomeHow> }) {
         </Text>
       </View>
       {o.state === "held" ? act("Undo", () => undoHome(o.id)) : null}
+      {waits ? act("Cancel", () => takeBackWaiting(o.id)) : null}
       {o.state === "failed" ? act("Edit", () => undoHome(o.id)) : null}
       {o.state === "started" && o.thread
         ? act("Open", () => {

@@ -11,6 +11,7 @@ import { withChatLine } from "@shared/nebula/chatLine";
 import type { Picked } from "@shared/nebula/startModel";
 import { HomeOut, putBack, readKept, type Out } from "@shared/nebula/homeOut";
 import { haptic } from "@/lib/haptics";
+import { cancelWait, untilThere } from "./startWait";
 import { beforeAway } from "./beforeAway";
 import { usedHost } from "./boot";
 import { chatPlace, keptChat } from "./chatPlace";
@@ -120,8 +121,16 @@ let showing = false;
 /** The tab is the one on screen: its rows say how each start went. */
 export const homeShowing = (on: boolean) => void (showing = on);
 
+/** Those taken back while they waited for their machine. */
+const back = new Set<string>();
+export function takeBackWaiting(id: string) {
+  back.add(id);
+  cancelWait(id);
+}
+
 export const homeOut = new HomeOut<HomeHow>({
-  async start({ how, where }) {
+  async start({ id, how, where }) {
+    await untilThere(id, how.at.hostId);
     if (how.chat) return startChat(how);
     const { at, text, fresh, kind, picked } = how;
     const trees = () => Object.values(liveOf(getApp(), at.hostId).world.worktrees);
@@ -158,6 +167,7 @@ export const homeOut = new HomeOut<HomeHow>({
     router.push(threadHref(o.how.at.hostId, thread));
   },
   failed(o, why) {
+    if (back.delete(o.id)) return void undoHome(o.id);
     haptic.warn();
     if (!showing) toast(o.maybe ? `May have started in ${o.where}. ${why}` : `Didn't start in ${o.where}: ${why}`, 6_000, false, { label: "Home", keep: true, run: () => router.dismissTo("/") });
   },
