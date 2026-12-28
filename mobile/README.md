@@ -297,3 +297,14 @@ Pictures
 go up as JPEG (HEIC converted), videos as H.264 at most 1080p, nothing over 1 GB. The drop and the
 HEIC conversion are the app's own native module (`modules/observatory-media`), so they need a build
 from Xcode; an update over the air can't add them.
+
+## What needs the build of 2026-12-28
+
+`modules/observatory-phone` is what iOS itself says and gives: whether it's light or dark (System in
+Settings › Appearance), about half a minute to finish what was sent as the app is put away
+(`src/nebula/beforeAway.ts`), and a screen that stays on while you dictate. The JavaScript asks
+whether it's there (`src/lib/nativePhone.ts`), so an update runs in a build without it too, as it did.
+
+The app's styles are built at launch, so when iOS changes it starts again to follow: by itself on
+Home after ten minutes away with nothing on its way, else from a "Switch" it offers
+(`src/lib/followSystem.ts`).
