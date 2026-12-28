@@ -157,7 +157,7 @@ fn a_test_run_with_no_turn_to_have_gives_up_having_run_nothing() {
     let said = String::from_utf8(refused.stderr).unwrap();
     assert_eq!(refused.status.code(), Some(75), "{said}");
     assert!(said.contains("gave up after 0 min, still waiting: "));
-    assert!(said.contains("npm test` didn't run. Try again later"));
+    assert!(said.contains("`npm test` didn't run. Try again later"));
     // Quick commands, servers and a skipped line don't wait for them.
     for (args, heavy) in [
         (&["run", "lint"][..], ""),

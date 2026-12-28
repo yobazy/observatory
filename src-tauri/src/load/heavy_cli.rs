@@ -432,7 +432,12 @@ fn run(args: &[String]) -> i32 {
         disk_low(out.iter().filter_map(free).min(), &machine)
     };
     // As it was typed, unless it's a page of code.
-    let shown = Some(ask.command.join(" "))
+    let mut typed = ask.command.clone();
+    if ask.as_needed {
+        // The stand-in for `npm` gave its whole path.
+        typed[0] = typed[0].rsplit('/').next().unwrap_or_default().to_string();
+    }
+    let shown = Some(typed.join(" "))
         .filter(|c| !c.contains('\n'))
         .unwrap_or_else(|| title(&ask.command));
     let refuse = |why: &str| {
