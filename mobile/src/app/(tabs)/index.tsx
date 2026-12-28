@@ -204,12 +204,18 @@ export default function Home() {
   if (booted && !hosts.length)
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
+        <View style={styles.wrap}>
+          <TabHeader title="Home" right={<SettingsButton />} />
+        </View>
         <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
       </View>
     );
   if (hosts.length && hosts.every((h) => sockets[h.id] === "revoked"))
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
+        <View style={styles.wrap}>
+          <TabHeader title="Home" right={<SettingsButton />} />
+        </View>
         <Unpaired />
       </View>
     );
