@@ -27,6 +27,7 @@ setState({
   selectedProject: "p1",
   selectedSession: { Agent: "a1" },
 });
+window.put = (change) => setState(change);
 function App() {
   const s = useAppState();
   const open = s.agents[s.selectedSession.Agent];
@@ -166,4 +167,23 @@ test("a plan shared with an agent says whose turn it is, and your answer hands i
     { text: 'Agree the limit', owner: undefined, done: true, note: '30 seconds' },
     { text: 'Write the tests', owner: 'work', done: undefined, note: undefined },
   ]);
+});
+
+test("a turn that stopped without reporting is yours to look at, and its steps can be sent again", { timeout: 90_000 }, async (t) => {
+  const { page, dialog } = await openMade(t);
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  const plan = page.getByRole('region', { name: "Cart sync's plan" });
+  await plan.waitFor();
+  const [w] = await saved(page);
+  const out = { ...w, plan: [{ id: 's1', text: 'Write the tests', owner: 'work', thread: 'a1' }], run: { thread: 'a1', token: 'tok', from: 0, ids: ['s1'], at: 1000 } };
+  await page.evaluate((workspaces) => {
+    localStorage.setItem('observatory.prefs', JSON.stringify({ workspaces }));
+    window.put({ link: { state: 'connected' }, prefs: { workspaces } });
+  }, [out]);
+  const now = plan.locator('[aria-current=step]');
+  await now.getByText('You: look at it').waitFor();
+  assert.equal(await now.getByRole('combobox', { name: 'Send to' }).count(), 0);
+  await now.getByRole('button', { name: 'Send again…' }).click();
+  await now.getByRole('combobox', { name: 'Send to' }).waitFor();
+  assert.equal((await saved(page))[0].run, undefined);
 });

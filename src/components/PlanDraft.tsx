@@ -70,8 +70,8 @@ function StepDraft({ draft }: { draft: Draft }) {
       <b>{draft.lead.title} suggests a step</b>
       <p>
         {ask.before ? `Before “${ask.before}”: ` : ""}“{ask.step.text}” <small>{yours({ id: "", ...ask.step }) ? "You" : "Agent"}</small>
-        {ask.why && <span className="ws-draft-why"> {ask.why}</span>}
       </p>
+      {ask.why && <p className="ws-draft-why">{ask.why}</p>}
       <div>
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void answer(ask)}>
           Add it

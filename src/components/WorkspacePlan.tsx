@@ -11,7 +11,7 @@ import { askWorkspace, changeWorkspaces, goToThread, heldAs, openWorkspace, canL
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { useIsLead } from "../nebula/leadCalls";
-import { threadLabel, useStandings } from "../nebula/standingNow";
+import { standingNow, threadLabel, useStandings } from "../nebula/standingNow";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { AgentDot } from "./StatusDot";
 import { AgentIcon } from "./AgentIcon";
@@ -135,7 +135,8 @@ function Step({ ws, step, first, last, current }: { ws: Workspace; step: PlanSte
   const out = beingDone(ws, step);
   // A done one's note says what came of it; its thread is no longer the way in.
   const about = [...new Set([...(step.thread && !step.done ? [step.thread] : []), ...(step.threads ?? [])])].map((t) => agents[t]).filter((a): a is Agent => !!a);
-  const theirs = !at && !step.done && !yours(step) ? about[0] : undefined;
+  // What its thread is up to, while that says something: one that's finished other work isn't done with this.
+  const theirs = !at && !step.done && !yours(step) && about[0] && (about[0].status === "running" || standingNow(about[0])) ? about[0] : undefined;
 
   const save = () => {
     const said = draft;
@@ -207,6 +208,13 @@ function Step({ ws, step, first, last, current }: { ws: Workspace; step: PlanSte
         )}
         {step.note && <p className="ws-why">{step.note}</p>}
         {at && why && <p className="ws-why">{why}</p>}
+        {at?.you && !yours(step) && ws.run && agents[step.thread ?? ""]?.status !== "needs_feedback" && (
+          <span>
+            <button type="button" className="btn btn-sm" title="Its report didn't come, or said it failed: pick a thread and send the steps from here again" onClick={() => void changeWorkspaces((list) => letBe(list, ws.id, Date.now()))}>
+              Send again…
+            </button>
+          </span>
+        )}
         {at && !step.done && (yours(step) ? <AnswerStep ws={ws} step={step} /> : !ws.run && (at.you || !step.thread) && <SendSteps ws={ws} />)}
       </div>
       {shared && (
