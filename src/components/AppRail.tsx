@@ -44,8 +44,10 @@ export function AppRail({
   onDispatch: () => void;
 }) {
   const state = useAppState();
-  const { page } = useSidebarPrefs();
   const view = state.view;
+  const prefs = useSidebarPrefs();
+  // Beside Decisions the list is the Inbox (Sidebar.tsx).
+  const page = view === "inbox" && !bar ? "inbox" : prefs.page;
   // Prompts only: a question an old reply left open would keep it lit for good.
   const you = useAskingYou();
   const waiting = oneEach(state, you.threads.filter((a) => a.status === "needs_feedback")).length;
@@ -81,7 +83,7 @@ export function AppRail({
           label="Inbox"
           keys="⇧⌘S"
           aria="Shift+Meta+S"
-          detail={`${waiting ? `${waiting} at a prompt. ` : ""}${asking ? `${asking} ${asking === 1 ? "lead" : "leads"} asking you. ` : ""}${failing ? `${failing} ${failing === 1 ? "pipeline" : "pipelines"} failing. ` : ""}Asking you something, finished while you were away, follow up and failed pipelines, in one feed. ⌘J opens the next one waiting.`}
+          detail={`${waiting ? `${waiting} at a prompt. ` : ""}${asking ? `${asking} ${asking === 1 ? "lead" : "leads"} asking you. ` : ""}${failing ? `${failing} ${failing === 1 ? "pipeline" : "pipelines"} failing. ` : ""}Asking you something, finished while you were away, follow up and failed pipelines, in one feed. ⌘J opens the next one waiting, ⌥⌘J answers them one card at a time.`}
           on={listShown && page === "inbox"}
           onClick={() => onPage("inbox")}
           count={waiting + failing + asking}
@@ -97,17 +99,20 @@ export function AppRail({
         >
           <ChatsGlyph />
         </RailButton>
-        <RailButton
-          label="Decisions"
-          keys="⌥⌘J"
-          aria="Alt+Meta+J"
-          detail={`${decisions ? `${decisions} waiting. ` : ""}${offWords(off.length)}Every open question in one place, to answer one card at a time.`}
-          on={view === "inbox"}
-          onClick={() => toggle("inbox")}
-          dot={decisions ? "hot" : null}
-        >
-          <ForkGlyph />
-        </RailButton>
+        {/* Elsewhere they're the Inbox's, with the status bar's count and ⌥⌘J. */}
+        {bar && (
+          <RailButton
+            label="Decisions"
+            keys="⌥⌘J"
+            aria="Alt+Meta+J"
+            detail={`${decisions ? `${decisions} waiting. ` : ""}${offWords(off.length)}Every open question in one place, to answer one card at a time.`}
+            on={view === "inbox"}
+            onClick={() => toggle("inbox")}
+            dot={decisions ? "hot" : null}
+          >
+            <ForkGlyph />
+          </RailButton>
+        )}
         <ThreadsRailButton />
         <span className="rail-sep" aria-hidden />
         {!bar && (

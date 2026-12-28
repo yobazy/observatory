@@ -1,9 +1,11 @@
 // Whether the list beside the rail is hidden, and what hides and shows it.
-// Decisions has the page to itself: opening it puts the list away, ⌘B or its
-// button brings it back over there, and leaving puts it back as it was. So
-// what you pick in Decisions is Decisions' own, and never the saved choice.
+// In Decisions the list is the Inbox, beside its cards. ⌘B there is its own
+// choice, kept apart from the other pages': until you make one, it's as
+// theirs is.
 import { useCallback, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { getState } from "../nebula/store";
 import { startSlide, useHidden } from "./Resizer";
+import { useRemembered } from "./SidebarChips";
 
 type To = boolean | ((hidden: boolean) => boolean);
 
@@ -22,23 +24,25 @@ export const showList = () => setNow(false);
 /** Whether you put the list away yourself (⌘B), on every page but Decisions. */
 export const listPutAway = () => savedNow;
 
-export function useListHidden(app: RefObject<HTMLElement | null>, alone: boolean): [boolean, (to: To) => void] {
+export function useListHidden(app: RefObject<HTMLElement | null>, decisions: boolean): [boolean, (to: To) => void] {
   const [saved, setSaved] = useHidden("projects");
-  // A step behind `alone`, so the columns are measured before they move.
-  const [page, setPage] = useState({ alone, hidden: true });
+  const [there, setThere] = useRemembered<boolean | null>("observatory.hidden.decisions", (raw) => (raw === null ? null : raw === "1"), (v) => (v ? "1" : "0"));
+  // A step behind `decisions`, so the columns are measured before they move.
+  const [at, setAt] = useState(decisions);
   useLayoutEffect(() => {
-    if (alone === page.alone) return;
-    if (!saved || !page.hidden) startSlide(app.current);
-    setPage({ alone, hidden: true });
-  }, [alone, page, saved, app]);
-  const hidden = page.alone ? page.hidden : saved;
+    if (decisions === at) return;
+    if ((there ?? saved) !== saved) startSlide(app.current);
+    setAt(decisions);
+  }, [decisions, at, saved, there, app]);
+  const hidden = at ? (there ?? saved) : saved;
   const set = useCallback(
     (to: To) => {
       startSlide(app.current);
-      if (page.alone) setPage((p) => ({ ...p, hidden: typeof to === "function" ? to(p.hidden) : to }));
+      // By the page now: what leaves Decisions for a list shows that page's.
+      if (at && getState().view === "inbox") setThere(typeof to === "function" ? to(there ?? saved) : to);
       else setSaved(to);
     },
-    [page.alone, setSaved, app],
+    [at, there, saved, setThere, setSaved, app],
   );
   useLayoutEffect(() => {
     hiddenNow = hidden;

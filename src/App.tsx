@@ -288,9 +288,10 @@ export default function App() {
     (page: ListPage) => {
       // Settings covers the list, so asking for either page leaves it.
       const at = getState().view;
-      if (at === "settings" || (getSidebarPrefs().page === page && !hideProjects && at !== "sessions")) setState({ view: "sessions" });
+      // So does Decisions, whose list is always the Inbox.
+      if (at === "settings" || at === "inbox" || (getSidebarPrefs().page === page && !hideProjects && at !== "sessions")) setState({ view: "sessions" });
       setSidebarPrefs({ page });
-      if (hideProjects) setHideProjects(false);
+      if (hideProjects || at === "inbox") setHideProjects(false);
     },
     [hideProjects, setHideProjects],
   );
@@ -392,7 +393,7 @@ export default function App() {
         else setHideProjects((h) => !h);
       } else if (e.code === "KeyS" && e.shiftKey && !e.altKey) {
         e.preventDefault();
-        showPage(getSidebarPrefs().page === "inbox" ? "threads" : "inbox");
+        showPage(getState().view === "inbox" || getSidebarPrefs().page === "inbox" ? "threads" : "inbox");
       } else if (e.key === ",") {
         e.preventDefault();
         setState((s) => ({ view: s.view === "settings" ? "sessions" : "settings" }));

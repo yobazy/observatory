@@ -9,6 +9,7 @@ import { isAway, onWanted, outOf, sendCard, takeWanted, useNotArrived, useOuts }
 import { bringBack, offWords, putOff as putOffTo, useLater, useWaitingNow } from "../nebula/laterStore";
 import { PanelGlyph } from "./SidebarParts";
 import { showList, useListAway } from "./useListHidden";
+import { onCard } from "../nebula/litThread";
 import { onLeadCard } from "../nebula/leadWaiting";
 import { carriedAnswer } from "../nebula/carriedAsks";
 import { askingNow, recheck, useWaiting, type Waiting } from "../nebula/decisions";
@@ -125,6 +126,10 @@ export function InboxView() {
   const finished = found !== null && !openNow && !(atLater && live.some((w) => keyOf(w) === atLater));
   const step = found === null || finished ? stepIn([], null, 0) : opened.in(live.map(keyOf), Date.now(), openNow);
   const focus = step.key;
+  // The Inbox beside it lights that thread's row.
+  const lit = live.find((w) => keyOf(w) === focus)?.agent.id ?? null;
+  useEffect(() => onCard(lit), [lit]);
+  useEffect(() => () => onCard(null), []);
   const behind = live.filter((w, i) => i > step.at && !isOff(w)).slice(0, BEHIND).map((w) => ({ key: keyOf(w), agent: w.agent.id, name: w.agent.name }));
   const missing = useNotArrived(focus);
   // Which way the next one comes in: from the right as you go on, or answer.
@@ -292,6 +297,8 @@ export function InboxView() {
         if (e.key === "Escape") e.target.blur();
         return;
       }
+      // Nor for the card, with a row or button of the list beside it focused.
+      if (e.target instanceof Element && e.target.closest(".column-sidebar")) return;
       if (e.ctrlKey || e.altKey || (e.metaKey && e.key !== "Enter") || e.isComposing) return;
       // A dialog over the page has the keys.
       if (e.key === "Escape" || e.key === "Tab" || modalOpen()) return;
@@ -339,7 +346,7 @@ export function InboxView() {
     <section className={`usage inbox${load.fresh ? " is-loaded" : ""}`} aria-labelledby="inbox-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         {listAway && (
-          <button className="icon-btn inbox-list-btn" onClick={showList} aria-label="Show the project list" title="Show the project list (⌘B)">
+          <button className="icon-btn inbox-list-btn" onClick={showList} aria-label="Show the Inbox" title="Show the Inbox (⌘B)">
             <PanelGlyph />
           </button>
         )}
