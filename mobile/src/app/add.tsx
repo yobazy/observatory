@@ -38,7 +38,7 @@ const ASK = {
 
 export default function AddProject() {
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ clone?: string; host?: string }>();
+  const params = useLocalSearchParams<{ clone?: string; name?: string; host?: string }>();
   const cloneFrom = params.clone;
   const [hostId, setHostId] = useState(() => defaultHost(getApp(), params.host));
   // Opened by a link, before the paired machines are read: picked once they are.
@@ -49,7 +49,7 @@ export default function AddProject() {
   const up = live.socket === "up";
   const daemon = live.world.loaded && live.world.link.state === "connected";
   const c = conn(hostId ?? "");
-  const [mode, setMode] = useState<Mode>(cloneFrom ? "clone" : "folder");
+  const [mode, setMode] = useState<Mode>(cloneFrom ? "clone" : params.name ? "new" : "folder");
   const [home, setHome] = useState<Listing | null>(null);
   const [homeError, setHomeError] = useState("");
   const [tries, setTries] = useState(0);
@@ -57,7 +57,7 @@ export default function AddProject() {
   const [parent, setParent] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [url, setUrl] = useState(cloneFrom ?? "");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(params.name ?? "");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -161,7 +161,9 @@ export default function AddProject() {
   };
 
   const problem = mode === "new" && name ? nameProblem(name) : null;
-  const can = !busy && up && daemon && (mode === "folder" ? !!here : !!parent && (mode === "clone" ? !!url.trim() : !!name.trim() && !problem));
+  // Your whole home folder is where it starts, not something to add.
+  const atHome = !!here && here.path === home?.path;
+  const can = !busy && up && daemon && (mode === "folder" ? !!here && !atHome : !!parent && (mode === "clone" ? !!url.trim() : !!name.trim() && !problem));
   const go = () => {
     if (!can) return;
     if (mode === "folder") void run("Adding…", () => addFolder(here!.path));
@@ -174,7 +176,7 @@ export default function AddProject() {
   const label = picking
     ? hereName ? `Use ${hereName}` : "Use this folder"
     : mode === "folder"
-      ? known ? `Open ${known.name}` : hereName ? `Add ${hereName}` : "Add this folder"
+      ? atHome ? "Open a folder to add it" : known ? `Open ${known.name}` : hereName ? `Add ${hereName}` : "Add this folder"
       : mode === "clone" ? "Clone and add" : "Create project";
   // Open folder leads only on a checkout or a project, as the desktop's does;
   // anywhere else adding means git init, so the button is quieter.
@@ -236,6 +238,7 @@ export default function AddProject() {
               <>
                 <Text style={styles.label}>Repository</Text>
                 <TextInput
+                  selectionColor={C.accent}
                   value={url}
                   onChangeText={setUrl}
                   placeholder="owner/repo or a git URL"
@@ -254,6 +257,7 @@ export default function AddProject() {
               <>
                 <Text style={styles.label}>Name</Text>
                 <TextInput
+                  selectionColor={C.accent}
                   value={name}
                   onChangeText={setName}
                   placeholder="garden-planner"
@@ -332,7 +336,7 @@ const styles = StyleSheet.create({
   input: { ...EDGE, color: C.text, fontSize: T.body, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   parent: { ...EDGE, flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   path: { color: C.text, fontFamily: MONO, fontSize: T.small, flex: 1 },
-  change: { color: C.accent, fontSize: T.label },
+  change: { color: C.link, fontSize: T.label },
   progress: { gap: 8, paddingVertical: 4 },
   progressLine: { color: C.text, fontSize: T.label, fontVariant: ["tabular-nums"] },
   track: { height: 6, borderRadius: 3, backgroundColor: C.raised, overflow: "hidden" },

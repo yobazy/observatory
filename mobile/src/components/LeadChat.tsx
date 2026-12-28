@@ -17,7 +17,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
 import { chatItems, leadActivity, splitAsks } from "@shared/nebula/projectChat";
-import { assistantTasks, systemRows, withSystemRows } from "@shared/nebula/assistant";
+import { assistantTasks, startedIn, systemRows, withSystemRows } from "@shared/nebula/assistant";
+import { usePrLook } from "@/nebula/items";
 import { useNamed } from "@/nebula/useNamed";
 import { liveOf, useApp } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
@@ -43,15 +44,15 @@ import { PlaceButton } from "./AppMover";
 import { goPlainly } from "@/nebula/appMove";
 import { LeadBox } from "./LeadBox";
 import { LeadFace, type FaceStatus } from "./LeadFace";
-import { LeadTitle, LeadTools } from "./LeadHead";
+import { LeadTitle } from "./LeadHead";
+import { HeaderTools, ToolRow, type Tool } from "./tools";
 import { LeadRow } from "./LeadRow";
 import type { ReplyInput } from "./ReplyField";
 import { leadRows, type LeadRow as Row } from "@/nebula/leadRows";
-import { Skeleton } from "./Motion";
+import { Skeleton, Veil } from "./Motion";
 import { ToTop } from "@/lib/toTop";
 import { OfflineBar } from "./OfflineBar";
 import { ReadNotice } from "./ReadNotice";
-import { Sheet } from "./Sheet";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { C, LH, R, T, TAP } from "@/theme";
 // S80: a lead's reply written as a card, its decisions answered with taps.
@@ -70,7 +71,6 @@ export function LeadChat({
   assistant,
   bare,
   above,
-  tools,
 }: {
   hostId: string;
   lead: LeadEntry;
@@ -78,7 +78,6 @@ export function LeadChat({
   assistant?: boolean;
   bare?: boolean;
   /** Above the conversation: the assistant's morning brief (S98). */ above?: ReactNode;
-  /** First in the header's right. */ tools?: ReactNode;
 }) {
   // The same lead while it says the same: its rows go by it.
   const leadWas = useRef(leadNow);
@@ -88,15 +87,13 @@ export function LeadChat({
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
-  const headerOffset = useHeaderOffset();
   // Read at once, shown once the screen has slid in (settled.ts).
   const { transcript: got, error: unread, again } = useTranscriptRead(hostId, agent);
-  const t = useSettled(true) ? got : undefined;
+  const t = useSettled(!got) ? got : undefined;
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
   const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
   const top = lead.projectId === null;
-  const [menu, setMenu] = useState(false);
 
   // Its notifications don't show as banners while it's on screen; opening
   // it is seeing it, here and on the desktop.
@@ -114,8 +111,15 @@ export function LeadChat({
   }, [hostId, agent.id, agent.unseen, up]);
 
   const feed = useMemo(() => leadFeed({ leadId: agent.id, entries: entries ?? [], agents, acts: lead.acts, answeredHere: here }), [agent.id, entries, agents, lead.acts, here]);
-  // S97: the assistant's tasks are the ones its replies name.
-  const started = useMemo(() => (assistant ? assistantTasks(entries ?? [], { projects, worktrees, agents }, Date.now()) : []), [assistant, entries, projects, worktrees, agents]);
+  // S97: the assistant's tasks are the ones its replies name, each with its
+  // branch's pull request, so one that merged says so.
+  const trees = useMemo(() => {
+    if (!assistant) return [];
+    const named = new Set((entries ?? []).flatMap((e) => (e.kind === "claude" ? startedIn(e.text).map((s) => s.branch) : [])));
+    return Object.values(worktrees).filter((w) => !w.is_main && named.has(w.branch));
+  }, [assistant, entries, worktrees]);
+  const prOf = usePrLook(hostId, trees, up);
+  const started = useMemo(() => (assistant ? assistantTasks(entries ?? [], { projects, worktrees, agents }, Date.now(), prOf) : []), [assistant, entries, projects, worktrees, agents, prOf]);
   const items = useMemo(
     () =>
       assistant
@@ -251,9 +255,7 @@ export function LeadChat({
         ListEmptyComponent={
           !read && unread ? (
             <View><ReadNotice subject="the conversation" error={unread} hint={null} onAgain={again} /></View>
-          ) : !read ? (
-            <View><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></View>
-          ) : (
+          ) : !read ? undefined : (
             <View style={styles.empty}>
               <LeadFace pet={lead.pet} size={64} />
               <Text style={styles.emptyTitle}>{assistant ? "Text it like a person" : `Talk to ${lead.name}`}</Text>
@@ -273,25 +275,31 @@ export function LeadChat({
   const role = assistant ? (hostName ? `On ${hostName}` : "Yours") : top ? "Top lead" : "Lead";
   const label = assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`;
   const headerTitle = () => <LeadTitle pet={lead.pet} name={lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
-  const headerRight = () => <LeadTools hostId={hostId} agentId={agent.id} title={lead.title} tools={tools} onMenu={() => setMenu(true)} />;
+  const all: Tool[] = [
+    { id: "more", symbol: "ellipsis", glyph: "more", label: `${lead.title}: actions`, menu: threadActions(hostId, agent, { here: "thread", machine: hostName }) },
+  ];
   const foot = insets.bottom;
 
   return (
     <MediaHost.Provider value={media}>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
+    <OverKeyboard>
       {bare ? (
         <View style={styles.bareHead}>
           {headerTitle()}
-          {headerRight()}
+          <ToolRow tools={all} />
         </View>
       ) : (
-        <Stack.Screen options={{ headerTitle, headerRight }} />
+        <>
+          <Stack.Screen options={{ headerTitle }} />
+          <HeaderTools tools={all} />
+        </>
       )}
       <OfflineBar />
       {above ? <View style={styles.above}>{above}</View> : null}
-      <ToTop list={rowsAt} />
+      <ToTop list={rowsAt} chat />
       <View style={{ flex: 1 }}>
         {list}
+        <Veil on={!read && !unread}><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></Veil>
         {news ? <NewestButton list={rowsAt} /> : null}
       </View>
       {ask ? (
@@ -334,9 +342,17 @@ export function LeadChat({
           instead={assistant ? goPlainly : undefined}
         />
       )}
-      <Sheet open={menu} title={lead.title} groups={menu ? threadActions(hostId, agent, { here: "thread", machine: hostName }) : []} onClose={() => setMenu(false)} />
-    </KeyboardAvoidingView>
+    </OverKeyboard>
     </MediaHost.Provider>
+  );
+}
+
+/** Makes room for the keyboard under whatever header it's drawn below. */
+function OverKeyboard({ children }: { children: ReactNode }) {
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={useHeaderOffset()}>
+      {children}
+    </KeyboardAvoidingView>
   );
 }
 

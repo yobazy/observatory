@@ -119,7 +119,17 @@ export function movedText(l: WeekLine): string {
   if (l.before === null) return "nothing to compare with yet";
   const was = `${valueText(l.unit, l.before)} the week before`;
   if (l.moved === "tooFew") return `${was}, too few to tell`;
+  // "8.3 a day, about as before (107 a day)": the days differ too much among
+  // themselves for the change to mean anything, which isn't the same number.
+  if (l.moved === "same" && farApart(l)) return `${was}, too uneven to tell`;
   return l.moved === "same" ? `about as before (${valueText(l.unit, l.before)})` : `${l.moved}, ${was}`;
+}
+
+/** Half as much again, either way; a share by 10 points. */
+function farApart({ unit, value, before }: WeekLine): boolean {
+  if (value === null || before === null) return false;
+  if (unit === "share") return Math.abs(value - before) >= 0.1;
+  return Math.max(value, before) >= 1.5 * Math.min(value, before) && valueText(unit, value) !== valueText(unit, before);
 }
 
 const day = (t: number) => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });

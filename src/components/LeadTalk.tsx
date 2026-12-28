@@ -97,12 +97,12 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const said = entries ?? [];
     const named = { leadId: agent.id, name: (id: string) => agents[id]?.name };
     if (assistant) {
-      const started = startedHere({ projects, worktrees, agents, machineOf: state.machineOf }, lead.machine, said);
+      const started = startedHere({ projects, worktrees, agents, machineOf: state.machineOf, prs: state.prs }, lead.machine, said);
       return withSystemRows(chatItems(said, { ...named, tasks: started.map((x) => x.task), noOpening: true }), systemRows(started));
     }
     const waiting = held.length ? [{ n: lastN + 0.5, kind: "you" as const, text: held.join("\n"), at: said[said.length - 1]?.at ?? 0 }] : [];
     return chatItems([...said, ...waiting], { ...named, noOpening: said[0]?.n === 0 && !isOpening(said[0].text) });
-  }, [entries, assistant, held, lastN, agent.id, agents, projects, worktrees, state.machineOf, lead.machine]);
+  }, [entries, assistant, held, lastN, agent.id, agents, projects, worktrees, state.machineOf, state.prs, lead.machine]);
 
   // It opens on what you said last; the log is found again by its ref.
   const log = useRef<HTMLDivElement>(null);

@@ -76,5 +76,5 @@ const styles = StyleSheet.create({
   outText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
   outNote: { color: C.muted, fontSize: T.note, lineHeight: LH.note },
   act: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 10 },
-  actText: { color: C.accent, fontSize: T.label, fontWeight: "600" },
+  actText: { color: C.link, fontSize: T.label, fontWeight: "600" },
 });

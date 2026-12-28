@@ -39,7 +39,7 @@ export function notePr(hostId: string, worktreeId: string, pr: PullRequest | nul
   subs.forEach((f) => f());
 }
 
-async function askPr(hostId: string, w: { id: string; path: string }) {
+export async function askPr(hostId: string, w: { id: string; path: string }) {
   const key = prKey(hostId, w.id);
   askedAt.set(key, Date.now());
   try {
@@ -85,6 +85,25 @@ function groupsFor(hostId: string, world: World, prOf: PrOf): Map<string, WorkGr
 }
 
 const prOf: PrOf = (hostId, worktreeId) => prs.get(prKey(hostId, worktreeId));
+/** A branch's pull request as last read: null for none, undefined until it's known. */
+export function usePrOf(hostId: string, worktreeId: string | undefined): PullRequest | null | undefined {
+  return usePrs().get(prKey(hostId, worktreeId ?? ""));
+}
+/** Each of a machine's branches' pull requests, asked for where it isn't known, and
+ *  again now and then until it's merged:
+ *  a lookup that's a new one only when something was read. */
+export function usePrLook(hostId: string, trees: readonly { id: string; path: string }[], up: boolean): (worktreeId: string) => PullRequest | null | undefined {
+  const read = usePrs();
+  const due = up ? trees.filter((t) => read.get(prKey(hostId, t.id))?.state !== "merged" && Date.now() - (askedAt.get(prKey(hostId, t.id)) ?? 0) > PR_STALE_MS) : [];
+  const ids = due.map((t) => t.id).join();
+  useEffect(() => {
+    for (const w of due) askedAt.set(prKey(hostId, w.id), Date.now());
+    void inLanes(due, PR_LANES, () => false, (w) => askPr(hostId, w));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostId, ids]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (id: string) => read.get(prKey(hostId, id)), [hostId, read]);
+}
 const NONE: ReadonlyMap<string, WorkGroup> = new Map();
 const groupsAcross = (machines: readonly HostMachine[]) => (hostId: string) => {
   const m = machines.find((x) => x.hostId === hostId);

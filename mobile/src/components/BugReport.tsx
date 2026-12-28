@@ -150,6 +150,7 @@ function BugSheet() {
     <Sheet open={!!draft} title="Report a bug" above held={busy} onClose={() => !busy && closeBugReport()}>
       {draft?.shot ? <Image source={{ uri: draft.shot }} style={styles.shot} resizeMode="contain" accessibilityLabel="The screenshot" /> : null}
       <TextInput
+        selectionColor={C.accent}
         style={styles.box}
         value={comment}
         onChangeText={setComment}

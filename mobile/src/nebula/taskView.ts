@@ -43,6 +43,7 @@ export const WHY_WORD: Partial<Record<Why, string>> = {
   ended: "Ended",
   "cut off": "Lost connection",
   starting: "Starting",
+  "not started": "Not started",
   archived: "Archived",
 };
 
@@ -72,6 +73,7 @@ const FALLBACK: Record<Why, string> = {
   unread: "Finished",
   working: "Working",
   starting: "Starting",
+  "not started": "Not started",
   limit: "Stopped at a usage limit",
   ended: "Ended",
   "cut off": "Lost its connection",
@@ -93,9 +95,9 @@ export function taskLine(t: Task & { item?: OfItem }, p: LineParts): string {
 
 function ownLine(t: Task, p: LineParts): string {
   if (t.why === "working" && p.live) {
-    const doing = [p.live.busy, p.live.took].filter(Boolean).join(" · ");
-    if (doing && p.live.line) return `${doing} — ${p.live.line}`;
-    if (doing || p.live.line) return doing || p.live.line!;
+    // Not how long: the row's age says it.
+    const doing = [p.live.busy, p.live.line].filter(Boolean).join(" · ");
+    if (doing) return doing;
   }
   if (t.why === "limit") return continueLine(p.limit, p.now) ?? FALLBACK.limit;
   if (t.why === "decide" && p.waiting) {

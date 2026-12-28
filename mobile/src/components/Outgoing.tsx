@@ -155,6 +155,6 @@ const styles = StyleSheet.create({
   error: { color: C.error, fontSize: T.caption, fontWeight: "600", textAlign: "right" },
   why: { color: C.muted, fontWeight: "400" },
   acts: { flexDirection: "row", gap: 6 },
-  act: { color: C.accent, fontSize: T.note, fontWeight: "700" },
+  act: { color: C.link, fontSize: T.note, fontWeight: "700" },
   dot: { color: C.faint, fontSize: T.note },
 });

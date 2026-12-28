@@ -37,12 +37,12 @@ const COLOR: Record<ContextLevel, string> = { ok: C.muted, warn: C.amber, high: 
 function Bar({ c, width }: { c: ThreadContext; width: number }) {
   return (
     <View style={[styles.track, { width }]}>
-      <View style={[styles.fill, { width: Math.max(1, (width * usedPercent(c)) / 100), backgroundColor: COLOR[contextLevel(c)] }]} />
+      <View style={[styles.fill, { width: Math.max(1, (width * (100 - usedPercent(c))) / 100), backgroundColor: COLOR[contextLevel(c)] }]} />
     </View>
   );
 }
 
-/** Under a thread's name: a short bar and "62% left". */
+/** Under a thread's name: a short bar, as full as what's left, and "62% left". */
 export function ContextMeter({ hostId, agentId }: { hostId: string; agentId: string }) {
   const c = useThreadHealth(hostId, agentId)?.context;
   if (!c) return null;

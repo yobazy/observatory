@@ -121,3 +121,6 @@ export function useStatusHaptics() {
     };
   }, []);
 }
+
+/** A row shows it's pressed after this long, so one touched to scroll doesn't flash. */
+export const PRESS_DELAY = 70;

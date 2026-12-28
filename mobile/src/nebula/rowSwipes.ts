@@ -31,13 +31,14 @@ export function rowSwipes(hostId: string, agent: Agent, whole?: Agent[], yours?:
   };
 }
 
-/** The same two, for a row's accessibilityActions. */
-export function swipeActions({ left, right }: RowSwipes) {
-  const all = [left, right].filter((s) => !!s);
+/** The same two, and the menu holding it opens, for a row's accessibilityActions. */
+export function rowActions(swipes?: RowSwipes, more?: () => void) {
+  const all: { label: string; run(): void }[] = [swipes?.left, swipes?.right].filter((s) => !!s).map((s) => ({ label: s.label, run: () => void s.run() }));
+  if (more) all.push({ label: "Actions", run: more });
   return all.length
     ? {
         accessibilityActions: all.map((s) => ({ name: s.label, label: s.label })),
-        onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => void all.find((s) => s.label === e.nativeEvent.actionName)?.run(),
+        onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => all.find((s) => s.label === e.nativeEvent.actionName)?.run(),
       }
     : null;
 }

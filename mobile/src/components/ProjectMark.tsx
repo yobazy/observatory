@@ -41,12 +41,12 @@ export const ProjectMark = memo(function ProjectMark({ name, places, size = 20 }
   if (icon.kind === "emoji")
     return (
       <View style={[box, styles.center]}>
-        <Text style={{ fontSize: Math.round(size * 0.8), lineHeight: Math.round(size * 1.05) }}>{icon.value}</Text>
+        <Text allowFontScaling={false} style={{ fontSize: Math.round(size * 0.8), lineHeight: Math.round(size * 1.05) }}>{icon.value}</Text>
       </View>
     );
   return (
     <View style={[box, styles.center, { backgroundColor: `hsl(${icon.hue}, 22%, 26%)` }]}>
-      <Text style={{ color: `hsl(${icon.hue}, 35%, 80%)`, fontSize: Math.round(size * 0.58), fontWeight: "700" }}>{icon.value}</Text>
+      <Text allowFontScaling={false} style={{ color: `hsl(${icon.hue}, 35%, 80%)`, fontSize: Math.round(size * 0.58), fontWeight: "700" }}>{icon.value}</Text>
     </View>
   );
 }, sameProps);
