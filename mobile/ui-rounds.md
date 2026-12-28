@@ -245,3 +245,19 @@ A fresh reviewer, given only the pictures and the code, put the app at 7.0: calm
 |22:00 beside 10 PM|Times as the phone writes them|
 
 [Dark](ui-rounds/calm-dark.webp) · [Light](ui-rounds/calm-light.webp)
+
+## iOS's own shell, 2026-12-27
+
+The builds out there already had iOS's tab bar, header and menus in them, unused. Now:
+
+|Before|Now|
+|:--|:--|
+|A tab bar, titles and round buttons drawn by us|iOS's: glass, large titles that shrink into the bar, SF Symbols, a tap on the tab back up to the large title|
+|⋯, ＋ and the filter each opened a sheet|Pull-down menus where you tapped, still open while the agents' news comes in|
+|Tasks' ＋ floating over its rows|In the header|
+|A thread opened again: grey bars, then its words all at once|It slides in with its words|
+|A thread opened for the first time: grey bars, then its words all at once|Its words come up through the bars|
+|No way to take code out of a reply but by selecting it|A copy button on it|
+|A dead link: Expo's "Unmatched Route"|"Nothing here", and a way Home|
+
+[Dark](ui-rounds/shell-dark.webp) · [Light](ui-rounds/shell-light.webp) · [Menus](ui-rounds/shell-menus.webp)

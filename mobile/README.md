@@ -115,6 +115,12 @@ Home and Settings say to pair it again.
 
 ## What's in it
 
+- The shell is iOS's own: its tab bar (`(tabs)/_layout.tsx`, the router's native tabs), large titles
+  and header (`components/TabPage.tsx` on a tab, the stack's on the rest), and the buttons and
+  pull-down menus in it. A screen says its buttons once, as `Tool`s (`components/tools.tsx`): iOS
+  draws them with SF Symbols, the web preview draws ours and opens a menu as a sheet. Lists under a
+  tab's title take `UNDER_BAR` and `FOOT`. `lib/tabs.tsx` has the five and when each is first drawn.
+  All of it is in the builds out there, so it goes over the air.
 - `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's five (S75, S83): Home (S172: one
   box that works out which project a task is for, `nebula/homeGuess.ts` and `homeDesk.ts` over the
   desktop's `homeRoute.ts` and `homeOut.ts`, then what needs you and Recent), Chat (the assistant),
