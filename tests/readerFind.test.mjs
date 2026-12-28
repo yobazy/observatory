@@ -49,8 +49,10 @@ const openThread = async (t) => {
 /** Scrolled by hand to 50px into message 45. */
 const readAt45 = async (page) => {
   await page.locator('#box').hover();
+  // The wheel can land late on a slow machine, and would move the place set after it.
+  const end = await page.evaluate(() => document.getElementById('box').scrollTop);
   await page.mouse.wheel(0, -100);
-  await page.waitForTimeout(100);
+  await page.waitForFunction((to) => document.getElementById('box').scrollTop <= to, end - 100);
   await page.evaluate(() => (document.getElementById('box').scrollTop = 5 * 200 + 50));
   await page.waitForTimeout(100);
 };
