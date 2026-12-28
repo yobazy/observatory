@@ -275,3 +275,23 @@ The same reviewer put that at 7.6. What it named next, and what changed:
 |A thread read once its screen had opened|Read as your finger lands on its row|
 
 [Held, search, times](ui-rounds/held-dark.webp) · [Dark](ui-rounds/shell-dark.webp) · [Light](ui-rounds/shell-light.webp) · [Menus](ui-rounds/shell-menus.webp)
+
+## Nothing lost, nothing silent, 2026-12-27
+
+A fresh reviewer put the last round at 7.8, and marked it down for lost words and screens that say nothing. What it named, and what changed:
+
+|Seen|Now|
+|:--|:--|
+|Words typed while a recording was being read were wiped|What was said goes after what's typed by then|
+|Home's words, changed in New task, came back as they were|They're the same words in both|
+|The line for your own answer behind the keyboard, under a tall prompt|The prompt gives way and scrolls|
+|Add project's button behind the keyboard|On top of it|
+|A terminal blank for good once iOS had ended its page, or when it couldn't attach|It attaches again; or it says why, with Try again|
+|Notes "Reading…" for ever, a file search that failed without a word, a white page for one that won't load|Each says so, and reads again|
+|An outline round Yes for an `rm -rf`|No answer is lit when it can't be undone|
+|Restart from a thread's settings, unasked|Asked, like everywhere; so are removals, in iOS's own alert|
+|A held project, machine or decision: nothing, or a sheet|iOS's menu, as for threads|
+|Two sheets gone at once, others that moved only by the grabber|All slide out, and come along when their list is pulled down|
+|Home's box a slab over the list|Glass, with the list going on under it|
+
+[Home, Decisions, Notifications](ui-rounds/glass-light.webp)

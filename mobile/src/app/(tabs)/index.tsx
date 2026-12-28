@@ -47,6 +47,8 @@ import { RoundButton } from "@/components/ReplyField";
 import { StartOnPill, StartOnSheet } from "@/components/StartOnSheet";
 import { TabPage, UNDER_BAR } from "@/components/TabPage";
 import { WeekLine } from "@/components/WeekLine";
+import { Glass } from "@/components/Glass";
+import { alpha } from "@/lib/colors";
 import { withHeard } from "@/lib/dictation";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { asTab } from "@/lib/tabs";
@@ -77,6 +79,8 @@ function Home() {
   const insets = useSafeAreaInsets();
   // iOS's tab bar is part of it; ours, on the web, sits under the page. The keyboard covers both.
   const foot = useKeyboardUp(true) || Platform.OS !== "ios" ? 0 : insets.bottom;
+  /** How tall the box and what's round it are. */
+  const [dock, setDock] = useState(180);
   const focused = useIsFocused();
   useEffect(() => {
     homeShowing(focused);
@@ -281,7 +285,9 @@ function Home() {
   return (
     <TabPage title="Home" tools={[go.tool]}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...UNDER_BAR}>
+      {/* The list goes on under the box and the tab bar, and ends over them. */}
+      <View style={{ flex: 1 }}>
+      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={[styles.wrap, { paddingBottom: dock + 12 }]} scrollIndicatorInsets={{ bottom: dock }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...UNDER_BAR}>
         <OfflineBar said={!anyLoaded} />
         <HomeNotes />
         <WeekLine on={focused} />
@@ -289,7 +295,8 @@ function Home() {
       </ScrollView>
 
       <ToTop list={page} />
-      <View style={[styles.dock, { paddingBottom: 8 + foot }]}>
+      <View style={[styles.dock, { paddingBottom: 8 + foot }]} pointerEvents="box-none" onLayout={(e) => setDock(Math.round(e.nativeEvent.layout.height))}>
+        <View style={styles.dim} pointerEvents="none" />
         <HomeSent />
         {chips.length || (route.to === "nobody" && !route.quiet) ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.chipsOut} contentContainerStyle={styles.chips} accessibilityLabel="Which project is it for?">
@@ -305,7 +312,7 @@ function Home() {
             ) : null}
           </ScrollView>
         ) : null}
-        <View style={styles.box}>
+        <Glass style={styles.box}>
           <Pressable
             onPress={() => (haptic.tap(), Keyboard.dismiss(), setSheet("where"))}
             hitSlop={{ top: 6, bottom: 4 }}
@@ -346,7 +353,8 @@ function Home() {
             {dictation && dictateOn ? <Mic hostId={dictateOn} size={40} onText={(heard) => type(withHeard(text, heard))} /> : null}
             <RoundButton label={label} onPress={send} disabled={!goes} />
           </View>
-        </View>
+        </Glass>
+      </View>
       </View>
 
       <HomeWhere
@@ -387,9 +395,11 @@ function Chip({ label, a11y, asked, onPress, children }: { label: string; a11y: 
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 16, paddingBottom: 20, gap: 14 },
-  dock: { paddingHorizontal: 12, paddingTop: 8, gap: 8, backgroundColor: C.night },
-  box: { backgroundColor: C.panel, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  wrap: { paddingHorizontal: 16, gap: 14 },
+  dock: { paddingHorizontal: 12, paddingTop: 8, gap: 8, position: "absolute", left: 0, right: 0, bottom: 0 },
+  // What's under them dims on its way down, so words don't show between them.
+  dim: { position: "absolute", top: -28, left: 0, right: 0, bottom: 0, experimental_backgroundImage: `linear-gradient(to bottom, ${alpha(C.night, 0)} 0%, ${alpha(C.night, 0.82)} 28%, ${alpha(C.night, 0.96)} 100%)` },
+  box: { borderRadius: 22, overflow: "hidden" },
   dest: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 14, paddingTop: 8 },
   destName: { color: C.text, fontWeight: "700" },
   line: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },

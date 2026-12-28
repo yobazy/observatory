@@ -98,13 +98,13 @@ export function goToSections(query: string, rows: readonly GoToRow[]): GoToSecti
   const threads = ranked.filter((r) => r.kind === "thread");
   const out: GoToSection[] = query.trim()
     ? [
-        { title: "Channels", rows: channels.slice(0, FOUND_MAX) },
+        { title: "Projects", rows: channels.slice(0, FOUND_MAX) },
         { title: "Tasks and threads", rows: threads.slice(0, FOUND_MAX) },
       ]
     : [
         { title: "Needs you", rows: threads.filter((r) => r.needsYou) },
         { title: "New", rows: threads.filter((r) => !r.needsYou && r.isNew) },
-        { title: "Channels", rows: channels.slice(0, RECENT_CHANNELS) },
+        { title: "Projects", rows: channels.slice(0, RECENT_CHANNELS) },
         { title: "Recent", rows: threads.filter((r) => !r.needsYou && !r.isNew).slice(0, RECENT_THREADS) },
       ];
   return out.filter((s) => s.rows.length);
