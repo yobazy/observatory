@@ -1,0 +1,168 @@
+<!doctype html>
+<!-- One frame of the film: the page's own frame in a window, the camera, the
+     pointer and a caption. film.mjs puts log.js and the shots beside it and
+     calls show(n) for each frame. Points are pixels on the filmed page. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Observatory film</title>
+    <script src="log.js"></script>
+    <style>
+      @font-face { font-family: "Geist Variable"; src: url("geist.woff2") format("woff2"); font-weight: 100 900; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: radial-gradient(1150px 760px at 50% 54%, #161a2c, #0a0d15); }
+      body.is-beside { background: radial-gradient(1000px 800px at 72% 50%, #161a2c, #0a0d15); }
+      /* The part of the app a shot is about, as a card under its caption. */
+      #window { position: absolute; overflow: hidden; border-radius: 20px; background: #161b29; box-shadow: 0 0 0 1.5px #343b4f, 0 30px 80px #0009; }
+      .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+      .layer img { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .lights { position: absolute; left: 11px; top: 11px; display: flex; gap: 8px; }
+      .lights i { width: 12px; height: 12px; border-radius: 50%; }
+      .mark { --tone: #f5a298; position: absolute; border-radius: 10px; background: linear-gradient(90deg, var(--tone) var(--bar), color-mix(in srgb, var(--tone) 15%, transparent) var(--bar)); }
+      .mark.is-done { --tone: #91d9bd; }
+      .mark.is-words { border-radius: 2px; background: linear-gradient(var(--tone), var(--tone)) 0 100% / var(--line) 7px no-repeat; }
+      #dim { position: absolute; inset: 0; background: #0a0d15; }
+      #cursor { position: absolute; left: 0; top: 0; width: 42px; height: 42px; transform-origin: 6px 4px; filter: drop-shadow(0 2px 4px #0009); }
+      #ring { position: absolute; left: -36px; top: -36px; width: 72px; height: 72px; border-radius: 50%; border: 4px solid #f2a394; }
+      #caption {
+        position: absolute; left: 0; right: 0; top: 32px; text-align: center;
+        font: 600 72px/80px "Geist Variable", sans-serif; letter-spacing: -1.8px; color: #f4f0e8;
+      }
+      #caption em { font-style: normal; color: #f2a394; }
+      /* Which of the list's tasks this is. */
+      #caption i { font-style: normal; color: #8f95a8; }
+      .is-beside #caption i { display: block; }
+      /* A phone, with its caption beside it. */
+      .is-phone #window { border-radius: 88px; box-shadow: 0 0 0 12px #05070c, 0 0 0 14px #3a4156, 0 30px 80px #0009; }
+      .is-phone .lights { display: none; }
+            /* A narrow part of the app, or a phone: the caption goes beside it. */
+      .is-beside #caption { left: 120px; right: auto; top: 0; height: 1080px; width: 780px; display: grid; align-content: center; text-align: left; font-size: 104px; line-height: 114px; letter-spacing: -4px; }
+      #card { display: none; position: absolute; inset: 0; place-content: center; justify-items: center; text-align: center; color: #f4f0e8; font-family: "Geist Variable", sans-serif; }
+      .is-card #window, .is-card #caption { display: none; }
+      .is-card #card { display: grid; }
+      #card img { width: 176px; height: 176px; }
+      #card h1 { margin-top: 28px; font-weight: 650; font-size: 124px; line-height: 136px; letter-spacing: -5px; }
+      #card p { margin-top: 14px; font-weight: 450; font-size: 46px; line-height: 60px; letter-spacing: -1px; color: #b9bdca; }
+      #card p + p { margin-top: 34px; font-size: 48px; color: #f4a58c; }
+    </style>
+  </head>
+  <body>
+    <p id="caption"></p>
+    <div id="card">
+      <img id="icon" src="icon.png" alt="" />
+      <h1>Observatory</h1>
+      <p>Switch agents. Keep the context.</p>
+      <p>Free for Mac</p>
+    </div>
+    <div id="window">
+      <div class="layer">
+        <img alt="" />
+        <div class="lights"><i style="background: #ff5f57"></i><i style="background: #febc2e"></i><i style="background: #28c840"></i></div>
+      </div>
+      <div id="dim"></div>
+      <div id="ring"></div>
+      <svg id="cursor" viewBox="0 0 22 22">
+        <path d="M3 2 L3 18 L7.5 14 L10.5 20.5 L13 19.4 L10 13 L16 13 Z" fill="#111" stroke="#fff" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <script>
+      const { fps, view, stage, cursor, clicks, looks, captions, marks, hands, dips, card } = window.LOG;
+      const portrait = !card && view.height > view.width;
+      if (card) document.body.className = "is-card";
+      if (portrait) document.body.className = "is-phone is-beside";
+      const $ = (id) => document.getElementById(id);
+      const clamp = (v) => Math.min(1, Math.max(0, v));
+      const ease = (t) => 1 - (1 - t) ** 5;
+      const soft = (t) => 1 - (1 - t) ** 3;
+      window.ready = Promise.all([document.fonts.load('600 64px "Geist Variable"'), $("icon").decode()]);
+
+      /** The part of the page on show: each look sets off from wherever the
+       *  one before had got to. */
+      function lens(t) {
+        let now = { x: 0, y: 0, w: view?.width, h: view?.height };
+        looks.forEach((l, i) => {
+          if (t < l.t - 1e-6) return;
+          const until = Math.min(t, looks[i + 1]?.t ?? t);
+          const p = l.takes ? ease(clamp((until - l.t) / l.takes)) : 1;
+          now = Object.fromEntries(["x", "y", "w", "h"].map((k) => [k, now[k] + (l[k] - now[k]) * p]));
+        });
+        now.beside = looks.findLast((l) => l.t <= t + 1e-6)?.beside ?? false;
+        return now;
+      }
+
+      if (!card) {
+        const layer = document.querySelector(".layer");
+        Object.assign(layer.style, { width: `${view.width}px`, height: `${view.height}px` });
+        for (const m of marks) $("window").insertBefore(Object.assign(document.createElement("div"), { className: `mark is-${m.tone}` }), $("ring"));
+      }
+
+      window.show = async (n) => {
+        const t = n / fps;
+        if (card) {
+          [...$("card").children].forEach((el, i) => {
+            const p = soft(clamp(t / 0.3));
+            el.style.opacity = p;
+            el.style.transform = `translateY(${(1 - p) * 12}px)`;
+          });
+          return;
+        }
+        const img = document.querySelector(".layer img");
+        img.src = `${window.LOG.shots}/${String(n).padStart(5, "0")}.png`;
+        await img.decode();
+        const at = lens(t);
+        // With nothing said, the shot has the caption's room too.
+        const said = captions.findLast((c) => c.t <= t + 1e-6)?.text;
+        // The phone runs off the bottom; anything else sits whole on the stage.
+        const box = at.beside ? { x: 950, y: 60, w: 850, h: 960 } : { x: 96, y: 152, ...stage };
+        if (!said && !portrait && !at.beside) Object.assign(box, { y: 80, h: 920 });
+        if (!portrait) document.body.className = at.beside ? "is-beside" : "";
+        const zoom = portrait ? 780 / view.width : Math.min(box.w / at.w, box.h / at.h);
+        const [w, h] = portrait ? [780, view.height * zoom] : [at.w * zoom, at.h * zoom];
+        const [left, top] = portrait ? [1010, 64] : [box.x + (box.w - w) / 2, box.y + (box.h - h) / 2];
+        const [x, y] = portrait ? [0, 0] : [-at.x * zoom, -at.y * zoom];
+        Object.assign($("window").style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+        // Time passes: it goes dark for a moment.
+        $("window").style.opacity = Math.min(1, ...dips.map((d) => clamp(Math.abs(t - d) / 0.16)));
+        document.querySelector(".layer").style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
+        document.querySelectorAll(".mark").forEach((el, i) => {
+          const m = marks[i];
+          const grown = soft(clamp((t - m.t) / 0.25));
+          Object.assign(el.style, { left: `${m.x * zoom + x}px`, top: `${m.y * zoom + y}px`, width: `${m.w * zoom}px`, height: `${m.h * zoom}px` });
+          el.style.setProperty("--bar", `${12 * grown}px`);
+          el.style.setProperty("--line", `${100 * grown}%`);
+          el.style.opacity = Math.min(clamp((t - m.t) / 0.15), clamp((m.until - t) / 0.2));
+        });
+        // Everything but what's lit up.
+        const now = marks.find((m) => m.dim && t >= m.t && t < m.until)?.until;
+        const lit = marks.filter((m) => m.dim && m.until === now);
+        const from = Math.min(...lit.map((m) => m.t)), until = Math.max(...lit.map((m) => m.until));
+        $("dim").style.opacity = lit.length ? 0.45 * Math.min(clamp((t - from) / 0.25), clamp((until - t) / 0.2)) : 0;
+        const hole = (m) => `M${m.x * zoom + x} ${m.y * zoom + y}h${m.w * zoom}v${m.h * zoom}h${-m.w * zoom}z`;
+        $("dim").style.clipPath = `path(evenodd, "M0 0H${w}V${h}H0z${lit.map(hole).join("")}")`;
+        const gone = hands.findLast((p) => p.t <= t + 1e-6);
+        const hit = clicks.findLast((c) => c <= t + 0.06);
+        const since = hit === undefined ? 9 : t - hit;
+        const press = since < 0 ? 1 + since / 0.06 : clamp(1 - (since - 0.07) / 0.14);
+        $("cursor").style.transform = `translate(${cursor[n][0] * zoom + x - 6}px, ${cursor[n][1] * zoom + y - 4}px) scale(${1 - 0.14 * press})`;
+        // A finger, not a pointer.
+        $("cursor").style.opacity = portrait || !gone?.on ? 0 : clamp((t - gone.t) / 0.1);
+        const r = clamp(since / 0.26);
+        // Where the click was, not where the pointer has gone since.
+        const spot = cursor[hit === undefined ? n : Math.min(cursor.length - 1, Math.round(hit * fps))];
+        $("ring").style.transform = `translate(${spot[0] * zoom + x}px, ${spot[1] * zoom + y}px) scale(${0.25 + 0.75 * soft(r)})`;
+        $("ring").style.opacity = since >= 0 && r < 1 && !(gone && !gone.on && gone.t > hit) ? 1 - r * r : 0;
+        const i = captions.findLastIndex((c) => c.t <= t + 1e-6);
+        const c = $("caption");
+        if (i < 0) return void (c.style.opacity = 0);
+        c.innerHTML = "<span>" + captions[i].text.replace(/\*(.+?)\*/g, "<em>$1</em>").replace(/~(.+?)~/g, "<i>$1</i>") + "</span>";
+        // At a cut the caption cuts too; within a shot it fades.
+        const cut = (at) => at < 1e-6 || hands.some((h) => !h.on && Math.abs(h.t - at) < 1e-6);
+        const inn = cut(captions[i].t) ? 1 : soft(clamp((t - captions[i].t) / 0.2));
+        const next = captions[i + 1]?.t ?? 1e6;
+        const out = cut(next) ? 1 : clamp((next - t) / 0.07);
+        c.style.opacity = Math.min(inn, out);
+        c.style.transform = `translateY(${(1 - inn) * 12}px)`;
+      };
+    </script>
+  </body>
+</html>

@@ -6,13 +6,13 @@ import { useCards } from "../nebula/cards";
 import { dispatchPlan } from "../nebula/batch";
 import { kickBatches } from "../nebula/batchRunner";
 import type { DispatchItem } from "../nebula/dispatch";
+import { previewReply } from "../nebula/mockRouter";
 import {
   MODES,
   TARGETS,
   buildRouterPrompt,
   handOffPlan,
   parsePlan,
-  previewReply,
   retarget,
   routerCards,
   validatePlan,
