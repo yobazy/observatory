@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "@shared/nebula/replycard";
 import { waitingFrom, type Decision } from "@shared/nebula/waiting";
-import { asRows, askFit, askLine, lineChars, chipText, chipTexts, optionText, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, swipeSide, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
+import { asRows, askFit, askLine, lineChars, optionText, saysMore, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, swipeSide, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
 import { agent } from "./fixtures";
 
 import m1028 from "../../tests/fixtures/moments/2026-10-28T03-25-11-311Z.json";
@@ -18,33 +18,27 @@ const MOMENTS: Record<string, { checks: { input?: { text?: string } }[] }> = {
 };
 const moment = (name: string) => readCard(MOMENTS[name].checks.find((c) => /Needs you/.test(c.input?.text ?? ""))!.input!.text!);
 
-describe("a Decisions card's chips", () => {
-  it("say an option short, without its pick mark or markup, cut at a break when it's long", () => {
+describe("a Decisions card's options", () => {
+  it("say the whole of each, however long, without the pick's mark or markup", () => {
     const fresh = moment("2026-11-09T02-45-31-665Z");
-    expect(fresh.asks[1].options.map((o) => chipText(o.label))).toEqual([
-      { short: "idle over 2h and over 100k tokens", cut: false },
-      { short: "any thread idle over 2h, as you first asked", cut: false },
-    ]);
-    expect(chipText(fresh.asks[3].options[1].label)).toEqual({ short: "a PR to nebula adding the hook to the ones it installs…", cut: true });
-    expect(chipText(fresh.asks[0].options[0].label)).toEqual({ short: "a per-thread file at .observatory/state/<thread>.md in the checkout…", cut: true });
-    // Long with no break: whole, for the chip's two lines to clamp.
-    expect(chipText("merge it into main and push and then tag the release for everyone right away")).toEqual({ short: "merge it into main and push and then tag the release for everyone right away", cut: true });
-    const invite = moment("2026-10-29T10-27-18-608Z");
-    expect(chipText(invite.asks[0].options[1].label)).toEqual({ short: "poster tile (card takes the poster's colour…", cut: true });
+    expect(fresh.asks[1].options.map((o) => optionText(o.label))).toEqual(["idle over 2h and over 100k tokens", "any thread idle over 2h, as you first asked"]);
+    for (const a of fresh.asks) for (const o of a.options) expect(optionText(o.label)).not.toMatch(/…$/);
+    const long = "merge it into main and push, then tag the release for everyone right away; and write to the two people who asked for it, so that they know which build has it";
+    expect(optionText(`**${long}**`)).toBe(long);
+    expect(optionText("today, my pick")).toBe("today");
   });
 
-  it('drop a long option\'s "(Recommended — why)" and keep its first clause', () => {
+  it('leave out a "(Recommended — why)", which a hold shows', () => {
     const card = readCard(
-      "**Needs you**\n1. Rows with no currency?  A Fill it in from the account's default currency and flag the row in the import summary, so you can check it afterwards; nothing is blocked (Recommended — it never blocks an import) · B Reject the whole file\n2. Old importer?  A Remove it now · B Keep it one more release behind a setting (Recommended: two people still use it)",
+      "**Needs you**\n1. Rows with no currency?  A Fill it in from the account's default currency and flag the row in the import summary (Recommended — it never blocks an import) · B Reject the whole file\n2. Old importer?  A Remove it now (recommended) · B Keep it",
     );
-    expect(chipText(card.asks[0].options[0].label)).toEqual({ short: "Fill it in from the account's default currency and flag the row in the import summary…", cut: true });
-    expect(chipText(card.asks[1].options[1].label)).toEqual({ short: "Keep it one more release behind a setting", cut: false });
-    expect(chipText("today, my pick")).toEqual({ short: "today", cut: false });
+    const [a, b] = card.asks[0].options.map((o) => o.label);
+    expect(optionText(a)).toBe("Fill it in from the account's default currency and flag the row in the import summary");
+    expect([saysMore(a), saysMore(b), saysMore(card.asks[1].options[0].label)]).toEqual([true, false, false]);
   });
 
   it("drop the whole mark of a pick with a reason after it, and keep a condition's (final review)", () => {
-    for (const mark of ["(recommended — but slower)", "(recommended, unless you need X)", "(recommended; when in doubt)", "(recommended - only one that works)"])
-      expect(chipText(`a hash ${mark}`)).toEqual({ short: "a hash", cut: false });
+    for (const mark of ["(recommended — but slower)", "(recommended, unless you need X)", "(recommended; when in doubt)", "(recommended - only one that works)"]) expect(optionText(`a hash ${mark}`)).toBe("a hash");
     expect(optionText("a hash (recommended, but only if the data is small)")).toBe("a hash (recommended, but only if the data is small)");
     expect(optionText("a hash (recommended only if the data is small)")).toBe("a hash (recommended only if the data is small)");
   });
@@ -74,24 +68,10 @@ describe("a folded card's question", () => {
   });
 });
 
-describe("two options whose chips would read the same", () => {
-  it("say their whole option instead, and only those", () => {
-    const labels = ["Ship it today, with the new flag turned on for everyone at once", "Ship it today, with the new flag off until QA has had a look at it", "Wait"];
-    expect(labels.slice(0, 2).map(chipText).map((c) => c.short)).toEqual(["Ship it today…", "Ship it today…"]);
-    expect(chipTexts(labels)).toEqual([
-      { short: "Ship it today, with the new flag turned on for everyone at once", cut: false },
-      { short: "Ship it today, with the new flag off until QA has had a look at it", cut: false },
-      { short: "Wait", cut: false },
-    ]);
-    // Letters alone don't collide.
-    expect(chipTexts(["", ""])).toEqual([{ short: "", cut: false }, { short: "", cut: false }]);
-  });
-});
-
 describe("how a question's options sit", () => {
   it("words sit side by side; a sentence among them gives each a row", () => {
-    expect(asRows(chipTexts(["today", "Monday"]))).toBe(false);
-    expect(asRows(chipTexts(["today", "after the release notes are written"]))).toBe(true);
+    expect(asRows(["today", "Monday"])).toBe(false);
+    expect(asRows(["today", "after the release notes are written"])).toBe(true);
   });
 });
 

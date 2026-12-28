@@ -11,6 +11,7 @@ import { ChecklistBlock } from "./ChecklistBlock";
 import { ChartBlock } from "./ChartBlock";
 import { ShotsBlock } from "./ShotsBlock";
 import { FormBlock } from "./FormBlock";
+import { DoBlock } from "./DoBlock";
 
 export const ReplyMd = memo(function ReplyMd({ text }: { text: string }) {
   const parts = useMemo(() => partsOf(text), [text]);
@@ -36,8 +37,7 @@ function Drawn({ block, raw }: { block: Block; raw: string }) {
       return <ShotsBlock shots={block} />;
     case "form":
       return <FormBlock form={block} raw={raw} />;
-    // Its buttons are the Mac's: here the next steps are text.
     case "do":
-      return <Markdown text={`\`\`\`\n${raw}\n\`\`\``} />;
+      return <DoBlock acts={block.acts} />;
   }
 }

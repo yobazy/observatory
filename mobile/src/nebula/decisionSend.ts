@@ -11,10 +11,15 @@
 // in the reader alike, `tapOption`), and Undo of a chip's answer puts back
 // what was picked before the tap; a held answer says so to VoiceOver and
 // waits longer while a screen reader is on; the held row says "+ note".
+// A reply that asks nothing, with questions an earlier one left open, asks
+// those (carriedAsks.ts, shared), and each answer names the reply it's to.
 import type { Agent } from "@shared/nebula/types";
+import { carriedAsks, carriedCard, withCarried } from "@shared/nebula/carriedAsks";
+import { backLines, NO_ANSWER } from "@shared/nebula/inboxAnswers";
+import type { Card } from "@shared/nebula/replycard";
 import { picksLine, type Picks } from "./replyCards";
 import { alongWith, blocksId, hasForm, noteBeside } from "./replyBlocks";
-import { answering, pick, sendPicks, setTaps, tapsOf, clearTaps } from "./cardPicks";
+import { answering, noteCardSent, pick, sendPicks, sentOf, setTaps, tapsOf, clearTaps } from "./cardPicks";
 import { draftOf, setDraft } from "./drafts";
 import { replyDeliver, type Deliver } from "./outbox";
 import { answered, type Decision } from "./decisions";
@@ -48,6 +53,16 @@ export { answering };
 
 const answeringD = (d: Decision) => answering(d.hostId, d.agent.id, d.w.n);
 
+/** What an earlier reply left open, where that's what the card asks. */
+const carriedOf = (d: Decision) => (d.w.card && !d.w.lead ? carriedAsks(d.w.card, d.w.earlier) : null);
+
+/** The card as Decisions asks it: its own questions, else those left open
+ *  earlier, numbered from 1. */
+export function askedCard(d: Decision): { card: Card; carried: boolean } {
+  const all = carriedOf(d);
+  return all ? { card: carriedCard(d.w.card!, all), carried: true } : { card: d.w.card!, carried: false };
+}
+
 /** Send the card's picks as tapped now, and the note typed in it, with what's
  *  been put in its forms and lists (`all`: every form as it stands): false
  *  when there's nothing to send, or it's already answered from here. */
@@ -70,12 +85,26 @@ export function sendCard(d: Decision, all = false): boolean {
   if (!said && !text.trim()) return false;
   haptic.press();
   if (text === typed) setDraft(box, "");
-  const deliver: Deliver = (words, opts) => replyDeliver(d.hostId, d.agent)(words, { ...opts, box });
-  sendPicks(d.hostId, d.agent, { n: d.w.n, card }, picked, text, deliver, undefined, () => {
+  const carried = carriedOf(d);
+  const at = { n: d.w.n, card };
+  const onSent = () => {
     haptic.ok();
     sentToast(said ? `Sent ${said}${text.trim() ? " + note" : ""}` : "Sent");
     gone(d);
-  }, along);
+  };
+  const deliver: Deliver = (words, opts) =>
+    replyDeliver(d.hostId, d.agent)(words, {
+      ...opts,
+      box,
+      // The picks aren't the latest reply's own, so they're put back here.
+      ...(carried ? { onEdit: () => (opts?.onEdit?.(), setTaps(d.key, d.w.n, picked)) } : {}),
+    });
+  if (carried) {
+    const back = backLines(d.w.earlier, { ...NO_ANSWER, back: withCarried({}, carried, picked) }).join("\n");
+    sendPicks(d.hostId, d.agent, at, {}, text, deliver, undefined, onSent, { text: [back, along.text].filter(Boolean).join("\n\n"), names: said ? [said] : [] });
+    // Shown on the card while it goes.
+    noteCardSent(d.key, { ...sentOf(d.key)!, picks: picked });
+  } else sendPicks(d.hostId, d.agent, at, picked, text, deliver, undefined, onSent, along);
   return true;
 }
 
@@ -164,7 +193,7 @@ export function chipPick(d: Decision, ask: number, letter: string, answers: bool
     return false;
   }
   if (!answers || !d.w.card || now?.n !== d.w.n || now.picks[ask] !== letter) return false;
-  return sendSoon(d, now.picks, "chip", recommendedOf(d.w.card).picks[ask] === letter, before);
+  return sendSoon(d, now.picks, "chip", recommendedOf(askedCard(d).card).picks[ask] === letter, before);
 }
 
 /** Undo: nothing goes, and the card has the picks it had before. */
@@ -191,6 +220,6 @@ export function swipeSend(d: Decision, picks: Picks): { label: string; go(): voi
   const line = picksLine(picks);
   const plus = `${namesOf(d).map((n) => ` · ${n}`).join("")}${draftOf(noteKey(d)).trim() ? " + note" : ""}`;
   if (line) return { label: `Send ${line}${plus}`, go: () => sendSoon(d, picks, "swipe", false) };
-  const rec = recommendedOf(d.w.card);
+  const rec = recommendedOf(askedCard(d).card);
   return rec.complete ? { label: `Send ★ ${picksLine(rec.picks)}${plus}`, go: () => sendSoon(d, rec.picks, "swipe", true) } : null;
 }

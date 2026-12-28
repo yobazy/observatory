@@ -12,7 +12,8 @@
 // tap (`chipPick`); an answer held when the app was closed comes back as
 // its picks, with a line saying it wasn't sent. Calm-down round 1: Reply
 // (a bubble) opens the whole card with Decline and a note; asks left open
-// earlier are one quiet "+2 earlier" that opens the thread.
+// earlier are one quiet "+2 earlier" that opens the thread, unless they're all
+// it asks: then they're the card's questions, answered as any are.
 import { useMemo, useSyncExternalStore } from "react";
 import { router } from "expo-router";
 import { threadHref } from "@/nebula/routes";
@@ -25,7 +26,7 @@ import { replyDeliver, useOutbox } from "@/nebula/outbox";
 import { useHost } from "@/nebula/store";
 import { liveAsks, quickReplies } from "@/nebula/replyCards";
 import { mainOf, recommendedOf } from "@/nebula/decisionView";
-import { chipPick, noteKey, sendCard, sendSoon, takePicks, undoSoon } from "@/nebula/decisionSend";
+import { askedCard, chipPick, noteKey, sendCard, sendSoon, takePicks, undoSoon } from "@/nebula/decisionSend";
 import { sendNow, useLater, useUnsent } from "@/nebula/laterSend";
 import { sent as sentToast } from "@/nebula/toast";
 import { Inline, ReplyCard } from "./ReplyCard";
@@ -43,7 +44,7 @@ import { layoutNext } from "@/lib/motion";
 import { C, LH, R, SLOP, T, TAP } from "@/theme";
 
 export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; open: boolean; onOpen(open: boolean): void; onAnswered(): void }) {
-  const card = d.w.card!;
+  const { card, carried } = useMemo(() => askedCard(d), [d]);
   const key = d.key;
   const taps = useTaps(key);
   // The card's own note (decisionSend's noteKey), so Edit after a failure
@@ -73,7 +74,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   const ticked = alongWith(id, card, "").names;
   const answerQuick = (text: string) => {
     haptic.press();
-    sendQuick(d.hostId, d.agent, { n: d.w.n, card }, text, replyDeliver(d.hostId, d.agent), () => {
+    sendQuick(d.hostId, d.agent, { n: d.w.n, card: d.w.card! }, text, replyDeliver(d.hostId, d.agent), () => {
       haptic.ok();
       sentToast(`Sent ${[text, ...ticked].join(" · ")}`);
       onAnswered();
@@ -84,7 +85,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   // moment with Undo (the same chip again takes it back).
   const onPick = (n: number, letter: string) => void chipPick(d, n, letter, !open && single);
   const unsent = useUnsent(d.id) && !out && !later;
-  const earlier = d.w.earlier.reduce((k, e) => k + e.asks.length, 0);
+  const earlier = carried ? 0 : d.w.earlier.reduce((k, e) => k + e.asks.length, 0);
   const toggle = () => {
     haptic.tap();
     layoutNext();
@@ -106,6 +107,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   // The question itself when it's only in the Needs you note ("Shall I
   // merge #12?"): above the buttons.
   const noteText = card.asksNote.trim();
+  /** What it said last, over questions from before it. */
+  const headline = d.w.card!.headline;
   const status = out ? (
     out.state === "failed" ? (
       <OutNote item={out} />
@@ -141,7 +144,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
 
   return (
     <View style={styles.body}>
-      {card.headline ? <Inline text={card.headline} style={open ? styles.headlineOpen : styles.headline} lines={open ? undefined : 2} /> : null}
+      {headline ? <Inline text={headline} style={open ? styles.headlineOpen : styles.headline} lines={open ? undefined : 2} /> : null}
+      {carried ? <Text style={styles.from}>{card.asks.length === 1 ? "Still open from an earlier reply" : `${card.asks.length} still open from earlier replies`}</Text> : null}
       {open ? (
         <BlockHomeContext.Provider value={home}>
           <ReplyCard compact card={card} picks={shown} answered={false} live={!out} onPick={onPick} />
@@ -149,6 +153,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
         </BlockHomeContext.Provider>
       ) : (
         <>
+          {noteText && !card.asks.length ? <Inline text={withoutFences(noteText).replace(/\s*\n\s*/g, " ")} style={styles.q} lines={4} /> : null}
           <DecisionChips card={card} picks={shown} starred={rec.picks} canTap={!out} onPick={onPick} />
           {form && !status ? (
             <Press onPress={toggle} style={styles.fill} accessibilityRole="button" accessibilityLabel={`Fill in ${formName(card)}`}>
@@ -209,6 +214,7 @@ const styles = StyleSheet.create({
   headline: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   headlineOpen: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
   q: { color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
+  from: { color: C.faint, fontSize: T.note, lineHeight: LH.note, fontWeight: "600" },
   earlier: { paddingVertical: 8, paddingHorizontal: 4 },
   earlierText: { color: C.faint, fontSize: T.note, fontWeight: "600" },
   quickRow: { flexDirection: "row", gap: 8 },

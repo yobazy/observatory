@@ -2967,6 +2967,7 @@ As a user, I want a reply to offer the next step as a button, so that I don't go
 Notes:
 - A fixed list of app actions. A reply names one; it never supplies a command or an address that's run as it is.
 - Anything that leaves the app or can't be undone asks first, in words made from what the app knows and not from the reply.
+- On the phone (since 2026-12-27) the same steps are buttons, except that Merge opens the thread's own pull request on GitHub. Before, they were text there.
 
 Acceptance criteria:
 - Given an action that isn't on the list, or a pull request or file that isn't the thread's own, then there's no button (unit tests, one per refusal).
@@ -3267,7 +3268,7 @@ Notes:
 - Then the chat moves there as "Move to project…" does, in New task for you to start. A thread that isn't a chat stays put.
 - New chats are told of it (`chatLine.ts`). One already going can still get there: New task's project list ends in New project… and Clone from URL….
 - Not through the assistant: it can only write to its own folder, and the button does it without a second thread.
-- On the phone the block is text, as S186's are.
+- On the phone it's a button too, and fills in the phone's Add a project (since 2026-12-27; the chat doesn't move from there).
 
 Acceptance criteria:
 - Given a name that's a path, a command or an option, or an address with a password, a port or a query, or on anything but https or ssh, then there's no button (unit tests).

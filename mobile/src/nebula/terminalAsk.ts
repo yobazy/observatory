@@ -206,15 +206,20 @@ export function shownTail(tail: string[], compact: boolean): string {
 
 /** The narrowest rule that's a CLI's frame rather than an agent's own line. */
 const MIN_RULE = 40;
+/** Wider than any pane. */
+const MOST_COLS = 400;
 // Read as bytes (one character a byte), since that's what comes over the
 // wire: ─ and ━ are E2 94 80 and E2 94 81 in UTF-8, ╭ ╮ ┌ ┐ E2 95 AD, E2 95
-// AE, E2 94 8C, E2 94 90. A rule starts a line, after any colour. The rest
-// of its line comes with it: Claude Code writes the thread's name into its
-// bottom rule ("────Fix login ─"), jumping to each word's column.
-const RULE = /(?:^|[\r\n]|\x1b\[1?G)(?:\x1b\[[\d;]*m)*((?:\xe2\x95\xad|\xe2\x94\x8c)?(?:\xe2\x94[\x80\x81]){20,}(?:\xe2\x95\xae|\xe2\x94\x90)?)((?:\x1b\[[\d;]*[mGK]|[^\x00-\x1f])*)/g;
-/** What a full-width line ends in: ─ ━ ╮ ┐. */
-const RULE_END = /(?:\xe2\x94[\x80\x81\x90]|\xe2\x95\xae)$/;
+// AE, E2 94 8C, E2 94 90; ╌, which Claude Code draws round a command, is E2
+// 95 8C. A rule starts a line, after any colour, or a jump to a line's first
+// column, as a CLI that draws in place starts all of its. The rest of its line
+// comes with it: Claude Code writes the thread's name into its bottom rule
+// ("────Fix login ─"), jumping to each word's column.
+const RULE = /(?:^|[\r\n]|\x1b\[1?G|\x1b\[\d*(?:;1?)?H)(?:\x1b\[[\d;]*[mK])*((?:\xe2\x95\xad|\xe2\x94\x8c)?(?:(?:\xe2\x94[\x80\x81]){20,}|(?:\xe2\x95\x8c){20,})(?:\xe2\x95\xae|\xe2\x94\x90)?)((?:\x1b\[[\d;]*[mGK]|[^\x00-\x1f])*)/g;
+/** What a full-width line ends in: ─ ━ ╮ ┐ ╌. */
+const RULE_END = /(?:\xe2\x94[\x80\x81\x90]|\xe2\x95[\xae\x8c])$/;
 const MOVE = /\x1b\[(\d+);(\d+)[Hf]/g;
+const COLUMN = /\x1b\[(?:\d+;)?(\d+)[HfG]/g;
 
 /** How wide a rule is, with what's written into it: null when it doesn't
  *  end in the rule again, as then it doesn't say where the edge is. */
@@ -234,17 +239,23 @@ function ruleWidth(dashes: string, rest: string): number | null {
 /** The grid output was drawn for, as far as its bytes say: Claude Code and
  *  its kind draw their rules and boxes the full width from the left edge,
  *  so the last one gives the width; a full-screen program's cursor moves
- *  (since its last clear) give the height. Null where they don't say. */
-export function guessSize(bytes: Uint8Array): { cols: number | null; rows: number | null } {
+ *  (since its last clear) give the height. Null where they don't say, and
+ *  for a width it has since drawn past (the pane was made wider). `past`: the
+ *  furthest column it moved to, which its width is at least. */
+export function guessSize(bytes: Uint8Array): { cols: number | null; rows: number | null; past: number } {
   let data = "";
   for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192));
   let cols: number | null = null;
+  let at = 0;
   for (const m of data.matchAll(RULE)) {
     const width = ruleWidth(m[1], m[2]);
-    if (width && width >= MIN_RULE) cols = width;
+    if (width && width >= MIN_RULE) [cols, at] = [width, m.index + m[0].length];
   }
+  // A move past the edge stops at it: some CLIs send one to get there.
+  const furthest = (s: string) => [...s.matchAll(COLUMN)].reduce((n, m) => (Number(m[1]) <= MOST_COLS ? Math.max(n, Number(m[1])) : n), 0);
+  if (cols && furthest(data.slice(at)) > cols) cols = null;
   let rows: number | null = null;
   const clear = Math.max(data.lastIndexOf("\x1b[2J"), data.lastIndexOf("\x1b[H\x1b[J"));
   for (const m of data.slice(Math.max(0, clear)).matchAll(MOVE)) rows = Math.max(rows ?? 0, Number(m[1]));
-  return { cols: cols && cols <= 400 ? cols : null, rows: rows && rows >= 10 && rows <= 200 ? rows : null };
+  return { cols: cols && cols <= MOST_COLS ? cols : null, rows: rows && rows >= 10 && rows <= 200 ? rows : null, past: furthest(data) };
 }

@@ -110,7 +110,7 @@ Project: garden-planner
 - One to four lines, each one of these four actions, written just so. Anything else and the block is text.
 - `Preview:` opens a file from the thread's own checkout beside it. One that isn't there, or is a link to
   somewhere else, has no button.
-- `Task:` opens New task filled in with those words (up to 300 characters), in the thread's project. Nothing
+- `Task:` opens New task filled in with those words (up to 800 characters), in the thread's project. Nothing
   starts until the user presses Start. It can't begin with a mark such as `/`, `!` or `#`.
 - `Merge:` is for the pull request of the thread's own branch, once it's ready to merge. It asks first,
   naming the pull request, its branch and where it merges, all from GitHub. If any of that changes before
@@ -122,7 +122,8 @@ Project: garden-planner
   in the new project on what was said, so the chat can go on there. The address can't hold a password, a port
   or a query.
 - A task, a merge and a project are offered on the latest reply only.
-- On the phone they're text for now.
+- On the phone the same steps are buttons, but `Merge:` opens the pull request on GitHub instead: nothing
+  merges from a reply there.
 
 ## When a block isn't right
 

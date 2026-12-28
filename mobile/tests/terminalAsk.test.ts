@@ -183,7 +183,7 @@ describe("what a terminal asks, read off its screen", () => {
     const row = (s: string) => `│ ${s.padEnd(w - 4)} │\r\n`;
     const box = `╭${"─".repeat(w - 2)}╮\r\n${row("Do you want to make this edit to cart.ts?")}${row("❯ 1. Yes")}${row("  2. Yes, and don't ask again this session")}${row("  3. No, and tell Claude what to do differently (esc)")}╰${"─".repeat(w - 2)}╯\r\n`;
     const data = bytes(`⏺ Update(src/cart.ts)\r\n${box}\x1b[6A\x1b[J${box}`);
-    expect(guessSize(data)).toEqual({ cols: 140, rows: null });
+    expect(guessSize(data)).toMatchObject({ cols: 140, rows: null });
     const q = question(await read(data));
     expect([q.prompt, q.choices.map((c) => c.label)]).toEqual([
       "Do you want to make this edit to cart.ts?",
@@ -217,6 +217,48 @@ describe("what a terminal asks, read off its screen", () => {
     expect(guessSize(bytes(`${"─".repeat(60)} Café\r\n`)).cols).toBe(null);
   });
 
+  // As Claude Code draws in place on a Mac whose Observatory sends no size: each
+  // row from a jump to it, 118 wide, what was there before cleared by its spaces.
+  const placed = (rules: boolean) => {
+    const w = 118;
+    const rows = [
+      rules ? "─".repeat(w) : "",
+      " Bash command",
+      rules ? "╌".repeat(w) : "",
+      ` │ ${"head -c 7000 ~/notes/a-folder/with-a-long-name/and-another/so-that-it-goes-past-a-hundred-columns.md | wc -l"}`,
+      rules ? "╌".repeat(w) : "",
+      "",
+      " Do you want to proceed?",
+      " ❯ 1. Yes",
+      "   2. No, and tell Claude what to do differently",
+    ];
+    return bytes(`\x1b[2J${rows.map((r, i) => `\x1b[${i + 10};1H${r.padEnd(w)}`).join("")}\x1b[18;112H`);
+  };
+  const waits = () => readScreen("pc", agent("a1", "w1", { alive: true, status: "needs_feedback" }));
+
+  it("rules that start at a jump, and the dashed ones round a command, say the width a prompt is read at", async () => {
+    expect(guessSize(placed(true)).cols).toBe(118);
+    expect(guessSize(bytes(`\x1b[3;1H${"╌".repeat(90)}`)).cols).toBe(90);
+    tail = placed(true);
+    const q = question(readAsk((await waits())!));
+    expect([q.prompt, q.choices.map((c) => c.label)]).toEqual(["Do you want to proceed?", ["Yes", "No, and tell Claude what to do differently"]]);
+  });
+
+  it("a prompt drawn in place at a width nothing says offers no buttons, rather than ones run together", async () => {
+    expect(guessSize(placed(false))).toMatchObject({ cols: null, past: 112 });
+    tail = placed(false);
+    expect(await waits()).toEqual([]);
+    // Nor for a key about to be pressed.
+    expect(await readScreen("pc", agent("a1", "w1", { alive: true }), undefined, true)).toEqual([]);
+    // With its size sent, it's read.
+    pty = { cols: 118, rows: 40 };
+    expect(question(readAsk((await waits())!)).choices).toHaveLength(2);
+  });
+
+  it("a rule from before the pane was made wider doesn't say its width", () => {
+    expect(guessSize(bytes(`${"─".repeat(80)}\r\n\x1b[4;104Hx`)).cols).toBe(null);
+  });
+
   it("what a prompt is about leaves out the rules round its command", () => {
     const detail = ["Bash command", "List the disks", "", "╌".repeat(85), "lsblk", "╌".repeat(85)];
     expect(shownDetail(detail, true)).toBe("Bash command\nList the disks\nlsblk");
@@ -232,8 +274,8 @@ describe("what a terminal asks, read off its screen", () => {
   });
 
   it("a full-screen program's height comes from its cursor moves since its last clear, and short rules say nothing", () => {
-    expect(guessSize(bytes("\x1b[2J\x1b[1;1Hhi\x1b[48;1H> "))).toEqual({ cols: null, rows: 48 });
-    expect(guessSize(bytes(`${"─".repeat(32)}\r\n Bash command\r\n`))).toEqual({ cols: null, rows: null });
+    expect(guessSize(bytes("\x1b[2J\x1b[1;1Hhi\x1b[48;1H> "))).toMatchObject({ cols: null, rows: 48 });
+    expect(guessSize(bytes(`${"─".repeat(32)}\r\n Bash command\r\n`))).toMatchObject({ cols: null, rows: null });
   });
 });
 

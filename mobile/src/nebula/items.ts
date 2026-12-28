@@ -39,7 +39,7 @@ export function notePr(hostId: string, worktreeId: string, pr: PullRequest | nul
   subs.forEach((f) => f());
 }
 
-async function askPr(hostId: string, w: { id: string; path: string }) {
+export async function askPr(hostId: string, w: { id: string; path: string }) {
   const key = prKey(hostId, w.id);
   askedAt.set(key, Date.now());
   try {
@@ -85,6 +85,10 @@ function groupsFor(hostId: string, world: World, prOf: PrOf): Map<string, WorkGr
 }
 
 const prOf: PrOf = (hostId, worktreeId) => prs.get(prKey(hostId, worktreeId));
+/** A branch's pull request as last read: null for none, undefined until it's known. */
+export function usePrOf(hostId: string, worktreeId: string | undefined): PullRequest | null | undefined {
+  return usePrs().get(prKey(hostId, worktreeId ?? ""));
+}
 const NONE: ReadonlyMap<string, WorkGroup> = new Map();
 const groupsAcross = (machines: readonly HostMachine[]) => (hostId: string) => {
   const m = machines.find((x) => x.hostId === hostId);
