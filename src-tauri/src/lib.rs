@@ -1,5 +1,6 @@
 mod activity;
 mod agent_cli;
+mod agents_installed;
 mod app_dirs;
 mod assistant;
 mod attach;
@@ -37,6 +38,7 @@ mod lead_record;
 mod limits;
 mod link_preview;
 mod load;
+mod local_settings;
 mod machine_pair;
 mod machine_send;
 mod machine_window;
@@ -375,6 +377,7 @@ pub fn run() {
             suggest::suggest_prompts,
             router::score_ideas,
             agent_cli::agent_cli_versions,
+            agents_installed::agents_installed,
             agent_cli::agent_cli_update,
             review::review_state,
             review::run_checks,
