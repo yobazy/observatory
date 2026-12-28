@@ -1,12 +1,11 @@
 // S105: the iPhone app's chats in bubbles of the project's colour, with
 // times as dividers. The bubbles are drawn as React Native Web draws them,
-// and their elements read without a renderer (the one hook, a table's, is stood in for).
+// and their elements read without a renderer (none of them has hooks).
 import { describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
-vi.mock("@/components/CopyCode", () => ({ CopyCode: () => null }));
 // @ts-expect-error: react-native-web has no types of its own; it stands in for react-native here.
-vi.mock("react-native", async () => ({ ...(await import("react-native-web")), useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }) }));
+vi.mock("react-native", async () => await import("react-native-web"));
 
 const { StyleSheet, Text } = await import("react-native");
 const { YouBubble, ReplyBubble, TimeDivider, BUBBLE_RADIUS } = await import("@/components/Bubble");

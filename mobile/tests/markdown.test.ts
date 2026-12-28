@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { columnWidths } from "@/lib/tableWidths";
 import { parseBlocks, parseInline } from "@/lib/markdown";
 
 describe("markdown blocks", () => {
@@ -28,25 +27,9 @@ describe("markdown blocks", () => {
     ]);
   });
 
-  it("reads a table's head, cells and the columns on the right", () => {
-    expect(parseBlocks("| a | n |\n|---|--:|\n| **x** | 1 |\n| p \\| q | |")).toEqual([
-      {
-        kind: "table",
-        head: [[{ text: "a" }], [{ text: "n" }]],
-        rows: [
-          [[{ text: "x", bold: true }], [{ text: "1" }]],
-          [[{ text: "p | q" }], []],
-        ],
-        right: [false, true],
-      },
-    ]);
-    expect(parseBlocks("| a | b |")).toMatchObject([{ kind: "table", head: [], rows: [[[{ text: "a" }], [{ text: "b" }]]] }]);
-  });
-
-  it("gives a column the room its longest cell needs, up to a point", () => {
-    const widths = columnWidths([[[{ text: "a" }], [{ text: "Rounding" }]], [[], [{ text: "w".repeat(200) }]]]);
-    expect(widths).toEqual([48, 210]);
-    expect(columnWidths([[[{ text: "Rounding" }]]], 2)[0]).toBeGreaterThan(columnWidths([[[{ text: "Rounding" }]]])[0]);
+  it("lines a table up in columns", () => {
+    const [b] = parseBlocks("| a | long b |\n|---|---|\n| **x** | y |");
+    expect(b).toEqual({ kind: "code", lang: "table", text: "a │ long b\n──┼───────\nx │ y" });
   });
 });
 

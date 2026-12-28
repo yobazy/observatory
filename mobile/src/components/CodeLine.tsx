@@ -8,7 +8,7 @@ import { alpha } from "@/lib/colors";
 // A changed line's wash, in the theme's own added and removed colors.
 const ADD_BG = alpha(C.done, 0.12);
 const DEL_BG = alpha(C.error, 0.13);
-export const KIND_COLOR: Record<TokKind, string> = { plain: C.text, kw: C.running, str: C.done, com: C.faint, num: C.amber };
+const COLOR: Record<TokKind, string> = { plain: C.text, kw: C.running, str: C.done, com: C.faint, num: C.amber };
 
 export const CodeLine = memo(function CodeLine({
   n,
@@ -31,7 +31,7 @@ export const CodeLine = memo(function CodeLine({
       {mark && <Text style={[styles.sign, { color: mark === "add" ? C.done : mark === "del" ? C.error : C.faint }]}>{mark === "add" ? "+" : mark === "del" ? "−" : " "}</Text>}
       <Text style={styles.code}>
         {tokenize(text.replace(/\t/g, "  "), path).map((t, i) => (
-          <Text key={i} style={{ color: KIND_COLOR[t.kind] }}>
+          <Text key={i} style={{ color: COLOR[t.kind] }}>
             {t.text}
           </Text>
         ))}

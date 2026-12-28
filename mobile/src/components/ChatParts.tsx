@@ -25,7 +25,7 @@ import { Glyph } from "./icons";
 import { Chevron } from "./icons/Chevron";
 import { MediaHost } from "./mediaHost";
 import { ReplyBubble, YouBubble } from "./Bubble";
-import { C, MONO, R, SMALL, T, TAP } from "@/theme";
+import { C, MONO, R, T, TAP } from "@/theme";
 
 const FACE = 30;
 const STEPS = ["Queued", "Running", "PR", "Merged"] as const;
@@ -135,7 +135,7 @@ export function TaskCard({ hostId, task }: { hostId: string; task: ChatTask }) {
         {STEPS.map((s, i) => (
           <View key={s} style={styles.stepCol}>
             <View style={[styles.stepBar, i <= step && { backgroundColor: tone === "bad" && i === step ? C.error : tone === "done" ? C.done : C.running }]} />
-            <Text style={[styles.stepLabel, i <= step && { color: C.muted }]} maxFontSizeMultiplier={SMALL} numberOfLines={1}>{s}</Text>
+            <Text style={[styles.stepLabel, i <= step && { color: C.muted }]}>{s}</Text>
           </View>
         ))}
       </View>
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
   saidRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, maxWidth: "92%" },
   said: { flexShrink: 1, maxWidth: "100%", gap: 8 },
   qLabel: { color: C.waiting, fontSize: T.label, fontWeight: "600" },
-  small: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", borderRadius: R.pill, paddingHorizontal: 18 },
+  small: { alignSelf: "flex-start", borderRadius: R.pill, paddingHorizontal: 14, paddingVertical: 6 },
   smallText: { fontSize: T.small, fontWeight: "700" },
   event: { color: C.faint, fontSize: T.note, textAlign: "center" },
   eventLink: { alignSelf: "center", maxWidth: "86%", flexDirection: "row", alignItems: "center", gap: 6, minHeight: TAP, paddingHorizontal: 14, borderRadius: R.pill },
@@ -230,12 +230,12 @@ const styles = StyleSheet.create({
   stepBar: { height: 4, borderRadius: 2, backgroundColor: C.raised },
   stepLabel: { color: C.faint, fontSize: T.tiny },
   open: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", marginBottom: -10 },
-  openText: { color: C.link, fontSize: T.small },
+  openText: { color: C.accent, fontSize: T.small },
   ask: { marginLeft: FACE + 8, gap: 6, padding: 12, borderRadius: R.row, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel },
   askQ: { color: C.text, fontSize: T.body, fontWeight: "600" },
   askWhy: { color: C.muted, fontSize: T.small },
-  askBtns: { flexDirection: "row", gap: 12, marginTop: 4 },
-  btn: { minHeight: TAP, justifyContent: "center", borderRadius: R.pill, paddingHorizontal: 20 },
+  askBtns: { flexDirection: "row", gap: 8, marginTop: 2 },
+  btn: { borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 8 },
   no: { backgroundColor: C.raised },
   btnText: { color: C.text, fontSize: T.label, fontWeight: "700" },
   dots: { flexDirection: "row", gap: 4, paddingVertical: 6 },

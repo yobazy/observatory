@@ -4,8 +4,8 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from "rea
 
 // S108: the day strip as drawn, under react-test-renderer. React Native
 // itself doesn't load under Node, so its parts are stood in for: Views and
-// Texts as plain elements, Animated that holds still, and a pan
-// gesture whose events the test hands in.
+// Texts as plain elements, Animated that holds still, and a PanResponder
+// whose gesture the test hands in (`dx` on the move and release events).
 vi.mock("react-native", async () => {
   const { createElement: h } = await import("react");
   const host = (name: string) => (props: Record<string, unknown>) => h(name, props, props.children as never);
@@ -19,26 +19,27 @@ vi.mock("react-native", async () => {
       return this;
     }
   }
+  type Cfg = Record<string, ((e: unknown, g: { dx: number }) => unknown) | undefined>;
   return {
     View: host("View"),
     Text: host("Text"),
     Animated: { View: host("Animated.View"), Value, spring: () => still, timing: () => still, loop: () => still, sequence: () => still },
     Easing: { inOut: (f: unknown) => f, out: (f: unknown) => f, sin: (x: number) => x, quad: (x: number) => x },
+    PanResponder: {
+      create: (c: Cfg) => ({
+        panHandlers: {
+          onResponderGrant: (e: unknown) => c.onPanResponderGrant?.(e, { dx: 0 }),
+          onResponderMove: (e: { dx: number }) => c.onPanResponderMove?.(e, { dx: e.dx }),
+          onResponderRelease: (e: { dx: number }) => c.onPanResponderRelease?.(e, { dx: e.dx }),
+        },
+      }),
+    },
     StyleSheet: { create: <T>(s: T) => s, hairlineWidth: 0.5 },
     // theme.ts reads the system appearance at launch: none here.
     Appearance: { getColorScheme: () => null },
     Platform: { OS: "ios", select: (o: Record<string, unknown>) => o.ios ?? o.default },
   };
 });
-vi.mock("react-native-gesture-handler", async () => {
-  const { createElement: h } = await import("react");
-  return { usePanGesture: (c: unknown) => c, GestureDetector: ({ gesture, children }: { gesture: unknown; children: unknown }) => h("Pan", { gesture } as never, children as never) };
-});
-vi.mock("react-native-reanimated", async () => {
-  const { createElement: h, useRef } = await import("react");
-  return { default: { View: (p: Record<string, unknown>) => h("Reanimated.View", p, p.children as never) }, useSharedValue: (v: unknown) => useRef({ value: v }).current, useAnimatedStyle: () => ({}), withSpring: (v: unknown) => v };
-});
-vi.mock("react-native-worklets", () => ({ scheduleOnRN: (f: (...a: unknown[]) => void, ...a: unknown[]) => f(...a) }));
 const taps = vi.hoisted(() => ({ tap: 0 }));
 vi.mock("@/lib/haptics", () => ({ haptic: { tap: () => taps.tap++, press: () => {}, ok: () => {}, warn: () => {}, heavy: () => {} } }));
 vi.mock("@/lib/motion", () => ({ native: false, useReduceMotion: () => true }));
@@ -60,8 +61,6 @@ function draw(prefs: Record<string, unknown>, onSave: Save = () => {}) {
   return r;
 }
 const byId = (r: ReactTestRenderer, id: string): ReactTestInstance => r.root.find((n) => typeof n.type === "string" && n.props.testID === id);
-/** The drag of the edge with this id. */
-const pan = (r: ReactTestRenderer, id: string) => r.root.find((n) => (n.type as unknown) === "Pan" && n.findAll((c) => c.props.testID === id).length > 0).props.gesture as { onActivate(): void; onUpdate(e: { translationX: number }): void; onDeactivate(): void };
 const summary = (r: ReactTestRenderer) => byId(r, "quiet-summary").props.children;
 const leftOf = (n: ReactTestInstance) => (n.props.style as object[]).flat().reduce<number | undefined>((l, s) => (s && "left" in s ? (s as { left: number }).left : l), undefined);
 
@@ -79,24 +78,25 @@ describe("Settings › Notifications' day strip", () => {
     const start = () => byId(r, "quiet-from");
     // The default 5 PM check-in makes the strip a whole day: 336 points for 1440 minutes.
     const dx = (70 / 1440) * WIDTH;
-    act(() => pan(r, "quiet-from").onActivate());
-    for (const part of [0.2, 0.4, 0.6, 0.8, 1]) act(() => pan(r, "quiet-from").onUpdate({ translationX: dx * part }));
+    act(() => start().props.onResponderGrant({}));
+    for (const part of [0.2, 0.4, 0.6, 0.8, 1]) act(() => start().props.onResponderMove({ dx: dx * part }));
     expect(onSave).not.toHaveBeenCalled();
     expect(summary(r)).toBe("Quiet 11:15 PM–8 AM · Brief off · 2 check-ins");
     expect(start().props.accessibilityValue).toEqual({ text: "11:15 PM" });
     // 22:15, 22:30, 22:45, 23:00, 23:15.
     expect(taps.tap).toBe(5);
-    act(() => pan(r, "quiet-from").onDeactivate());
+    act(() => start().props.onResponderRelease({ dx }));
     expect(onSave.mock.calls).toEqual([["quietFrom", 23 * 60 + 15]]);
   });
 
   it("a drag let go where it started saves nothing", () => {
     const onSave = vi.fn<Save>();
     const r = draw({}, onSave);
-    act(() => pan(r, "quiet-to").onActivate());
-    act(() => pan(r, "quiet-to").onUpdate({ translationX: 20 }));
-    act(() => pan(r, "quiet-to").onUpdate({ translationX: 1 }));
-    act(() => pan(r, "quiet-to").onDeactivate());
+    const end = () => byId(r, "quiet-to");
+    act(() => end().props.onResponderGrant({}));
+    act(() => end().props.onResponderMove({ dx: 20 }));
+    act(() => end().props.onResponderMove({ dx: 1 }));
+    act(() => end().props.onResponderRelease({ dx: 1 }));
     expect(onSave).not.toHaveBeenCalled();
     expect(summary(r)).toBe("Quiet 10 PM–8 AM · Brief off · 2 check-ins");
   });

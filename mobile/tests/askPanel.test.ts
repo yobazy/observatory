@@ -15,7 +15,6 @@ vi.mock("@/nebula/client", () => ({ conn: () => ({}), errText: (e: Error) => e.m
 vi.mock("@/nebula/routes", () => ({ terminalHref: () => "/" }));
 vi.mock("@/nebula/toast", () => ({ toast: m.toast, announce: () => {} }));
 vi.mock("@/lib/haptics", () => ({ haptic: { press() {}, ok() {}, warn() {}, tap() {} } }));
-vi.mock("@/lib/motion", () => ({ layoutNext() {} }));
 vi.mock("@/lib/keyboard", () => ({ useKeyboardUp: () => false }));
 vi.mock("@/theme", () => ({ C: {}, LH: {}, MONO: "", R: {}, SLOP: {}, T: {}, TAP: 44 }));
 vi.mock("@/components/TypeIn", () => ({ KeyRow: () => null, TypeIn: () => null }));

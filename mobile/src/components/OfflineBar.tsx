@@ -17,7 +17,7 @@ export const OfflineBar = memo(function OfflineBar({ hosts: only, said = false }
   if (said || (!away.length && !noDaemon.length)) return null;
   const text = away.length
     ? `Can't reach ${namesOf(away.map((h) => h.name))} · Retrying`
-    : `${namesOf(noDaemon.map((h) => h.name))}: its agents aren't answering`;
+    : `${namesOf(noDaemon.map((h) => h.name))}: nebula isn't answering`;
   return (
     <Pressable
       accessibilityRole="button"

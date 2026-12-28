@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useIsFocused } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TOP_PET } from "@shared/nebula/leadChat";
 import { threadsToAnswer } from "@shared/nebula/taskStates";
 import { answered, bringBack, putAway, putAwayAll, recheck, recut, setShown, useCut, useDecisions, type Decision } from "@/nebula/decisions";
@@ -40,14 +41,13 @@ import { DecisionCard } from "@/components/DecisionCard";
 import type { MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
-import { Narrowed } from "@/components/Narrowed";
-import { FOOT, TabPage, UNDER_BAR } from "@/components/TabPage";
+import { TabHeader } from "@/components/TabHeader";
+import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { AllClearMoment } from "@/components/Moments";
 import { RollingCount } from "@/components/Motion";
 import { TaskGlyph } from "@/components/icons";
-import { asTab } from "@/lib/tabs";
 import { Chevron } from "@/components/icons/Chevron";
-import { whereTool, whereWords } from "@/components/WhereFilter";
+import { WhereFilter } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext } from "@/lib/motion";
 import { useSteady } from "@/lib/steady";
@@ -62,11 +62,10 @@ const OPENING_MS = 500;
 
 type Row = { kind: "card"; d: Decision } | { kind: "older"; count: number; day: number };
 
-export default asTab("decisions", Decisions);
-
-function Decisions() {
+export default function Decisions() {
   const { list, ready, reached } = useDecisions();
   const hosts = useApp((s) => s.hosts);
+  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const [pulling, setPulling] = useState(false);
   const [held, setHeld] = useState<Decision | null>(null);
@@ -181,13 +180,11 @@ function Decisions() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
-        {...UNDER_BAR}
-        contentContainerStyle={{ paddingBottom: FOOT }}
+        contentContainerStyle={{ paddingBottom: TAB_BAR_HEIGHT + 40 }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <OfflineBar said={!list.length && !ready} />
-            <Narrowed words={whereWords(machines, projects, live)} onClear={() => choose("project", null)} />
+            <TabHeader title="Decisions" right={list.length ? <WhereFilter machines={machines} projects={projects} live={live} onPick={choose} /> : undefined} />
             {/* How many wait now, then the rest muted (round 3), under the title so the filter fits beside it. */}
             {shown.length ? (
               <View
@@ -264,11 +261,11 @@ function Decisions() {
     [rows, steady.maintainVisibleContentPosition, now, pulling, onRefresh, list.length, shown.length, fresh.length, older.length, day, machines, projects, live, filtering, reached, ready, pet, olderOpen, many, placesOf, hosts.length],
   );
 
-  const where = list.length ? whereTool(machines, projects, live, choose) : null;
   return (
-    <TabPage title="Decisions" tools={where ? [where] : []}>
-      {shownList}
+    <View style={{ flex: 1, paddingTop: insets.top }}>
+      <OfflineBar said={!list.length && !ready} />
       <ToTop list={cards} />
+      {shownList}
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
@@ -282,7 +279,7 @@ function Decisions() {
         }
         onClose={() => setHeld(null)}
       />
-    </TabPage>
+    </View>
   );
 }
 
@@ -318,7 +315,7 @@ function OlderHead({ count, day, open, onToggle, onPutAway }: { count: number; d
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
-  countRow: { flexDirection: "row", alignItems: "baseline", gap: 6, paddingHorizontal: 4 },
+  countRow: { flexDirection: "row", alignItems: "baseline", gap: 6, paddingHorizontal: 4, marginTop: -4 },
   count: { color: C.waiting, fontSize: T.title, fontWeight: "700", fontVariant: ["tabular-nums"] },
   countOf: { color: C.muted, fontSize: T.small, fontVariant: ["tabular-nums"] },
   nothingNew: { color: C.muted, fontSize: T.small, paddingHorizontal: 4 },
@@ -339,9 +336,9 @@ const styles = StyleSheet.create({
   olderTitle: { color: C.muted, fontSize: T.label, fontWeight: "600" },
   olderCount: { color: C.muted, fontWeight: "600", fontVariant: ["tabular-nums"] },
   olderNote: { color: C.faint, fontSize: T.note },
-  olderShow: { color: C.link, fontSize: T.small, fontWeight: "600" },
+  olderShow: { color: C.accent, fontSize: T.small, fontWeight: "600" },
   dayBtn: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 14 },
-  dayText: { color: C.link, fontSize: T.small, fontWeight: "600" },
+  dayText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
   done: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.panel, alignItems: "center", justifyContent: "center" },
   calm: { paddingTop: 80, alignItems: "center", gap: 16, paddingHorizontal: 24 },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, textAlign: "center", fontWeight: "700" },

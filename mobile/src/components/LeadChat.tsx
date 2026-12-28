@@ -43,15 +43,15 @@ import { PlaceButton } from "./AppMover";
 import { goPlainly } from "@/nebula/appMove";
 import { LeadBox } from "./LeadBox";
 import { LeadFace, type FaceStatus } from "./LeadFace";
-import { LeadTitle } from "./LeadHead";
-import { HeaderTools, ToolRow, type Tool } from "./tools";
+import { LeadTitle, LeadTools } from "./LeadHead";
 import { LeadRow } from "./LeadRow";
 import type { ReplyInput } from "./ReplyField";
 import { leadRows, type LeadRow as Row } from "@/nebula/leadRows";
-import { Skeleton, Veil } from "./Motion";
+import { Skeleton } from "./Motion";
 import { ToTop } from "@/lib/toTop";
 import { OfflineBar } from "./OfflineBar";
 import { ReadNotice } from "./ReadNotice";
+import { Sheet } from "./Sheet";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { C, LH, R, T, TAP } from "@/theme";
 // S80: a lead's reply written as a card, its decisions answered with taps.
@@ -70,6 +70,7 @@ export function LeadChat({
   assistant,
   bare,
   above,
+  tools,
 }: {
   hostId: string;
   lead: LeadEntry;
@@ -77,6 +78,7 @@ export function LeadChat({
   assistant?: boolean;
   bare?: boolean;
   /** Above the conversation: the assistant's morning brief (S98). */ above?: ReactNode;
+  /** First in the header's right. */ tools?: ReactNode;
 }) {
   // The same lead while it says the same: its rows go by it.
   const leadWas = useRef(leadNow);
@@ -86,13 +88,15 @@ export function LeadChat({
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
+  const headerOffset = useHeaderOffset();
   // Read at once, shown once the screen has slid in (settled.ts).
   const { transcript: got, error: unread, again } = useTranscriptRead(hostId, agent);
-  const t = useSettled(!got) ? got : undefined;
+  const t = useSettled(true) ? got : undefined;
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
   const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
   const top = lead.projectId === null;
+  const [menu, setMenu] = useState(false);
 
   // Its notifications don't show as banners while it's on screen; opening
   // it is seeing it, here and on the desktop.
@@ -247,7 +251,9 @@ export function LeadChat({
         ListEmptyComponent={
           !read && unread ? (
             <View><ReadNotice subject="the conversation" error={unread} hint={null} onAgain={again} /></View>
-          ) : !read ? undefined : (
+          ) : !read ? (
+            <View><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></View>
+          ) : (
             <View style={styles.empty}>
               <LeadFace pet={lead.pet} size={64} />
               <Text style={styles.emptyTitle}>{assistant ? "Text it like a person" : `Talk to ${lead.name}`}</Text>
@@ -267,31 +273,25 @@ export function LeadChat({
   const role = assistant ? (hostName ? `On ${hostName}` : "Yours") : top ? "Top lead" : "Lead";
   const label = assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`;
   const headerTitle = () => <LeadTitle pet={lead.pet} name={lead.name} role={`${role}${lead.model ? ` · ${lead.model}` : ""}`} label={label} color={mix(tint, C.text, 0.5)} status={status} working={working} />;
-  const all: Tool[] = [
-    { id: "more", symbol: "ellipsis", glyph: "more", label: `${lead.title}: actions`, menu: threadActions(hostId, agent, { here: "thread", machine: hostName }) },
-  ];
+  const headerRight = () => <LeadTools hostId={hostId} agentId={agent.id} title={lead.title} tools={tools} onMenu={() => setMenu(true)} />;
   const foot = insets.bottom;
 
   return (
     <MediaHost.Provider value={media}>
-    <OverKeyboard>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       {bare ? (
         <View style={styles.bareHead}>
           {headerTitle()}
-          <ToolRow tools={all} />
+          {headerRight()}
         </View>
       ) : (
-        <>
-          <Stack.Screen options={{ headerTitle }} />
-          <HeaderTools tools={all} />
-        </>
+        <Stack.Screen options={{ headerTitle, headerRight }} />
       )}
       <OfflineBar />
       {above ? <View style={styles.above}>{above}</View> : null}
-      <ToTop list={rowsAt} chat />
+      <ToTop list={rowsAt} />
       <View style={{ flex: 1 }}>
         {list}
-        <Veil on={!read && !unread}><Skeleton rows={4} kind="bubbles" label={`Reading ${assistant ? "the assistant's" : "the lead's"} thread`} /></Veil>
         {news ? <NewestButton list={rowsAt} /> : null}
       </View>
       {ask ? (
@@ -334,17 +334,9 @@ export function LeadChat({
           instead={assistant ? goPlainly : undefined}
         />
       )}
-    </OverKeyboard>
-    </MediaHost.Provider>
-  );
-}
-
-/** Makes room for the keyboard under whatever header it's drawn below. */
-function OverKeyboard({ children }: { children: ReactNode }) {
-  return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={useHeaderOffset()}>
-      {children}
+      <Sheet open={menu} title={lead.title} groups={menu ? threadActions(hostId, agent, { here: "thread", machine: hostName }) : []} onClose={() => setMenu(false)} />
     </KeyboardAvoidingView>
+    </MediaHost.Provider>
   );
 }
 

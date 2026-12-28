@@ -10,7 +10,7 @@ import type { Why } from "@shared/nebula/taskStates";
 import { StatusDot } from "../StatusDot";
 import { C } from "@/theme";
 
-export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder" | "file" | "bug" | "up" | "down" | "right" | "more" | "check" | "close" | "copy" | "gear" | "filter";
+export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search" | "folder" | "file" | "bug" | "up" | "down" | "right" | "more" | "check" | "close";
 
 /** A glyph `size` points square, drawn in `color`; `bg` is what it sits on
  *  (the moon's shadow is cut from it). */
@@ -56,32 +56,6 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
           <View style={{ position: "absolute", top: s * 0.04, width: s * 0.36, height: s * 0.3, borderRadius: s, backgroundColor: color }} />
           <View style={{ width: s * 0.7, height: s * 0.74, marginTop: s * 0.22, borderRadius: s, backgroundColor: color, borderWidth: w * 0.6, borderColor: bg }} />
           <View style={{ position: "absolute", top: s * 0.34, bottom: s * 0.08, width: w * 0.8, backgroundColor: bg }} />
-        </View>
-      );
-    case "copy":
-      // One sheet over another.
-      return (
-        <View style={box}>
-          <View style={{ position: "absolute", top: 0, left: 0, width: s * 0.7, height: s * 0.7, borderRadius: s * 0.18, borderWidth: w, borderColor: color }} />
-          <View style={{ position: "absolute", bottom: 0, right: 0, width: s * 0.7, height: s * 0.7, borderRadius: s * 0.18, borderWidth: w, borderColor: color, backgroundColor: bg }} />
-        </View>
-      );
-    case "gear":
-      // Its teeth four bars across a ring.
-      return (
-        <View style={box}>
-          {[0, 45, 90, 135].map((deg) => (
-            <View key={deg} style={{ position: "absolute", width: s * 0.17, height: s * 0.95, borderRadius: s * 0.06, backgroundColor: color, transform: [{ rotate: `${deg}deg` }] }} />
-          ))}
-          <View style={{ width: s * 0.7, height: s * 0.7, borderRadius: s, borderWidth: s * 0.17, borderColor: color, backgroundColor: bg }} />
-        </View>
-      );
-    case "filter":
-      return (
-        <View style={[box, { gap: s * 0.16 }]}>
-          {[0.9, 0.6, 0.3].map((of) => (
-            <View key={of} style={{ width: s * of, height: w, borderRadius: w, backgroundColor: color }} />
-          ))}
         </View>
       );
     case "folder":

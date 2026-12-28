@@ -4,7 +4,6 @@
 import { ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { isAssistant } from "@shared/nebula/assistant";
 import { useProjectGroups } from "@/nebula/fleet";
 import { projectSettingsHref } from "@/nebula/routes";
 import { ProjectMark } from "@/components/ProjectMark";
@@ -15,8 +14,7 @@ import { C, LH, T, TAP } from "@/theme";
 import { Glyph } from "@/components/icons";
 
 export default function ProjectsSettings() {
-  // The assistant's own project isn't one of yours.
-  const groups = useProjectGroups().filter((g) => !g.locations.some((l) => isAssistant({ repo_path: l.path })));
+  const groups = useProjectGroups();
   const insets = useSafeAreaInsets();
   if (!groups.length) return <Empty glyph="stack" title="No projects yet" body="Your machines' projects show here." />;
   return (

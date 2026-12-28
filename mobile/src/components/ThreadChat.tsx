@@ -31,7 +31,7 @@ import { EntryView } from "./Entry";
 import { ReplyEntry, typeInto } from "./ReplyEntry";
 import { OutBubble } from "./Outgoing";
 import { AutoContinueCard, IdleDivider } from "./Health";
-import { Skeleton, Veil } from "./Motion";
+import { Skeleton } from "./Motion";
 import { TimeDivider } from "./Bubble";
 import { ARRIVE, ArrivalPill, Fade, Seen, pillWord, useSeenAfter } from "./Arrival";
 import { useLinger } from "@/lib/linger";
@@ -69,8 +69,6 @@ export const ThreadChat = memo(function ThreadChat({
   onLiveSeen(): void;
 }) {
   const list = transcript?.entries;
-  // Sliding in with the screen, only what shows is drawn with it.
-  const [atOnce] = useState(list ? 3 : 8);
   const lastN = list?.length ? list[list.length - 1].n : -1;
   // By which messages are on their way, not how far each is: a send takes
   // half a dozen steps, and its own bubble alone says them (OutRow).
@@ -172,7 +170,7 @@ export const ThreadChat = memo(function ThreadChat({
         keyExtractor={rowKey}
         // A screenful at once, then a few at a time either side, so a long
         // thread opens and scrolls without drawing all of it.
-        initialNumToRender={atOnce}
+        initialNumToRender={8}
         maxToRenderPerBatch={4}
         updateCellsBatchingPeriod={32}
         windowSize={7}
@@ -182,7 +180,7 @@ export const ThreadChat = memo(function ThreadChat({
         // Any drag on the conversation puts the keyboard away.
         keyboardDismissMode="on-drag"
         ListHeaderComponent={FOOT}
-        ListEmptyComponent={unread ? undefined : <Text style={styles.state}>Nothing said yet.</Text>}
+        ListEmptyComponent={unread ? <View><Skeleton rows={4} kind="bubbles" label="Reading" /></View> : <Text style={styles.state}>Nothing said yet.</Text>}
       />
     ),
     [rows, renderItem, unread, place.maintainVisibleContentPosition],
@@ -202,7 +200,6 @@ export const ThreadChat = memo(function ThreadChat({
         <FootContext.Provider value={foot}>
           <View style={styles.frame} ref={frameAt}>
             {shownList}
-            <Veil on={unread}><Skeleton rows={4} kind="bubbles" label="Reading" /></Veil>
             {news ? <NewestButton list={at} /> : null}
           </View>
           <GlidePlayer />

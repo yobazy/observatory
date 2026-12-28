@@ -50,7 +50,7 @@ export async function restartIntoUpdate() {
   await Updates.reloadAsync();
 }
 
-/** An update has downloaded and waits to start (the badge on Home and its gear).
+/** An update has downloaded and waits to start (the Settings tab's badge).
  *  `updatesOn` is fixed for a build, so the hook is always or never called. */
 export function useUpdateReady(): boolean {
   // eslint-disable-next-line react-hooks/rules-of-hooks

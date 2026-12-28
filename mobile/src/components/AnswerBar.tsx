@@ -132,7 +132,7 @@ export function AnswerBar({
         off={agent.archived}
         text={note}
         setText={setNote}
-        placeholder={line ? "Add a note (optional)" : (placeholder ?? "Reply…")}
+        placeholder={line ? "Add a note (optional)" : (placeholder ?? "Reply, or tap the options above…")}
         label={line ? `A note with ${line}` : `Reply to ${agent.name}`}
         onHeard={heard}
       >

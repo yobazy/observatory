@@ -26,8 +26,8 @@
 // (held.ts), with the phone locked too. An older machine can't: there Start
 // waits for them.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { router, useIsFocused, useLocalSearchParams } from "expo-router";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { byName } from "@shared/nebula/byName";
 import type { AgentKind } from "@shared/nebula/types";
@@ -63,7 +63,7 @@ import { Mic, useDictation } from "@/components/Mic";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { markStarted } from "@/lib/joy";
-import { C, MONO, R, T, TAP } from "@/theme";
+import { C, MONO, R, SLOP, T, TAP } from "@/theme";
 import { StartBar } from "@/components/StartBar";
 import { useInSight } from "@/lib/inSight";
 import { Chevron } from "@/components/icons/Chevron";
@@ -378,6 +378,13 @@ export default function NewTask() {
     }
   };
 
+  // Start is in the header, and on iOS on a bar over the keyboard too.
+  const startButton = (
+    <Pressable disabled={!ready} onPress={() => void start()} hitSlop={SLOP} accessibilityRole="button" accessibilityLabel={busy ? "Starting" : "Start"} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+      {busy ? <ActivityIndicator color={C.accent} style={styles.headBusy} /> : <Text style={[styles.headStart, !ready && { color: C.faint }]}>Start</Text>}
+    </Pressable>
+  );
+
   if (!group || !at) {
     const reached = machines.some((m) => m.online);
     return (
@@ -416,6 +423,7 @@ export default function NewTask() {
       contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]}
       keyboardShouldPersistTaps="handled"
     >
+      <Stack.Screen options={{ headerRight: () => startButton }} />
       <PickGroup>
         <PickRow
           first
@@ -445,7 +453,6 @@ export default function NewTask() {
       ) : (
         <View>
           <TextInput
-            selectionColor={C.accent}
             value={task}
             onChangeText={typeTask}
             editable={!busy}
@@ -499,7 +506,6 @@ export default function NewTask() {
             <View style={styles.fields}>
               <Text style={styles.fieldLabel}>Branch</Text>
               <TextInput
-                selectionColor={C.accent}
                 value={typed}
                 onChangeText={(t) => {
                   touch();
@@ -582,6 +588,8 @@ const styles = StyleSheet.create({
   },
   mic: { position: "absolute", right: 8, bottom: 8 },
   attach: { position: "absolute", left: 8, bottom: 8 },
+  headStart: { color: C.accent, fontSize: T.title, fontWeight: "600", paddingHorizontal: 6 },
+  headBusy: { paddingHorizontal: 12 },
   muted: { color: C.faint, fontSize: T.small, lineHeight: 20 },
   error: { color: C.error, fontSize: T.label, lineHeight: 21 },
 });

@@ -1,64 +1,60 @@
-// The tabs (S75): Home (S172), Tasks (S96), Decisions (S83), Projects and
-// Settings. On the iPhone the bar is iOS's own, with its symbols and glass;
-// the web preview has ours (components/TabBar.tsx). Each page draws its own
-// header (TabPage.tsx).
-import { Platform } from "react-native";
+// The tabs (S75), as Orca's mobile Home has them: Home (S172), Tasks (S96),
+// Decisions (S83), Projects, Settings (Usage opens from Settings since
+// S83), with our own bar
+// (components/TabBar.tsx). Each tab is kept once drawn; the ones not seen yet
+// are drawn one at a time once the app has settled, so the first visit to one
+// never opens on a blank page. Each draws its own header.
+import { startTransition, useEffect, useState, type ReactElement } from "react";
+import { useIsFocused } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
-import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useReduceMotion } from "@/lib/motion";
 import { SPRING } from "@/lib/joy";
-import { ReadyTabs, TABS, useReadyTabs, type TabId } from "@/lib/tabs";
 import { AppMover } from "@/components/AppMover";
 import { AssistantNotes } from "@/components/AssistantNotes";
 import { TabBar } from "@/components/TabBar";
-import { useSettingsCount } from "@/lib/settingsCount";
-import { useWaitingNow } from "@/nebula/decisions";
 import { usePipelinesFeed } from "@/nebula/pipelines";
+import { GateContext, makeGate } from "@/nebula/asleep";
 import { C } from "@/theme";
 
-/** Each tab's symbol, idle and on. */
-const SYMBOL = {
-  index: { default: "house", selected: "house.fill" },
-  tasks: { default: "checklist", selected: "checklist" },
-  decisions: { default: "checkmark.square", selected: "checkmark.square.fill" },
-  projects: { default: "square.stack", selected: "square.stack.fill" },
-  settings: { default: "gearshape", selected: "gearshape.fill" },
-} as const satisfies Record<TabId, object>;
+/** Drawn as a transition, so a touch or an event goes ahead of it. Time for the first tab to be read and drawn, then between the others. */
+const SETTLE_MS = 1_500;
+const NEXT_MS = 600;
+const TABS = [
+  { name: "index", title: "Home" },
+  { name: "tasks", title: "Tasks" },
+  { name: "decisions", title: "Decisions" },
+  { name: "projects", title: "Projects" },
+  { name: "settings", title: "Settings" },
+];
+
+/** A tab, asleep while it isn't the one in front (asleep.ts). It's drawn
+ *  once before that counts, so it opens on what there is. */
+function Tab({ children }: { children: ReactElement }) {
+  const focused = useIsFocused();
+  const [gate] = useState(() => makeGate());
+  useEffect(() => gate.set(focused), [gate, focused]);
+  return <GateContext.Provider value={gate}>{children}</GateContext.Provider>;
+}
+
+const inTab = ({ children }: { children: ReactElement }) => <Tab>{children}</Tab>;
 
 export default function TabsLayout() {
-  const ready = useReadyTabs();
+  const [ready, setReady] = useState(0);
+  useEffect(() => {
+    if (ready >= TABS.length) return;
+    const t = setTimeout(() => startTransition(() => setReady(ready + 1)), ready ? NEXT_MS : SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [ready]);
   // Each machine's failing pipelines (S148), for Tasks and Next.
   usePipelinesFeed();
-  return (
-    <ReadyTabs.Provider value={ready}>
-      <AssistantNotes />
-      <AppMover />
-      {Platform.OS === "ios" ? <SystemTabs /> : <OwnTabs />}
-    </ReadyTabs.Provider>
-  );
-}
-
-function SystemTabs() {
-  // Waiting now only (Decisions round 2), and what Settings has to say.
-  const badges: Partial<Record<TabId, number>> = { decisions: useWaitingNow(), settings: useSettingsCount() };
-  return (
-    <NativeTabs tintColor={C.accent} badgeBackgroundColor={C.waiting} minimizeBehavior="never">
-      {TABS.map((t) => (
-        <NativeTabs.Trigger key={t.name} name={t.name} disableAutomaticContentInsets disableScrollToTop contentStyle={{ backgroundColor: C.night }}>
-          <NativeTabs.Trigger.Icon sf={SYMBOL[t.name]} />
-          <NativeTabs.Trigger.Label>{t.title}</NativeTabs.Trigger.Label>
-          {badges[t.name] ? <NativeTabs.Trigger.Badge>{String(badges[t.name])}</NativeTabs.Trigger.Badge> : null}
-        </NativeTabs.Trigger>
-      ))}
-    </NativeTabs>
-  );
-}
-
-function OwnTabs() {
   const still = useReduceMotion();
   return (
+    <>
+    <AssistantNotes />
+    <AppMover />
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
+      screenLayout={inTab}
       // Switching tabs crossfades on the ui spring (the desktop's page switch).
       screenOptions={{
         headerShown: false,
@@ -67,9 +63,10 @@ function OwnTabs() {
         transitionSpec: still ? undefined : { animation: "spring", config: SPRING.ui },
       }}
     >
-      {TABS.map((t) => (
-        <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, lazy: false }} />
+      {TABS.map((t, i) => (
+        <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, lazy: i >= ready }} />
       ))}
     </Tabs>
+    </>
   );
 }

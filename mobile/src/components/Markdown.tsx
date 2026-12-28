@@ -1,36 +1,10 @@
 // An agent's reply drawn natively from markdown.ts's blocks: headings,
-// lists, quotes, tables (Table.tsx), and code coloured in a scrolling
-// monospace box.
+// lists, quotes, and code in a scrolling monospace box.
 import { memo, useMemo } from "react";
 import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { parseBlocks, parseInline, type Block, type Span } from "@/lib/markdown";
 import { splitReason } from "@shared/nebula/needsYouWhy";
-import { tokenize } from "@/lib/syntax";
-import { KIND_COLOR } from "./CodeLine";
-import { CopyCode } from "./CopyCode";
-import { Table } from "./Table";
-import { C, LH, MONO, R, T } from "@/theme";
-
-/** Longer code is drawn in one colour: every coloured word is a run of its own. */
-const COLOURED = 6_000;
-
-function Code({ text, lang }: { text: string; lang: string }) {
-  const lines = lang && text.length <= COLOURED ? text.split("\n").map((l) => tokenize(l, `x.${EXT[lang] ?? lang}`)) : null;
-  if (!lines) return <>{text}</>;
-  return (
-    <>
-      {lines.map((toks, i) => (
-        <Text key={i}>
-          {i ? "\n" : ""}
-          {toks.map((t, k) => (t.kind === "plain" ? t.text : <Text key={k} style={{ color: KIND_COLOR[t.kind] }}>{t.text}</Text>))}
-        </Text>
-      ))}
-    </>
-  );
-}
-
-/** A fence's word for a language, as its files end. */
-const EXT: Record<string, string> = { typescript: "ts", javascript: "js", python: "py", rust: "rs", shell: "sh", console: "sh", ruby: "rb" };
+import { C, MONO, R, T } from "@/theme";
 
 function Spans({ spans }: { spans: Span[] }) {
   return (
@@ -104,25 +78,11 @@ export function BlockView({ b, needs }: { b: Block; needs: boolean }) {
       );
     case "code":
       return (
-        <View style={styles.code}>
-          <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ padding: 10, paddingRight: 42 }} showsHorizontalScrollIndicator={false}>
-            <Text style={styles.codeText} selectable>
-              <Code text={b.text} lang={b.lang} />
-            </Text>
-          </ScrollView>
-          <CopyCode text={b.text} />
-        </View>
-      );
-    case "table":
-      return (
-        <Table
-          b={b}
-          cell={(spans, { head, right }) => (
-            <Text style={[styles.cell, head && styles.cellHead, right && styles.right]} selectable>
-              <Spans spans={spans} />
-            </Text>
-          )}
-        />
+        <ScrollView horizontal style={styles.code} contentContainerStyle={{ padding: 10 }} showsHorizontalScrollIndicator={false}>
+          <Text style={styles.codeText} selectable>
+            {b.text}
+          </Text>
+        </ScrollView>
       );
     case "rule":
       return <View style={styles.rule} />;
@@ -154,7 +114,7 @@ const styles = StyleSheet.create({
   bold: { fontWeight: "700" },
   italic: { fontStyle: "italic" },
   strike: { textDecorationLine: "line-through", color: C.muted },
-  inlineCode: { fontFamily: MONO, fontSize: T.small, color: C.link, backgroundColor: C.raised },
+  inlineCode: { fontFamily: MONO, fontSize: T.small, color: C.accent, backgroundColor: C.raised },
   link: { color: C.running, textDecorationLine: "underline" },
   item: { flexDirection: "row", gap: 8 },
   // Its own width first, then what the row leaves: with `flex: 1` it counts as
@@ -166,8 +126,5 @@ const styles = StyleSheet.create({
   // to what's in it that made a table thousands of points tall.
   code: { flexGrow: 0, flexShrink: 0, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   codeText: { fontFamily: MONO, fontSize: T.note, lineHeight: 19, color: C.text },
-  cell: { color: C.text, fontSize: T.small, lineHeight: LH.small, fontVariant: ["tabular-nums"] },
-  cellHead: { color: C.muted, fontWeight: "600" },
-  right: { textAlign: "right" },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginVertical: 6 },
 });

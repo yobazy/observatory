@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
   frame: { minWidth: "100%", gap: 10, padding: 12, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, backgroundColor: C.panel },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   title: { flex: 1, color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
-  code: { fontFamily: MONO, fontSize: T.note, color: C.link },
+  code: { fontFamily: MONO, fontSize: T.note, color: C.accent },
   bold: { fontWeight: "700" },
   link: { color: C.running, textDecorationLine: "underline" },
 });

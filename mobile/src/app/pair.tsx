@@ -120,7 +120,6 @@ function Field({
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
-        selectionColor={C.accent}
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}

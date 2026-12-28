@@ -20,16 +20,7 @@ const REQUEST_TIMEOUT_MS = 60_000;
 /** `cols` and `rows`: the PTY's size, missing from an older server. */
 export type Tail = { cols?: number; rows?: number; end_seq: number; data: Uint8Array } | null;
 
-/** The app's own slip, not something a machine said: its words are for a log. */
-const SLIP = /^(cannot read propert|cannot convert|undefined is not|null is not|json parse error|unexpected token|.{1,80} is not (a function|an object|iterable))/i;
-
-/** What went wrong, in words to show. */
-export const errText = (e: unknown): string => {
-  const said = e instanceof Error ? e.message : String(e);
-  if (!SLIP.test(said)) return said;
-  console.warn(said);
-  return "Something went wrong. Try again";
-};
+export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type InputTap = (hostId: string, session: SessionRef, data: string) => void;
 const inputTaps = new Set<InputTap>();

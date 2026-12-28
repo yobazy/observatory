@@ -203,7 +203,7 @@ const AskText = ({ text }: { text: string }) => (partsOf(text).some((x) => "bloc
 const styles = StyleSheet.create({
   card: { gap: 10 },
   head: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "700" },
-  code: { fontFamily: MONO, fontSize: T.small, color: C.link },
+  code: { fontFamily: MONO, fontSize: T.small, color: C.accent },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   // A long one wraps rather than running off the card.
   chipBox: { maxWidth: "100%" },

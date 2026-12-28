@@ -81,7 +81,7 @@ The same springs: `lib/joy.ts`'s `SPRING` is `motion.ts`'s presets as Animated.s
 gesture (flung: bouncy 0.4). Releases hand over the finger's speed (`releaseVelocity`, vx × 1000).
 A press lands at once (scale 0.97) and springs back on micro; rows darken (`C.press`).
 LayoutAnimation is for a discrete change only (a row joining or leaving, a tap folding a
-section): rows move on the ui spring, and nothing under Reduce Motion. Tabs, headers and their menus move as iOS moves them. Haptics,
+section): rows move on the ui spring, and nothing under Reduce Motion. Tabs crossfade. Haptics,
 once per event as it happens: a pick is selection, a swipe's detent is light, a thread starting to
 wait on you is a warning, a turn finishing is a success (`useStatusHaptics`, one for a batch).
 
@@ -93,11 +93,7 @@ wait on you is a warning, a turn finishing is a success (`useStatusHaptics`, one
 - The agents' news never moves a list under your finger: it waits for the list to stop, then springs
   in at the top and, further down, changes around the row you're looking at (`lib/steady.ts`,
   `lib/readBack.tsx` for a chat). What you did yourself is never held.
-- A row held is lifted by iOS, which draws its menu (`components/ThreadHold.tsx`): the menu is made as the
-  finger lands, so a list draws none of them. A segmented control's plate goes with the finger too.
-- What a screen has read is drawn once it has slid in (`lib/settled.ts`), coming up through its
-  placeholders (`Veil`). A conversation read a moment ago slides in with its screen
-  (`nebula/useTranscript.ts` keeps the last ten), and one new to you is read as your finger lands on its row (`readAhead`).
+- What a screen has read is drawn once it has slid in (`lib/settled.ts`).
 - What sits on the keyboard moves on the keyboard's own curve (`useKeyboardHeight(true)`).
 
 ## Known exceptions

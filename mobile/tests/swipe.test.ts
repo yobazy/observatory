@@ -5,7 +5,6 @@ import { act, create } from "react-test-renderer";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({ still: false, press: vi.fn() }));
-vi.mock("react-native", () => ({ useWindowDimensions: () => ({ width: 440 }) }));
 vi.mock("@/lib/haptics", () => ({ haptic: { press: m.press } }));
 vi.mock("@/lib/motion", () => ({ useReduceMotion: () => m.still }));
 vi.mock("@/nebula/decisions", () => ({}));

@@ -71,6 +71,6 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: GAP },
   doing: { flex: 1, color: C.running, fontSize: T.small },
   time: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
-  open: { color: C.link, fontSize: T.note, marginLeft: 8 },
+  open: { color: C.accent, fontSize: T.note, marginLeft: 8 },
   printed: { color: C.muted, fontFamily: MONO, fontSize: T.caption, lineHeight: 17, paddingLeft: DOT + 8 + GAP },
 });

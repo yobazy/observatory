@@ -1,5 +1,5 @@
-// New task's foot: Start is there on every opening, over the keyboard while
-// it's up and clear of the home bar when it isn't.
+// New task's bar over the keyboard: there with Start whenever the keyboard is
+// up, on every opening, and clear of it.
 import { createElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,8 +24,7 @@ vi.mock("react-native", () => {
   };
 });
 vi.mock("expo-router/react-navigation", () => ({ HeaderHeightContext: {} }));
-vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 34 }) }));
-vi.mock("@/theme", () => ({ C: {}, LH: {}, T: {} }));
+vi.mock("@/theme", () => ({ C: {}, T: {} }));
 vi.mock("@/components/Button", () => ({ Button: (p: Record<string, unknown>) => createElement("button", p) }));
 
 import { StartBar } from "@/components/StartBar";
@@ -42,10 +41,11 @@ const open = (more = {}) => {
   act(() => void (r = create(bar(more))));
   return r;
 };
-const under = (r: ReactTestRenderer) => (Object.assign({}, ...(r.toJSON() as unknown as { props: { style: object[] } }).props.style) as { paddingBottom?: number }).paddingBottom;
+const room = (r: ReactTestRenderer) => Object.assign({}, ...[(r.toJSON() as unknown as { props: { style: object[] } }).props.style].flat()) as { height?: number; paddingBottom?: number };
+const flat = (r: ReactTestRenderer) => room(r).height === 0;
 const button = (r: ReactTestRenderer) => r.root.find((n) => (n.type as unknown) === "button");
 
-describe("New task's foot", () => {
+describe("New task's bar over the keyboard", () => {
   beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     Object.assign(m, { on: {}, height: 0 });
@@ -54,14 +54,15 @@ describe("New task's foot", () => {
 
   it("comes with the keyboard, on its curve, as far up as it reaches, and goes with it", () => {
     const r = open();
-    expect(under(r)).toBe(34);
+    expect(flat(r)).toBe(true);
     move(336);
     expect(JSON.stringify(r.toJSON())).toContain("garden · new worktree · Claude");
-    expect(under(r)).toBe(336);
+    expect([flat(r), room(r).paddingBottom]).toEqual([false, 336]);
     act(() => button(r).props.onPress());
     expect(start).toHaveBeenCalledTimes(1);
     move(0);
-    expect(under(r)).toBe(34);
+    // Still there, so it goes down with the keyboard and not at a stroke.
+    expect(flat(r)).toBe(true);
     expect(m.along).toHaveBeenCalledTimes(2);
   });
 
@@ -78,9 +79,9 @@ describe("New task's foot", () => {
     const r = open();
     const say = (name: string, height: number) => act(() => [...m.on[name]].forEach((f) => f({ endCoordinates: { height } })));
     say("keyboardDidShow", 336);
-    expect(under(r)).toBe(336);
+    expect(room(r).paddingBottom).toBe(336);
     say("keyboardDidHide", 0);
-    expect(under(r)).toBe(34);
+    expect(flat(r)).toBe(true);
   });
 
   it("says why Start failed in place of what it will do, and is off when it can't start", () => {

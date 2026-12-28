@@ -68,7 +68,7 @@ describe("a task's line", () => {
 
   it("says the live line while it works, else the last reply's first line, else what you asked", () => {
     const working = one(agent("w", "wg", { status: "running", recent_prompts: [{ text: "run the tests\nplease", at: 1 }] as never }));
-    expect(taskLine(working, { now: NOW, live: { busy: "Running the tests…", took: "38s", line: "PASS src/a.test.ts" } })).toBe("Running the tests… · PASS src/a.test.ts");
+    expect(taskLine(working, { now: NOW, live: { busy: "Running the tests…", took: "38s", line: "PASS src/a.test.ts" } })).toBe("Running the tests… · 38s — PASS src/a.test.ts");
     expect(taskLine(working, { now: NOW, reply: "**Started.** On it." })).toBe("Started. On it.");
     expect(taskLine(working, { now: NOW })).toBe("You: run the tests");
     expect(taskLine(one(agent("e", "wg", { status: "terminated" })), { now: NOW })).toBe("Ended");

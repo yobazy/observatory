@@ -9,7 +9,7 @@ const { existsSync, readFileSync } = process.getBuiltinModule("node:fs") as File
 const at = (path: string) => new URL(`../src/app/(tabs)/${path}`, import.meta.url);
 
 it("each tab has a screen", () => {
-  const names = [...readFileSync(new URL("../src/lib/tabs.tsx", import.meta.url), "utf8").matchAll(/\{ name: "(\w+)", title:/g)].map((m) => m[1]);
+  const names = [...readFileSync(at("_layout.tsx"), "utf8").matchAll(/\{ name: "(\w+)", title:/g)].map((m) => m[1]);
   expect(names.length).toBeGreaterThan(3);
   expect(names.filter((n) => !existsSync(at(`${n}.tsx`)))).toEqual([]);
 });

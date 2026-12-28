@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-vi.mock("react-native", () => ({ useWindowDimensions: () => ({ width: 440 }), Appearance: {}, Platform: { OS: "ios", select: () => undefined }, StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1 } }));
+vi.mock("react-native", () => ({ Appearance: {}, Platform: { OS: "ios", select: () => undefined }, StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1 } }));
 vi.mock("@/lib/haptics", () => ({ haptic: { press() {}, tap() {}, ok() {} } }));
 vi.mock("@/lib/motion", () => ({ useReduceMotion: () => false }));
 vi.mock("@/metrics/track", () => ({ track() {} }));

@@ -129,7 +129,7 @@ export const spotTarget = (x: number, y: number): Target => ({
 
 type DocBlock = { kind: string; level?: number; text: string };
 
-const BLOCK_TAG: Record<string, string> = { para: "p", item: "li", quote: "blockquote", code: "pre", table: "table" };
+const BLOCK_TAG: Record<string, string> = { para: "p", item: "li", quote: "blockquote", code: "pre" };
 
 /** A block of a Markdown doc: a heading, a paragraph, a list item… */
 export const blockTarget = (b: DocBlock): Target => ({

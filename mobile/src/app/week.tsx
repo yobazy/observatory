@@ -63,7 +63,7 @@ export default function YourWeek() {
       }
     >
       {!week ? (
-        <ReadNotice subject={`your week on ${name}`} error={error} hint={null} onAgain={() => void readWeekAgain()} />
+        <ReadNotice subject={`your week on ${name}`} error={error} />
       ) : (
         <>
           <View style={styles.top}>
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   label: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
   body: { color: C.text, fontSize: T.body, lineHeight: LH.body },
   note: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
-  link: { color: C.link, fontSize: T.small, lineHeight: LH.small },
+  link: { color: C.accent, fontSize: T.small, lineHeight: LH.small },
   card: { backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 8 },
   fact: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
   what: { flex: 1, color: C.text, fontSize: T.label, lineHeight: LH.label },

@@ -314,23 +314,20 @@ export function TextSheet({
   lines?: number;
   placeholder?: string;
   keyboard?: "default" | "decimal-pad";
-  /** Words come back when it can't be saved: the sheet stays, and says them. */
-  onSave(v: string): string | void;
+  onSave(v: string): void;
   onClose(): void;
 }) {
   const [text, setText] = useState(value);
-  const [wrong, setWrong] = useState<string | null>(null);
   useEffect(() => {
-    if (open) (setText(value), setWrong(null));
+    if (open) setText(value);
   }, [open, value]);
   const changed = text.trim() !== value.trim();
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       <View style={styles.group}>
         <TextInput
-          selectionColor={C.accent}
           value={text}
-          onChangeText={(t) => (setText(t), setWrong(null))}
+          onChangeText={setText}
           multiline={!!lines}
           numberOfLines={lines}
           style={[styles.input, lines ? { minHeight: LH.body * lines + 24, textAlignVertical: "top" } : null]}
@@ -342,16 +339,15 @@ export function TextSheet({
           accessibilityLabel={title}
         />
       </View>
-      {wrong || hint ? <Text style={[styles.note, wrong !== null && { color: C.error }]} accessibilityLiveRegion="polite">{wrong ?? hint}</Text> : null}
+      {hint ? <Text style={styles.note}>{hint}</Text> : null}
       <View style={styles.acts}>
         <Button kind="plain" label="Cancel" onPress={onClose} style={{ flex: 1 }} />
         <Button
           label="Save"
           disabled={!changed}
           onPress={() => {
-            const no = onSave(text);
-            if (no) return haptic.warn(), setWrong(no);
             haptic.ok();
+            onSave(text);
             onClose();
           }}
           style={{ flex: 1 }}

@@ -4,7 +4,6 @@
 // thread), so it keeps up while an agent's news is being read. One buzz as
 // letting go would do something, and letting go does what it said.
 import { useLayoutEffect } from "react";
-import { useWindowDimensions } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -13,6 +12,8 @@ import { haptic } from "./haptics";
 import { SPRING } from "./joy";
 import { useReduceMotion } from "./motion";
 
+/** Far enough off to the side to be out of sight, on any phone upright. */
+const OFF = 480;
 const buzz = () => haptic.press();
 
 export interface Swipes {
@@ -26,13 +27,11 @@ export interface Swipes {
 
 export function useSwipe({ left, right, onAct, onGone }: Swipes) {
   const still = useReduceMotion();
-  /** Off to the side and out of sight, whichever way it's held. */
-  const off = useWindowDimensions().width + 40;
   const x = useSharedValue(0);
   /** What letting go would do now, for what's under it to say. */
   const side = useSharedValue<Side | null>(null);
-  const may = useSharedValue({ left, right, still, off });
-  useLayoutEffect(() => may.set({ left, right, still, off }), [may, left, right, still, off]);
+  const may = useSharedValue({ left, right, still });
+  useLayoutEffect(() => may.set({ left, right, still }), [may, left, right, still]);
   const going = useSharedValue(false);
   const from = useSharedValue(0);
   const gesture = usePanGesture({
@@ -69,7 +68,7 @@ export function useSwipe({ left, right, onAct, onGone }: Swipes) {
         going.value = true;
         if (may.value.still) scheduleOnRN(onGone);
         else
-          x.value = withSpring(-may.value.off, { ...SPRING.gesture, velocity: v, overshootClamping: true }, () => {
+          x.value = withSpring(-OFF, { ...SPRING.gesture, velocity: v, overshootClamping: true }, () => {
             "worklet";
             scheduleOnRN(onGone);
           });
@@ -86,7 +85,7 @@ export function useSwipe({ left, right, onAct, onGone }: Swipes) {
     going.set(true);
     if (still) return onGone();
     x.set(
-      withSpring(-off, { ...SPRING.gesture, overshootClamping: true }, () => {
+      withSpring(-OFF, { ...SPRING.gesture, overshootClamping: true }, () => {
         "worklet";
         scheduleOnRN(onGone);
       }),

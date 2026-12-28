@@ -34,9 +34,8 @@ import { track } from "@/metrics/track";
 import { Empty, Unpaired } from "@/components/Empty";
 import { Chevron } from "@/components/icons/Chevron";
 import { Glyph } from "@/components/icons";
-import { useGoTo } from "@/components/GoTo";
+import { GoToButton } from "@/components/GoTo";
 import { HomeBelow } from "@/components/HomeBelow";
-import { HomeNotes } from "@/components/HomeTop";
 import { HomeSent } from "@/components/HomeSent";
 import { HomeWhere, marks } from "@/components/HomeWhere";
 import { Mic, useDictation } from "@/components/Mic";
@@ -45,17 +44,13 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { ProjectMark } from "@/components/ProjectMark";
 import { RoundButton } from "@/components/ReplyField";
 import { StartOnPill, StartOnSheet } from "@/components/StartOnSheet";
-import { TabPage, UNDER_BAR } from "@/components/TabPage";
+import { TabHeader } from "@/components/TabHeader";
 import { WeekLine } from "@/components/WeekLine";
 import { withHeard } from "@/lib/dictation";
-import { useKeyboardUp } from "@/lib/keyboard";
-import { asTab } from "@/lib/tabs";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
 import { C, LH, R, T, TAP } from "@/theme";
-
-const NONE = [] as const;
 
 /** What's been picked by hand for the words in the box. */
 interface ByHand {
@@ -67,16 +62,12 @@ interface ByHand {
   on?: Hand;
 }
 
-export default asTab("index", Home);
-
-function Home() {
+export default function Home() {
   const hosts = useApp((s) => s.hosts);
   const sockets = useSockets();
   const booted = useApp((s) => s.booted);
   const anyLoaded = useApp((a) => a.hosts.some((h) => a.live[h.id]?.world.loaded));
   const insets = useSafeAreaInsets();
-  // iOS's tab bar is part of it; ours, on the web, sits under the page. The keyboard covers both.
-  const foot = useKeyboardUp(true) || Platform.OS !== "ios" ? 0 : insets.bottom;
   const focused = useIsFocused();
   useEffect(() => {
     homeShowing(focused);
@@ -223,19 +214,17 @@ function Home() {
   const dictateOn = place?.online ? place.hostId : machines.find((m) => m.online)?.hostId;
   const dictation = useDictation(dictateOn);
 
-  const go = useGoTo("home");
-
   if (booted && !hosts.length)
     return (
-      <TabPage title="Home" tools={NONE}>
+      <View style={{ flex: 1, paddingTop: insets.top }}>
         <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
-      </TabPage>
+      </View>
     );
   if (hosts.length && hosts.every((h) => sockets[h.id] === "revoked"))
     return (
-      <TabPage title="Home" tools={NONE}>
+      <View style={{ flex: 1, paddingTop: insets.top }}>
         <Unpaired />
-      </TabPage>
+      </View>
     );
 
   const line = (() => {
@@ -279,17 +268,17 @@ function Home() {
   };
 
   return (
-    <TabPage title="Home" tools={[go.tool]}>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...UNDER_BAR}>
-        <OfflineBar said={!anyLoaded} />
-        <HomeNotes />
+    // The tab bar steps aside for the keyboard, so nothing sits between them.
+    <KeyboardAvoidingView style={{ flex: 1, paddingTop: insets.top }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <OfflineBar said={!anyLoaded} />
+      <ToTop list={page} />
+      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <TabHeader title="Home" right={<GoToButton from="home" />} />
         <WeekLine on={focused} />
         <HomeBelow hosts={hosts.length} groups={groups} />
       </ScrollView>
 
-      <ToTop list={page} />
-      <View style={[styles.dock, { paddingBottom: 8 + foot }]}>
+      <View style={styles.dock}>
         <HomeSent />
         {chips.length || (route.to === "nobody" && !route.quiet) ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.chipsOut} contentContainerStyle={styles.chips} accessibilityLabel="Which project is it for?">
@@ -321,7 +310,6 @@ function Home() {
             <Chevron color={C.muted} />
           </Pressable>
           <TextInput
-            selectionColor={C.accent}
             value={text}
             onChangeText={type}
             placeholder="A task, a question, a thought…"
@@ -370,8 +358,6 @@ function Home() {
       />
       <StartOnSheet open={sheet === "on"} onClose={() => setSheet(null)} on={on} models={agents.models} kinds={agents.kinds} hand={hand} onHand={(h) => setByHand((b) => ({ ...b, on: h }))} />
     </KeyboardAvoidingView>
-    {go.sheet}
-    </TabPage>
   );
 }
 
@@ -388,7 +374,7 @@ function Chip({ label, a11y, asked, onPress, children }: { label: string; a11y: 
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 16, paddingBottom: 20, gap: 14 },
-  dock: { paddingHorizontal: 12, paddingTop: 8, gap: 8, backgroundColor: C.night },
+  dock: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, gap: 8, backgroundColor: C.night },
   box: { backgroundColor: C.panel, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   dest: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 14, paddingTop: 8 },
   destName: { color: C.text, fontWeight: "700" },

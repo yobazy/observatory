@@ -45,7 +45,6 @@ export function colorsFor(look: string, shade: Shade) {
   // and nudge only as far toward the theme's ink as small text needs.
   // A reply's bubble (S105): the desktop's `--bubble`; on light, where that's
   // lost against the page behind it, what's raised, a step darker.
-  const raised = shade === "dark" ? mixHex(p.text, p.raised, 0.035) : p.raised;
   let bubble = p.bubble;
   if (light) for (let step = 0; step < 40; step++) {
     bubble = mixHex(p.text, p.raised, step / 100);
@@ -54,36 +53,29 @@ export function colorsFor(look: string, shade: Shade) {
   const readable = (color: string) => {
     for (let step = 0; step < 50; step++) {
       const candidate = mixHex(p.text, color, step / 50);
-      if (contrast(candidate, raised) >= 4.5 && contrast(candidate, bubble) >= 4.5) return candidate;
+      if (contrast(candidate, p.raised) >= 4.5 && contrast(candidate, bubble) >= 4.5) return candidate;
     }
     return p.text;
   };
   const status = { ...(light ? STATUS.light : STATUS.dark) };
   for (const key of Object.keys(status) as (keyof typeof status)[]) status[key] = readable(status[key]);
-  // The desktop tells a panel from the page by the window round it. A phone's
-  // is all page, so on dark a card is a step lighter, and its edge with it.
-  const dark = shade === "dark";
-  const panel = dark ? mixHex(p.raised, p.panel, 0.45) : p.panel;
   return {
     night: p.night,
-    panel,
-    raised,
-    line: dark ? mixHex(p.text, p.line, 0.07) : p.line,
+    panel: p.panel,
+    raised: p.raised,
+    line: p.line,
     term: p.term,
     text: p.text,
     muted: p.muted,
     faint: readable(p.faint),
     accent: readable(p.accent),
-    /** A small thing to tap in a line of its own ("Show 4 more"): ink, so the
-     *  accent is left for the one thing to do, and what waits on you. */
-    link: mixHex(p.text, p.muted, 0.7),
     /** Words on the accent: ink on a dark theme's pale accent, white on a
      *  light one's deep accent. */
     accentInk: light ? "#ffffff" : p.panel,
     ...status,
     bubble,
     /** A row's pressed state: halfway from a panel to what's raised. */
-    press: mixHex(raised, panel, 0.5),
+    press: mixHex(p.raised, p.panel, 0.5),
     scrim: shade === "black" ? "rgba(0, 0, 0, 0.7)" : light ? "rgba(18, 23, 38, 0.3)" : "rgba(4, 6, 12, 0.6)",
   };
 }
@@ -153,10 +145,6 @@ export const T = {
   /** A tab's own title. */
   large: 32,
 };
-
-/** As far as a row's short words (its age, its machine) grow with iOS's text
- *  size, so they leave its name room. */
-export const SMALL = 1.3;
 
 /** The words over a group of rows, everywhere there is one. */
 export const SECTION = { color: C.muted, fontSize: T.label, fontWeight: "600" } as const;

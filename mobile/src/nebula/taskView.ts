@@ -93,9 +93,9 @@ export function taskLine(t: Task & { item?: OfItem }, p: LineParts): string {
 
 function ownLine(t: Task, p: LineParts): string {
   if (t.why === "working" && p.live) {
-    // Not how long: the row's age says it.
-    const doing = [p.live.busy, p.live.line].filter(Boolean).join(" · ");
-    if (doing) return doing;
+    const doing = [p.live.busy, p.live.took].filter(Boolean).join(" · ");
+    if (doing && p.live.line) return `${doing} — ${p.live.line}`;
+    if (doing || p.live.line) return doing || p.live.line!;
   }
   if (t.why === "limit") return continueLine(p.limit, p.now) ?? FALLBACK.limit;
   if (t.why === "decide" && p.waiting) {

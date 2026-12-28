@@ -28,7 +28,7 @@ export function LeadChatLink({ hostId, lead, machine }: { hostId: string; lead: 
         <Text style={styles.machine}>
           {machine ? `on ${machine}` : ""}
           {machine && sending ? " · " : ""}
-          {sending ? <Text style={{ color: sending === "failed" ? C.error : C.accent }}>{sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : "Sending"}</Text> : null}
+          {sending ? <Text style={{ color: sending === "failed" ? C.error : C.accent }}>{sending === "failed" ? "Not sent" : sending === "held" ? "↑ Queued" : "↑ Sending"}</Text> : null}
         </Text>
       ) : null}
     </View>

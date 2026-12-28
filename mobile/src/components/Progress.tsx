@@ -151,6 +151,6 @@ const styles = StyleSheet.create({
   link: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP, paddingHorizontal: 12, paddingVertical: 8, borderRadius: R.row, backgroundColor: C.raised },
   linkText: { flex: 1, color: C.text, fontSize: T.small, lineHeight: LH.small },
   prWord: { fontSize: T.note, fontWeight: "600" },
-  go: { color: C.link, fontSize: T.note, fontWeight: "600" },
+  go: { color: C.accent, fontSize: T.note, fontWeight: "600" },
   ctx: { color: C.muted, fontSize: T.note },
 });

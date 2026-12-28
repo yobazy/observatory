@@ -8,7 +8,7 @@ export function TabHeader({ title, right, children }: { title: string; right?: R
   return (
     <View style={styles.wrap}>
       <View style={styles.row}>
-        <Text style={styles.title} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+        <Text style={styles.title} accessibilityRole="header">
           {title}
         </Text>
         {right}
@@ -20,6 +20,6 @@ export function TabHeader({ title, right, children }: { title: string; right?: R
 
 const styles = StyleSheet.create({
   wrap: { paddingTop: 8, paddingBottom: 4, gap: 8 },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  title: { color: C.text, fontSize: T.large, fontWeight: "700", letterSpacing: 0.2, paddingHorizontal: 4, flexShrink: 0 },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  title: { color: C.text, fontSize: T.large, fontWeight: "700", letterSpacing: 0.2, paddingHorizontal: 4 },
 });
