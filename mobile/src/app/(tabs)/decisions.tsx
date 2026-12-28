@@ -132,7 +132,14 @@ function Decisions() {
   // A card coming in doesn't move the one you're swiping or reading.
   const { rows, yours, list: steady } = useSteady(made, made.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"), !opening);
   const went = useCallback((d: Decision) => (yours(), answered(d)), [yours]);
-  const away = useCallback((d: Decision) => (yours(), putAway(d)), [yours]);
+  const away = useCallback(
+    (d: Decision) => {
+      yours();
+      const keys = putAway(d);
+      toast(`Put away ${d.agent.name}`, 5_000, true, { label: "Undo", run: () => (yours(), bringBack(keys)) });
+    },
+    [yours],
+  );
   const menu = useCallback(
     (d: Decision, native = true): SheetAction[][] => [
       [{ label: "Put away", symbol: "tray.and.arrow.down", note: "Stays away until it asks something new", onPress: () => away(d) }],

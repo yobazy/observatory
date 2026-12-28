@@ -1,6 +1,7 @@
 // The app's frame: the theme picked (theme.ts), native stack navigation over the tabs (S75), and
 // the paired machines read from the keychain at start. A machine's thread,
 // terminal, changes and files sit on this stack, above the tab bar.
+import { UNDER } from "@/components/TabPage";
 import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
@@ -54,17 +55,17 @@ export default function Layout() {
             <Stack.Screen name="h/[host]/files/[id]" options={{ title: "Files" }} />
             <Stack.Screen name="h/[host]/file" options={{ title: "" }} />
             <Stack.Screen name="h/[host]/preview" options={{ title: "" }} />
-            <Stack.Screen name="usage" options={{ title: "Usage" }} />
+            <Stack.Screen name="usage" options={{ ...UNDER, title: "Usage" }} />
             {/* S205: opened from Home. One of it at most: a note, or the assistant itself, can ask for it again. */}
             <Stack.Screen name="chat" dangerouslySingular options={{ title: "Assistant" }} />
             <Stack.Screen name="chats" options={{ title: "Chats" }} />
-            <Stack.Screen name="week" options={{ title: "Your week" }} />
+            <Stack.Screen name="week" options={{ ...UNDER, title: "Your week" }} />
             {/* S95: the settings for every thread, a project's, and the list of projects. */}
-            <Stack.Screen name="every" options={{ title: "Thread defaults" }} />
-            <Stack.Screen name="projects-settings" options={{ title: "Projects" }} />
-            <Stack.Screen name="project-settings" options={{ title: "" }} />
+            <Stack.Screen name="every" options={{ ...UNDER, title: "Thread defaults" }} />
+            <Stack.Screen name="projects-settings" options={{ ...UNDER, title: "Projects" }} />
+            <Stack.Screen name="project-settings" options={{ ...UNDER, title: "" }} />
             {/* S98: quiet hours, what pushes at once, check-ins and the brief. */}
-            <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
+            <Stack.Screen name="notifications" options={{ ...UNDER, title: "Notifications" }} />
             <Stack.Screen name="channel" options={{ title: "" }} />
             <Stack.Screen name="thread/[id]" options={{ title: "" }} />
             <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal", ...LEAVES }} />

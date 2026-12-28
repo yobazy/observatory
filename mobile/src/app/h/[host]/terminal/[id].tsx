@@ -136,6 +136,8 @@ export default function Terminal() {
     [hostId, id, doAttach],
   );
 
+  const typeHeard = (words: string) =>
+    void c.sendInput(session, words).catch((e) => toast(`Not typed: ${errText(e)}`, 20_000, undefined, { label: "Try again", keep: true, run: () => typeHeard(words) }));
   const press = (k: TermKeyId) => void c.sendInput(session, keyBytes(k, appCursor.current));
   const close = async () => {
     try {
@@ -186,7 +188,7 @@ export default function Terminal() {
         {dictation && (
           <View style={{ paddingLeft: 8 }}>
             {/* What's said is typed into the terminal, not sent: ⏎ sends it. */}
-            <Mic hostId={hostId} size={36} onText={(heard) => void c.sendInput(session, heard)} />
+            <Mic hostId={hostId} size={36} onText={typeHeard} />
           </View>
         )}
         <View style={{ flex: 1 }}>

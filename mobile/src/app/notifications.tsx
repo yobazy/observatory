@@ -7,6 +7,7 @@
 // and the brief, for every machine; the page says which that is. It opens
 // on the day strip (S108): the quiet hours, check-ins and brief drawn on a
 // day, the quiet hours' edges dragged there.
+import { UNDER_BAR } from "@/components/TabPage";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -82,7 +83,7 @@ export default function Notifications() {
   const time = (key: Editing["key"], title: string, value: string, hint: string) => () => setEditing({ key, title, value, hint });
 
   return (
-    <ScrollView
+    <ScrollView {...UNDER_BAR}
       contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}
       refreshControl={
         <RefreshControl

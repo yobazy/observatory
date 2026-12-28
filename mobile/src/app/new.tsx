@@ -26,7 +26,7 @@
 // (held.ts), with the phone locked too. An older machine can't: there Start
 // waits for them.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { byName } from "@shared/nebula/byName";
@@ -64,6 +64,7 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { markStarted } from "@/lib/joy";
 import { C, MONO, R, T, TAP } from "@/theme";
+import { BranchPick } from "@/components/BranchPick";
 import { StartBar } from "@/components/StartBar";
 import { useInSight } from "@/lib/inSight";
 import { Chevron } from "@/components/icons/Chevron";
@@ -191,7 +192,8 @@ export default function NewTask() {
     if (form && at && !busy) moveForm(form, form, at.hostId);
   }, [form, at?.hostId, busy]);
   const ready = !!at && at.online && !busy && !gone && (!isNew || !!branch);
-  const toggle = (r: Row) => setOpen((o) => (o === r || (r === "where" && o === "base") ? null : r));
+  // What opens would be under the keyboard.
+  const toggle = (r: Row) => (Keyboard.dismiss(), setOpen((o) => (o === r || (r === "where" && o === "base") ? null : r)));
   const others = group ? hosts.filter((h) => !group.locations.some((l) => l.hostId === h.id)) : [];
 
   const touch = () => {
@@ -224,6 +226,8 @@ export default function NewTask() {
   // before the spinner shows, would start two. While it runs nothing is
   // picked: the form stays on the place it's starting in.
   const starting = useRef(false);
+  /** The mic is on, or its words are on their way: it doesn't start without them. */
+  const [hearing, setHearing] = useState(false);
   // The keyboard and the bar over it take their room from the form.
   const sight = useInSight();
   // A checkout picked: the made worktree stays with the draft only while it's the one.
@@ -461,7 +465,7 @@ export default function NewTask() {
           />
           {dictation && (
             <View style={styles.mic}>
-              <Mic hostId={at.hostId} size={36} onText={(heard) => !busy && typeTask(withHeard(task, heard))} />
+              <Mic hostId={at.hostId} size={36} onBusy={setHearing} onText={(heard) => !busy && typeTask(withHeard(task, heard))} />
             </View>
           )}
           <View style={styles.attach}>
@@ -525,14 +529,7 @@ export default function NewTask() {
                 <Chevron open={open === "base"} size={13} />
               </Pressable>
               {open === "base" ? (
-                <View>
-                  <Option label={defaultBase} detail="The default" on={!base} onPress={() => (setBase(null), setOpen("where"))} />
-                  {local
-                    .filter((b) => b !== defaultBase)
-                    .map((b) => (
-                      <Option key={b} label={b} on={base === b} onPress={() => (setBase(b), setOpen("where"))} />
-                    ))}
-                </View>
+                <BranchPick main={defaultBase} branches={local} base={base} onPick={(b) => (setBase(b), setOpen("where"))} />
               ) : null}
             </View>
           ) : null}
@@ -557,7 +554,7 @@ export default function NewTask() {
       {problem ? <Text style={styles.error}>{problem}</Text> : null}
     </ScrollView>
     <StartOnSheet open={picking} onClose={() => setPicking(false)} on={on} models={agents.models} hand={hand} onHand={setHand} />
-    <StartBar summary={summary} problem={problem} a11y={startLabel} ready={ready} busy={busy} onStart={() => void start()} />
+    <StartBar summary={summary} problem={problem} a11y={startLabel} ready={ready && !hearing} busy={busy} onStart={() => void start()} />
     </View>
   );
 }

@@ -113,7 +113,7 @@ function Settings() {
                 label={h.name}
                 sub={older ? older.title : null}
                 a11y={`${h.name}, ${state}${older ? `. ${older.title}. ${older.how}` : ""}`}
-                onPress={() => (st === "revoked" ? router.push("/pair") : setMenu(h))}
+                onPress={() => (st === "revoked" ? router.push({ pathname: "/pair", params: { host: h.address, again: h.id } }) : setMenu(h))}
                 right={
                   <View style={styles.state}>
                     <View style={[styles.dot, { backgroundColor: dot }]} />

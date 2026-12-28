@@ -33,7 +33,7 @@ vi.mock("react-native", () => {
   };
 });
 vi.mock("react-native-screens", () => ({ FullWindowOverlay: (p: { children: ReactNode }) => createElement("over-window", null, p.children) }));
-vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+vi.mock("react-native-safe-area-context", () => ({ initialWindowMetrics: null, useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("react-native-view-shot", () => ({ captureScreen: vi.fn() }));
 vi.mock("expo-router", () => ({ router: {}, useSegments: () => ["new"], usePathname: () => "/new", useGlobalSearchParams: () => ({}) }));
 vi.mock("expo-screen-capture", () => ({ addScreenshotListener: vi.fn() }));

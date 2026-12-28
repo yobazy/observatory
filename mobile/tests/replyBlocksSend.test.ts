@@ -6,6 +6,7 @@ const kept = vi.hoisted(() => ({ text: null as string | null }));
 vi.mock("@/nebula/decisions", () => ({ answered() {} }));
 vi.mock("@/lib/haptics", () => ({ haptic: { tap() {}, press() {}, ok() {}, warn() {} } }));
 vi.mock("react-native", () => ({ AppState: { addEventListener() {} } }));
+vi.mock("expo-file-system/legacy", () => ({ cacheDirectory: "file:///cache/", getInfoAsync: async () => ({ exists: true }) }));
 vi.mock("@react-native-async-storage/async-storage", () => ({
   default: { setItem: async (_: string, v: string) => void (kept.text = v), getItem: async () => kept.text },
 }));

@@ -295,3 +295,26 @@ A fresh reviewer put the last round at 7.8, and marked it down for lost words an
 |Home's box a slab over the list|Glass, with the list going on under it|
 
 [Home, Decisions, Notifications](ui-rounds/glass-light.webp)
+
+## What you began is still yours, 2026-12-27
+
+A fresh reviewer put the last round at 8.0. What it named, and what changed:
+
+|Seen|Now|
+|:--|:--|
+|A line typed for one question went to the next one that came up|It isn't typed: it says so and keeps your words|
+|A recording that couldn't be read was thrown away|It's kept, with Try again|
+|Start, and Home's arrow, went without the words still being read|They wait for them|
+|A lead's question took the box from under your thumbs|It waits over the box, as in a thread|
+|Photos in a box, or in a message not sent, gone with the app|They're there again, and go up again|
+|A machine paired again was a second one|The same one, with its drafts|
+|Put away, with no way back|Undo|
+|"Reading" for ever on Your week and a file while its machine is away; "Nothing needs you" before anything was read|They say it can't be reached|
+|Messages over Home's box, and over a question|Above what's at the foot; over a tall question, at the top|
+|Every branch of a repo in New task, one under the other|The first few, and a box to find one|
+|A picker's list behind the keyboard|The keyboard goes|
+|"2 ›"|"Next · 2", and a title that stops short of it|
+|What a command is, in the command's own type|Its name over it; the command alone in its box|
+|The keys squashed under a tall question|The question gives way|
+
+[A question that changed, New task, Home](ui-rounds/yours-dark.webp)

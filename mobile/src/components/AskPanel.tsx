@@ -25,12 +25,12 @@ import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
 import { leavingProject, type Choice, type Question } from "@shared/nebula/question";
 import { answer, readScreen } from "@/nebula/screen";
-import { readAsk, shownDetail, shownTail, type TerminalAsk } from "@/nebula/terminalAsk";
+import { detailHead, readAsk, shownDetail, shownTail, type TerminalAsk } from "@/nebula/terminalAsk";
 import { stepLine } from "@shared/nebula/claudeAsk";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
 import { announce, toast } from "@/nebula/toast";
-import { askId, gateOf } from "@/nebula/answerGate";
+import { aboutOf, answersStill, askId, gateOf } from "@/nebula/answerGate";
 import { haptic } from "@/lib/haptics";
 import { risky } from "@/lib/risky";
 import { layoutNext } from "@/lib/motion";
@@ -107,6 +107,22 @@ export function AskPanel({
   // A prompt a typed line answers says so on its button.
   const reply = ask.kind === "text";
 
+  // Another question: the line a choice opened was the last one's.
+  const about = ask.kind === "question" ? aboutOf(ask.q) : ask.kind;
+  useEffect(() => setOwnAnswer(null), [about]);
+  /** What the line was begun for, against what its screen asks now. Told it
+   *  asks something else, you can send it to that. */
+  const forAsk = useRef({ ask, own: false });
+  const begin = () => void (forAsk.current = { ask, own: !!ownAnswer });
+  const still = async (line: string) => {
+    if (!line) begin();
+    const lines = await readScreen(hostId, agent, undefined, true);
+    const now = lines && readAsk(lines);
+    const ok = answersStill(forAsk.current.ask, now, forAsk.current.own);
+    if (!ok && now) forAsk.current = { ask: now, own: false };
+    return ok;
+  };
+
   /** Answered: a card goes and leaves a toast; here the choice says Sent. */
   const leave = (label: string) => {
     if (!onAnswered) return announce(`Answered: ${label}`);
@@ -155,7 +171,8 @@ export function AskPanel({
     );
   };
 
-  const detail = ask.kind === "question" ? shownDetail(ask.q.detail ?? [], compact) : "";
+  const asks = detailHead(ask.kind === "question" ? (ask.q.detail ?? []) : []);
+  const detail = shownDetail(asks.rest, compact);
   // A card shows a prompt's last rows, unless what's above them can't be undone.
   const tail = ask.kind === "question" ? "" : shownTail(ask.tail, compact && !risky(ask.tail.join("\n")));
   // No answer to what can't be undone is lit as the one to give.
@@ -171,6 +188,12 @@ export function AskPanel({
               <Text style={styles.stepAt}>{stepLine(ask.q.steps)}</Text>
               {ask.q.steps.slice(0, -1).map((s) => `   ${s.answered ? "✓ " : ""}${s.label}`).join("")}
             </Text>
+          ) : null}
+          {asks.head.length ? (
+            <View>
+              <Text style={styles.what}>{asks.head[0]}</Text>
+              {asks.head.length > 1 ? <Text style={styles.note}>{asks.head.slice(1).join(" ")}</Text> : null}
+            </View>
           ) : null}
           {detail ? (
             // Another prompt's is another one: folded or whole by its own words.
@@ -231,13 +254,15 @@ export function AskPanel({
           ) : null}
         </>
       )}
-      {typing ? <KeyRow hostId={hostId} agent={agent} /> : null}
+      {typing ? <KeyRow hostId={hostId} agent={agent} off={!fresh} /> : null}
       {typing ? (
         <TypeIn
           ref={input}
           hostId={hostId}
           agent={agent}
           placeholder={ownAnswer ? "Your answer" : undefined}
+          onBegin={begin}
+          still={still}
           onSent={() => {
             const stays = ownAnswer?.stays;
             setOwnAnswer(null);
@@ -335,6 +360,7 @@ const styles = StyleSheet.create({
   steps: { color: C.muted, fontSize: T.note },
   stepAt: { color: C.text, fontWeight: "600" },
   detail: { backgroundColor: C.term, borderRadius: R.row, padding: 10, gap: 8, overflow: "hidden" },
+  what: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
   detailText: { fontFamily: MONO, fontSize: T.note, lineHeight: LH.note, color: C.text },
   measure: { position: "absolute", top: 0, left: 10, right: 10, opacity: 0 },
   more: { color: C.link, fontSize: T.small, fontWeight: "600" },
