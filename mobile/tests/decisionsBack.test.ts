@@ -19,7 +19,10 @@ vi.mock("react", () => ({ createContext: () => null, useContext: () => null, use
 
 import { useDecisions } from "@/nebula/decisions";
 import { BACK_MS, laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS, wasUnsent } from "@/nebula/laterSend";
-import { setTaps, tapsOf } from "@/nebula/cardPicks";
+import { noteCardSent, setTaps, tapsOf } from "@/nebula/cardPicks";
+import { sayWent, wentAway } from "@/nebula/answersAway";
+import { putAway } from "@/nebula/beforeAway";
+import { replyDeliver } from "@/nebula/outbox";
 import { setScreenReader, setSpeaker } from "@/nebula/toast";
 import type { Agent } from "@shared/nebula/types";
 import { agent } from "./fixtures";
@@ -49,13 +52,61 @@ async function listed(id: string) {
   return { m, a };
 }
 
-/** Held with Undo, then the app away and pc's connection with it. */
+/** Held with Undo, pc out of reach, then the app away: it can't go. */
 function holdAndLeave(m: ReturnType<typeof machines>, id: string, go: () => void) {
   setTaps(`pc/${id}`, 3, { 1: "B" });
   sendLater(`pc/${id}:3`, "1 B", go, UNDO_MS, Date.now(), undefined, { key: `pc/${id}`, n: 3, picks: { 1: "B" } });
-  app("background");
   m.drop("pc");
+  app("background");
 }
+
+describe("an answer held as the phone is put away", () => {
+  it("goes then, once, when its machine is there", async () => {
+    const { m } = await listed("away-1");
+    const go = vi.fn();
+    const id = "pc/away-1:3";
+    sendLater(id, "1 B", go, UNDO_MS, Date.now(), undefined, { key: "pc/away-1", n: 3, picks: { 1: "B" } });
+    app("inactive");
+    expect(go).not.toHaveBeenCalled();
+    app("background");
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(laterOf(id)).toBeNull();
+    app("active");
+    await m.answer("pc");
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(wasUnsent(id)).toBe(false);
+  });
+
+  it("doesn't go if it was undone, and the sockets stay for a reply it became", async () => {
+    const { m, a } = await listed("away-2");
+    const go = vi.fn();
+    sendLater("pc/away-2:3", "1 B", go, UNDO_MS, Date.now(), undefined, { key: "pc/away-2", n: 3, picks: { 1: "B" } });
+    undoLater("pc/away-2:3");
+    app("background");
+    expect(go).not.toHaveBeenCalled();
+    app("active");
+    sendLater("pc/away-2:3", "1 B", () => void replyDeliver("pc", a)("1 B", { after: -1 }), UNDO_MS, Date.now(), undefined, { key: "pc/away-2", n: 3, picks: { 1: "B" } });
+    const close = vi.fn();
+    putAway(close);
+    expect(close).not.toHaveBeenCalled();
+    await until(m, () => close.mock.calls.length > 0);
+    expect(m.typed("pc").at(-1)).toEqual(["away-2", "\r"]);
+  });
+});
+
+describe("back after an answer went as the phone was put away", () => {
+  it("says what went and where, once; nothing for one that didn't", () => {
+    const k = { id: "pc/w:3", key: "pc/w", n: 3, picks: { 1: "B" } };
+    noteCardSent("pc/w", { n: 3, picks: { 1: "B" } });
+    wentAway(k, "1 B");
+    wentAway({ ...k, id: "pc/no:3", key: "pc/no" }, "1 A");
+    const open = vi.fn(() => () => {});
+    sayWent(open);
+    expect(open).toHaveBeenCalledWith("pc", "w");
+    sayWent(open);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("an answer held when the app went away, back again", () => {
   afterEach(() => {

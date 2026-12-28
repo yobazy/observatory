@@ -25,6 +25,10 @@ export interface Out<H> {
   note?: string;
   /** Failed with no answer: it may have started all the same (the error's `maybe`). */
   maybe?: boolean;
+  /** Starting, but its machine is out of reach: nothing has been asked of it. */
+  waits?: boolean;
+  /** When it was sent. */
+  since?: number;
   /** The thread it started; none when it waits in line for its machine. */
   thread?: string;
 }
@@ -35,8 +39,8 @@ export interface OutDeps<H> {
   opened?(o: Out<H>, thread: string): void;
   /** Couldn't start, and why. */
   failed?(o: Out<H>, why: string): void;
-  /** Keep the words not started yet; none left is an empty list. */
-  keep(texts: string[]): void;
+  /** Keep the words not started yet; none left is an empty list. `list`: everything as it stands. */
+  keep(texts: string[], list: readonly Out<H>[]): void;
   after(ms: number, f: () => void): () => void;
 }
 
@@ -65,7 +69,7 @@ export class HomeOut<H> {
   /** Send it: held for Undo, or at once when you asked to see it open. */
   send(o: { text: string; where: string; how: H; open?: boolean }): string {
     const id = `h${++this.seq}`;
-    const item: Out<H> = { id, text: o.text, where: o.where, how: o.how, open: !!o.open, state: "held" };
+    const item: Out<H> = { id, text: o.text, where: o.where, how: o.how, open: !!o.open, state: "held", since: Date.now() };
     const old = this.list.filter((x) => x.state === "started").slice(SHOWN - 1);
     this.set([item, ...this.list.filter((x) => !old.includes(x))]);
     if (item.open) void this.go(id);
@@ -73,10 +77,29 @@ export class HomeOut<H> {
     return id;
   }
 
+  /** Rows from before the app closed, under this run's: one held counts down again. */
+  restore(rows: readonly Omit<Out<H>, "id" | "open" | "thread">[]) {
+    const back = rows.map((r): Out<H> => ({ ...r, id: `h${++this.seq}`, open: false }));
+    this.set([...this.list, ...back]);
+    for (const o of back) if (o.state === "held") this.timers.set(o.id, this.deps.after(HOLD_MS, () => void this.go(o.id)));
+  }
+
+  /** What its start has found out. */
+  change(id: string, p: Partial<Pick<Out<H>, "waits" | "how">>) {
+    this.patch(id, p);
+  }
+
+  /** Start one that failed again, at once. */
+  again(id: string): Promise<void> {
+    if (this.list.find((x) => x.id === id)?.state !== "failed") return Promise.resolve();
+    this.patch(id, { state: "held", note: undefined, maybe: undefined });
+    return this.go(id);
+  }
+
   /** Take back one that hasn't started, or one that couldn't: its words. */
   takeBack(id: string): string | null {
     const o = this.list.find((x) => x.id === id);
-    if (!o || (o.state !== "held" && o.state !== "failed")) return null;
+    if (!o || (o.state !== "held" && o.state !== "failed" && !o.waits)) return null;
     this.stop(id);
     this.set(this.list.filter((x) => x.id !== id));
     return o.text;
@@ -99,9 +122,11 @@ export class HomeOut<H> {
       this.patch(id, { state: "started", note, ...(thread ? { thread } : {}) });
       if (thread && o.open) this.deps.opened?.(o, thread);
     } catch (e) {
+      // Taken back while it waited.
+      if (!this.list.some((x) => x.id === id)) return;
       const why = e instanceof Error ? e.message : String(e);
       const maybe = !!(e as { maybe?: boolean } | null)?.maybe;
-      this.patch(id, { state: "failed", note: why, maybe });
+      this.patch(id, { state: "failed", note: why, maybe, waits: undefined });
       this.deps.failed?.({ ...o, maybe }, why);
     }
   }
@@ -131,7 +156,7 @@ export class HomeOut<H> {
     this.list = list;
     // Back in the box they only wait to be sent again, so one still starting
     // is kept too: seen twice is better than lost.
-    this.deps.keep(list.filter((x) => x.state !== "started").map((x) => x.text));
+    this.deps.keep(list.filter((x) => x.state !== "started").map((x) => x.text), list);
     this.subs.forEach((f) => f());
   }
 }
