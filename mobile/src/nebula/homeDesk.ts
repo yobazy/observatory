@@ -54,6 +54,8 @@ export interface TaskHow extends On {
   fresh: boolean;
   /** A worktree made for it already, by a start that then failed. */
   tree?: string;
+  /** The one that was being made as the connection went. */
+  branch?: string;
 }
 
 /** The agent asked for when that machine has it on; else its default, and not
@@ -174,7 +176,7 @@ async function startIn(id: string, how: TaskHow) {
   const busy = Object.values(liveOf(getApp(), at.hostId).world.agents).some((a) => a.worktree_id === tree);
   if (tree && (busy || !treesOn(at.hostId).some((w) => w.id === tree))) tree = null;
   spare = null;
-  let branch: string | null = null;
+  let branch: string | null = how.branch ?? null;
   for (let tries = 1; ; tries++) {
     if (branch && !tree) tree = await treeOn(at, branch);
     const into = inMain ?? tree;
@@ -199,7 +201,9 @@ async function startIn(id: string, how: TaskHow) {
     } catch (e) {
       if (!(e instanceof StartError)) throw e;
       tree = e.worktree ?? tree;
-      if (tree) homeOut.change(id, { how: { ...how, tree } });
+      // Kept with it: iOS may close the app while it waits.
+      const making = e.dropped && branch;
+      if (tree || making) homeOut.change(id, { how: { ...how, ...(tree ? { tree } : {}), ...(making ? { branch: making } : {}) } });
       if (!e.dropped || tries === TRIES) throw e;
       await reached(id, at.hostId);
     }

@@ -12,6 +12,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import { readCard } from "@shared/nebula/replycard";
+import { pendingCard } from "@shared/nebula/openDecisions";
 import { allHeld, askingIn, heldIn, holdIn, leaveOut } from "@shared/nebula/blockHeld";
 import type { Decision } from "@shared/nebula/waiting";
 import { sendAnswer } from "@/nebula/answer";
@@ -143,6 +144,22 @@ it("a one-tap answer doesn't go to a thread that has said more, or asks somethin
   await m.answer("pc");
   expect(texts()).toEqual([["Go ahead", "failed"]]);
   expect(m.typed("pc")).toEqual([]);
+});
+
+it("a one-tap answer goes to a question an earlier reply asked too, as Decisions shows it", async () => {
+  const first = "**Built**\n\n**Needs you**\n1. **Merge #12?** The export drops the old CSV column, so scripts that read it would stop.\n\n**🟠 Keep open: waiting on you**";
+  const again = "**Tests pass**\n\n**Needs you**\n1. **Merge #12?**\n\n**🟠 Keep open: waiting on you**";
+  const m = machines("pc");
+  await m.up("pc", [a]);
+  const log = [said(1, first, "claude"), said(2, "run the tests first", "you"), said(3, again, "claude")];
+  m.transcript(a.id, log);
+  const { card } = pendingCard(log)!;
+  // What it was asked with before is on it, which the reply alone doesn't say.
+  expect(card.asks[0].before).toContain("CSV");
+  sendQuick("pc", a, { n: 3, card }, "Go ahead", replyDeliver("pc", a));
+  await m.answer("pc");
+  expect(texts().filter(([, s]) => s === "failed")).toEqual([]);
+  expect(JSON.stringify(m.typed("pc"))).toContain("Go ahead");
 });
 
 describe("a Decisions card", () => {

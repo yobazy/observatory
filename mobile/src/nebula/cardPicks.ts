@@ -106,8 +106,9 @@ async function stillAsks(
   }
 }
 
-/** The same question, for an answer that names none. */
-const sameWhole = (was: Card, now: Card) => JSON.stringify([was.headline, was.asksNote, was.asks]) === JSON.stringify([now.headline, now.asksNote, now.asks]);
+/** The same question, for an answer that names none: by what the reply itself
+ *  says, since a card on Decisions also has what an earlier one said of it. */
+const sameWhole = (was: Card, now: Card) => was.headline === now.headline && was.asksNote === now.asksNote && was.asks.length === now.asks.length && sameAsks(was, now, Object.fromEntries(was.asks.map((a) => [a.n, ""])));
 
 /** Send `picks` (and `note`) as one reply to the card at `n`, through
  *  `deliver` (the reader's outbox, or the lead's). It's taken at the tap

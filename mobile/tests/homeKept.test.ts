@@ -79,6 +79,25 @@ describe("a task on its way", () => {
     expect(one(id)).toMatchObject({ state: "started", thread: "t1" });
   });
 
+  it("remembers the worktree it was making, for an app closed while it waits", async () => {
+    const m = machines("pc");
+    await m.up("pc", [agent("agent-1", "w1")]);
+    start.mockReset();
+    start.mockImplementationOnce(async (plan: StartPlan) => {
+      plan.what({}, []);
+      m.drop("pc");
+      throw new StartError("gone", "worktree", null, false, true);
+    });
+    const id = homeOut.send({ text: "sweep the shed", where: "cart", how: how("sweep the shed") });
+    void homeOut.go(id);
+    await settle();
+    expect(one(id)).toMatchObject({ waits: true });
+    const rows = rowsBack(disk.get("observatory.home")!, Date.now());
+    expect(rows.find((r) => r.text === "sweep the shed")).toMatchObject({ state: "held", how: { branch: expect.stringContaining("sweep") } });
+    takeBackWaiting(id);
+    await settle();
+  });
+
   it("isn't started again by itself once its agent was asked for; Retry of one that failed uses its worktree", async () => {
     const m = machines("pc");
     await m.up("pc", [agent("agent-1", "w1")]);
