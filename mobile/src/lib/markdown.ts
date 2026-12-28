@@ -142,3 +142,11 @@ export function parseInline(text: string, base: Omit<Span, "text"> = {}): Span[]
 
 const sameStyle = (a: Omit<Span, "text">, b: Omit<Span, "text">) =>
   !!a.bold === !!b.bold && !!a.italic === !!b.italic && !!a.code === !!b.code && !!a.strike === !!b.strike && a.href === b.href;
+
+/** What a block says, without its marks: a table's rows, cell by cell. */
+export function blockWords(b: Block): string {
+  const said = (spans: Span[]) => spans.map((s) => s.text).join("");
+  if ("spans" in b) return said(b.spans);
+  if (b.kind === "table") return [b.head, ...b.rows].map((r) => r.map(said).join(" · ")).join("\n");
+  return b.kind === "code" ? b.text : "";
+}

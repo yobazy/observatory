@@ -201,7 +201,7 @@ export default function Notifications() {
         <RowLine />
         <OpenRow
           label="At"
-          value={p.briefAt}
+          value={asClock(p.briefAt)}
           disabled={!ready || !p.briefOn}
           onPress={time("briefAt", "Morning brief at", p.briefAt, BRIEF_AT, "24-hour, like 08:30. Inside quiet hours, it waits for them to end.")}
         />

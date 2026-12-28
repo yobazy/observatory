@@ -6,7 +6,7 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { FlatList, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { MockComment, Target } from "@shared/nebula/commentText";
-import { parseBlocks, type Block } from "@/lib/markdown";
+import { blockWords, parseBlocks } from "@/lib/markdown";
 import { blockTarget, lineTarget, parseCsv, rowTarget, spotTarget } from "@/nebula/previewFiles";
 import { BlockView, Markdown } from "./Markdown";
 import { CodeLine } from "./CodeLine";
@@ -108,8 +108,6 @@ export function ImageView({
   );
 }
 
-const blockText = (b: Block) => ("spans" in b ? b.spans.map((s) => s.text).join("") : b.kind === "code" ? b.text : "");
-
 /** A Markdown doc as the app reads replies; in comment mode each block takes a tap. */
 export const DocView = memo(function DocView({
   text,
@@ -134,7 +132,7 @@ export const DocView = memo(function DocView({
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: bottom, gap: 8 }}>
       {blocks.map((b, i) => {
-        const t = blockTarget({ kind: b.kind, level: b.kind === "heading" ? b.level : undefined, text: blockText(b) });
+        const t = blockTarget({ kind: b.kind, level: b.kind === "heading" ? b.level : undefined, text: blockWords(b) });
         return (
           <Pressable
             key={i}
