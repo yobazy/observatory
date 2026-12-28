@@ -8,11 +8,11 @@ import { Pressable, StyleSheet, Text } from "react-native";
 import { namesOf, useAway } from "@/nebula/useAway";
 import { refreshHost, retryNow } from "@/nebula/client";
 import { sameProps } from "@/lib/same";
-import { C, R, T, TAP } from "@/theme";
+import { C, T, TAP } from "@/theme";
 import { mix } from "@/lib/colors";
 import { haptic } from "@/lib/haptics";
 
-export const OfflineBar = memo(function OfflineBar({ hosts: only, said = false, card = false }: { /** Among a page's cards, not across its top. */ card?: boolean; hosts?: string[]; /** The page has nothing else to show, and says it itself (Reaching). */ said?: boolean }) {
+export const OfflineBar = memo(function OfflineBar({ hosts: only, said = false }: { hosts?: string[]; /** The page has nothing else to show, and says it itself (Reaching). */ said?: boolean }) {
   const { away, noDaemon } = useAway(only);
   if (said || (!away.length && !noDaemon.length)) return null;
   const text = away.length
@@ -27,7 +27,7 @@ export const OfflineBar = memo(function OfflineBar({ hosts: only, said = false, 
         for (const h of away) retryNow(h.id);
         for (const h of noDaemon) void refreshHost(h.id).catch(() => {});
       }}
-      style={({ pressed }) => [styles.bar, card && styles.card, pressed && styles.held]}
+      style={({ pressed }) => [styles.bar, pressed && styles.held]}
     >
       <Text style={styles.text} numberOfLines={1}>
         {text}
@@ -37,7 +37,6 @@ export const OfflineBar = memo(function OfflineBar({ hosts: only, said = false, 
 }, sameProps);
 
 const styles = StyleSheet.create({
-  card: { borderRadius: R.card },
   bar: { backgroundColor: mix(C.error, C.panel, 0.2), minHeight: TAP, paddingHorizontal: 14, alignItems: "center", justifyContent: "center" },
   held: { backgroundColor: mix(C.error, C.panel, 0.32) },
   text: { color: C.waiting, fontSize: T.note, fontWeight: "600" },

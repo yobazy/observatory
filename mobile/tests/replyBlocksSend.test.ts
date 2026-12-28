@@ -130,21 +130,6 @@ it("a one-tap answer takes what's ticked with it, and names it", async () => {
   expect(outboxOf("pc", a.id)[0].label).toBe("Go ahead · Before it ships");
 });
 
-it("a one-tap answer doesn't go to a thread that has said more, or asks something else now", async () => {
-  let m = await up(YESNO, "**Needs you**\nShall I delete the old one?");
-  sendQuick("pc", a, at(YESNO), "Go ahead", replyDeliver("pc", a));
-  await m.answer("pc");
-  expect(texts()).toEqual([["Go ahead", "failed"]]);
-  expect(m.typed("pc")).toEqual([]);
-  a = agent("agent-quick", "w1");
-  key = `pc/${a.id}`;
-  m = await up(YESNO.replace("push it", "delete it"));
-  sendQuick("pc", a, at(YESNO), "Go ahead", replyDeliver("pc", a));
-  await m.answer("pc");
-  expect(texts()).toEqual([["Go ahead", "failed"]]);
-  expect(m.typed("pc")).toEqual([]);
-});
-
 describe("a Decisions card", () => {
   it("with a form and a command in its note says what it sends: the picks and the form", async () => {
     await up(FORM);

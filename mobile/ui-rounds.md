@@ -337,22 +337,3 @@ Another fresh reviewer put that at 7.7: it found a Yes that could land on a comm
 |Words at 16 pt, terminal keys at 36|iOS's 17, and 44|
 
 [Home at rest, and writing](ui-rounds/rest-dark.webp)
-
-## Put it away and it still happens, 2026-12-27
-
-A fresh reviewer put the round before at 7.6, and looked hardest at what happens when the phone is pocketed or a machine is asleep:
-
-|Seen|Now|
-|:--|:--|
-|Go ahead and Yes went to the thread whatever it had said since|They read it again first, as picks do, and stay Not sent if it moved on|
-|An answer in its Undo time waited for you to come back|It goes as the phone is put away, and it says so when you're back|
-|A task couldn't be sent to a machine that's away|It starts once the machine is back; Cancel gives the words back|
-|The app closed while tasks waited: their words came back as one draft|Each comes back as its own row, going where it was|
-|Pocketed while a worktree was being made, a task failed|It goes on in that worktree once the machine is back|
-|Trying a failed task again made a second worktree|Retry, or the next task there, starts in the first|
-|A machine that removed this phone was waited for|It says to pair again|
-|A command and the note under it read as one|A blank line between them|
-|Notifications offered in a card a quarter of the screen high|One row|
-|Your week said Try again to an older Observatory|It says how to update it|
-
-[Pocketed mid-answer, and back](ui-rounds/pocket-dark.webp) · [A task for a machine that's away](ui-rounds/away-dark.webp)

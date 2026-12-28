@@ -175,7 +175,7 @@ function Home() {
   }
 
   const asks = route.to === "assistant" || (route.to === "list" && !!assistant && !targets.away);
-  const goes = asks || (route.to === "chat" && !!chatOn) || route.to === "pick" || route.to === "open" || route.to === "projectLead" || (route.to === "project" && !!place);
+  const goes = asks || (route.to === "chat" && !!chatOn) || route.to === "pick" || route.to === "open" || route.to === "projectLead" || (route.to === "project" && !!place?.online);
   function startChat() {
     if (!chatOn) return;
     haptic.press();
@@ -250,7 +250,7 @@ function Home() {
   const line = (() => {
     if (chat) return chatOn ? `A chat, in no project${hosts.length > 1 ? ` · ${chatOn.name}` : ""}` : "A chat can start once a machine is reached";
     if (group && place) {
-      if (!place.online) return `${place.hostName} is away: it starts once it's back`;
+      if (!place.online) return `${place.hostName} can't be reached, so nothing can start in ${group.name} there now`;
       return [hosts.length > 1 ? place.hostName : null, fresh ? "new worktree" : "main checkout"].filter(Boolean).join(" · ");
     }
     switch (route.to) {
@@ -305,7 +305,7 @@ function Home() {
       {/* The list goes on under the box and the tab bar, and ends over them. */}
       <View style={{ flex: 1 }}>
       <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={[styles.wrap, { paddingBottom: dock + DIM }]} scrollIndicatorInsets={{ bottom: dock }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" {...UNDER_BAR}>
-        <OfflineBar card said={!anyLoaded} />
+        <OfflineBar said={!anyLoaded} />
         <HomeNotes />
         <WeekLine on={focused} />
         <HomeBelow hosts={hosts.length} groups={groups} />

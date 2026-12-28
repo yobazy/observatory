@@ -282,8 +282,7 @@ describe("what a terminal asks, read off its screen", () => {
 
   it("what a prompt is about leaves out the rules round its command", () => {
     const detail = ["Bash command", "List the disks", "", "╌".repeat(85), "lsblk", "╌".repeat(85)];
-    expect(shownDetail(detail, true)).toBe("Bash command\nList the disks\n\nlsblk");
-    expect(shownDetail(["node report.mjs", "", "", "Preview it"], true)).toBe("node report.mjs\n\nPreview it");
+    expect(shownDetail(detail, true)).toBe("Bash command\nList the disks\nlsblk");
     expect(shownDetail(detail, false)).toBe("Bash command\nList the disks\n\nlsblk");
     expect(shownDetail(["─".repeat(20)], true)).toBe("");
   });

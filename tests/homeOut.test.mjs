@@ -48,30 +48,6 @@ test('Undo starts nothing and gives the words back', () => {
   assert.deepEqual(kept.at(-1), []);
 });
 
-test('one kept from before a close counts down again; one that failed starts again when asked', async () => {
-  const { out, started, pass, settle } = setup();
-  out.restore([{ text: 'a', where: 'x', how: {}, state: 'held' }, { text: 'b', where: 'y', how: {}, state: 'failed', note: 'no' }]);
-  assert.deepEqual(out.current.map((o) => [o.text, o.state]), [['a', 'held'], ['b', 'failed']]);
-  pass(HOLD_MS);
-  void out.again(out.current[1].id);
-  void out.again(out.current[1].id);
-  assert.deepEqual(started.map((s) => s.text), ['a', 'b']);
-  started[1].no(new Error('still no'));
-  await settle();
-  assert.deepEqual([out.current[1].state, out.current[1].note], ['failed', 'still no']);
-});
-
-test('one that waits for its machine can be taken back, and its failure says nothing', async () => {
-  const { out, started, pass, settle } = setup();
-  const id = out.send(task('fix the cart'));
-  pass(HOLD_MS);
-  out.change(id, { waits: true });
-  assert.equal(out.takeBack(id), 'fix the cart');
-  started[0].no(new Error('taken back'));
-  await settle();
-  assert.deepEqual(out.current, []);
-});
-
 test('Undo is too late once it is starting', () => {
   const { out, pass } = setup();
   const id = out.send(task('fix the cart'));

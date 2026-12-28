@@ -64,8 +64,6 @@ export class StartError extends Error {
     readonly worktree: string | null,
     /** The connection went before it said: the thread may be there. */
     readonly maybe = false,
-    /** It went before the agent was asked for: nothing can be running. */
-    readonly dropped = false,
   ) {
     super(message);
   }
@@ -109,21 +107,21 @@ async function start(plan: StartPlan, deps: StartDeps, decided: (what: StartWhat
   try {
     await deps.whenReady(plan.hostId);
   } catch (e) {
-    throw new StartError(`Couldn't reach ${plan.hostName}: ${why(e)}`, "reach", null, false, true);
+    throw new StartError(`Couldn't reach ${plan.hostName}: ${why(e)}`, "reach", null);
   }
   let settings = plan.settings;
   if (!settings)
     try {
       settings = (await inTime(deps.read<Settings | null>("read_settings", {}), READ_MS)) ?? {};
     } catch (e) {
-      throw new StartError(`Couldn't read Settings › Agents on ${plan.hostName}: ${why(e)}`, "settings", null, false, e instanceof NoAnswer);
+      throw new StartError(`Couldn't read Settings › Agents on ${plan.hostName}: ${why(e)}`, "settings", null);
     }
   let branches = plan.branches;
   if (!branches)
     try {
       branches = (await inTime(deps.read<string[] | null>("local_branches", { repo: plan.repo }), READ_MS)) ?? [];
     } catch (e) {
-      throw new StartError(`Couldn't read the branches on ${plan.hostName}: ${why(e)}`, "branches", null, false, e instanceof NoAnswer);
+      throw new StartError(`Couldn't read the branches on ${plan.hostName}: ${why(e)}`, "branches", null);
     }
   const what = plan.what(settings, branches);
   decided(what);
@@ -135,7 +133,7 @@ async function start(plan: StartPlan, deps: StartDeps, decided: (what: StartWhat
     try {
       worktree = made = await deps.newWorktree(what.project, branch, base);
     } catch (e) {
-      throw new StartError(`Couldn't make the worktree ${branch}: ${why(e)}`, "worktree", null, false, e instanceof NoAnswer);
+      throw new StartError(`Couldn't make the worktree ${branch}: ${why(e)}`, "worktree", null);
     }
   }
   const madeNote = made && "branch" in what.where ? `Made the worktree ${what.where.branch}, but couldn't ` : "Couldn't ";

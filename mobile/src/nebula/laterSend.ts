@@ -5,9 +5,8 @@
 // the card, so scrolling it off screen doesn't lose it. Free of React
 // Native, so its tests run under Node with a fake clock. Round 2: Undo (or
 // putting the card away) runs what puts the card back as it was. Round 3:
-// the app going to the background sends what's held if its machine is there
-// (decisions.ts), and pauses the rest (Undo is still yours when you come
-// back, with at least BACK_MS left);
+// the app going to the background pauses what's held (Undo is still yours
+// when you come back, with at least BACK_MS left) rather than sending it;
 // what's held then is kept (`keeps()`), so if the app is closed meanwhile
 // the card comes back with its picks on it, Not sent, never a silent loss.
 // Final review: a paused answer's row shows it paused (a full bar), and
@@ -97,8 +96,8 @@ export function dropLater(id: string) {
   changed();
 }
 
-/** The app went to the background: what's still held doesn't go while it's
- *  away, where iOS may suspend it mid-countdown. Its row shows it paused. */
+/** The app went to the background: nothing held goes while it's away,
+ *  where iOS may suspend it mid-countdown. Its row shows it paused. */
 export function pauseAll(now = Date.now()) {
   let any = false;
   for (const h of held.values()) {

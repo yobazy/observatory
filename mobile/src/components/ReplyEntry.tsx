@@ -62,13 +62,13 @@ function sendHeld(hostId: string, agent: Agent, at: { n: number; card: Card }, d
 }
 
 /** Go ahead, Yes…: taken at the tap, its row or card answered at once. */
-function quick(hostId: string, agent: Agent, at: { n: number; card: Card }, text: string, deliver: Deliver, skip?: Skip) {
+function quick(hostId: string, agent: Agent, at: { n: number; card: Card }, text: string, deliver: Deliver) {
   haptic.press();
   const { names } = alongQuick(hostId, agent, at);
   sendQuick(hostId, agent, at, text, deliver, () => {
     haptic.ok();
     sentToast(`Sent ${[text, ...names].join(" · ")}`);
-  }, skip);
+  });
 }
 
 interface ReplyProps {
@@ -177,7 +177,7 @@ export const ReplyEntry = memo(function ReplyEntry({
           onNow: () => sendNow(held.id),
           onUndo: () => undoSoon(held),
         }}
-        onQuick={(text) => quick(hostId, agent, { n: e.n, card }, text, deliver, skip)}
+        onQuick={(text) => quick(hostId, agent, { n: e.n, card }, text, deliver)}
       />,
       )}
       {chips}

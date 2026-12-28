@@ -23,9 +23,6 @@ export function noteRefusal(hostId: string, message: string) {
 /** Whether `hostId` (that answered `hello`) runs an older Observatory. */
 export const olderServer = (hostId: string, hello: Pick<Hello, "socketProtocol"> | null | undefined) => (!!hello && !hello.socketProtocol) || refused.has(hostId);
 
-/** A read that failed since the machine is on an older Observatory. */
-export const tooOld = (error: string | null | undefined) => !!error && (UNKNOWN.test(error) || /\bhas an older Observatory\.$/.test(error));
-
 /** The notice's two lines. */
 export const olderWords = (name: string) => ({
   title: `${name} runs an older Observatory · update it`,
