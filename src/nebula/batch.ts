@@ -298,7 +298,7 @@ export interface LaunchDeps {
 
 export type Outcome =
   | { state: "launched"; agentId: string; note?: string }
-  | { state: "pending" }
+  | { state: "pending"; note?: string }
   | { state: "blocked"; note: string; blockedOnHome?: string }
   | { state: "failed"; note: string };
 
@@ -327,8 +327,7 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
       return { state: "pending" };
     case "blocked":
       return { state: "blocked", note: where.note, ...(where.onHome ? { blockedOnHome: homeSignature(w.cards) } : {}) };
-    case "failed":
-      return { state: "failed", note: where.note };
+    case "failed": return { state: "failed", note: where.note };
     case "adopt_home":
       deps.adoptHome(where.projectId);
       return { state: "pending" };
@@ -369,6 +368,7 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
     case "new_worktree": {
       let worktreeId: string;
       if (where.how === "agent") worktreeId = where.worktreeId;
+      else if (t.createdWorktreeId && w.worktrees[t.createdWorktreeId]) worktreeId = t.createdWorktreeId; // made by a try whose session was never asked for
       else {
         const branch = freeName(t.branch?.trim() || suggestBranch(t.text) || "task", await deps.takenBranches(where.projectId));
         worktreeId = await deps.createWorktree(where.projectId, branch);
