@@ -315,16 +315,19 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
     };
   }, []);
 
-  // Attach the selected session; re-attach after a reconnect (epoch).
+  // Attach the selected session; re-attach after a reconnect (epoch). Not an
+  // archived one: nebula refuses it, and being restored has to attach it anew.
+  const archived = !!agent?.archived;
   const key = session && exists ? sessionKey(session) : null;
   const connected = state.link.state === "connected";
   useEffect(() => {
     const t = term.current;
     if (!ready || !t || !session || !key || !connected) return;
-    const ref = session;
-    current.current = ref;
     setExited(undefined);
     t.reset();
+    if (archived) return setMenu(null);
+    const ref = session;
+    current.current = ref;
     fit.current?.fit();
 
     // `end` is the seq just past the last byte written, so replayed and
@@ -347,6 +350,8 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         t.reset();
         t.write(bytes);
         end = chunk.seq + bytes.length;
+        // Woken by a send after it ended.
+        setExited(undefined);
         files.current?.rescan();
         debugLog(`replay ${key}: ${bytes.length} bytes at ${t.cols}x${t.rows}`);
         t.write("", rescan);
@@ -373,7 +378,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       void send("Detach", { session: ref }).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, key, connected, state.epoch]);
+  }, [ready, key, archived, connected, state.epoch]);
 
   // Looking at a session whose turn just finished marks it read, or coming
   // back to its window.
