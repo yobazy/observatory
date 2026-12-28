@@ -6,7 +6,9 @@ import { useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import type { AgentKind } from "@shared/nebula/types";
+import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { withChatLine } from "@shared/nebula/chatLine";
+import type { Picked } from "@shared/nebula/startModel";
 import { HomeOut, putBack, readKept, type Out } from "@shared/nebula/homeOut";
 import { haptic } from "@/lib/haptics";
 import { beforeAway } from "./beforeAway";
@@ -25,26 +27,41 @@ import { toast } from "./toast";
 
 export type HomeHow = TaskHow | ChatHow;
 
+/** What it starts on. */
+interface On {
+  /** The agent; null for that machine's default. */
+  kind: AgentKind | null;
+  /** A model and effort for this one only. */
+  picked?: Picked;
+  /** Those in words, once known: "Opus 5.6 · high". */
+  on?: string;
+}
+
 /** A chat of its own, in no project (`@shared/nebula/chats`). */
-export interface ChatHow {
+export interface ChatHow extends On {
   chat: true;
   at: Pick<Location, "hostId" | "hostName">;
   text: string;
 }
 
-export interface TaskHow {
+export interface TaskHow extends On {
   chat?: undefined;
   at: Location;
   /** What the thread is told: the words, without "in storefront," first. */
   text: string;
   fresh: boolean;
-  /** The agent; null for that machine's default. */
-  kind: AgentKind | null;
+}
+
+/** The agent asked for when that machine has it on; else its default, and not
+ *  on a model that was another agent's. */
+function runOn(settings: Record<string, unknown>, kind: AgentKind | null, picked?: Picked) {
+  const has = kindsOffered(settings);
+  return kind && !has.includes(kind) ? { kind: has[0] } : { kind: kind ?? has[0], picked };
 }
 
 const KEY = "observatory.home";
 let draft = "";
-/** The box starts a chat, not a task. Kept with its words. */
+/** Its words were picked to be a chat, in no project. Kept with them. */
 let chatting = false;
 let waiting: string[] = [];
 let read = false;
@@ -106,7 +123,7 @@ export const homeShowing = (on: boolean) => void (showing = on);
 export const homeOut = new HomeOut<HomeHow>({
   async start({ how, where }) {
     if (how.chat) return startChat(how);
-    const { at, text, fresh, kind } = how;
+    const { at, text, fresh, kind, picked } = how;
     const trees = () => Object.values(liveOf(getApp(), at.hostId).world.worktrees);
     const main = checkouts(trees(), at.projectId).find((t) => t.is_main);
     const inMain = !fresh && main ? main.id : null;
@@ -120,7 +137,7 @@ export const homeOut = new HomeOut<HomeHow>({
         what: (settings, local) => ({
           project: at.projectId,
           where: inMain ? { worktree: inMain } : { branch: freeBranch(wantedBranch(text, ""), trees(), at.projectId, local), base: baseFor(settings, null) },
-          run: { kind: kind ?? kindsOffered(settings)[0] },
+          run: runOn(settings, kind, picked),
           prompt: text,
         }),
       },
@@ -129,6 +146,7 @@ export const homeOut = new HomeOut<HomeHow>({
     if (!("thread" in started)) throw new Error("It opened a terminal instead.");
     haptic.ok();
     usedHost(at.hostId);
+    if (kind && started.run !== kind) toast(`${KIND_LABEL[kind]} isn't on ${at.hostName}, so it started on ${KIND_LABEL[started.run]}`, 6_000);
     void updateTaskMemory((m) => afterStart(m, { hostId: at.hostId, projectId: at.projectId }, { where: inMain ? "main" : "new", run: started.run }, Date.now()));
     if (!showing) toast(`Started ${started.name} in ${where}`, 6_000, false, { label: "Open", run: () => router.push(threadHref(at.hostId, started.thread)) });
     return { thread: started.thread, note: "" };
@@ -141,7 +159,7 @@ export const homeOut = new HomeOut<HomeHow>({
   },
   failed(o, why) {
     haptic.warn();
-    if (!showing) toast(o.maybe ? `May have started in ${o.where}. ${why}` : `Didn't start in ${o.where}: ${why}`, 6_000, false, { label: "Home", keep: true, run: () => router.navigate("/") });
+    if (!showing) toast(o.maybe ? `May have started in ${o.where}. ${why}` : `Didn't start in ${o.where}: ${why}`, 6_000, false, { label: "Home", keep: true, run: () => router.dismissTo("/") });
   },
   keep(texts) {
     waiting = texts;
@@ -153,10 +171,10 @@ export const homeOut = new HomeOut<HomeHow>({
   },
 });
 
-async function startChat({ at, text }: ChatHow) {
-  const { settings, kind, worktree, project, path } = await chatPlace(at, chatDeps(at.hostId));
+async function startChat({ at, text, kind: run, picked }: ChatHow) {
+  const { settings, kind, worktree, project, path } = await chatPlace(at, chatDeps(at.hostId), run);
   const started = await startTask(
-    { hostId: at.hostId, hostName: at.hostName, settings, branches: [], repo: path, what: () => ({ project, where: { worktree }, run: { kind }, prompt: withChatLine(text) }) },
+    { hostId: at.hostId, hostName: at.hostName, settings, branches: [], repo: path, what: () => ({ project, where: { worktree }, run: { kind, picked: !run || kind === run ? picked : undefined }, prompt: withChatLine(text) }) },
     startDeps(at.hostId),
   );
   if (!("thread" in started)) throw new Error("It opened a terminal instead.");

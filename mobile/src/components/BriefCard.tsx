@@ -32,7 +32,7 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
     haptic.tap();
     const h = hostOfItem(hosts, homeId, i);
     if (h && i.agent) router.push(threadHref(h.id, i.agent));
-    else router.navigate("/tasks");
+    else router.dismissTo("/tasks");
   };
   const rows = (title: string, list: BriefItem[], dot: string) =>
     list.length ? (
@@ -84,7 +84,7 @@ export function BriefCard({ brief, homeId, onPutAway }: { brief: Brief; homeId: 
           onPress={() => {
             haptic.tap();
             if (next && next.idea.text === top.text) router.push(ideaHref(next));
-            else router.navigate("/tasks");
+            else router.dismissTo("/tasks");
           }}
           style={({ pressed }) => [styles.top, pressed && { backgroundColor: C.press }]}
           accessibilityRole="button"

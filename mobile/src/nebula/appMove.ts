@@ -29,7 +29,8 @@ export function goPlace(p: Place): boolean {
   const at = now && placeHref(p, now.machines);
   if (!now || !at) return false;
   const from = now.path;
-  if (at.tab) router.navigate(at.href);
+  // From a screen over the tabs too (the assistant's chat): back down to the one there is.
+  if (at.tab) router.dismissTo(at.href);
   else router.push(at.href);
   button = null;
   arrivals++;

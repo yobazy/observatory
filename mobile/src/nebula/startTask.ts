@@ -7,6 +7,7 @@
 // machine and the daemon come in as `deps`, so the tests run it under Node.
 import type { AgentKind, EntityId } from "@shared/nebula/types";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
+import type { Picked } from "@shared/nebula/startModel";
 import { NoAnswer } from "@shared/hub/socket";
 import { createAgentBody, createTerminalBody } from "./newTask";
 import { taskStarted, track } from "@/metrics/track";
@@ -19,7 +20,8 @@ export interface StartWhat {
   project: string;
   /** An existing checkout, or a new worktree on `branch` from `base`. */
   where: { worktree: string } | { branch: string; base: string | null };
-  run: { kind: AgentKind } | "terminal";
+  /** `picked`: a model and effort for this thread; else Settings'. */
+  run: { kind: AgentKind; picked?: Picked } | "terminal";
   prompt: string;
 }
 
@@ -144,9 +146,9 @@ async function start(plan: StartPlan, deps: StartDeps, decided: (what: StartWhat
       throw new StartError(`${madeNote}open a terminal: ${why(e)}`, "terminal", made);
     }
   }
-  const { kind } = what.run;
+  const { kind, picked } = what.run;
   try {
-    const body = createAgentBody({ worktree, kind, settings, prompt: what.prompt, taken: deps.namesIn(worktree) });
+    const body = createAgentBody({ worktree, kind, settings, prompt: what.prompt, taken: deps.namesIn(worktree), picked });
     const created = await deps.request("CreateAgent", body);
     if (!created || !("Agent" in created)) throw new Error("The daemon didn't return the thread.");
     return { thread: created.Agent, name: body.name, worktree, run: kind };

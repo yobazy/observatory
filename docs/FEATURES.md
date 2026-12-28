@@ -266,7 +266,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
   project it's for. The line in the box says where your words will go before you send them, going by
   each project's name and what its threads have been on; click any part of it to change the project,
-  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
+  checkout, agent or model. Say the model or effort in the task ("fix the badge with Sonnet on low effort") and
+  that's what it starts on, for that thread only. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
@@ -278,8 +279,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   asleep when nothing does, and a task that starts crosses as a shooting star. The far stars drift and twinkle, and
   by day clouds go over; under Reduce motion they keep still. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
-- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. Switch
-  Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
+- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. There's no
+  mode to pick: start with "let's brainstorm…", "brain dump:" or "think through…" in Home's box, or pick **A chat,
+  in no project** where the box says where it goes (or New chat, in `⌘K` or at the top of the list). It starts at
   once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
   offers that as a task, and you pick the project. **Move to project…**, over an open chat or in its right-click
@@ -287,8 +289,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   16,000 characters of it. When it needs a project you don't have yet, the chat offers one, to make or to clone:
   press the button, check the name, and the chat goes on there. Where New task lets you pick the project, its list
   ends in **New project…** and **Clone from URL…** too. Chats live in `~/.local/share/observatory/chats` on your
-  assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
-  under the box.
+  assistant's machine, or on this Mac when that's away. The iPhone app has your chats in Recent on its Home, and
+  all of them behind **All chats**.
+- **The iPhone's Home** has the same one box at its foot: a task, a question or a thought, typed or dictated. The line
+  over the words says where they go, and the pill under them which model and effort they start on; tap either to change
+  it, or say it. Over the box, the assistant with the last thing it said, what needs you, and what moved last, tasks
+  and chats together. New task has the model and effort too.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
@@ -440,17 +446,6 @@ search, ⌘K and the phone.
   click follows the setting.
 - **Select part of a reply** and choose **Reply about this** to quote it. A file named in a reply
   opens in the preview, a PR number links to the PR, and an edit step shows its diff.
-  Expand the quote to review it. Typing and pasted dictation use the same reply box.
-  The quote stays with you when switching threads in the same window. Replies quote up to
-  600 characters of the selected passage; expand a longer one to see which part isn't sent.
-- **Keep** saves selected reply text on this device with its thread, in every window that
-  shows it, and it stays there after `/clear` or a new session. Add a reminder
-  and find it under **Kept** by text or local date. **Go to reply** returns to the source,
-  and **Latest** jumps back to the end. If the source changes, the saved excerpt remains.
-  **Copy handoff** copies the excerpt and reminder for pasting elsewhere. It sends nothing.
-  **Remove** deletes the saved copy. Kept text persists across restarts until you remove it or
-  the thread is deleted: its passages go the next time the full list of threads loads.
-  Archiving a thread keeps them.
 - **Diffs** are colored by language with the words that changed marked, and numbered only where
   the log says where the change landed. A new, deleted or moved file shows as one (a move as
   ~~old~~ → new). After a turn, its changed files list each file's type (or Deleted), its path in
@@ -533,15 +528,8 @@ search, ⌘K and the phone.
 - **Settings › Agents › Sessions** can compact eligible idle Claude threads before their prompt
   cache expires and continue threads after a usage limit resets. A thread reporting work
   still running can get automatic status requests every half hour.
-- **Tools** beside the message box in the main desktop window works in Home’s Chat mode,
-  project and assistant chats, and Read. Try the example or paste a list. For clear lists the
-  same button offers **Plan 3 tasks** (or the matching count). Send and Enter still send a message.
-  Tools opens an editable copy of the text. Files, quotes and saved pastes stay in the chat.
-  Check Claude and Codex headroom and machine load here. **Review** asks the router about this
-  list alone. **Back** returns to your copy. Only **Dispatch** adds items and queues work.
-  Its status appears beside the draft. **View board** opens the detailed queue.
 - **Quick commands**: prompts and terminal text you send often, saved once and sent to the thread
-  you're on in one click. **Tools → Quick** in Read and **Quick** in the terminal’s top corner list
+  you're on in one click. **Quick** beside the reply box and in the terminal's top corner lists
   them, the project's own first, then the ones for every project (`1`–`9` or `↵` sends one), and
   `⌘K` has each as "Quick: <name>". A prompt sent mid-turn is queued until the turn ends; one
   starting with `!` runs as a shell command in a Claude Code thread. Terminal text is typed in,
@@ -1050,50 +1038,6 @@ each machine, and says so when something waits.
 - **Each machine's memory and disk** show in the status bar's **Machines** item and in **Settings ›
   Machines**, amber when low, with the builds under way and how many wait.
 
-
-### Scheduling a list
-
-Open **Dispatch board** in the command palette. **Capacity** shows the tightest fresh plan window
-for each local provider, available RAM, CPU, the least free space among measured project disks,
-builds and thread limits. Connected Linux machines with NVIDIA's system tools can also report
-free GPU memory on the single card with the most room. Missing data stays unknown.
-
-1. In **To-do list**, add the work and choose **Route**. **Balance unscheduled tasks** proposes
-   placements before you dispatch. It compares available slots, processor load, build waits and RAM.
-   Only new worktrees with matching known GitHub repositories can switch machines automatically in
-   this proposal. Named skills, shared checkouts and existing chats stay put. You can also choose a
-   copy by hand. Check the path, since two projects can share a folder name. Balanced tasks can
-   still start while you're away. **Undo** puts the plan back until you edit it.
-2. Open **Schedule** on a task. For a new local project thread, use the usual agent, wait for one
-   plan, or allow either enabled agent. Either compares remaining percentages at launch, counting
-   each task it recently started as 5 points, so a batch is shared between two close plans. Balance
-   proposes a 10% threshold. A plan must be above it to start. This is a start condition, not a
-   spending guarantee. The limits can change while the task runs. With no fresh qualifying reading,
-   it waits. A separate Fable allowance is excluded. Remote tasks use their normal settings.
-   You can explicitly choose an enabled Pi or OpenCode agent instead. This uses its configured
-   model without checking Claude or Codex plan limits. The agent name alone does not imply local inference.
-3. Choose **First**, **Normal** or **Background**. Within a priority, work with more direct
-   dependents goes first, then original order. **Wait for check-off** requires an explicit check on
-   an earlier task. A stopped agent or a finished turn alone cannot release it. If the earlier task
-   fails, retry it or change the dependency. If it was cancelled, the row says so and offers
-   **Clear dependency**. **Earliest start** uses local time.
-4. A heavy task waits for builds and CPU below 90%. A GPU requirement waits for the chosen amount
-   of free memory. Only one such scheduled task occupies a machine at once, and the next one's row
-   names it and opens it. A task waiting on you gives up its turn, so two can overlap once you
-   answer. **Start anyway** can override a machine wait. Budget and shared-project limits still apply.
-5. **Dispatch** confirms the reviewed plan. A queued row lets you edit its schedule. The original
-   schedule remains active until **Apply schedule**, which says so if the task has already
-   started. Keep the app running to start queued tasks.
-   Closing the window does not transfer the scheduler to another computer.
-
-Set **Available now** to an away interval to hold scheduled tasks unless you marked **Can start
-while away**. Existing work and tasks without a schedule continue. Plan checkpoints and permissions
-still apply. **I’m back** ends the interval early. **Open Decisions** goes to the existing answer queue.
-
-**Last 30 days** uses retained Dispatch batches with known providers. The delay includes deliberate
-holds. Check-off time is available for new checks. Output totals are machine-wide, including other
-work. Project suggestions compare manual check-off rates only after five recorded outcomes for
-each agent and a gap of at least 15 percentage points. Different task mixes can explain a gap.
 
 ## Settings
 
