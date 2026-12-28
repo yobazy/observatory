@@ -1,7 +1,7 @@
 // A switch: iOS's own there, in the app's green. The web preview's is drawn:
 // its knob slides over as the track fills, and turns round if it's tapped
 // again on the way. Reduce Motion: it's simply over.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 import { haptic } from "@/lib/haptics";
 import { SPRING } from "@/lib/joy";
@@ -17,22 +17,14 @@ const KNOB = HEIGHT - 2 * PAD;
 interface Props {
   on: boolean;
   label: string;
-  /** Its promise, when the change takes a while: the switch waits where you put it. */
-  onChange(v: boolean): void | Promise<unknown>;
+  onChange(v: boolean): void;
   disabled?: boolean;
 }
 
 /** It gives its own tap under the finger. */
-const Native = ({ on, label, onChange, disabled }: Props) => {
-  const [put, setPut] = useState<boolean | null>(null);
-  const change = (v: boolean) => {
-    const going = onChange(v);
-    if (!going) return;
-    setPut(v);
-    void going.finally(() => setPut(null)).catch(() => {});
-  };
-  return <Switch value={put ?? on} onValueChange={change} disabled={disabled || put !== null} trackColor={{ true: isLight ? C.done : GREEN }} accessibilityLabel={label} style={styles.native} />;
-};
+const Native = ({ on, label, onChange, disabled }: Props) => (
+  <Switch value={on} onValueChange={onChange} disabled={disabled} trackColor={{ true: isLight ? C.done : GREEN }} accessibilityLabel={label} style={styles.native} />
+);
 /** Deep enough for the white knob to stand on. */
 const GREEN = mixHex(C.done, C.night, 0.72);
 

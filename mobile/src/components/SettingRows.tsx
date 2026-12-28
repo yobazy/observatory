@@ -420,5 +420,5 @@ const styles = StyleSheet.create({
   segment: { minHeight: TAP, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, justifyContent: "center" },
   segmentOn: { backgroundColor: C.picked },
   segmentText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
-  segmentTextOn: { color: C.accent, fontWeight: "700" },
+  segmentTextOn: { fontWeight: "700" },
 });

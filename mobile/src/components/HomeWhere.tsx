@@ -2,13 +2,13 @@
 // project, the assistant, or a chat in no project; and for a project the
 // machine and the checkout it starts in. Nothing picked, the words say.
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { byName } from "@shared/nebula/byName";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { Button } from "./Button";
 import { Option, PickGroup, PickRow } from "./PickRow";
 import { ProjectMark } from "./ProjectMark";
-import { Sheet, SheetScroll } from "./Sheet";
+import { Sheet } from "./Sheet";
 
 export const marks = (g: ProjectGroup) => g.locations.map((l) => ({ hostId: l.hostId, path: l.path }));
 
@@ -45,7 +45,7 @@ function Body({ projects, group, place, fresh, picked, assistant, chat, onPick, 
   const go = (to: Parameters<Props["onPick"]>[0]) => (onPick(to), onClose());
   return (
     <View style={{ flexShrink: 1 }}>
-      <SheetScroll style={{ flexShrink: 1 }} contentContainerStyle={styles.in} alwaysBounceVertical={false}>
+      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={styles.in} alwaysBounceVertical={false}>
         {group && place ? (
           <PickGroup>
             <PickRow first label="In" value={group.name} icon={<ProjectMark name={group.name} places={marks(group)} size={22} />} open={false} />
@@ -81,7 +81,7 @@ function Body({ projects, group, place, fresh, picked, assistant, chat, onPick, 
             ))}
           </PickGroup>
         ) : null}
-      </SheetScroll>
+      </ScrollView>
       <Button label="Done" onPress={onClose} style={{ marginVertical: 6 }} />
     </View>
   );

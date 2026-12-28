@@ -4,7 +4,7 @@
 // Restart, Archive, Stop), and its settings (S95).
 import { threadKey } from "@shared/nebula/projectThreads";
 import { waitsOnYou } from "./decisions";
-import { Linking, Platform } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
@@ -13,7 +13,6 @@ import { conn, errText } from "./client";
 import { changesHref, filesHref, terminalHref, threadHref } from "./routes";
 import { stopTurn } from "./screen";
 import { haptic } from "@/lib/haptics";
-import { sure } from "@/lib/sure";
 import { toast } from "./toast";
 import { archiveThread, openThreadSettings, unarchiveThread } from "./threadSettings";
 
@@ -38,10 +37,13 @@ async function act(what: string, run: () => Promise<unknown>) {
 export const menuGone = (native = false) => (native && Platform.OS === "ios" ? 60 : 350);
 
 /** Restart it, asked first while it's at work: that would cut its turn short. */
-export function sureRestart(hostId: string, agent: Agent) {
+function sureRestart(hostId: string, agent: Agent) {
   const go = () => void act(`Restarted ${agent.name}`, () => conn(hostId).request("RestartAgent", { id: agent.id }));
-  if (agent.status !== "running") return go();
-  sure(`Restart ${agent.name}?`, "It's working. Restarting stops this turn; the conversation stays.", "Restart", go);
+  if (agent.status !== "running" || Platform.OS === "web") return go();
+  Alert.alert(`Restart ${agent.name}?`, "It's working. Restarting stops this turn; the conversation stays.", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Restart", style: "destructive", onPress: go },
+  ]);
 }
 
 /** What archiving a whole row (S161) would cut short besides `agent`: a review
