@@ -366,7 +366,7 @@ still has to come through `tailscale serve` from the owner, so the tailnet stays
 On the machine the server runs on:
 
 ```sh
-observatory pair            # a code, good once, for 10 minutes, and its link
+observatory pair            # a code, good once, for 10 minutes, and its link, as a QR code too
 observatory pair --list     # the paired devices: id, name, paired, last seen, notifications
 observatory pair --revoke <id>
 ```

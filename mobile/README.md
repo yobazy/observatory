@@ -103,7 +103,7 @@ code filled in; tap Pair. The code works once, for 10 minutes. The same pane lis
 phones, with Revoke.
 
 On pc, or any machine without the app: `observatory pair`. It shows a code and an
-`observatory://pair?host=…&code=…` link. On the phone, open the link (or copy it and tap Paste link
+`observatory://pair?host=…&code=…` link, with a QR code of it for the iPhone's Camera. Or on the phone, open the link (or copy it and tap Paste link
 or code on the Pair screen, or type the address and code). The app trades the code for a token at `POST /pair`, keeps it in the
 iOS keychain, and sends it as `Authorization: Bearer …` from then on. Tailscale has to be on:
 every machine is reached at its tailnet address (`pc.<tailnet>.ts.net:7443`).

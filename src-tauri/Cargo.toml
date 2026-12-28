@@ -24,6 +24,8 @@ dev-channel = []
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# `observatory pair` draws its link for a phone's camera (serve/pair_cli.rs).
+qrcode = { version = "0.14", default-features = false }
 # `unstable` for the in-app browser: a second webview in the main window.
 tauri = { version = "2", features = ["tray-icon", "image-png", "unstable"] }
 tauri-plugin-opener = "2"
