@@ -76,7 +76,7 @@ export function stateOf(a: Agent, key: string, i: Pick<TaskInput, "limited" | "n
   if (i.limited?.has(key)) return { state: "stopped", why: "limit", since };
   if (a.status === "running") return { state: "working", why: "working", since };
   // Opened and never told anything, it isn't at work, however long it's been.
-  if (a.status === "fresh") return i.now - since < STARTING_MS ? { state: "working", why: "starting", since } : { state: "resolved", why: "not started", since };
+  if (a.status === "fresh") return i.now - since < STARTING_MS || a.recent_prompts?.length ? { state: "working", why: "starting", since } : { state: "resolved", why: "not started", since };
   if (a.status === "terminated") return { state: "stopped", why: "ended", since };
   if (a.status === "disconnected") return { state: "stopped", why: "cut off", since };
   return a.unseen ? { state: "ready", why: "unread", since } : { state: "resolved", why: "done", since };

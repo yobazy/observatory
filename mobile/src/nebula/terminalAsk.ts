@@ -219,7 +219,33 @@ const RULE = /(?:^|[\r\n]|\x1b\[1?G|\x1b\[\d*(?:;1?)?H)(?:\x1b\[[\d;]*[mK])*((?:
 /** What a full-width line ends in: ─ ━ ╮ ┐ ╌. */
 const RULE_END = /(?:\xe2\x94[\x80\x81\x90]|\xe2\x95[\xae\x8c])$/;
 const MOVE = /\x1b\[(\d+);(\d+)[Hf]/g;
-const COLUMN = /\x1b\[(?:\d+;)?(\d+)[HfG]/g;
+/** A title or a link (skipped whole), a jump, any other sequence, a line's end,
+ *  or words. */
+const PART = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b\[([\d;?]*)[ -/]*([@-~])|\x1b[^[\]]?|[\r\n]|[^\x00-\x1f\x7f]+/g;
+
+/** The furthest column drawn in place: jumped to, or reached by the words
+ *  after a jump, which a program that places its rows never runs past the
+ *  edge. Words that follow a line's end may wrap, so they say nothing. */
+function furthest(s: string): number {
+  let most = 0;
+  let col: number | null = null;
+  for (const [part, args, kind] of s.matchAll(PART)) {
+    if (kind === "H" || kind === "f" || kind === "G") {
+      const to = Number(args.split(";")[kind === "G" ? 0 : 1] || 1);
+      // A move past the edge stops at it: some CLIs send one to get there.
+      col = to <= MOST_COLS ? to - 1 : null;
+      if (col !== null) most = Math.max(most, to);
+    } else if (kind === "C" && col !== null) col += Number(args || 1);
+    else if (kind === "D" && col !== null) col = Math.max(0, col - Number(args || 1));
+    else if (part === "\r" || part === "\n") col = null;
+    else if (col !== null && part[0] !== "\x1b") {
+      // One column a character, an emoji two.
+      col += part.replace(/[\x80-\xbf]/g, "").length + (part.match(/\xf0\x9f/g)?.length ?? 0);
+      if (col <= MOST_COLS) most = Math.max(most, col);
+    }
+  }
+  return most;
+}
 
 /** How wide a rule is, with what's written into it: null when it doesn't
  *  end in the rule again, as then it doesn't say where the edge is. */
@@ -241,7 +267,7 @@ function ruleWidth(dashes: string, rest: string): number | null {
  *  so the last one gives the width; a full-screen program's cursor moves
  *  (since its last clear) give the height. Null where they don't say, and
  *  for a width it has since drawn past (the pane was made wider). `past`: the
- *  furthest column it moved to, which its width is at least. */
+ *  furthest column it drew to, which its width is at least. */
 export function guessSize(bytes: Uint8Array): { cols: number | null; rows: number | null; past: number } {
   let data = "";
   for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -251,8 +277,6 @@ export function guessSize(bytes: Uint8Array): { cols: number | null; rows: numbe
     const width = ruleWidth(m[1], m[2]);
     if (width && width >= MIN_RULE) [cols, at] = [width, m.index + m[0].length];
   }
-  // A move past the edge stops at it: some CLIs send one to get there.
-  const furthest = (s: string) => [...s.matchAll(COLUMN)].reduce((n, m) => (Number(m[1]) <= MOST_COLS ? Math.max(n, Number(m[1])) : n), 0);
   if (cols && furthest(data.slice(at)) > cols) cols = null;
   let rows: number | null = null;
   const clear = Math.max(data.lastIndexOf("\x1b[2J"), data.lastIndexOf("\x1b[H\x1b[J"));

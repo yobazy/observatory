@@ -30,6 +30,16 @@ test('one that leaves something to you still asks', () => {
     'Nothing now. The old one goes. Shall I delete it?',
     'Nothing now. The two left:\n- Sign in on the Mac',
     'Nothing now. The build is up.\n\nSign in on the Mac.',
+    'Nothing now. I need the API key before I can go on.',
+    'Nothing yet. I need a decision on the schema before continuing.',
+    'Nothing now. Once the key is in .env, tell me.',
+    'Nothing now. The deploy failed and needs a token from the dashboard.',
+    'Nothing now. This needs a sign-in on the Mac.',
+    'Nothing now. #12 is blocked until someone approves it.',
+    "Nothing now. It can't merge without an approving review.",
+    "Nothing now. I'll wait for a go-ahead before deleting the old table.",
+    'Nothing. The PR is labelled hold, so it waits for a manual try on the phone.',
+    'Nothing now. The old table is still there.',
   ]) {
     assert.equal(emptyNote(note), false, note);
     assert.equal(asksYou(card(note)), true, note);

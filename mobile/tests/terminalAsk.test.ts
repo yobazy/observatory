@@ -15,6 +15,7 @@ vi.mock("@/nebula/client", () => ({
 
 import { readScreen } from "@/nebula/screen";
 import { guessSize, isHintLine, readAsk, shownDetail, shownScreen, shownTail } from "@/nebula/terminalAsk";
+import { noteSize } from "@/nebula/termSize";
 import { decodeBase64 } from "@/lib/base64";
 import { agent } from "./fixtures";
 import * as screens from "./screens";
@@ -245,7 +246,7 @@ describe("what a terminal asks, read off its screen", () => {
   });
 
   it("a prompt drawn in place at a width nothing says offers no buttons, rather than ones run together", async () => {
-    expect(guessSize(placed(false))).toMatchObject({ cols: null, past: 112 });
+    expect(guessSize(placed(false))).toMatchObject({ cols: null, past: 118 });
     tail = placed(false);
     expect(await waits()).toEqual([]);
     // Nor for a key about to be pressed.
@@ -257,6 +258,26 @@ describe("what a terminal asks, read off its screen", () => {
 
   it("a rule from before the pane was made wider doesn't say its width", () => {
     expect(guessSize(bytes(`${"─".repeat(80)}\r\n\x1b[4;104Hx`)).cols).toBe(null);
+  });
+
+  it("rows drawn past the width guessed leave it unknown, so a cut command never has a Yes to press", async () => {
+    const cmd = " rm -rf /tmp/build-cache-directory-number-one /tmp/build-cache-directory-number-two ~/everything";
+    const rows = [" Bash command", "", cmd, "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No, and tell Claude what to do differently (esc)"];
+    const drawn = rows.map((r, i) => `\x1b[${i + 10};1H${r.padEnd(140)}`).join("");
+    const a = () => agent("wide", "w1", { alive: true, status: "needs_feedback" });
+    for (const before of ["", `\x1b[3;1H${"─".repeat(80)}`, `\x1b[3;1H${"─".repeat(60)}`, `\x1b[3;1H┌${"─".repeat(25)}┬${"─".repeat(25)}┐`]) {
+      tail = bytes(before + drawn);
+      expect(guessSize(tail)).toMatchObject({ cols: null, past: 140 });
+      noteSize("pc", "wide", 60, 40);
+      expect(await readScreen("pc", a())).toEqual([]);
+    }
+    // At a width that takes it, the command is whole.
+    noteSize("pc", "wide", 140, 40);
+    const lines = (await readScreen("pc", a()))!;
+    expect(lines.map((l) => l.trimEnd())).toContain(cmd);
+    expect(question(readAsk(lines)).choices.map((c) => c.key)).toEqual(["1", "2"]);
+    // A title or a link isn't drawn, nor is a row that wraps after a line's end.
+    expect(guessSize(bytes(`\x1b[3;1H${"─".repeat(80)}\x1b[4;1H\x1b]0;${"t".repeat(200)}\x07ok\r\n${"x".repeat(200)}`)).cols).toBe(80);
   });
 
   it("what a prompt is about leaves out the rules round its command", () => {

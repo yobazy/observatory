@@ -106,9 +106,11 @@ function Pull({ number, worktree }: { number: number; worktree: { id: string; pa
   const { hostId } = useBlockHome();
   const pr = usePrOf(hostId, worktree?.id);
   const [id, path] = [worktree?.id, worktree?.path];
+  // Read again when what's known isn't this one: it may have been opened since.
+  const known = pr?.number === number;
   useEffect(() => {
-    if (pr === undefined && id && path) void askPr(hostId, { id, path });
-  }, [pr === undefined, hostId, id, path]);
+    if (!known && id && path) void askPr(hostId, { id, path });
+  }, [known, hostId, id, path]);
   const url = ownPull(number, worktree, pr);
   return (
     <Step

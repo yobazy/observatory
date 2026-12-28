@@ -89,11 +89,12 @@ const prOf: PrOf = (hostId, worktreeId) => prs.get(prKey(hostId, worktreeId));
 export function usePrOf(hostId: string, worktreeId: string | undefined): PullRequest | null | undefined {
   return usePrs().get(prKey(hostId, worktreeId ?? ""));
 }
-/** Each of a machine's branches' pull requests, asked for where it isn't known:
+/** Each of a machine's branches' pull requests, asked for where it isn't known, and
+ *  again now and then until it's merged:
  *  a lookup that's a new one only when something was read. */
 export function usePrLook(hostId: string, trees: readonly { id: string; path: string }[], up: boolean): (worktreeId: string) => PullRequest | null | undefined {
   const read = usePrs();
-  const due = up ? trees.filter((t) => !askedAt.has(prKey(hostId, t.id))) : [];
+  const due = up ? trees.filter((t) => read.get(prKey(hostId, t.id))?.state !== "merged" && Date.now() - (askedAt.get(prKey(hostId, t.id)) ?? 0) > PR_STALE_MS) : [];
   const ids = due.map((t) => t.id).join();
   useEffect(() => {
     for (const w of due) askedAt.set(prKey(hostId, w.id), Date.now());

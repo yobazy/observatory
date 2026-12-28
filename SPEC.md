@@ -3362,12 +3362,12 @@ Type: fix · Risk: medium (reads prompts and answers them; words shared with the
 As a user, I want the phone to show my real threads right, so that I can answer from it without opening the terminal.
 
 Acceptance criteria:
-- Given a prompt drawn on a wide terminal, then its command is read at that width, taken from the prompt's own lines; given no width can be told, then it has no buttons and nothing is pressed (tests).
-- Given a question left open in an earlier reply, then Decisions shows it with its options, and the answer names the reply it's for (tests, phone web build).
+- Given a prompt drawn on a wide terminal, then its command is read at that width, taken from the prompt's own lines; given one drawn in place whose width can't be told, or that was drawn past the width guessed, then it has no buttons and nothing is pressed (tests).
+- Given a question left open in an earlier reply, then Decisions shows it with its options, and the answer, tapped or typed, names the reply it's for (tests, phone web build).
 - Given `obs-do` steps, then they're buttons on the newest reply; Merge opens the thread's own pull request on GitHub (tests, phone web build).
 - Given a long option, then it shows whole (phone web build).
 - Given a Needs you that only says nothing is needed, or lines telling its lead it's done, then nothing waits on you for it (tests).
-- Given a thread with nothing said in it for an hour, then it's "Not started" under Resolved, not Working (tests).
+- Given a thread never told anything, an hour on, then it's "Not started" under Resolved, not Working (tests).
 - Given the assistant started a task "on Codex …", then its card finds the thread, and says Merged when its pull request has (tests, phone web build).
 - Given two weeks too far apart to compare, then the week says so and gives no percentage (tests).
 - Given a usage window that has reset since it was read, then it shows 0% used (phone web build).

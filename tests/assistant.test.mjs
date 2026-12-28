@@ -80,6 +80,7 @@ describe('the assistant on the phone', () => {
       { branch: 'docs-pass', project: 'My Site' },
     ]);
     // With what it runs on after it.
+    assert.deepEqual(startedIn('Started a in Books, with Friends.\nStarted b in garden on Codex.\nStarted c in garden, at low effort.').map((s) => s.project), ['Books, with Friends', 'garden', 'garden']);
     assert.deepEqual(startedIn('Started `fix-login` in garden, on Codex gpt-6.3 at medium effort.\nStarted a in Notes on Rust.'), [
       { branch: 'fix-login', project: 'garden' },
       { branch: 'a', project: 'Notes on Rust' },

@@ -56,6 +56,21 @@ describe("a card whose latest reply asks nothing, with a question an earlier one
     expect(m.typed("pc").join("")).toContain(": 1 A");
   });
 
+  it("takes a typed answer as a pick on that question here, against its own reply", async () => {
+    const m = machines("pc");
+    await m.up("pc", [thread("carried-3")]);
+    const first = "**The old store**\n\n**Needs you**\n1. Delete the old database?  A yes, delete · B keep\n\n**🟠 Keep open: waiting on you**";
+    const second = "**The new button**\n\n**Needs you**\n1. Rename the button?  A to Save · B leave it\n\n**🟠 Keep open: waiting on you**";
+    const l = [said(1, "go", "you"), said(2, first, "claude"), said(3, "and the button?", "you"), said(4, second, "claude"), said(5, "and the tests?", "you"), said(6, LATEST, "claude")];
+    m.transcript("carried-3", l);
+    const d = { ...decision(), id: `pc/${a.id}:6`, w: waitingFrom(a, l)! } as Decision;
+    expect(askedCard(d).card.asks.map((q) => q.text)).toEqual(["Rename the button?", "Delete the old database?"]);
+    setDraft(noteKey(d), "2 B");
+    expect(sendCard(d)).toBe(true);
+    expect(state()[0][0]).toBe('About your reply that starts "The old store": 1 B');
+    expect(sentOf(d.key)?.picks).toEqual({ 2: "B" });
+  });
+
   it("puts the pick back when it didn't go and you take Edit", async () => {
     const m = machines("pc");
     await m.up("pc", [thread("carried-2")]);

@@ -17,6 +17,7 @@ import type { Agent } from "@shared/nebula/types";
 import { carriedAsks, carriedCard, withCarried } from "@shared/nebula/carriedAsks";
 import { backLines, NO_ANSWER } from "@shared/nebula/inboxAnswers";
 import type { Card } from "@shared/nebula/replycard";
+import { typedAnswers } from "@shared/nebula/replycard";
 import { picksLine, type Picks } from "./replyCards";
 import { alongWith, blocksId, hasForm, noteBeside } from "./replyBlocks";
 import { answering, noteCardSent, pick, sendPicks, sentOf, setTaps, tapsOf, clearTaps } from "./cardPicks";
@@ -70,22 +71,26 @@ export function sendCard(d: Decision, all = false): boolean {
   const card = d.w.card;
   if (!card || answeringD(d)) return false;
   const now = tapsOf(d.key);
-  const picked = now?.n === d.w.n ? now.picks : {};
+  const tapped = now?.n === d.w.n ? now.picks : {};
   const box = noteKey(d);
   const typed = draftOf(box);
   if (d.w.lead) {
-    if (!sendLeadCard(d, picked, typed, box, () => gone(d), (what) => (haptic.ok(), sentToast(what ? `Sent ${what}` : "Sent as a message")))) return false;
+    if (!sendLeadCard(d, tapped, typed, box, () => gone(d), (what) => (haptic.ok(), sentToast(what ? `Sent ${what}` : "Sent as a message")))) return false;
     haptic.press();
     setDraft(box, "");
     return true;
   }
-  const text = noteBeside(typed, all);
+  const note = noteBeside(typed, all);
+  const carried = carriedOf(d);
+  // "2 A" typed under earlier replies' questions is a pick on the second one
+  // here: sent as written, the thread would guess whose 2 is meant.
+  const read = carried ? typedAnswers(carriedCard(card, carried), note) : { picks: {}, rest: note };
+  const [picked, text]: [Picks, string] = [{ ...read.picks, ...tapped }, read.rest];
   const along = alongWith(blocksId(d.hostId, d.agent, d.w.n), card, text, all);
   const said = [picksLine(picked), ...along.names].filter(Boolean).join(" · ");
   if (!said && !text.trim()) return false;
   haptic.press();
-  if (text === typed) setDraft(box, "");
-  const carried = carriedOf(d);
+  if (note === typed) setDraft(box, "");
   const at = { n: d.w.n, card };
   const onSent = () => {
     haptic.ok();

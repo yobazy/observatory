@@ -14,10 +14,13 @@ export const onlyWait = (note: string) => /^[-*•\s]*(nothing|none)\b(?![^.\n]*
 export const emptyNote = (note: string) => !note.trim() || /^[-*•\s]*(nothing|none|n\/a|—|-)[\s.!:;)—-]*$/i.test(note.trim()) || goesOn(note);
 
 const NOTHING_NOW = /^[-*•\s]*(?:nothing|none)(?:\s+(?:(?:right |for )?now|yet|from you|needed|to do))*\s*[.!]\s+/i;
-/** A sentence about someone or something else getting on with it. */
-const ELSEWHERE = /^(?:the|it|its|it's|i'm|i'll|i|this|that|once|when|ci|#\d+|pr)\b/i;
-/** Words that make the rest yours: said to you, a question, or a condition. */
-const YOURS = /\b(?:you|your|yours|you're|you've|you'd|please|unless|but|except|or)\b|\?/i;
+/** A sentence about something that gets on by itself. What isn't plainly one
+ *  still asks: a question hidden is worse than a "nothing" shown. */
+const ELSEWHERE = /^(?:the|it|its|it's|i'm|i'll|this|that|once|when|ci|#\d+|pr)\b.*\b(?:merges?|merged|running|runs|watching|check(?:s|ing)|picks? (?:it|this|that) up|on (?:its|the) way|goes (?:in|out)|lands?|carr(?:y|ies) on|keep(?:s)? going)\b/i;
+/** Words that make the rest yours: said to you, a question, a condition, or
+ *  something it can't get past alone. */
+const YOURS =
+  /\b(?:you|your|yours|you're|you've|you'd|please|unless|but|except|or|needs?|needed|requires?|waits?|waiting|until|without|after|blocked|stuck|fail\w*|approv\w*|sign\w*|log(?:s|ged)? in|tell|ask\w*|go-ahead|hold|held|manual\w*|try|someone|somebody|anyone|person|decid\w*|decision|answer\w*|confirm\w*|choos\w*|can't|cannot|can not|won't|not|no|key|token|password)\b|\?/i;
 function goesOn(note: string): boolean {
   const said = note.replace(/\*\*|__/g, "").replace(/’/g, "'").trim();
   const m = NOTHING_NOW.exec(said);
