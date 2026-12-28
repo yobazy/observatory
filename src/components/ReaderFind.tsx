@@ -256,7 +256,7 @@ export function ReaderFind({
           step(e.shiftKey ? -1 : 1);
         }}
       />
-      <span className="rd-find-count">{query.trim() ? (found.length ? `${now + 1} of ${found.length}` : "None") : ""}</span>
+      <span className="rd-find-count">{query.trim() && searched.current === query ? (found.length ? `${now + 1} of ${found.length}` : "None") : ""}</span>
       <button className="link-btn" onMouseDown={stay} onClick={() => step(-1)} disabled={!found.length} aria-label="Previous match">
         ↑
       </button>
