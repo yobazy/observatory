@@ -462,7 +462,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         onSplit={narrow ? undefined : (edge) => void splitAt(null, edge)}
       />
 
-      {agent && <WorkspaceBar agent={agent} />}
+      {agent && <WorkspaceBar agent={agent} canRead={canRead} />}
       {agent && <PausedStrip agent={agent} />}
       {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}

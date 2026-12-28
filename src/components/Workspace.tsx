@@ -9,8 +9,10 @@ import { relativeTime } from "../nebula/status";
 import { setState, useAppState } from "../nebula/store";
 import { useThreadIndex, type ThreadIndex } from "../nebula/threadIndex";
 import type { Agent } from "../nebula/types";
-import { byRecent, left, missing, projectOf, samePlace, usedAt, type Workspace } from "../nebula/workspaces";
+import { byRecent, left, missing, projectOf, resumesAt, samePlace, usedAt, type Workspace } from "../nebula/workspaces";
 import { askWorkspace, changeWorkspaces, goToThread, newThreadIn, openWorkspace, resumeWorkspace, useOpened, useShownWorkspace, useWorkspaces } from "../nebula/workspaceStore";
+import { itemKey, itemLocation, setItem } from "../nebula/workspaceItems";
+import { openItem } from "../nebula/workspaceDock";
 import { ContextMenu } from "./Menu";
 import { MachineTag } from "./MachineTag";
 import { Empty } from "./Marks";
@@ -66,6 +68,7 @@ function Page({ ws }: { ws: Workspace }) {
   const project = projectOf(state, ws);
   const threads = ws.threads.map((t) => state.agents[t]).filter((a): a is Agent => !!a);
   const lost = missing(state, ws);
+  const last = resumesAt(state, ws, opened[ws.id]?.thread);
   const others = byRecent(useWorkspaces().filter((w) => w.id !== ws.id && samePlace(w, ws)), opened);
   const takeOut = (thread: string) => void changeWorkspaces((list) => left(list, ws.id, thread, Date.now()));
   return (
@@ -112,6 +115,25 @@ function Page({ ws }: { ws: Workspace }) {
               Plan <small>{planWords(ws)}</small>
             </h2>
             <WorkspacePlan ws={ws} />
+            {!!ws.items?.length && (
+              <section className="ws-kept" aria-label="Kept in this workspace">
+                <h2>Kept here</h2>
+                {!last && <p className="ws-none">Add a thread to open these beside a conversation.</p>}
+                {ws.items.map((item) => {
+                  const location = itemLocation(item);
+                  return (
+                    <div key={itemKey(item)}>
+                      <button type="button" className="link-btn" title={location} disabled={!last} onClick={() => {
+                        if (!last) return;
+                        goToThread(last.id);
+                        void openItem(ws.id, last.id, item);
+                      }}>{location}</button>
+                      <button type="button" className="icon-btn" aria-label={`Remove ${location} from workspace`} onClick={() => void changeWorkspaces((list) => setItem(list, ws.id, item, false, Date.now()))}>×</button>
+                    </div>
+                  );
+                })}
+              </section>
+            )}
           </section>
           <section aria-labelledby="ws-threads-head">
             <h2 id="ws-threads-head">

@@ -145,8 +145,9 @@ textarea.ws-input {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px 0 12px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding: 4px 10px 3px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--night);
   font-size: 12.5px;
@@ -549,3 +550,56 @@ textarea.ws-input {
   margin-left: auto;
   color: var(--accent);
 }
+
+/* The conversation and the work are the same mounted views at every size. */
+.ws-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1 0 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 2px 0;
+}
+.ws-tools button {
+  flex: none;
+  padding: 5px 8px;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ws-tools button:hover { color: var(--text); background: var(--shade-hover); }
+.ws-tools button[aria-pressed="true"], .ws-tools .ws-keep {
+  color: var(--accent);
+  background: var(--raised);
+}
+.ws-item { display: flex; align-items: center; background: var(--raised); border-radius: 7px; }
+.ws-item button:first-child {
+  max-width: 136px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.column-terminal[data-workspace-preview="away"] > .fpv { display: none; }
+.column-terminal:is([data-workspace-preview="wide"], [data-workspace-preview="side"]) > .pane {
+  flex: 1 1 0;
+  min-width: min(360px, 50%);
+}
+.column-terminal[data-workspace-preview] > .fpv.is-beside {
+  flex: 0 1 47%;
+  min-width: 0;
+  /* Fit the terminal once. Only the preview fades at its new size. */
+  animation: fade var(--t-micro) var(--ease-smooth);
+}
+.column-terminal[data-workspace-preview="wide"] > .fpv.is-beside {
+  flex-basis: 66%;
+  animation-name: ws-enlarge;
+}
+@keyframes ws-enlarge {
+  from { opacity: .68; }
+}
+.ws-kept { margin-top: 24px; }
+.ws-kept > div { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.ws-kept .link-btn { overflow-wrap: anywhere; text-align: left; min-width: 0; }

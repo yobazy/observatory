@@ -5,6 +5,7 @@
 // machines can have a repo at the same path), and a thread is in one
 // workspace at most. Pure, so its tests run under Node; workspaceStore.ts
 // saves what these make.
+import { readItems, type WorkspaceItem } from "./workspaceItems.ts";
 import type { Todo } from "./readerTodos";
 import { isChats } from "./chats.ts";
 import type { Agent, Project, Worktree } from "./types";
@@ -26,6 +27,7 @@ export interface Workspace {
   repo: string;
   threads: string[];
   plan: PlanStep[];
+  items?: WorkspaceItem[];
   /** When it was made or last changed (ms). */
   at: number;
 }
@@ -89,7 +91,8 @@ export function workspacesIn(prefs: { workspaces?: unknown }): Workspace[] {
     threads.forEach((t) => placed.add(t));
     const machine = typeof r.machine === "string" && r.machine ? r.machine : null;
     const at = typeof r.at === "number" && Number.isFinite(r.at) ? r.at : 0;
-    return [{ id: r.id, name, machine, repo: r.repo, threads, plan: readPlan(r.plan, threads), at }];
+    const items = readItems(r.items, machine);
+    return [{ id: r.id, name, machine, repo: r.repo, threads, plan: readPlan(r.plan, threads), at, ...(items.length && { items }) }];
   });
   last = { raw, read };
   return read;

@@ -1,10 +1,10 @@
 // Browser preview (`npm run dev` outside Tauri): demo projects and a canned
 // terminal, so the UI can be styled without a daemon. Never loaded in the app.
-import { byId, fromDaemon, getState, setState } from "./store";
+import { withoutAdded } from "./addedLines";
+import { byId, fromDaemon, getState, setState, type State } from "./store";
 import type { UsageBucket, UsageReport } from "./usage";
 import type { AutomationsReport, RawJob } from "./automations";
 import type { Agent, AgentStatus, EntityId, Project, SessionRef, Worktree } from "./types";
-import type { State } from "./store";
 import type { ThreadEdit } from "./threadfiles";
 import type { Step as TurnStep, Turn } from "./turnsummary";
 import type { Entry as TranscriptEntry, Transcript } from "./transcript";
@@ -16,7 +16,7 @@ import { leftPr, LEFT_TREES } from "./mockLeft";
 import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
 import type { TrafficEntry } from "./traffic";
 import { longThread } from "./mockThread";
-import { mockTyped, withArrival } from "./mockArrival";
+import { demoChat, mockTyped, withArrival } from "./mockArrival";
 import { withMockReview } from "./mockReview";
 import { mockGitStatus } from "./mockGit";
 import { storyOn, storyRead } from "./mockStory";
@@ -47,15 +47,12 @@ const worktrees: Worktree[] = [
   { id: "w0", project_id: "p0", path: `${HOME}/storefront`, branch: "main", is_main: true, sort_order: 0 },
   { id: "w1", project_id: "p0", path: `${HOME}/storefront-worktrees/cart-sync`, branch: "cart-sync", is_main: false, sort_order: 1 },
   ...LEFT_TREES,
-  ...projects.slice(1).map((p, i) => ({
-    id: `wm${i}`,
-    project_id: p.id,
-    path: p.repo_path,
-    branch: "main",
-    is_main: true,
-    sort_order: 0,
-  })),
+  ...projects.slice(1).map((p, i) => mainCheckout(p, `wm${i}`)),
 ];
+
+function mainCheckout(p: Project, id: string): Worktree {
+  return { id, project_id: p.id, path: p.repo_path, branch: "main", is_main: true, sort_order: 0 };
+}
 
 function agent(
   id: string,
@@ -535,7 +532,8 @@ export function startMock(handlers: Map<string, PtyHandler>) {
     }
     if (variant === "CreateAgent" && body) {
       const id = `af${Date.now()}${Math.random().toString(36).slice(2, 5)}`;
-      const prompt = body.starting_prompt ? [String(body.starting_prompt)] : [];
+      // The demo shows this verbatim in the chat list as well as the reader.
+      const prompt = body.starting_prompt ? [withoutAdded(String(body.starting_prompt))] : [];
       const a = agent(id, String(body.worktree), String(body.name), "running", 0, prompt, { kind: body.kind as Agent["kind"], issue_url: (body.issue_url as string | null) ?? null });
       setState((s) => ({ agents: { ...s.agents, [id]: { ...a, status_changed_at: Date.now() } } }));
       // Finish its turn a little later, so a Dispatch batch's next task can
@@ -609,9 +607,7 @@ export function startMock(handlers: Map<string, PtyHandler>) {
     if (variant === "AddProject" && body) {
       const repo_path = String(body.path);
       // The demo's git repos live under HOME; anything else is a plain folder.
-      if (!repo_path.startsWith(`${HOME}/`) && !body.create_missing) {
-        return { error: `${repo_path} is not a git repository` };
-      }
+      if (!repo_path.startsWith(`${HOME}/`) && !body.create_missing) return { error: `${repo_path} is not a git repository` };
       const project: Project = {
         id: `p${Date.now()}`,
         name: repo_path.split("/").pop() || repo_path,
@@ -619,7 +615,9 @@ export function startMock(handlers: Map<string, PtyHandler>) {
         sort_order: 1000,
       };
       const [named] = fromDaemon([project]);
-      setState((s) => ({ projects: { ...s.projects, [named.id]: named } }));
+      // Home waits for the first chat folder's checkout before it can send.
+      const wt = mainCheckout(named, `w-${named.id}`);
+      setState((s) => ({ projects: { ...s.projects, [named.id]: named }, worktrees: { ...s.worktrees, [wt.id]: wt } }));
       return { Project: project.id };
     }
     if (variant !== "Attach" || !body) return;
@@ -977,6 +975,8 @@ function leadTranscript(s: State, agentId: string): Transcript {
 export function mockTranscript(s: State, agentId: string): Transcript | null {
   if (FRESH_LEADS[agentId] || storyOn()) return storyRead(agentId);
   if (LEADS[agentId]) return leadTranscript(s, agentId);
+  const chat = demoChat(s, agentId);
+  if (chat) return chat;
   // A long thread, for the Read view's timestamps, steps, diffs and media.
   if (agentId === "a5") return { entries: longThread(s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? HOME, Math.floor(now / 1000)), dropped: 0 };
   const turn = mockTurn(s, agentId);

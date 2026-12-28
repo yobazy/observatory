@@ -106,6 +106,7 @@ import { besideThread, usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
 import { previousThread } from "./nebula/recentThreads";
 import { HoverCard } from "./components/FileHoverCard";
+import { useWorkspaceDock } from "./nebula/workspaceDock";
 import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
 import { NARROW_BELOW } from "./components/Canvas";
 import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useOpenThreads, useReads, textSizeKey } from "./appHooks";
@@ -264,7 +265,6 @@ export default function App() {
   const barOn = prefs.statusBar !== false;
   // A card showing the preview has it; otherwise it lies over or beside.
   const previewSlot = usePreviewSlot();
-  const previewBeside = !previewSlot && besideThread(preview, prefs.previewPlacement);
   // A phone shows one column at a time (web/phone.tsx), and the rail's pages
   // as a row under the list.
   const phone = usePhone();
@@ -309,6 +309,8 @@ export default function App() {
   const [sidebarCol, sessionsW] = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, windowW - railW);
   // The inspector sits beside the conversation when there's room (inspector.ts).
   const paneW = windowW - railW - sidebarCol - sessionsW;
+  const dock = useWorkspaceDock(!previewSlot && columnMode === "single" && !chatLead && !phone.on);
+  const previewBeside = dock ? dock !== "away" : !previewSlot && besideThread(preview, prefs.previewPlacement);
   const inspectorBeside = useInspectorBeside(paneW, windowW, columnMode === "single" && !chatLead && !phone.on);
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
@@ -498,6 +500,7 @@ export default function App() {
       <div
         className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${inspectorBeside ? " has-inspector" : ""}`}
         inert={view !== "sessions"}
+        data-workspace-preview={dock ?? undefined}
       >
         {phone.on && <PhoneBack onBack={phone.back} />}
         {reveal.length > 0 && !phone.on && (
@@ -515,7 +518,7 @@ export default function App() {
           <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
         ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} narrow={narrow} />}
         {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
-        <PreviewHost />
+        <PreviewHost docked={!!dock} />
         {phone.on && columnMode === "single" && !chatLead && <ThreadMore />}
       </div>
       {view !== "sessions" && (

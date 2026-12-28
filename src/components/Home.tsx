@@ -111,7 +111,7 @@ export function Home<C>({
   const later = route.to === "away" && !!route.keep && waiting < MOST_HELD;
   const cant = cantSend(route) && !later;
 
-  const chat = route.to === "chat";
+  const chat = route.to === "chat" || (chatting && route.to === "nothing");
   // The project it goes to, or the one picked before there are words.
   const at = route.to === "project" ? route.id : route.to === "nothing" && !chatting && byHand.where?.to === "project" ? byHand.where.id : null;
   const project = at ? state.projects[at] : undefined;
@@ -377,6 +377,11 @@ export function Home<C>({
                   </span>
                 )}
               </div>
+              {!chat && route.to !== "pick" && (route.to !== "nobody" || route.quiet) && (
+                <button type="button" className="link-btn home-just-chat" onClick={justChat} disabled={busy} title="Talk to an agent without choosing a project">
+                  Just chat
+                </button>
+              )}
               <button type="submit" className="btn btn-primary" disabled={busy || cant || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
                 {label}
               </button>

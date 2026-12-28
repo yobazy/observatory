@@ -29,7 +29,7 @@ export const usePreviewSlot = () =>
   );
 
 /** Mounted once, in the pane's column. */
-export function PreviewHost() {
+export function PreviewHost({ docked = false }: { docked?: boolean }) {
   const at = usePreviewSlot();
   const open = !!useAppState().preview;
   // Closing the preview in a card closes the card, or turns a lone one back
@@ -39,7 +39,7 @@ export function PreviewHost() {
     if (was.current && !open && at) previewClosed();
     was.current = open;
   }, [open, at]);
-  return at ? createPortal(<PreviewPane />, at) : <PreviewPane />;
+  return at ? createPortal(<PreviewPane />, at) : <PreviewPane docked={docked} />;
 }
 
 /** A card's Browser or Preview: the slot, and a word when nothing is open. */

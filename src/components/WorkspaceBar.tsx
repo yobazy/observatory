@@ -1,9 +1,8 @@
 // Under a thread's band while it's in a workspace: the workspace, its other
 // threads to switch to, and its plan, opened beside the conversation (the
 // inspector) or shut to leave it alone. A thread in none has no bar.
-import { progress } from "../nebula/workspaces";
 import { goToThread, heldAs, newThreadIn, openWorkspace, workspaceFor } from "../nebula/workspaceStore";
-import { toggleInspectorTab, useInspector } from "../nebula/inspectorStore";
+import { WorkspaceTools } from "./WorkspaceTools";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
@@ -11,14 +10,11 @@ import { AgentDot } from "./StatusDot";
 import { AgentIcon } from "./AgentIcon";
 import "./workspaces.css";
 
-export function WorkspaceBar({ agent }: { agent: Agent }) {
+export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolean }) {
   const state = useAppState();
-  const inspector = useInspector();
   const ws = workspaceFor(state, agent);
   if (!ws) return null;
   const here = heldAs(state, agent).id;
-  const planUp = inspector.open && inspector.tab === "plan";
-  const { done, all } = progress(ws.plan);
   // A thread's own window is for that one.
   const threads = OWN_THREAD ? [] : ws.threads.map((t) => state.agents[t]).filter((a): a is Agent => !!a && (!a.archived || a.id === here));
   return (
@@ -40,14 +36,7 @@ export function WorkspaceBar({ agent }: { agent: Agent }) {
           </button>
         )}
       </div>
-      <button type="button" className={`band-tab${planUp ? " is-on" : ""}`} aria-pressed={planUp} onClick={() => toggleInspectorTab("plan")} title={planUp ? "Hide the plan" : "Show the plan beside the conversation"}>
-        Plan
-        {all > 0 && (
-          <span className="ws-count">
-            {done}/{all}
-          </span>
-        )}
-      </button>
+      <WorkspaceTools ws={ws} agent={agent} canRead={canRead} />
     </nav>
   );
 }

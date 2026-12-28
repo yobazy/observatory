@@ -693,7 +693,8 @@ search, ⌘K and the phone.
 ### Workspaces
 
 A **workspace** is a named group of one project's threads with a plan of your own beside them.
-You can still chat, use Home’s box and open any thread directly.
+On **Home**, choose **Just chat** to pick an agent and start a conversation without choosing a project.
+You can type or dictate first. Choosing **Just chat** keeps your words in the box. **Start chat** opens the conversation in Chats.
 
 - **Make one** from Home (**New workspace**), a project's right-click menu, ⌘K, or the thread you're in: **Add to
   a workspace…** in its ⋯ or right-click menu, and in the inspector's Plan tab. Give it a name and tick the threads
@@ -704,11 +705,19 @@ You can still chat, use Home’s box and open any thread directly.
 - **Open a plan** by clicking the workspace under its project in the sidebar or **Open plan** on Home.
   Add steps, check them off, edit their wording, reorder them and link them to threads. The plan tops the
   inspector's **Plan** tab, over the thread's own task list, and stays put as you go from thread to thread. **Plan**
-  on the workspace's bar shuts it to leave the conversation alone; **Expand** gives it a page. No agent reads
+  on the workspace's bar toggles it beside the chat. **Expand** gives it a page. No agent reads
   it or acts on it. **Keep in workspace plan** copies a thread’s task list and its current checkmarks.
   Later replies don’t overwrite your edits.
 - **The bar** under a thread's band shows while it's in a workspace: the others to switch to, **+** for a new thread
   in it, and how far along the plan is.
+- **Preview** opens a browser beside the conversation on desktop. If the thread has a running server, **Website**
+  opens it. You can also open a file from a reply. **Enlarge** and **Shrink** change how much room it gets.
+  Switch to **Plan** or **Chat** and back to **Preview** to keep the current page open. Closing the preview
+  ends the page. Existing split layouts keep their own preview card.
+- **+ Keep** saves the address or the path to the workspace. Saved items appear beside the conversation and under
+  **Kept here** on the workspace page. Choose one to reopen it. **×** removes the reference, leaving the file
+  and its open tab alone. Only keep shareable URLs, as the whole address is stored with your preferences.
+  A file opens on its original machine. Saved items can be opened by hand and are never sent to the agent.
 - **Home** has the workspaces you were in last, each with its next step, what needs you and what was last said. Click
   one to go back to the thread you had open there. **Projects**, at the foot, opens each project to its workspaces and
   the threads in none.
