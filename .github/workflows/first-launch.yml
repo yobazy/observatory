@@ -7,17 +7,21 @@ permissions:
 jobs:
   released:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { setup: [none, claude] } }
+    env: { SETUP: "${{ matrix.setup }}" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: bash scripts/first-launch/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: released, path: shots }
+        with: { name: "released-${{ matrix.setup }}", path: shots }
   main:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { setup: [none, claude] } }
+    env: { SETUP: "${{ matrix.setup }}" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -35,4 +39,4 @@ jobs:
       - run: APP=built/Observatory.app bash scripts/first-launch/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: main, path: shots }
+        with: { name: "main-${{ matrix.setup }}", path: shots }

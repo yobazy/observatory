@@ -32,6 +32,14 @@ case "press":
         }) { exit(0) }
     }
     say("ax: nothing to press says \(a[3])"); exit(1)
+case "focus":
+    for w in windows() {
+        if walk(w, 0, { e, r, t, _ in
+            guard ["AXTextArea", "AXTextField"].contains(r), t.localizedCaseInsensitiveContains(a[3]) else { return false }
+            say("focused \(t) -> \(AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue).rawValue)"); return true
+        }) { exit(0) }
+    }
+    say("ax: no field says \(a[3])"); exit(1)
 case "wait":
     let end = Date().addingTimeInterval(Double(a[4])!)
     let began = Date()
