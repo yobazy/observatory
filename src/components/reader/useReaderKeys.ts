@@ -2,7 +2,8 @@
 // from one of your messages to the one before or after, ⇧⌘↑/⇧⌘↓ to either
 // end; ⌘↵ sends and opens the next thread; ⌃C stops the turn, as in its
 // terminal. Typing, pasting or dictating with the focus anywhere else in the
-// thread goes to the reply box, as it would in a terminal. The reply box's
+// thread goes to the reply box, as it would in a terminal, or to Find while
+// that's open. The reply box's
 // own keys (↑ history, ⌥↵ steering, the Esc ladder) are in Composer.tsx.
 import { useEffect, useRef, type RefObject } from "react";
 import { stopOnCtrlC } from "../../nebula/actions";
@@ -15,6 +16,9 @@ export interface ReaderKeys {
   scroller: RefObject<HTMLDivElement | null>;
   /** The reply box, when there is one to type in. */
   box: RefObject<HTMLTextAreaElement | null>;
+  /** Find's box, while Find is open: typing in the thread goes there. */
+  finder: RefObject<HTMLInputElement | null>;
+  closeFind: () => void;
   /** Stops following the end: these keys go somewhere you asked for. */
   leaveEnd: () => void;
   /** A subagent's sheet is open: the thread is out of reach, keys and all. */
@@ -34,15 +38,15 @@ export interface ReaderKeys {
  *  picture, which has keys of its own. */
 const takesKeys = (el: Element | null) => !!el?.closest("textarea, input, select, [contenteditable], .rd-big");
 
-/** The reply box, if `at` is somewhere in the thread that typing should
- *  reach it from. */
-function boxFrom(k: ReaderKeys, at: Element | null): HTMLTextAreaElement | null {
-  const box = k.box.current;
+/** The reply box (or Find's, while it's open), if `at` is somewhere in the
+ *  thread that typing should reach it from. */
+function boxFrom(k: ReaderKeys, at: Element | null): HTMLTextAreaElement | HTMLInputElement | null {
+  const box = k.finder.current ?? k.box.current;
   return box && !box.disabled && !k.sheetOpen && !!at && !!k.reader.current?.contains(at) && !takesKeys(at) ? box : null;
 }
 
 /** Into the box at its end, without the thread moving. */
-function enter(box: HTMLTextAreaElement) {
+function enter(box: HTMLTextAreaElement | HTMLInputElement) {
   box.focus({ preventScroll: true });
   box.setSelectionRange(box.value.length, box.value.length);
 }
@@ -56,6 +60,11 @@ export function useReaderKeys(keys: ReaderKeys) {
       const k = now.current;
       const inside = k.reader.current?.contains(document.activeElement);
       if (!inside || k.sheetOpen || stopOnCtrlC(e, k.agent)) return;
+      if (e.key === "Escape" && k.finder.current && !e.defaultPrevented && !takesKeys(document.activeElement)) {
+        e.preventDefault();
+        k.closeFind();
+        return;
+      }
       // A character typed in the thread: the box takes the focus before the
       // key lands, so it lands there. Space scrolls, and presses a button.
       if (!e.metaKey && !e.altKey && !e.ctrlKey && e.key.length === 1 && e.key !== " " && !e.isComposing && !e.defaultPrevented) {
