@@ -3,7 +3,6 @@
 // would be about a turn that's over. Pure, so its tests run under Node.
 import type { AgentStatus } from "@shared/nebula/types";
 import type { Phase } from "@shared/nebula/arrival";
-import { statusWord } from "./home";
 
 /** Whether your last message is still to be taken up. `out`: the states of
  *  what's been sent from here and isn't in the log yet, the newest last. */
@@ -14,8 +13,8 @@ export function onItsWay(status: AgentStatus, phase: Phase, out: readonly { stat
   return phase === "sending" || phase === "seen";
 }
 
-/** The status at the foot, or null while your message says more. */
-export const restWord = (status: AgentStatus, going: boolean): string | null => (going ? null : statusWord(status));
+/** The thread's label at the foot, or null while your message says more. */
+export const restWord = (word: string, going: boolean): string | null => (going ? null : word);
 
 /** The reply box's hint: a message typed while one is on its way follows it. */
 export const replyHint = (archived: boolean, busy: boolean) => (archived ? "Archived" : busy ? "Queue a follow-up…" : "Reply…");

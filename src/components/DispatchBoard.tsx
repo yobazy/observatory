@@ -12,7 +12,8 @@ import { request } from "../nebula/client";
 import { openReview } from "../nebula/diff";
 import { changedFiles } from "../nebula/git";
 import { lastRows, readScreen } from "../nebula/screen";
-import { relativeTime, statusLabel, statusReason } from "../nebula/status";
+import { threadLabel } from "../nebula/standingNow";
+import { relativeTime, statusReason } from "../nebula/status";
 import { boardLook } from "../nebula/statusShape";
 import { StatusDot } from "./StatusDot";
 import { flash, setState, useAppState, type State } from "../nebula/store";
@@ -76,8 +77,7 @@ function statusText(r: Row, s: State, h: Holds): string {
   if (r.phase === "working" && r.agent && (s.queue[r.agent.id]?.length ?? 0) > 0) return "Queued";
   if (r.phase === "working" && !r.agent) return "Starting…";
   if (r.phase === "finished") return "Finished";
-  if (r.agent && (r.phase === "waiting" || r.phase === "working" || r.phase === "stopped"))
-    return statusLabel(r.agent);
+  if (r.agent && (r.phase === "waiting" || r.phase === "working" || r.phase === "stopped")) return threadLabel(r.agent);
   return PHASE_LABEL[r.phase] ?? r.phase;
 }
 

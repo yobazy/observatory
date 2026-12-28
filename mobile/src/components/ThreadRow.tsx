@@ -11,7 +11,8 @@ import { withoutAddedLine } from "@shared/nebula/addedLines";
 import { relativeTime } from "@shared/nebula/age";
 import { useTreeNames } from "@/nebula/copies";
 import type { ThreadRow as Row } from "@/nebula/home";
-import { statusWord } from "@/nebula/home";
+import { STANDING_WORD } from "@shared/nebula/standing";
+import { useLoudest, useThreadWord } from "@/nebula/threadState";
 import { ThreadMark } from "./ThreadMark";
 import { useSendMark } from "@/nebula/outbox";
 import { readAhead } from "@/nebula/useTranscript";
@@ -19,7 +20,7 @@ import { NATIVE_HOLD } from "@/lib/hold";
 import { rowActions, type RowSwipes } from "@/nebula/rowSwipes";
 import { RowMeter } from "./Health";
 import { PRESS_DELAY } from "@/lib/motion";
-import { C, LH, SMALL, T } from "@/theme";
+import { C, LH, SMALL, STANDING_COLOR, T } from "@/theme";
 
 export const ThreadRow = memo(function ThreadRow({
   row,
@@ -54,12 +55,18 @@ export const ThreadRow = memo(function ThreadRow({
   swipes?: RowSwipes;
 }) {
   const { agent, project, worktree } = row;
-  const stage = of?.fromReview && agent.status === "needs_feedback" ? "Its review is waiting on you" : of?.stage ? stageLine(of.stage) : null;
+  // Its question or its limit goes before where its work stands, whichever of its threads has it.
+  const loud = useLoudest(hostId, of?.members ?? [agent]);
+  const word = useThreadWord(hostId ?? "", agent);
+  const review = !!of && !!loud && loud.thread.id !== of.lead.id;
+  const says = loud ? `${STANDING_WORD[loud.standing]}${review ? " · its review" : ""}` : null;
+  const stage = !review && of?.stage ? stageLine(of.stage) : null;
   const sending = useSendMark(hostId, agent.id);
   const delivery = sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : sending ? "Sending" : "";
   const last = why ? null : withoutAddedLine((agent.recent_prompts[agent.recent_prompts.length - 1]?.text ?? "").replace(/\s+/g, " ").trim());
   const nameOf = useTreeNames();
   const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? nameOf(hostId, worktree) : null].filter(Boolean).join(" · ");
+  const after = stage ?? (says ? where || last : null);
   return (
     <Pressable
       onPressIn={() => hostId && readAhead(hostId, agent)}
@@ -68,16 +75,16 @@ export const ThreadRow = memo(function ThreadRow({
       delayLongPress={350}
       unstable_pressDelay={PRESS_DELAY}
       accessibilityRole="button"
-      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
+      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${says ?? word}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
       {...rowActions(swipes, onLongPress)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>
-        <ThreadMark hostId={hostId} agent={agent} />
+        <ThreadMark hostId={hostId} agent={loud?.thread ?? agent} />
       </View>
       <View style={styles.body}>
         <View style={styles.top}>
-          <Text style={[styles.name, (agent.unseen || agent.status === "needs_feedback") && styles.unseen]} numberOfLines={2}>
+          <Text style={[styles.name, (agent.unseen || loud?.standing === "needs") && styles.unseen]} numberOfLines={2}>
             {agent.name}
           </Text>
           <RowMeter hostId={hostId} agentId={agent.id} />
@@ -100,9 +107,10 @@ export const ThreadRow = memo(function ThreadRow({
             {why}
           </Text>
         ) : null}
-        {stage ? (
+        {says || stage ? (
           <Text style={styles.why} numberOfLines={1}>
-            {stage}
+            {says ? <Text style={{ color: STANDING_COLOR[loud!.standing], fontWeight: "600" }}>{says}</Text> : null}
+            {says && after ? ` · ${after}` : after}
           </Text>
         ) : where || last ? (
           <View style={styles.subRow}>

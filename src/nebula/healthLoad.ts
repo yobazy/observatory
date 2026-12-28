@@ -76,6 +76,18 @@ export const healthOf = (agent: string): ThreadHealth | null => state.threads[ag
 export const useThreadHealth = (agent: string | undefined): ThreadHealth | null =>
   useSyncExternalStore(subscribe, () => (agent ? (state.threads[agent] ?? null) : null));
 
+/** What the machines say of the threads stopped at a usage limit, as one
+ *  string: another once any of that changes, and not for a context growing. */
+let limitsOf: { threads: Health["threads"]; said: string } | null = null;
+export function limitsSaid(): string {
+  if (limitsOf?.threads !== state.threads) {
+    const said = Object.values(state.threads).flatMap((t) => (t.limit || t.continue ? [[t.agent, t.limit?.at, t.continue?.state, t.continue?.resetAt, t.continue?.fullAt, t.continue?.sentAt].join(" ")] : []));
+    limitsOf = { threads: state.threads, said: said.join("\n") };
+  }
+  return limitsOf!.said;
+}
+export { subscribe as onHealth };
+
 /** The threads stopped at a usage limit whose auto-continue hasn't gone yet. */
 export function useLimitedThreads(): string[] {
   const { threads } = useHealth();

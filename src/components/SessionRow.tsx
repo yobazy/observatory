@@ -13,7 +13,8 @@ import { flash, setState, useAppState } from "../nebula/store";
 import { send } from "../nebula/client";
 import { setPaneMode } from "../nebula/pane";
 import { dotAction } from "../nebula/statusShape";
-import { harnessLabel, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
+import { speaker, threadLabel, useStandings } from "../nebula/standingNow";
+import { harnessLabel, relativeTime, statusLine, usualHarness } from "../nebula/status";
 import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
@@ -69,6 +70,8 @@ export function AgentRow({
   // Its status is whichever of its threads speaks for it.
   const one = asOne(item);
   const of = item.speaks;
+  useStandings();
+  const says = speaker(item);
   // A lead-started task's DONE report, once it has one (workerReport.ts).
   const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
   const detail = rowDetail(agent, statusLine(agent), report ? reportText(report) : null, nameIn(state.worktrees[agent.worktree_id]));
@@ -103,7 +106,7 @@ export function AgentRow({
       >
         {/* The icon identifies the builder. The active stage supplies the
             status mark and the word on the second line. */}
-        <AgentDot agent={of} plate={<AgentIcon agent={agent} size={18} />} label={of === agent ? statusLabel(agent) : `Its review: ${statusLabel(of)}`} />
+        <AgentDot agent={of} plate={<AgentIcon agent={agent} size={18} />} label={says === agent ? threadLabel(agent) : `Its review: ${threadLabel(says)}`} />
         <span className="row-main">
           <span className="row-top">
             <span className="row-name">

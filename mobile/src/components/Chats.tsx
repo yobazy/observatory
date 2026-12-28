@@ -8,7 +8,7 @@ import { relativeTime } from "@shared/nebula/age";
 import { byDay, chattedAt, lastSaid } from "@shared/nebula/chats";
 import { chatsAcross, type PhoneChat } from "@/nebula/chatPlace";
 import type { HostMachine } from "@/nebula/fleet";
-import { statusWord } from "@/nebula/home";
+import { useThreadWord } from "@/nebula/threadState";
 import { threadHref } from "@/nebula/routes";
 import { rowActions, rowSwipes } from "@/nebula/rowSwipes";
 import { layoutNext } from "@/lib/motion";
@@ -56,6 +56,7 @@ export const Chats = memo(function Chats({ machines }: { machines: readonly Host
 
 function ChatRow({ chat: { hostId, hostName, agent }, now, machine, first, last }: { chat: PhoneChat; now: number; machine: boolean; first: boolean; last: boolean }) {
   const said = lastSaid(agent);
+  const word = useThreadWord(hostId, agent);
   const swipes = rowSwipes(hostId, agent, undefined, layoutNext);
   const age = relativeTime(chattedAt(agent), now);
   return (
@@ -71,7 +72,7 @@ function ChatRow({ chat: { hostId, hostName, agent }, now, machine, first, last 
           router.push(threadHref(hostId, agent.id));
         }}
         accessibilityRole="button"
-        accessibilityLabel={`${agent.name}${machine ? ` on ${hostName}` : ""}, ${statusWord(agent.status)}. ${said} ${age}`}
+        accessibilityLabel={`${agent.name}${machine ? ` on ${hostName}` : ""}, ${word}. ${said} ${age}`}
         style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
       >
         <View style={styles.lead}>
