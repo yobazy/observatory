@@ -13,6 +13,10 @@ test('a number reads by its kind and says how it moved', () => {
   assert.equal(valueText('perDay', 5.86), '5.9 a day');
   assert.equal(movedText(line('sat', 'worse')), 'worse, 33m 20s the week before');
   assert.match(movedText(line('sat', 'tooFew')), /too few to tell/);
+  assert.equal(movedText(line('sat', 'same', { unit: 'perDay', value: 5.2, before: 5.9 })), 'about as before (5.9 a day)');
+  // The number beside it says otherwise: the days are too uneven to call it.
+  assert.equal(movedText(line('sat', 'same', { unit: 'perDay', value: 8.3, before: 107 })), '107 a day the week before, too uneven to tell');
+  assert.equal(movedText(line('sat', 'same', { unit: 'share', value: 0.43, before: 0.4 })), 'about as before (40%)');
   assert.equal(movedText(line('sat', 'tooFew', { before: null })), 'nothing to compare with yet');
 });
 

@@ -12,6 +12,7 @@ import { AskRow, EventLine, Mine, Question, Said, TaskCard, Typing } from "./Cha
 import { TimeDivider } from "./Bubble";
 import { OutNote } from "./Outgoing";
 import { ReplyEntry } from "./ReplyEntry";
+import { EventRun } from "./EventRun";
 import { ThreadChips } from "./ThreadChips";
 
 export interface LeadRowProps {
@@ -44,6 +45,8 @@ export const LeadRow = memo(function LeadRow({ hostId, lead, agent, row, tint, l
       return <Mine text={row.item.text} attach={row.item.attach} tint={tint} dim={row.item.state !== "sent"} footer={<OutNote item={row.item} />} />;
     case "event":
       return <EventLine hostId={hostId} text={row.text} thread={row.thread} />;
+    case "events":
+      return <EventRun hostId={hostId} rows={row.rows} />;
     case "task":
       return <TaskCard hostId={hostId} task={row.task} />;
     case "ask":

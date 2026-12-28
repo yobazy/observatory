@@ -17,7 +17,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
 import { chatItems, leadActivity, splitAsks } from "@shared/nebula/projectChat";
-import { assistantTasks, systemRows, withSystemRows } from "@shared/nebula/assistant";
+import { assistantTasks, startedIn, systemRows, withSystemRows } from "@shared/nebula/assistant";
+import { usePrLook } from "@/nebula/items";
 import { useNamed } from "@/nebula/useNamed";
 import { liveOf, useApp } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
@@ -110,8 +111,15 @@ export function LeadChat({
   }, [hostId, agent.id, agent.unseen, up]);
 
   const feed = useMemo(() => leadFeed({ leadId: agent.id, entries: entries ?? [], agents, acts: lead.acts, answeredHere: here }), [agent.id, entries, agents, lead.acts, here]);
-  // S97: the assistant's tasks are the ones its replies name.
-  const started = useMemo(() => (assistant ? assistantTasks(entries ?? [], { projects, worktrees, agents }, Date.now()) : []), [assistant, entries, projects, worktrees, agents]);
+  // S97: the assistant's tasks are the ones its replies name, each with its
+  // branch's pull request, so one that merged says so.
+  const trees = useMemo(() => {
+    if (!assistant) return [];
+    const named = new Set((entries ?? []).flatMap((e) => (e.kind === "claude" ? startedIn(e.text).map((s) => s.branch) : [])));
+    return Object.values(worktrees).filter((w) => !w.is_main && named.has(w.branch));
+  }, [assistant, entries, worktrees]);
+  const prOf = usePrLook(hostId, trees, up);
+  const started = useMemo(() => (assistant ? assistantTasks(entries ?? [], { projects, worktrees, agents }, Date.now(), prOf) : []), [assistant, entries, projects, worktrees, agents, prOf]);
   const items = useMemo(
     () =>
       assistant

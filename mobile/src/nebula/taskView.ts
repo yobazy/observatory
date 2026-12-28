@@ -43,6 +43,7 @@ export const WHY_WORD: Partial<Record<Why, string>> = {
   ended: "Ended",
   "cut off": "Lost connection",
   starting: "Starting",
+  "not started": "Not started",
   archived: "Archived",
 };
 
@@ -72,6 +73,7 @@ const FALLBACK: Record<Why, string> = {
   unread: "Finished",
   working: "Working",
   starting: "Starting",
+  "not started": "Not started",
   limit: "Stopped at a usage limit",
   ended: "Ended",
   "cut off": "Lost its connection",
