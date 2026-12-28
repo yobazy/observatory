@@ -7,6 +7,7 @@ import { newChat } from "../nebula/chatsStart";
 import { openThread } from "../nebula/miniBoardBridge";
 import { activeClick, isActive, threadRowKey } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
+import { standingNow, useStandings } from "../nebula/standingNow";
 import { relativeTime } from "../nebula/status";
 import { machineFilterOf, useAppState } from "../nebula/store";
 import { sameSession, type Agent } from "../nebula/types";
@@ -74,6 +75,7 @@ export function ChatsList({ onMenu }: { onMenu: OpenMenu }) {
  *  cyan edge, and is marked as any thread is (⇧-click, A). */
 export function ChatRows({ chats, onMenu }: { chats: readonly Agent[]; onMenu?: OpenMenu }) {
   const state = useAppState();
+  useStandings();
   const { selectedSession, machineOf } = state;
   // The machine is only worth saying when they're on more than one.
   const mixed = new Set(chats.map((c) => machineOf[c.id] ?? null)).size > 1;
@@ -104,7 +106,7 @@ export function ChatRows({ chats, onMenu }: { chats: readonly Agent[]; onMenu?: 
               <UnreadDot agent={c} />
             </span>
             <span className="side-row-sub">
-              {c.status !== "finished" && c.status !== "disconnected" && <StateWord agent={c} />}
+              {(standingNow(c) || (c.status !== "finished" && c.status !== "disconnected")) && <StateWord agent={c} />}
               {said && <span className="side-row-text">{said}</span>}
             </span>
             {active && <span className="sr-only">, marked active</span>}

@@ -62,7 +62,8 @@ import { Progress } from "@/components/Progress";
 // S107: the next thread waiting on you, from the header.
 import { useNextNeeding, useHopRun } from "@/components/NextNeeding";
 import { foldPr, type PullRequest } from "@shared/nebula/prFold";
-import { C, T } from "@/theme";
+import { useStanding, useThreadWord } from "@/nebula/threadState";
+import { C, STANDING_COLOR, T } from "@/theme";
 import { mineTint } from "@/lib/bubbles";
 import { useProjectHue } from "@/nebula/useProjectHue";
 import { ThreadChat } from "@/components/ThreadChat";
@@ -301,10 +302,18 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 /** iOS's header keeps its height, whatever the text size: two lines fit it to here. */
 const HEAD = 1.3;
 
+/** A thread deleted while its screen is open. */
+const GONE = { id: "", status: "disconnected", status_changed_at: 0, archived: false } as const;
+
 /** Its top bar: the header is set again only when what it says changes. */
 const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, next }: { hostId: string; id: string; name: string; where: string; fresh: boolean; /** Next is in the bar: iOS lets a title of ours run on under it. */ next: boolean }) {
   const { width } = useWindowDimensions();
   const room = { maxWidth: width - (next ? 220 : 190) };
+  const agent = useLive(hostId).world.agents[id] ?? GONE;
+  const standing = useStanding(hostId, agent);
+  const word = useThreadWord(hostId, agent);
+  // Working has the pill at the foot to say it, with what it's doing.
+  const says = word === "Working" ? null : word;
   return (
     <Stack.Screen
       options={{
@@ -319,8 +328,10 @@ const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, ne
                 {name}
               </Text>
             </View>
-            {where ? (
+            {says || where ? (
               <Text style={styles.where} numberOfLines={1} maxFontSizeMultiplier={HEAD}>
+                {says ? <Text style={standing && { color: STANDING_COLOR[standing], fontWeight: "600" }}>{says}</Text> : null}
+                {says && where ? " · " : ""}
                 {where}
               </Text>
             ) : null}

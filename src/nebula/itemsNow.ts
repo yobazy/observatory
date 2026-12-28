@@ -9,6 +9,7 @@ import { asksNow, useWaiting } from "./decisions";
 import { answersAgent } from "./given";
 import { lineageRecord } from "./lineage";
 import { getState, listedProject, subscribe, threadAgents, type State } from "./store";
+import { standingNow, useStandings } from "./standingNow";
 import type { Agent } from "./types";
 import { checkVerdict, onVerdicts, verdictOf } from "./verdicts";
 import { asOne, itemsOf, primaryOf, workGroups, type AskFacts, type WorkGroup, type WorkItem } from "./workItems";
@@ -117,9 +118,10 @@ export function stageIn(s: ItemState & Pick<State, "git">, item: Pick<Item, "gro
   const p = s.prs[g.worktree];
   const git = s.git[g.worktree];
   const known = git && !("error" in git) ? git : null;
+  const staged = (id: string) => s.agents[id] && { ...s.agents[id], limited: standingNow(s.agents[id]) === "limit" };
   return stageOf({
-    builder: (g.builder && s.agents[g.builder]) || null,
-    reviewers: g.reviewers.map((id) => s.agents[id]).filter((t): t is Agent => !!t),
+    builder: (g.builder && staged(g.builder)) || null,
+    reviewers: g.reviewers.map(staged).filter((t) => !!t),
     pr: p?.kind === "found" ? p.pr : p?.kind === "none" ? null : undefined,
     dirty: !!known && known.staged + known.unstaged + known.untracked + known.conflicted > 0,
     ahead: !!known && (known.baseAhead ?? 0) > 0,
@@ -128,10 +130,10 @@ export function stageIn(s: ItemState & Pick<State, "git">, item: Pick<Item, "gro
   });
 }
 
-/** Re-render when a reply's verdict or open question is read, or a machine
- *  cleans up: each can change what an item says. */
+/** Re-render when a reply's verdict or open question is read, a usage limit
+ *  is reached or resets, or a machine cleans up: each can change what an item says. */
 export function useItemFacts(): number {
-  useWaiting();
+  useStandings();
   useAutoclean();
   const [n, bump] = useState(0);
   useEffect(() => onVerdicts(() => bump((v) => v + 1)), []);

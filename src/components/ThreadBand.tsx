@@ -11,12 +11,13 @@ import { getState, flash, projectOfWorktree, setState, useAppState } from "../ne
 import { request } from "../nebula/client";
 import { attempt } from "../nebula/attempt";
 import { RUNNING_LABEL, runningCommand } from "../nebula/shellruns";
-import { agentSpec, harnessLabel, relativeTime, statusLabel, usualHarness } from "../nebula/status";
+import { agentSpec, harnessLabel, relativeTime, usualHarness } from "../nebula/status";
 import { enqueue, isIdle } from "../nebula/queue";
 import { addIdea } from "../nebula/ideas";
 import { isChats } from "../nebula/chats";
 import { moveThread } from "../nebula/moveThread";
 import { afterClosing } from "../nebula/recentThreads";
+import { labelTone, threadLabel, useStandings } from "../nebula/standingNow";
 import { useVerdict } from "../nebula/verdicts";
 import { useLanded } from "../nebula/prwatch";
 import { openLeadChat, useIsLead } from "../nebula/leadCalls";
@@ -69,6 +70,7 @@ export function ThreadBand({
 }) {
   const state = useAppState();
   const shellRun = !!agent && runningCommand(state, agent);
+  useStandings();
   // What its last reply said about closing it.
   const verdict = useVerdict(agent);
   const landed = useLanded(agent ? state.worktrees[agent.worktree_id]?.path : undefined, verdict);
@@ -169,8 +171,8 @@ export function ThreadBand({
         <span className="pane-meta">
           {/* The first here is the last to go as the band narrows (styles.css). */}
           {agent && (
-            <span className={`pill pill-${shellRun ? "running" : agent.status}`} title={agentSpec(agent)}>
-              {shellRun ? RUNNING_LABEL : statusLabel(agent)}
+            <span className={`pill pill-${shellRun ? "running" : labelTone(agent)}`} title={agentSpec(agent)}>
+              {shellRun ? RUNNING_LABEL : threadLabel(agent)}
             </span>
           )}
           {!agent && <span>Shell</span>}
