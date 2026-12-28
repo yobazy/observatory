@@ -2,14 +2,15 @@
 // drawn as a small window in its own colors, and System / Dark / Black /
 // Light. Screens build their styles once, at launch (theme.ts), so picking
 // one keeps it and restarts the app into it.
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { DevSettings, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import * as Updates from "expo-updates";
 import { LOOKS, paletteOf, type Look } from "@shared/nebula/palettes";
 import { APPEARANCE, APPEARANCES, APPEARANCE_KEY, C, LH, LOOK, LOOK_KEY, R, SHADE, T, TAP, isLight } from "@/theme";
 import { lookStore } from "@/lib/lookStore";
 import { haptic } from "@/lib/haptics";
-import { track } from "@/metrics/track";
-import { followsSystem } from "@/lib/nativePhone";
-import { restart } from "@/lib/restart";
+import { flushMetrics, track } from "@/metrics/track";
+import { keepNow } from "@/nebula/keep";
+import { toast } from "@/nebula/toast";
 import { RowLine, Segments } from "./SettingRows";
 import { Glyph } from "@/components/icons";
 
@@ -17,7 +18,15 @@ import { Glyph } from "@/components/icons";
 async function restartInto(key: string, value: string) {
   lookStore.set(key, value);
   track("action", "theme.change");
-  await restart();
+  await Promise.all([flushMetrics().catch(() => {}), keepNow()]);
+  if (Platform.OS === "web") return void globalThis.location?.reload();
+  try {
+    await Updates.reloadAsync();
+  } catch {
+    // A debug build reloads its bundle; anything else on its next start.
+    if (__DEV__) DevSettings.reload();
+    else toast("Saved. It shows next time the app starts.");
+  }
 }
 
 export function ThemeSetting() {
@@ -25,7 +34,7 @@ export function ThemeSetting() {
     <>
       <View style={styles.block}>
         <Segments choices={APPEARANCES} current={APPEARANCE} label="Appearance" onPick={(id) => void restartInto(APPEARANCE_KEY, id)} />
-        <Text style={styles.hint}>{followsSystem ? "System goes light and dark with iOS." : "System is dark for now, whatever iOS is set to: following it needs the next app build."} Black is pure black, for OLED screens. The app restarts to change it.</Text>
+        <Text style={styles.hint}>System is dark for now, whatever iOS is set to: following it needs the next app build. Black is pure black, for OLED screens. The app restarts to change it.</Text>
       </View>
       {LOOKS.map((l) => (
         <View key={l.id}>
