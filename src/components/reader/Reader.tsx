@@ -33,7 +33,8 @@ import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
 import { Compacting } from "./Compacting";
 import { ContinueOffers } from "./LimitCard";
-import { ReaderFind, useLanding } from "../ReaderFind";
+import { ReaderFind } from "../ReaderFind";
+import { useFind } from "./useFind";
 import { Sending, Working, onPhone, reducedMotion, useReducedMotion } from "../ReaderArrival";
 import { useGlide } from "../useGlide";
 import { EarlierTurns, useUnfold } from "../useUnfold";
@@ -56,8 +57,7 @@ import { useAway, useNewRows } from "./useNewRows";
 import { useTurnLeave } from "./useTurnLeave";
 import { useDockInset } from "./useDockInset";
 import { ThreadTeam } from "./ThreadTeam";
-import { KeptPassages, useKept, useTarget } from "./KeptPassages";
-import { Composer, useDraft } from "./Composer";
+import { Composer, useDraft, type Pointed } from "./Composer";
 import { CatchUp } from "./CatchUp";
 import { NextChips, useSuggestions } from "./NextChips";
 import { nextInBox } from "../../nebula/nextprompts";
@@ -182,8 +182,8 @@ export function Reader({
     if ((!at || at === document.body || at.closest(".band-tabs")) && !scroller.current?.closest(".canvas:not(.is-lone) .card:not(.is-focused)"))
       scroller.current?.focus({ preventScroll: true });
   }, []);
-  const [finding, setFinding] = useState(false);
-  const landing = useLanding(agent.id, t?.entries, foldTo, setUnfolded, setFinding);
+  const find = useFind({ agentId: agent.id, entries: t?.entries, foldTo, setUnfolded, scroll });
+  const { finding } = find;
   const readerEl = useRef<HTMLDivElement>(null);
   const dockEl = useRef<HTMLDivElement>(null);
   useDockInset(readerEl, dockEl, scroller);
@@ -247,8 +247,9 @@ export function Reader({
       el.classList.add("is-flash");
     });
   };
-  const [pointed, setPointed] = useTarget(thread);
-  const shelf = useKept(agent.id, entries);
+  // "Point at this": a reply you want looked at, with a screenshot of how it
+  // showed, sent along with whatever you say about it.
+  const [pointed, setPointed] = useState<Pointed | null>(null);
   // Text selected in a reply, offered as "Reply about this" beside it.
   const { selected, setSelected, readSelection } = useSelected(scroller);
   const [pointing, setPointing] = useState<number | null>(null);
@@ -319,10 +320,9 @@ export function Reader({
     sheetOpen: sheets.shown !== null,
     folded: foldTo !== null,
     waiting,
-    find: () => {
-      setUnfolded(true);
-      setFinding(true);
-    },
+    finder: find.box,
+    closeFind: () => find.close(true),
+    find: find.open,
     unfold,
     unfoldAll: () => setUnfolded(true),
     toBottom: scroll.toBottom,
@@ -420,17 +420,7 @@ export function Reader({
         >
           {/* Out of reach under a subagent's sheet, still in view. */}
           <div className="rd-under" inert={sheets.shown !== null}>
-            {finding && (
-              <ReaderFind
-                scroller={scroller}
-                version={t?.entries}
-                start={landing}
-                onClose={() => {
-                  setFinding(false);
-                  scroller.current?.focus();
-                }}
-              />
-            )}
+            {finding && <ReaderFind find={find} scroll={scroll} version={t?.entries} />}
             <LinkPeek scroller={scroller} />
             {turns.length >= 3 && <TurnRail turns={turns} active={scroll.activeTurn} preview={turnPreview} onPick={(n) => showReply(n, ".rd-you")} />}
             <div
@@ -496,7 +486,7 @@ export function Reader({
                   </>
                 )}
               </div>
-              {selected && <AboutSelection at={selected} onKeep={(n, text) => shelf.keep(n, reply.clean(text))} onQuote={quote} onDone={() => setSelected(null)} />}
+              {selected && <AboutSelection at={selected} onQuote={quote} onDone={() => setSelected(null)} />}
               {scroll.behind && (
                 <div className="rd-latest-at">
                   <button className="rd-latest" onClick={() => scroll.toBottom("smooth")}>
@@ -510,7 +500,6 @@ export function Reader({
             </div>
             {/* Over the foot of the thread, which scrolls on behind it. */}
             <div className="rd-dock" ref={dockEl}>
-              {!waiting && <KeptPassages shelf={shelf} show={showReply} quote={quote} latest={() => scroll.toBottom(reducedMotion() ? "auto" : "smooth")} />}
               {ready && entries.length > 0 && <CatchUp hidden={waiting} agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
               {!waiting && docked && <DockedTodos todos={docked} />}
               {!waiting && <TeamRoster agent={agent} />}
