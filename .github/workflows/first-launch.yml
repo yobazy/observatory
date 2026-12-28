@@ -1,0 +1,38 @@
+name: First launch
+on:
+  push:
+    branches: [first-launch-check]
+permissions:
+  contents: read
+jobs:
+  released:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: bash scripts/first-launch/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: released, path: shots }
+  main:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        id: app
+        with: { path: built, key: "app-${{ hashFiles('src/**', 'src-tauri/src/**', 'src-tauri/Cargo.lock') }}" }
+      - if: steps.app.outputs.cache-hit != 'true'
+        env: { CARGO_PROFILE_RELEASE_LTO: "off", CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16" }
+        run: |
+          npm ci
+          npx tauri build --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir -p built && ditto src-tauri/target/release/bundle/macos/Observatory.app built/Observatory.app
+      - run: APP=built/Observatory.app bash scripts/first-launch/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: main, path: shots }
