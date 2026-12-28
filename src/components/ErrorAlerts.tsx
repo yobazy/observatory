@@ -26,8 +26,11 @@ export function ErrorAlerts({ onFix, fixed = false }: { onFix: (text: string, re
   const rows = alerts
     .map((alert) => {
       const fix = fixes[alert.id] ?? null;
-      const stage = fix && stageIn(state, itemOf(state, fix))?.stage;
-      return { alert, fix, stand: fixStand(alert, fix, stage === "merged" || stage === "cleared") };
+      const item = fix && itemOf(state, fix);
+      const stage = item && stageIn(state, item)?.stage;
+      const pr = item && state.prs[item.group.worktree];
+      const merged = stage === "merged" || stage === "cleared" ? { at: pr?.kind === "found" ? pr.pr.mergedAt : undefined } : null;
+      return { alert, fix, stand: fixStand(alert, fix, merged) };
     })
     .filter((r) => fixed || r.stand !== "done");
   return (

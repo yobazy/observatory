@@ -91,13 +91,15 @@ export type FixStand = "none" | "on" | "stopped" | "done" | "again";
  *  still the old version's. */
 const UPDATED_MS = 24 * 60 * 60_000;
 
-/** `merged`: its pull request is in, where that's known. A thread put away is
+/** `merged`: its pull request is in, and when, where GitHub said. The apps can
+ *  only get it from then, however long ago its thread stopped; with no time
+ *  known, an error since can't be told from one before. A thread put away is
  *  finished too. */
-export function fixStand(a: Pick<ErrorAlert, "last">, fix: Pick<Agent, "archived" | "archived_at" | "status" | "status_changed_at"> | null, merged = false): FixStand {
+export function fixStand(a: Pick<ErrorAlert, "last">, fix: Pick<Agent, "archived" | "archived_at" | "status" | "status_changed_at"> | null, merged: { at?: number } | null = null): FixStand {
   if (!fix) return "none";
   if (fix.archived || (merged && fix.status !== "running")) {
-    const ended = (fix.archived && fix.archived_at) || fix.status_changed_at;
-    return (a.last ?? 0) > ended + UPDATED_MS ? "again" : "done";
+    const ended = merged ? merged.at : fix.archived_at || fix.status_changed_at;
+    return ended !== undefined && (a.last ?? 0) > ended + UPDATED_MS ? "again" : "done";
   }
   return fix.status === "terminated" ? "stopped" : "on";
 }

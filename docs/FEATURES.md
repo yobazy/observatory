@@ -1259,7 +1259,7 @@ in which version. **Start a fix** opens New task with that filled in, when you h
 nothing starts by itself. Once a thread is on it, on any device, the card says a fix is under way, names that thread and where it
 stands, and has **Open fix**. When it's merged or put away the card leaves Home and the phone's Tasks, and stays
 on Metrics as finished. **Start a new fix** is there when the thread stops with an error, or when the error is still
-happening a day after the fix finished, which the card then says. × puts the card away on every device. The same error isn't told again unless it stopped
+happening a day after the fix was merged or put away, which the card then says. × puts the card away on every device. The same error isn't told again unless it stopped
 for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
 
 **Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in

@@ -152,6 +152,22 @@ export function useThreadWork(hostId: string, world: World, id: string): { stage
   }, [hostId, world, id, read, limited]);
 }
 
+/** Whether a thread's work is merged, and when, where GitHub said; null when it isn't. */
+export function useMergeOf(machines: readonly HostMachine[]) {
+  const read = usePrs();
+  return useMemo(
+    () => (hostId: string, agent: Agent): { at?: number } | null => {
+      const m = machines.find((x) => x.hostId === hostId);
+      const groups = m && groupsFor(hostId, m.world, prOf);
+      const g = groups?.get(agent.id);
+      const stage = g && hostStage(hostId, m!.world, groups!, g, prOf)?.stage;
+      return stage === "merged" || stage === "cleared" ? { at: prOf(hostId, g!.worktree)?.mergedAt } : null;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [machines, read],
+  );
+}
+
 /** The builder's name and "its review", for a review's card in Decisions. */
 export function useWorkName(machines: readonly HostMachine[]) {
   const read = usePrs();

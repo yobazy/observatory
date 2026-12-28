@@ -12,6 +12,7 @@ import { isObservatory } from "@shared/nebula/lead";
 import { isOnline } from "@shared/hub/fleet";
 import { conn } from "@/nebula/conns";
 import { useMachines } from "@/nebula/fleet";
+import { useMergeOf } from "@/nebula/items";
 import { useThreadWord } from "@/nebula/threadState";
 import { threadHref } from "@/nebula/routes";
 import { useApp } from "@/nebula/store";
@@ -83,7 +84,8 @@ function Card({ alert: a, onAway, onStart }: { alert: ErrorAlert; onAway: () => 
     const thread = fixOf(a, host.keys());
     return thread && { thread, hostId: host.get(thread)! };
   }, [a, machines]);
-  const stand = fixStand(a, found?.thread ?? null);
+  const mergeOf = useMergeOf(machines);
+  const stand = fixStand(a, found?.thread ?? null, found && mergeOf(found.hostId, found.thread));
   if (stand === "done") return null;
   const start = startsFix(stand);
   const link = (label: string, onPress: () => void) => (
