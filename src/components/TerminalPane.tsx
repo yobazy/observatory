@@ -27,6 +27,7 @@ import { currentWell, onWellChange } from "../nebula/sky";
 import { DEFAULT_LOOK, lookOf, mixHex, paletteOf, type Shade } from "../nebula/palettes";
 import { ThreadBand } from "./ThreadBand";
 import { ThreadTabs } from "./ThreadTabs";
+import { WorkspaceBar } from "./WorkspaceBar";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
 import { PausedStrip } from "./PausedStrip";
@@ -461,6 +462,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         onSplit={narrow ? undefined : (edge) => void splitAt(null, edge)}
       />
 
+      {agent && <WorkspaceBar agent={agent} canRead={canRead} />}
       {agent && <PausedStrip agent={agent} />}
       {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}

@@ -20,12 +20,12 @@ import { Welcome } from "./components/Welcome";
 import { Notice } from "./components/Notice";
 import { ViewStage } from "./components/ViewStage";
 import { AddProjectHost, openAddProject as openAdd, type AddWay } from "./components/AddProjectDialog";
-import { pickFolder, readCardSources, start } from "./nebula/client";
+import { start } from "./nebula/client";
 import { startHubs } from "./nebula/hubs";
 import { watchPressure } from "./nebula/machineLoadWatch";
 import { startRepoIds } from "./nebula/repoIds";
 import { watchAway } from "./nebula/away";
-import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
+import { editHome, pickHome } from "./nebula/homeFolder";
 import { useGitPolling } from "./nebula/git";
 import { useListHidden } from "./components/useListHidden";
 import { fitColumns, LIGHTS_PAD, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
@@ -70,7 +70,7 @@ import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, fromSettings, getState, openSettings, setState, useAppState, waitingAgents } from "./nebula/store";
+import { flash, fromSettings, getState, setState, useAppState, waitingAgents } from "./nebula/store";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
@@ -88,6 +88,9 @@ import { openQueued } from "./components/TriageQueue";
 import { ReviewView } from "./components/Review";
 import { UncommittedView } from "./components/Uncommitted";
 import { ThreadsPage } from "./components/ThreadsPage";
+import { WorkspaceView } from "./components/Workspace";
+import { WorkspaceDialogs } from "./components/WorkspaceDialogs";
+import { startedFor } from "./nebula/workspaceStore";
 import { CompareView } from "./components/Compare";
 import { GridView } from "./components/Grid";
 import { MapView } from "./components/MapView";
@@ -103,6 +106,7 @@ import { besideThread, usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
 import { previousThread } from "./nebula/recentThreads";
 import { HoverCard } from "./components/FileHoverCard";
+import { useWorkspaceDock } from "./nebula/workspaceDock";
 import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
 import { NARROW_BELOW } from "./components/Canvas";
 import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useOpenThreads, useReads, textSizeKey } from "./appHooks";
@@ -127,17 +131,19 @@ export default function App() {
     idea?: Pick<Idea, "id" | "text" | "project">;
     /** A thread moving here from another project (moveThread.ts). */
     moving?: { agentId: string; name: string; origin?: Origin };
+    /** The workspace the thread joins once it's started (workspaceStore.ts). */
+    workspace?: string;
   } | null>(null);
   // Each opening is a new dialog (see the key below), never an update to one
   // that is already mounted.
   const [launchKey, setLaunchKey] = useState(0);
   const launchUp = useRef(false);
   launchUp.current = !!launch;
-  const openLaunch = useCallback((worktree?: string, seed?: Seed) => {
+  const openLaunch = useCallback((worktree?: string, seed?: Seed, workspace?: string) => {
     // ⌘N again over New task: it's up already, with what you've typed.
     if (launchUp.current && !worktree && !seed) return;
     setLaunchKey((k) => k + 1);
-    setLaunch({ worktree: worktree ?? null, seed });
+    setLaunch({ worktree: worktree ?? null, seed, workspace });
   }, []);
   // A task handed over by an observatory:// link, once the projects are in.
   useHandoffLinks(
@@ -163,23 +169,6 @@ export default function App() {
   const openDispatch = useCallback((text = "", ideas?: Idea[]) => {
     setLaunch(null);
     setDispatch({ text, ideas });
-  }, []);
-  // Home is picked from the palette, and can be any folder, a project's or
-  // not. Picked, it's Home at once, and its page in Settings opens.
-  const pickHome = useCallback(async () => {
-    const path = await pickFolder(homeCard()?.card.homeFolder ?? undefined, "Pick a folder as Home");
-    if (!path) return;
-    const key = homeKeyFor(path, Object.values(getState().projects));
-    const project = getState().projects[key];
-    const folder = project?.repo_path ?? path;
-    const sources = await readCardSources(folder).catch(() => ({ files: [], isGitRepo: !isFolderKey(key) }));
-    setHomeFolder(key, folder, sources);
-    flash(`${project?.name ?? path.split("/").filter(Boolean).pop() ?? path} is Home`);
-    openSettings({ tab: "Projects", row: "project-home", project: key });
-  }, []);
-  const editHome = useCallback(() => {
-    const home = homeCard();
-    if (home) openSettings({ tab: "Projects", row: "project-home", project: home.key });
   }, []);
   // Quick capture (the global hotkey, the menu bar): from anywhere, so the
   // project is picked in the dialog, or the list goes to Dispatch. With no
@@ -276,7 +265,6 @@ export default function App() {
   const barOn = prefs.statusBar !== false;
   // A card showing the preview has it; otherwise it lies over or beside.
   const previewSlot = usePreviewSlot();
-  const previewBeside = !previewSlot && besideThread(preview, prefs.previewPlacement);
   // A phone shows one column at a time (web/phone.tsx), and the rail's pages
   // as a row under the list.
   const phone = usePhone();
@@ -321,6 +309,8 @@ export default function App() {
   const [sidebarCol, sessionsW] = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, windowW - railW);
   // The inspector sits beside the conversation when there's room (inspector.ts).
   const paneW = windowW - railW - sidebarCol - sessionsW;
+  const dock = useWorkspaceDock(!previewSlot && columnMode === "single" && !chatLead && !phone.on);
+  const previewBeside = dock ? dock !== "away" : !previewSlot && besideThread(preview, prefs.previewPlacement);
   const inspectorBeside = useInspectorBeside(paneW, windowW, columnMode === "single" && !chatLead && !phone.on);
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
@@ -346,7 +336,7 @@ export default function App() {
       showMap: () => (setState({ view: "sessions" }), setColumnMode("map")),
       prompt: setTextDialog,
     }),
-    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, setColumnMode],
+    [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, setColumnMode],
   );
   // Quick entry's sends; its commands run as ⌘K's "Do:" rows do (S144).
   const quickApp = { deps: (say: typeof flash) => doDeps(paletteCtx.showMap, say), openPalette: setPalette };
@@ -510,6 +500,7 @@ export default function App() {
       <div
         className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${inspectorBeside ? " has-inspector" : ""}`}
         inert={view !== "sessions"}
+        data-workspace-preview={dock ?? undefined}
       >
         {phone.on && <PhoneBack onBack={phone.back} />}
         {reveal.length > 0 && !phone.on && (
@@ -527,7 +518,7 @@ export default function App() {
           <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
         ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} narrow={narrow} />}
         {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
-        <PreviewHost />
+        <PreviewHost docked={!!dock} />
         {phone.on && columnMode === "single" && !chatLead && <ThreadMore />}
       </div>
       {view !== "sessions" && (
@@ -545,6 +536,7 @@ export default function App() {
           {view === "inbox" && <InboxView />}
           {view === "review" && <ReviewView key={getState().review ?? ""} />}
           {view === "uncommitted" && <UncommittedView />}
+          {view === "workspace" && <WorkspaceView />}
           {view === "threads" && <ThreadsPage onNewTask={openLaunch} />}
           {view === "compare" && <CompareView />}
           {view === "dispatch" && <DispatchBoard onOpenList={() => openDispatch()} />}
@@ -571,12 +563,13 @@ export default function App() {
           onStarted={launch.idea ? (agent) => {
             if (agent !== "dispatch") setState({ view: "sessions" });
             if (!launch.idea!.id) clearHome(); else if (agent) void markStarted([launch.idea!.id], agent);
-          } : undefined}
+          } : launch.workspace ? (agent) => startedFor(launch.workspace!, agent) : undefined}
           onClose={() => setLaunch(null)}
         />
       )}
       <ParkConfirm />
       <LeadDialogHost />
+      <WorkspaceDialogs />
       {dispatch && <DispatchDialog initialText={dispatch.text} ideas={dispatch.ideas} onClose={() => setDispatch(null)} />}
       <AddProjectHost />
       {palette !== null && <Palette key={palette} initial={palette} ctx={paletteCtx} onClose={() => setPalette(null)} />}

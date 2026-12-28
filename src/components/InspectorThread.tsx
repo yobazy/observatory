@@ -17,6 +17,9 @@ import { TodoList } from "./reader/Steps";
 import { copy } from "./reader/Md";
 import { MachineTag, useMachine } from "./MachineTag";
 import { Empty } from "./Marks";
+import { InspectorWorkspace } from "./WorkspacePlan";
+import { keepTasks, cleanStep } from "../nebula/workspaces";
+import { changeWorkspaces, heldAs, workspaceFor } from "../nebula/workspaceStore";
 import "./inspectorThread.css";
 
 /** Over every tab: the machine, the repo, the branch (copyable) and the
@@ -67,27 +70,45 @@ function BranchGlyph() {
 
 const NO_THREAD = <Empty className="insp-empty" icon="panel" line="No thread open. Open one to see its plan and details here." />;
 
-/** The thread's latest todo list, whichever turn left it. */
+/** The workspace's plan, when it's in one, over the thread's own. */
 export function InspectorPlan({ agent }: { agent: Agent | undefined }) {
-  return agent ? <Plan agent={agent} /> : NO_THREAD;
+  if (!agent) return NO_THREAD;
+  return (
+    <div className="insp-scroll insp-pad">
+      <InspectorWorkspace agent={agent} />
+      <Plan agent={agent} />
+    </div>
+  );
 }
 
+/** The thread's latest todo list, whichever turn left it. */
 function Plan({ agent }: { agent: Agent }) {
   const t = useTranscript(agent);
   const plan = useMemo(() => (t ? threadPlan(t.entries) : null), [t?.entries]);
+  const state = useAppState();
+  const grouped = workspaceFor(state, agent);
+  // Under a workspace's plan, having none of its own needs no saying.
+  if (grouped && !plan) return null;
   if (!t) return <p className="insp-empty">Reading the thread…</p>;
   if (!plan) return <Empty className="insp-empty" icon="list" line="No plan yet. When the thread keeps a todo list, it shows here." />;
+  const thread = heldAs(state, agent).id;
+  const kept = new Set(grouped?.plan.filter((s) => s.threads?.includes(thread)).map((s) => s.text));
+  const hasNew = plan.list.some((t) => !kept.has(cleanStep(t.content)));
   return (
-    <div className="insp-scroll insp-pad">
-      <section className="insp-card insp-plan" aria-label="Plan">
-        <p className="insp-card-head">
-          <span className="insp-card-title">Tasks</span>
-          <span className="insp-plan-count">{todosDone(plan.list).replace("/", " of ")} done</span>
-        </p>
-        {!plan.current && <p className="insp-plan-when">From an earlier turn, {ago(plan.at * 1000, Date.now())}</p>}
-        <TodoList todos={plan.list} />
-      </section>
-    </div>
+    <section className="insp-card insp-plan" aria-label={grouped ? "This thread's tasks" : "Plan"}>
+      <p className="insp-card-head">
+        <span className="insp-card-title">{grouped ? "This thread's tasks" : "Tasks"}</span>
+        <span className="insp-plan-count">{todosDone(plan.list).replace("/", " of ")} done</span>
+      </p>
+      {!plan.current && <p className="insp-plan-when">From an earlier turn, {ago(plan.at * 1000, Date.now())}</p>}
+      <TodoList todos={plan.list} />
+      {grouped && hasNew && (
+        <button type="button" className="link-btn" title="Copy new tasks and their checkmarks to the shared plan"
+          onClick={() => void changeWorkspaces((list) => keepTasks(list, grouped.id, thread, plan.list, Date.now()))}>
+          Keep in workspace plan
+        </button>
+      )}
+    </section>
   );
 }
 
