@@ -150,7 +150,7 @@ export function MetricsView({ onFix }: { onFix: (text: string, repo: string) => 
       </header>
       {page === "week" ? (
         <div className="usage-body">
-          <ErrorAlerts onFix={onFix} />
+          <ErrorAlerts onFix={onFix} fixed />
           <WeekView onFix={onFix} />
         </div>
       ) : !summary ? (
@@ -174,7 +174,7 @@ export function MetricsView({ onFix }: { onFix: (text: string, repo: string) => 
               </button>
             </p>
           )}
-          <ErrorAlerts onFix={onFix} />
+          <ErrorAlerts onFix={onFix} fixed />
           {!metricsOn(prefs) && <p className="usage-note">Off on this machine (Settings › Privacy), so nothing new is counted here.</p>}
           {summary.hubError && (
             <p className="usage-empty" role="alert">
