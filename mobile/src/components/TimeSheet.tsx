@@ -22,7 +22,7 @@ const SHOWN = 5;
 interface Props {
   open: boolean;
   title: string;
-  /** As kept: "22:00". */
+  /** As kept: "22:00". None yet: it starts at noon. */
   value: string;
   hint?: string;
   /** Red, beside Save: takes the time away. */
@@ -40,7 +40,7 @@ export function TimeSheet({ open, onClose, ...rest }: Props) {
 }
 
 function Body({ value, hint, onRemove, onSave, onClose }: Omit<Props, "open">) {
-  const [at, setAt] = useState<Wheels>(() => wheelsOf(minutesOf(value) ?? 0, H24));
+  const [at, setAt] = useState<Wheels>(() => wheelsOf(minutesOf(value) ?? 12 * 60, H24));
   const now = hhmm(clockOf(at, H24));
   const set = (part: Partial<Wheels>) => setAt((was) => ({ ...was, ...part }));
   const { hours, minutes } = at;

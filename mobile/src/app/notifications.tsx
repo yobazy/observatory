@@ -202,7 +202,7 @@ export default function Notifications() {
         key={`${editing?.key}/${editing?.value}`}
         open={!!editing}
         title={editing?.title ?? ""}
-        value={editing?.value || (p.checkIns.length ? "" : "12:00")}
+        value={editing?.value ?? ""}
         hint={editing?.hint}
         onRemove={editing?.key === "checkIn" && editing.value ? () => checkIn(editing.value, null) : undefined}
         onSave={(now) => {

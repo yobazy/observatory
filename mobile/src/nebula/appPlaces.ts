@@ -88,7 +88,7 @@ export function placeHref(p: Place, machines: readonly PlaceMachine[]): { href: 
   }
   if (to.kind === "settings") {
     const href = to.tab ? SETTINGS[to.tab as SettingsTab] : "/settings";
-    return href ? { href, tab: false } : null;
+    return href ? { href, tab: href === "/settings" } : null;
   }
   if (to.kind === "project") return { href: channelHref(to.id), tab: false };
   const m = machines.find((x) => x.world.agents[to.id]);

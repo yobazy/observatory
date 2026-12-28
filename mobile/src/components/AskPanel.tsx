@@ -155,6 +155,7 @@ export function AskPanel({
     );
   };
 
+  const detail = ask.kind === "question" ? shownDetail(ask.q.detail ?? [], compact) : "";
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
     <View style={[styles.panel, compact && styles.compact, bottom && !keyboard ? { paddingBottom: bottom + 8 } : null]} accessibilityLabel={`${agent.name} asks`}>
@@ -167,8 +168,9 @@ export function AskPanel({
               {ask.q.steps.slice(0, -1).map((s) => `   ${s.answered ? "✓ " : ""}${s.label}`).join("")}
             </Text>
           ) : null}
-          {shownDetail(ask.q.detail ?? [], compact) ? (
-            <Detail text={shownDetail(ask.q.detail ?? [], compact)} lines={compact ? 5 : 8} />
+          {detail ? (
+            // Another prompt's is another one: folded or whole by its own words.
+            <Detail key={detail} text={detail} lines={compact ? 5 : 8} />
           ) : null}
           {ask.q.prompt ? <Text style={[styles.prompt, compact && styles.promptSmall]}>{ask.q.prompt}</Text> : null}
           <View style={styles.choices}>
@@ -198,7 +200,7 @@ export function AskPanel({
         </ScrollView>
       ) : (
         <>
-          {shownTail(ask.tail, compact) ? <Text style={styles.tail}>{shownTail(ask.tail, compact)}</Text> : null}
+          {shownTail(ask.tail, compact && !risky(ask.tail.join("\n"))) ? <Text style={styles.tail}>{shownTail(ask.tail, compact)}</Text> : null}
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
               <Pressable
