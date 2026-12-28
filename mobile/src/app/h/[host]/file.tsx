@@ -10,7 +10,8 @@ import { errText } from "@/nebula/client";
 import { readFile } from "@/nebula/changes";
 import { CodeLine, Widest } from "@/components/CodeLine";
 import { Markdown } from "@/components/Markdown";
-import { Skeleton } from "@/components/Motion";
+import { Empty } from "@/components/Empty";
+import { Reaching } from "@/components/Reaching";
 import { ReadNotice } from "@/components/ReadNotice";
 import { Segmented } from "@/components/Segmented";
 import { C, MONO, T } from "@/theme";
@@ -52,7 +53,7 @@ export default function FileScreen() {
           <Segmented<"read" | "source"> value={mode} onChange={setMode} options={[{ id: "read", label: "Read" }, { id: "source", label: "Source" }]} />
         </View>
       )}
-      {error && !file ? <View style={{ paddingHorizontal: 16 }}><ReadNotice subject="this file" error={error} hint={null} onAgain={read} /></View> : !file ? <Skeleton rows={8} label="Reading the file" /> : null}
+      {error && !file ? <View style={{ paddingHorizontal: 16 }}><ReadNotice subject="this file" error={error} hint={null} onAgain={read} /></View> : !file ? up && world.loaded && !root ? <Empty title="Not here any more" body="The thread this file belongs to is gone from that machine." /> : <Reaching hosts={[hostId]} rows={8} label="Reading the file" /> : null}
       {file && markdown && mode === "read" ? (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}>
           <Markdown text={file.text} />

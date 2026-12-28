@@ -71,6 +71,27 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
     timer.current = setInterval(() => tick((n) => n + 1), 500);
   };
 
+  /** The recording's words. One that couldn't be read is kept to try again. */
+  const hear = async (uri: string) => {
+    try {
+      const host = hostOf(getApp(), hostId);
+      if (!host) throw new Error("That machine isn't paired any more.");
+      const blob = await (await fetch(uri)).blob();
+      const text = await transcribe(host, blob, audioType(uri, blob.type));
+      if (!text) return toast("Nothing heard");
+      haptic.ok();
+      say.current(text);
+    } catch (e) {
+      haptic.warn();
+      toast(`Not turned into words: ${errText(e)}`, 20_000, undefined, { label: "Try again", keep: true, run: () => void again(uri) });
+    }
+  };
+  const again = async (uri: string) => {
+    setState("busy");
+    await hear(uri);
+    setState("idle");
+  };
+
   const stop = async (keep: boolean) => {
     recording.current = false;
     if (timer.current) clearInterval(timer.current);
@@ -79,16 +100,9 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
     try {
       await recorder.stop();
       await setAudioModeAsync({ allowsRecording: false });
-      const uri = recorder.uri;
-      const host = hostOf(getApp(), hostId);
-      if (!keep || !uri || !host) return;
+      if (!keep || !recorder.uri) return;
       haptic.tap();
-      const blob = await (await fetch(uri)).blob();
-      const text = await transcribe(host, blob, audioType(uri, blob.type));
-      if (text) {
-        haptic.ok();
-        say.current(text);
-      } else toast("Nothing heard");
+      await hear(recorder.uri);
     } catch (e) {
       haptic.warn();
       toast(errText(e));

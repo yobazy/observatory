@@ -6,7 +6,7 @@
 // and the notes on its branches (S94), from every machine it's on.
 import { useFoldRows, useItemPrs } from "@/nebula/items";
 import { useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { groupThreads } from "@shared/nebula/projectThreads";
@@ -14,6 +14,7 @@ import { byState, type Task, type TaskState } from "@shared/nebula/taskStates";
 import { projectValue } from "@shared/nebula/settingsPages";
 import { noteOf } from "@shared/nebula/branchNotes";
 import { useProjectGroups, useMachines } from "@/nebula/fleet";
+import { refreshHost } from "@/nebula/client";
 import { useApp } from "@/nebula/store";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import { useTasks } from "@/nebula/useTasks";
@@ -195,15 +196,26 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
     haptic.tap();
     router.push(threadHref(t.hostId, t.agent.id));
   }, []);
-  if (!sections.length)
-    return (
-      <View style={styles.calm}>
-        <Text style={styles.calmTitle}>Nothing needs you</Text>
-        <Text style={styles.calmBody}>No thread here is working, waiting or done lately.</Text>
-      </View>
-    );
+  const hostIds = useMemo(() => [...new Set(locations.map((l) => l.hostId))], [locations]);
+  // Nothing's known of it till one of its machines has answered.
+  const known = useApp((s) => hostIds.some((id) => s.live[id]?.world.loaded));
+  const [pulling, setPulling] = useState(false);
+  const refresh = async () => {
+    setPulling(true);
+    haptic.press();
+    await Promise.all(hostIds.map((id) => refreshHost(id).catch(() => {})));
+    setPulling(false);
+  };
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: bottom + 40 }}>
+    <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: bottom + 40 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void refresh()} tintColor={C.muted} />}>
+      {sections.length ? null : known ? (
+        <View style={styles.calm}>
+          <Text style={styles.calmTitle}>Nothing needs you</Text>
+          <Text style={styles.calmBody}>No thread here is working, waiting or done lately.</Text>
+        </View>
+      ) : (
+        <Reaching hosts={hostIds} rows={5} label="Reading its tasks" />
+      )}
       {sections.map((s) => (
         <View key={s.k}>
           <View style={styles.sectionHead}>

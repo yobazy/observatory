@@ -20,7 +20,7 @@ import { FullWindowOverlay } from "react-native-screens";
 import { DUR, SPRING } from "@/lib/joy";
 import { stillNow, useReduceMotion } from "@/lib/motion";
 import { UNDER, useSheetDrag } from "@/lib/sheetDrag";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, LH, R, T, TAP } from "@/theme";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardHeight } from "@/lib/keyboard";
@@ -50,6 +50,8 @@ interface SheetProps {
   title?: string;
   groups?: SheetAction[][];
   onClose(): void;
+  /** Once it's out of sight and iOS may show something else. */
+  onGone?(): void;
   children?: ReactNode;
   /** Sits on the keyboard while it's up; off for one that makes its own room. */
   lift?: boolean;
@@ -95,11 +97,17 @@ export function Sheet(props: SheetProps) {
   if (props.open && !shown) setShown(true);
   const last = useRef(props);
   if (props.open) last.current = props;
-  const gone = useCallback(() => setShown(false), []);
+  const gone = useCallback(() => {
+    setShown(false);
+    last.current.onGone?.();
+  }, []);
   if (!props.open && !shown) return null;
   const { title, groups, children } = last.current;
   return <OpenSheet {...props} title={title} groups={groups} onGone={gone}>{children}</OpenSheet>;
 }
+
+/** A tab's insets count its bar, which a sheet is over: the phone's own room. */
+const HOME_BAR = initialWindowMetrics?.insets.bottom ?? Infinity;
 
 function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true, above = false, held = false }: SheetProps & { onGone(): void }) {
   const keyboard = useKeyboardHeight(true, lift);
@@ -166,7 +174,7 @@ function OpenSheet({ open, title, groups, onClose, onGone, children, lift = true
       else y.set(withTiming(tall.get() + UNDER, { duration: DUR.base, easing: Easing.in(Easing.quad) }, gone));
     }
   }, [open, measured, still, y, fade, tall, onGone]);
-  const bottom = keyboard ? keyboard + 12 : Math.max(insets.bottom, 12);
+  const bottom = keyboard ? keyboard + 12 : Math.max(Math.min(insets.bottom, HOME_BAR), 12);
   const dim = useAnimatedStyle(() => ({ opacity: by.value.still ? fade.value : interpolate(y.value, [0, tall.value + UNDER], [1, 0], "clamp") }));
   const place = useAnimatedStyle(() => ({ opacity: by.value.still ? fade.value : 1, transform: [{ translateY: y.value }] }));
   const body = (
