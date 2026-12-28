@@ -99,9 +99,6 @@ export function MomentMarks({
           }}
         />
       </div>
-      <p className="moment-marks-hint" aria-hidden>
-        Drag to box what you mean
-      </p>
     </div>
   );
 }
