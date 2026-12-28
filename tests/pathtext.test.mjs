@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { findPaths, findUrls, rowIn } from '../src/nebula/pathtext.ts';
 import xterm from '@xterm/xterm';
 
@@ -118,6 +119,31 @@ test('a path with spaces in its names is found whole, ahead of the runs inside i
   assert.deepEqual(paths('Notes in `~/vault/My Notes/plan.md`.'), ['~/vault/My Notes/plan.md', 'Notes/plan.md']);
   assert.deepEqual(paths('see /a/b.md and /c/d.md'), ['/a/b.md', '/c/d.md'], 'two paths stay two');
   assert.deepEqual(paths('Wrote /tmp/x and moved /Users/a/My Notes/b.md'), ['/Users/a/My Notes/b.md', 'Notes/b.md']);
+});
+
+test('a deep folder is no file, and one with spaces in its folders still is', () => {
+  assert.deepEqual(paths('in /srv/one/two/three/four/five/six/seven now'), []);
+  assert.deepEqual(paths('in /srv/one two/three/four  five/six/seven/a b.md now'), ['/srv/one two/three/four  five/six/seven/a b.md', 'b.md']);
+});
+
+test('no pattern the phone runs has the shape its engine never comes back from', () => {
+  // Hermes, unlike Node, tries every way through `(?:x(?:y*z)?/)+`: a path six
+  // folders deep froze the phone app. It can't be run here, so this reads the code.
+  const shape = /\((?:\?:)?(?:\\.|\[(?:\\.|[^\]\\])*\]|[^()\\[])*\(\?:(?:\\.|\[(?:\\.|[^\]\\])*\]|[^()\\[])*[*+](?:\\.|\[(?:\\.|[^\]\\])*\]|[^()\\[])*\)\?(?:\\.|\[(?:\\.|[^\]\\])*\]|[^()\\[])*\)[+*]/;
+  assert.match(String.raw`(?:[^/\s](?:[^/]*[^/\s])?\/)+`, shape);
+  const files = ['src/nebula', 'mobile/src'].flatMap((d) => {
+    const root = new URL(`../${d}/`, import.meta.url);
+    return readdirSync(root, { recursive: true })
+      .filter((f) => /\.tsx?$/.test(f) && !f.includes('.generated.'))
+      .map((f) => new URL(f, root));
+  });
+  const found = files.flatMap((f) =>
+    readFileSync(f, 'utf8')
+      .split('\n')
+      .filter((l) => !/^\s*(\/\/|\/?\*)/.test(l) && shape.test(l))
+      .map((l) => `${f.pathname.split('/').pop()}: ${l.trim().slice(0, 120)}`),
+  );
+  assert.deepEqual(found, []);
 });
 
 test('a path with spaces an app wrapped at a space is found whole, the space put back', () => {

@@ -18,8 +18,12 @@ const CANDIDATE = /(?:~\/|\.{1,2}\/|\/)?(?:[\w@%+=,.-]+\/)*[\w@%+=,-][\w@%+=,.-]
 /** An absolute or `~/` path with spaces in its names, as a vault note's
  *  ("~/vault/Career/Call - Oct 2026.md"): it runs to the first file name
  *  with an extension. Whether it's a file is checked on disk, so a guess
- *  that swallows prose ("/tmp/x and notes.md") just doesn't become a link. */
-const SPACED = /(?:~\/|(?<![\w.~-])\/)(?:[^/\s`'"](?:[^/`'"]*[^/\s`'"])?\/)+[^/\s`'"][^/`'"]*?\.[A-Za-z][A-Za-z0-9]{0,7}(?![\w/])/g;
+ *  that swallows prose ("/tmp/x and notes.md") just doesn't become a link.
+ *  A folder's name is words with spaces between, and has to be written so:
+ *  as "a character, then maybe more" (`x(?:y*z)?` in the repeated part) the
+ *  phone's engine, Hermes, tries every way to split every folder, and a path
+ *  six deep never came back, which froze the app. */
+const SPACED = /(?:~\/|(?<![\w.~-])\/)(?:[^/\s`'"]+(?:\s+[^/\s`'"]+)*\/)+[^/\s`'"][^/`'"]*?\.[A-Za-z][A-Za-z0-9]{0,7}(?![\w/])/g;
 /** URLs are someone else's links; their paths aren't files here. */
 const URL = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
 
