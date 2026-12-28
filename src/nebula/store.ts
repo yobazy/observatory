@@ -24,14 +24,7 @@ import { HERE, onMachine, twins, type HubLink, type RepoOf } from "./remote.ts";
 import { clearNotice, flash, holdNotice } from "./notices.ts";
 import { needsYou } from "./inboxFeed.ts";
 import { OPENS_TO } from "./ownThread.ts";
-import type {
-  Agent,
-  AgentStatus,
-  LinkState, Project,
-  SessionRef,
-  TerminalTab,
-  Worktree,
-} from "./types";
+import type { Agent, AgentStatus, LinkState, Project, SessionRef, TerminalTab, Worktree } from "./types";
 
 export interface State {
   link: LinkState;
@@ -304,11 +297,18 @@ export function setState(patch: Partial<State> | ((s: State) => Partial<State>))
   if (state.selectedProject && projectTwins(state).has(state.selectedProject)) {
     state = { ...state, selectedProject: listedProject(state, state.selectedProject) };
   }
-  // A thread opened from elsewhere (Waiting, ⌘K) that the machine filter
-  // hides brings every machine back into the list.
-  const sel = "selectedSession" in next ? state.selectedSession : null;
-  if (sel && "Agent" in sel && sel.Agent in state.agents && !onMachine(machineFilterOf(state), state.machineOf[sel.Agent] ?? null)) {
-    state = { ...state, machineFilter: null };
+  const sel = next.selectedSession;
+  if (sel && "Agent" in sel) {
+    // A pick (even on the same row) gives us a new selection. A snapshot
+    // keeps the old one, and a relaunch restores its own preview.
+    if (sel !== was.selectedSession && !("preview" in next) && state.preview?.files[state.preview.active]?.kind === "web") {
+      state = { ...state, preview: null };
+    }
+    // A thread opened from elsewhere (Waiting, ⌘K) that the machine filter
+    // hides brings every machine back into the list.
+    if (sel.Agent in state.agents && !onMachine(machineFilterOf(state), state.machineOf[sel.Agent] ?? null)) {
+      state = { ...state, machineFilter: null };
+    }
   }
   if (state.machineFilter !== was.machineFilter) {
     try {
