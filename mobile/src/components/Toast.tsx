@@ -2,25 +2,29 @@
 // words while it goes; it simply shows and goes under Reduce Motion. A sent
 // reply's is green. One with an action is a button: "Started agent-3 · Open",
 // the whole pill tappable and at least TAP tall (round 3). It sits clear of
-// the tab bar and its ＋ (and of a thread's reply box, lower than those).
+// the tab bar (and of a thread's reply box, lower than that), and of the keyboard.
 // iOS doesn't read out a live region, so VoiceOver is told each toast as
 // it comes, its action named (round 3 review), queued after what it's
 // saying so it doesn't cut it off (final review). Pulled down, it goes.
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-native-gesture-handler";
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { FullWindowOverlay } from "react-native-screens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { dismissToast, queuedSpeaker, setScreenReader, setSpeaker, spoken, useToast, type ToastAction } from "@/nebula/toast";
 import { DUR, SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
+import { useKeyboardHeight } from "@/lib/keyboard";
 import { C, R, T, TAP } from "@/theme";
-import { fabTop } from "./TabBar";
+import { tabBarTop } from "./TabBar";
 
-/** Room between ＋ and the toast. */
+/** Room between the tab bar and the toast. */
 const GAP = 12;
+/** A reply box on the keyboard. */
+const REPLY_BOX = 60;
 
 /** To VoiceOver, after the tapped control it's reading back. */
 const say = queuedSpeaker(AccessibilityInfo);
@@ -78,11 +82,12 @@ export function Toast() {
       Animated.timing(v, { toValue: 0, duration: DUR.quick, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setText(null));
     }
   }, [t, still, v, pull]);
+  const keyboard = useKeyboardHeight();
   if (!text) return null;
-  return (
+  const pill = (
     <Animated.View
       pointerEvents={action && t ? "box-none" : "none"}
-      style={[styles.wrap, { bottom: fabTop(insets.bottom) + GAP, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
+      style={[styles.in, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
       accessibilityLiveRegion="polite"
     >
       {action ? (
@@ -110,10 +115,23 @@ export function Toast() {
       )}
     </Animated.View>
   );
+  // Clear of the reply box, or the tab bar, and of the keyboard under either.
+  const wrap = [styles.wrap, { bottom: (keyboard ? keyboard + REPLY_BOX : tabBarTop(insets.bottom)) + GAP }];
+  if (Platform.OS !== "ios") return <View style={wrap} pointerEvents="box-none">{pill}</View>;
+  // Over New task and the other screens iOS puts above the app's own. It's
+  // only as big as the toast, so a touch beside it goes through.
+  return (
+    <FullWindowOverlay>
+      <GestureHandlerRootView style={wrap} pointerEvents={action && t ? "box-none" : "none"}>
+        {pill}
+      </GestureHandlerRootView>
+    </FullWindowOverlay>
+  );
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: "absolute", left: 16, right: 16, alignItems: "center" },
+  wrap: { position: "absolute", left: 16, right: 16 },
+  in: { alignItems: "center" },
   pill: {
     backgroundColor: C.raised,
     borderRadius: R.pill,

@@ -5,7 +5,7 @@
 // channels and then the tasks and threads that match, best first
 // (nebula/goToView.ts, ranked by the shared goTo.ts). Each row says on its
 // right whether it needs you or is new, and on which machine. A tap opens it.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { goToLabel } from "@shared/nebula/goTo";
@@ -19,37 +19,35 @@ import { track } from "@/metrics/track";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardHeight } from "@/lib/keyboard";
 import { Sheet } from "./Sheet";
+import type { Tool } from "./tools";
 import { ProjectMark } from "./ProjectMark";
 import { ThreadMark } from "./ThreadMark";
 import { Glyph } from "./icons";
 import { C, LH, R, SECTION, T, TAP } from "@/theme";
 
-/** The button by a tab's title, and its sheet. */
-export function GoToButton({ from }: { from: "home" | "chat" | "tasks" }) {
+/** The search button for a tab's header, and its sheet. */
+export function useGoTo(from: "home" | "chat" | "tasks"): { tool: Tool; sheet: ReactNode } {
   const [open, setOpen] = useState(false);
   // The sheet's list is worked out once it's first opened, then kept for the slide away.
   const [ever, setEver] = useState(false);
-  return (
-    <>
-      <Pressable
-        onPress={() => {
-          haptic.tap();
-          setEver(true);
-          setOpen(true);
-          track("action", "goto.open", { from });
-        }}
-        hitSlop={8}
-        style={({ pressed }) => [styles.btn, pressed && { opacity: 0.7 }]}
-        accessibilityRole="button"
-        accessibilityLabel="Go to: search channels, tasks and threads"
-      >
-        <Glyph id="search" color={C.muted} size={17} bg={C.raised} />
-      </Pressable>
+  return {
+    tool: {
+      id: "goto",
+      symbol: "magnifyingglass",
+      glyph: "search",
+      label: "Go to: search channels, tasks and threads",
+      onPress: () => {
+        setEver(true);
+        setOpen(true);
+        track("action", "goto.open", { from });
+      },
+    },
+    sheet: (
       <Sheet open={open} title="Go to" lift={false} onClose={() => setOpen(false)}>
         {ever ? <GoToBody open={open} onClose={() => setOpen(false)} /> : null}
       </Sheet>
-    </>
-  );
+    ),
+  };
 }
 
 function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
@@ -86,6 +84,7 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
       <View style={styles.box}>
         <Glyph id="search" color={C.faint} size={16} bg={C.raised} />
         <TextInput
+          selectionColor={C.accent}
           ref={input}
           value={query}
           onChangeText={setQuery}
@@ -164,7 +163,6 @@ function GoToRowView({ row, many, first, onPress }: { row: GoToRow; many: boolea
 }
 
 const styles = StyleSheet.create({
-  btn: { width: 36, height: 36, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   box: {
     flexDirection: "row",
     alignItems: "center",

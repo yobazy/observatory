@@ -15,6 +15,7 @@ vi.mock("@/nebula/client", () => ({ conn: () => ({}), errText: (e: Error) => e.m
 vi.mock("@/nebula/routes", () => ({ terminalHref: () => "/" }));
 vi.mock("@/nebula/toast", () => ({ toast: m.toast, announce: () => {} }));
 vi.mock("@/lib/haptics", () => ({ haptic: { press() {}, ok() {}, warn() {}, tap() {} } }));
+vi.mock("@/lib/motion", () => ({ layoutNext() {} }));
 vi.mock("@/lib/keyboard", () => ({ useKeyboardUp: () => false }));
 vi.mock("@/theme", () => ({ C: {}, LH: {}, MONO: "", R: {}, SLOP: {}, T: {}, TAP: 44 }));
 vi.mock("@/components/TypeIn", () => ({ KeyRow: () => null, TypeIn: () => null }));
@@ -74,6 +75,18 @@ describe("the panel once you've answered", () => {
     await draw(panel(id, ask("And push?")));
     expect(choice("Yes").props.disabled).toBe(false);
     expect(text()).not.toContain("✓ Sent");
+  });
+
+  it("shows a risky command whole, one that comes straight after a long folded one too", async () => {
+    const long = (last: string): TerminalAsk => ({ kind: "question", q: { ...(ask("Proceed?") as { q: object }).q, detail: ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", last] } as never });
+    const measure = () => act(async () => view.root.findAll((x) => (x.type as unknown) === "span" && x.props.onTextLayout)[0].props.onTextLayout({ nativeEvent: { lines: Array.from({ length: 12 }, (_, i) => ({ text: `line ${i}\n` })) } }));
+    await draw(panel(id, long("echo done")));
+    await measure();
+    expect(text()).toContain("Show 5 more lines");
+    await draw(panel(id, long("rm -rf data")));
+    await measure();
+    expect(text()).not.toContain("more lines");
+    expect(text()).toContain("rm -rf data");
   });
 
   it("a failed answer can be tapped again at once, and says why", async () => {

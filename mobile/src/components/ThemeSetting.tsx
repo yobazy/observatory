@@ -34,7 +34,7 @@ export function ThemeSetting() {
     <>
       <View style={styles.block}>
         <Segments choices={APPEARANCES} current={APPEARANCE} label="Appearance" onPick={(id) => void restartInto(APPEARANCE_KEY, id)} />
-        <Text style={styles.hint}>System follows iOS. Black is pure black, for OLED screens. The app restarts to change it.</Text>
+        <Text style={styles.hint}>System is dark for now, whatever iOS is set to: following it needs the next app build. Black is pure black, for OLED screens. The app restarts to change it.</Text>
       </View>
       {LOOKS.map((l) => (
         <View key={l.id}>

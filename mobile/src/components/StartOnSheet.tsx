@@ -111,6 +111,6 @@ const styles = StyleSheet.create({
   part: { gap: 8 },
   head: { ...SECTION, paddingHorizontal: 4 },
   note: { color: C.muted, fontSize: T.note, lineHeight: LH.note, paddingHorizontal: 4 },
-  link: { color: C.accent, fontSize: T.label, paddingHorizontal: 4, minHeight: TAP - 20 },
+  link: { color: C.link, fontSize: T.label, paddingHorizontal: 4, minHeight: TAP - 20 },
   acts: { flexDirection: "row", gap: 10, paddingVertical: 6 },
 });
