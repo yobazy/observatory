@@ -20,6 +20,7 @@ function Reader({ place }) {
   const reply = useRef(null);
   useLayoutEffect(() => void reply.current.animate([{ transform: "translateY(-30px)" }, { transform: "none" }], 400), []);
   useEffect(() => void setTimeout(() => setTall(${last}), 150), []);
+  useEffect(() => void (window.grown = tall === ${last}), [tall]);
   const r = useReaderScroll({ agentId: "a", thread: "a", entries, bubbles: true, away: useRef(false), place });
   window.stick = r.stick;
   return h("div", { id: "box", ref: r.scroller, onScroll: r.onScroll, ...r.inputs, style: { height: 300, overflowY: "auto", position: "relative" } },
@@ -30,7 +31,7 @@ function Reader({ place }) {
 }
 const root = createRoot(document.getElementById("root"));
 const show = (place) => root.render(h("div", { className: "reader ${size ? `is-text-${size}` : ""}", style: block }, place && h(Reader, { place })));
-window.close = () => show(null);
+window.close = () => (window.grown = false, show(null));
 window.saved = () => readingAt("a");
 window.reopen = () => show(readingAt("a"));
 root.render(h("div", { className: "reader ${size ? `is-text-${size}` : ""}", style: block }, h(Reader, { place: ${JSON.stringify(place)} })));
@@ -43,10 +44,17 @@ const look = (page, row = '[data-n="1"]') =>
     return { into: Math.round(box.getBoundingClientRect().top - reply.getBoundingClientRect().top), following: window.stick.current };
   }, row);
 
+/** Once the reply has grown and its place is no longer held (1.5 s): by the
+ *  page's own clock, which a busy machine can leave seconds behind. */
+const settled = async (page) => {
+  await page.waitForFunction(() => window.grown);
+  await page.evaluate(() => new Promise((done) => setTimeout(() => requestAnimationFrame(done), 1700)));
+};
+
 const after = async (t, last, o) => {
   const { page, ready } = await openPage(t, page$(last, o));
   await ready(page.locator('#box'));
-  await page.waitForTimeout(1900);
+  await settled(page);
   return { page, at: await look(page) };
 };
 
@@ -68,7 +76,7 @@ for (const size of ['small', 'large'])
       await page.locator('#box').waitFor({ state: 'detached' });
       assert.equal(Math.round(await page.evaluate(() => window.saved().offset)), 400);
       await page.evaluate(() => window.reopen());
-      await page.waitForTimeout(1900);
+      await settled(page);
       assert.deepEqual(await look(page), { into: 400, following: false });
     }
   });
