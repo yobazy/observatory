@@ -14,6 +14,18 @@ const EVERY_MS = 2_500;
 /** How long its first read may take before it's said to be slow. */
 const SLOW_MS = 10_000;
 
+/** The last few conversations read, so one opened again is there at once and
+ *  only what's new is read. Oldest first. */
+const KEPT = 10;
+const kept = new Map<string, Transcript>();
+function keepRead(at: string, t: Transcript) {
+  kept.delete(at);
+  kept.set(at, t);
+  if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+}
+export const forgetReads = () => kept.clear();
+const lastOf = (t: Transcript | undefined): number | null => t?.entries.at(-1)?.n ?? null;
+
 /** undefined while the first read is out; null when there's no log. */
 export const useTranscript = (hostId: string, agent: Agent | undefined): Transcript | null | undefined => useTranscriptRead(hostId, agent).transcript;
 
@@ -24,18 +36,19 @@ export function useTranscriptRead(hostId: string, agent: Agent | undefined): { t
   const [error, setError] = useState<string | null>(null);
   const [asked, ask] = useState(0);
   const failed = useRef(0);
-  const [got, setGot] = useState<Transcript | null | undefined>(undefined);
-  const last = useRef<number | null>(null);
   const up = useApp((s) => s.live[hostId]?.socket === "up");
   const id = agent?.id;
   const session = agent?.session_id;
+  const at = `${hostId}/${id}/${session}`;
+  const [got, setGot] = useState<Transcript | null | undefined>(() => kept.get(at));
+  const last = useRef<number | null>(lastOf(got ?? undefined));
   // A new session (/clear, a resume) is a new log, read from its start.
   const had = useRef(session);
   useEffect(() => {
-    last.current = null;
+    last.current = lastOf(kept.get(at));
     failed.current = 0;
     setError(null);
-    setGot(undefined);
+    setGot(kept.get(at));
     if (id && had.current && session && had.current !== session) noteNewLog(hostId, id);
     had.current = session;
   }, [hostId, id, session]);
@@ -60,7 +73,9 @@ export function useTranscriptRead(hostId: string, agent: Agent | undefined): { t
           last.current = entries.length ? entries[entries.length - 1].n : null;
           // Nothing new: the same object, so an idle thread draws nothing.
           const now = { ...t, entries };
-          return prev && prev.entries === entries && same(prev, now) ? prev : now;
+          const next = prev && prev.entries === entries && same(prev, now) ? prev : now;
+          keepRead(at, next);
+          return next;
         });
       } catch (e) {
         if (live && ++failed.current > 1) setError(errText(e));

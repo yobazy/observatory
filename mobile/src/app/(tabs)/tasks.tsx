@@ -37,15 +37,14 @@ import { useAssistant } from "@/nebula/assistant";
 import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
 import { ThreadSheet } from "@/components/ThreadSheet";
-import { TabHeader } from "@/components/TabHeader";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
+import { usePlus } from "@/components/usePlus";
 import { Empty } from "@/components/Empty";
 import { RollingCount } from "@/components/Motion";
 import { StateBar } from "@/components/StateBar";
-import { WhereFilter } from "@/components/WhereFilter";
+import { whereTool, whereWords } from "@/components/WhereFilter";
 import { PipelineRows } from "@/components/PipelineRows";
 import { usePipelineRows } from "@/nebula/pipelines";
-import { GoToButton } from "@/components/GoTo";
+import { useGoTo } from "@/components/GoTo";
 import { TaskGlyph } from "@/components/icons";
 import { RowCard } from "@/components/RowCard";
 import { SwipeRow } from "@/components/SwipeRow";
@@ -55,6 +54,9 @@ import { useSteady } from "@/lib/steady";
 import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
+import { asTab } from "@/lib/tabs";
+import { Narrowed } from "@/components/Narrowed";
+import { FOOT, TabPage, UNDER_BAR } from "@/components/TabPage";
 import { C, LH, SECTION, SMALL, T, TAP } from "@/theme";
 
 /** A section's words grow this far, so they stay one line. */
@@ -71,7 +73,9 @@ const ORDER: TaskState[] = ["ready", "working", "stopped", "next", "resolved"];
 /** A state's pill: short. */
 const SHORT: Record<TaskState, string> = { ready: "Ready", working: "Working", stopped: "Stopped", next: "Up next", resolved: "Resolved" };
 
-export default function TasksTab() {
+export default asTab("tasks", TasksTab);
+
+function TasksTab() {
   const hosts = useApp((s) => s.hosts);
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
@@ -205,6 +209,7 @@ export default function TasksTab() {
     () => (
       <SectionList
         ref={list}
+        {...UNDER_BAR}
         {...steady}
         sections={sections}
         // Where it stands too: one that goes to another part isn't followed there.
@@ -212,19 +217,12 @@ export default function TasksTab() {
         initialNumToRender={Platform.OS === "web" ? 1000 : 12}
         stickySectionHeadersEnabled={false}
         onScrollToIndexFailed={() => {}}
-        contentContainerStyle={{ paddingBottom: TAB_BAR_HEIGHT + 90 }}
+        contentContainerStyle={{ paddingBottom: FOOT }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <TabHeader
-              title="Tasks"
-              right={
-                <View style={styles.tools}>
-                  <WhereFilter machines={machines} projects={projects} live={f} onPick={choose} />
-                  <GoToButton from="tasks" />
-                </View>
-              }
-            />
+            <OfflineBar said={!tasks.loaded} />
+            <Narrowed words={whereWords(machines, projects, f)} onClear={() => choose("project", null)} />
             {/* S98: the morning brief, here when there's no Chat to show it. */}
             {brief.brief && home ? <BriefCard brief={brief.brief} homeId={home.hostId} onPutAway={brief.putAway} /> : null}
             <ErrorAlertCards on={focused && active} />
@@ -289,6 +287,9 @@ export default function TasksTab() {
     [sections, steady.maintainVisibleContentPosition, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, pipes, only, resolvedOpen, placeOf, machineOf],
   );
 
+  const go = useGoTo("tasks");
+  const plus = usePlus();
+  const where = whereTool(machines, projects, f, choose);
   if (!hosts.length)
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
@@ -297,12 +298,12 @@ export default function TasksTab() {
     );
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar said={!tasks.loaded} />
-      <ToTop list={list} />
+    <TabPage title="Tasks" tools={[...(where ? [where] : []), go.tool, plus]}>
       {shownList}
+      <ToTop list={list} />
+      {go.sheet}
       <ThreadSheet held={held} onClose={() => setHeld(null)} />
-    </View>
+    </TabPage>
   );
 }
 
@@ -396,7 +397,6 @@ function SectionHead({ section, open, onToggle }: { section: Section; open: bool
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingBottom: 2, gap: 14 },
   bleed: { marginHorizontal: -16 },
-  tools: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   calm: { paddingVertical: 28, gap: 12, alignItems: "center" },
   done: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.panel, alignItems: "center", justifyContent: "center" },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "700" },

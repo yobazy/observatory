@@ -34,18 +34,18 @@ import { useLeadsAcross } from "@/nebula/useLeads";
 import { track } from "@/metrics/track";
 import { Button } from "@/components/Button";
 import { Empty, Unpaired } from "@/components/Empty";
+import { asTab } from "@/lib/tabs";
 import { Chats } from "@/components/Chats";
 import { Chevron } from "@/components/icons/Chevron";
-import { GoToButton } from "@/components/GoTo";
+import { useGoTo } from "@/components/GoTo";
 import { Mic, useDictation } from "@/components/Mic";
 import { Press } from "@/components/Motion";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
 import { Segmented } from "@/components/Segmented";
-import { SettingsButton } from "@/components/SettingsButton";
+import { useSettingsTool } from "@/components/SettingsButton";
 import { ProjectMark } from "@/components/ProjectMark";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
-import { TabHeader } from "@/components/TabHeader";
+import { FOOT, TabPage, UNDER_BAR } from "@/components/TabPage";
 import { HomeBelow, marks } from "@/components/HomeBelow";
 import { HomeNotes } from "@/components/HomeTop";
 import { WeekLine } from "@/components/WeekLine";
@@ -66,7 +66,9 @@ interface ByHand {
   kind?: AgentKind;
 }
 
-export default function Home() {
+export default asTab("index", Home);
+
+function Home() {
   const hosts = useApp((s) => s.hosts);
   const sockets = useSockets();
   const booted = useApp((s) => s.booted);
@@ -243,23 +245,15 @@ export default function Home() {
         return route.to === "project" || route.to === "chat" ? "" : petLine(route, targets);
     }
   })();
+  const go = useGoTo("home");
+  const settings = useSettingsTool();
   const toggle = (r: Row) => setOpen((o) => (o === r ? null : r));
   const label = chatting ? "Send" : asks || (route.to === "projectLead" && !route.open) ? "Ask" : route.to === "open" || route.to === "projectLead" ? "Open" : "Start";
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar said={!anyLoaded} />
-      <ToTop list={page} />
-      <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
-        <TabHeader
-          title="Home"
-          right={
-            <View style={styles.tools}>
-              <GoToButton from="home" />
-              <SettingsButton />
-            </View>
-          }
-        />
+    <TabPage title="Home" tools={[go.tool, settings]}>
+      <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: FOOT }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets {...UNDER_BAR}>
+        <OfflineBar said={!anyLoaded} />
         <Segmented
           value={chatting ? "chat" : "task"}
           options={[
@@ -408,7 +402,9 @@ export default function Home() {
           </>
         )}
       </ScrollView>
-    </View>
+      <ToTop list={page} />
+      {go.sheet}
+    </TabPage>
   );
 }
 

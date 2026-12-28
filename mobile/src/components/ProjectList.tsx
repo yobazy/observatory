@@ -22,7 +22,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
 import { Reaching } from "@/components/Reaching";
 import { Empty } from "./Empty";
-import { TabHeader } from "./TabHeader";
+import { FOOT, TabPage, UNDER_BAR } from "./TabPage";
+import { OfflineBar } from "./OfflineBar";
+import { usePlus } from "./usePlus";
+import type { Tool } from "./tools";
 import { layoutNext } from "@/lib/motion";
 import { useSteady } from "@/lib/steady";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
@@ -42,7 +45,6 @@ import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { ThreadRow } from "./ThreadRow";
 import { ProjectHead } from "./ProjectHead";
-import { MoreButton } from "./MoreButton";
 import { RowCard } from "./RowCard";
 import { SwipeRow } from "./SwipeRow";
 import { keepEach, sameProps } from "@/lib/same";
@@ -79,7 +81,7 @@ type Open = { kind: "menu"; group: ProjectGroup } | { kind: "where"; group: Proj
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
-export function ProjectList({ title, bottom, head }: { title: string; bottom: number; head?: ReactNode }) {
+export function ProjectList({ title, head }: { title: string; head?: ReactNode }) {
   // Deferred: a machine's news waits its turn behind a tap or a letter, and
   // drawing the list for it can be put off half way.
   const all = useDeferredValue(useProjectGroups());
@@ -93,7 +95,6 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   const [held, setHeld] = useState<Row | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set());
-  const [allMenu, setAllMenu] = useState(false);
   useEffect(() => {
     void AsyncStorage.getItem(FOLDED).then((raw) => setFolded(readFolded(raw)));
   }, []);
@@ -254,6 +255,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     () => (
       <SectionList
         ref={list}
+        {...UNDER_BAR}
         {...steady}
         // The dev web build's list never renders past its first batch: all at once there.
         initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
@@ -267,18 +269,11 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
         stickySectionHeadersEnabled={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: bottom }}
+        contentContainerStyle={{ paddingBottom: FOOT }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <TabHeader
-              title={title}
-              right={
-                groups.length ? (
-                  <MoreButton label="Projects: actions" onPress={() => setAllMenu(true)} />
-                ) : null
-              }
-            />
+            <OfflineBar said={!anyLoaded} />
             {head}
             <TextInput
               selectionColor={C.accent}
@@ -319,24 +314,26 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sections, steady.maintainVisibleContentPosition, now, query, pulling, onRefresh, title, head, bottom, groups.length > 0, anyLoaded, awayNames, focusKey, focusNote, toFocus],
+    [sections, steady.maintainVisibleContentPosition, now, query, pulling, onRefresh, title, head, groups.length > 0, anyLoaded, awayNames, focusKey, focusNote, toFocus],
   );
 
+  const plus = usePlus();
+  const every: Tool = {
+    id: "every",
+    symbol: "ellipsis",
+    glyph: "more",
+    label: "Projects: actions",
+    menu: [
+      [
+        { label: "Collapse all", symbol: "rectangle.compress.vertical", onPress: () => fold(setAll(groups, true)) },
+        { label: "Expand all", symbol: "rectangle.expand.vertical", onPress: () => (fold(setAll(groups, false)), setShowAll(new Set())) },
+      ],
+    ],
+  };
   return (
-    <>
-      <ToTop list={list} />
+    <TabPage title={title} tools={groups.length ? [every, plus] : [plus]}>
       {shownList}
-      <Sheet
-        open={allMenu}
-        title="Projects"
-        onClose={() => setAllMenu(false)}
-        groups={[
-          [
-            { label: "Collapse all", onPress: () => fold(setAll(groups, true)) },
-            { label: "Expand all", onPress: () => (fold(setAll(groups, false)), setShowAll(new Set())) },
-          ],
-        ]}
-      />
+      <ToTop list={list} />
       <Sheet open={open?.kind === "menu"} title={open?.kind === "menu" ? open.group.name : undefined} onClose={() => setOpen(null)} groups={open?.kind === "menu" ? menu(open.group) : []} />
       <Sheet
         open={open?.kind === "where"}
@@ -358,7 +355,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
         groups={held ? threadActions(held.hostId, held.item.lead, { here: "list", whole: held.item.members, machine: machineName(held.hostId) }) : []}
         onClose={() => setHeld(null)}
       />
-    </>
+    </TabPage>
   );
 }
 

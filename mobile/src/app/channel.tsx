@@ -25,6 +25,7 @@ import { ThreadRow } from "@/components/ThreadRow";
 import { TaskRow } from "@/components/TaskRow";
 import { ProjectMark } from "@/components/ProjectMark";
 import { Segmented } from "@/components/Segmented";
+import { HeaderTools } from "@/components/tools";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Empty } from "@/components/Empty";
 import { RowCard } from "@/components/RowCard";
@@ -81,13 +82,9 @@ export default function Channel() {
               </Text>
             </View>
           ),
-          headerRight: () => (
-            <Pressable onPress={() => router.push(projectSettingsHref(group))} hitSlop={{ left: 10, right: 10 }} style={({ pressed }) => [styles.settingsAt, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={`${group.name}: settings`}>
-              <Text style={styles.settings}>Settings</Text>
-            </Pressable>
-          ),
         }}
       />
+      <HeaderTools tools={[{ id: "settings", symbol: "gearshape", glyph: "gear", label: `${group.name}: settings`, onPress: () => router.push(projectSettingsHref(group)) }]} />
       <OfflineBar hosts={group.locations.map((l) => l.hostId)} />
       <View style={styles.seg}>
         <Segmented

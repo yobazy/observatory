@@ -17,9 +17,9 @@ import { DUR, SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
 import { C, R, T, TAP } from "@/theme";
-import { fabTop } from "./TabBar";
+import { tabBarTop } from "./TabBar";
 
-/** Room between ＋ and the toast. */
+/** Room between the tab bar and the toast. */
 const GAP = 12;
 
 /** To VoiceOver, after the tapped control it's reading back. */
@@ -82,7 +82,7 @@ export function Toast() {
   return (
     <Animated.View
       pointerEvents={action && t ? "box-none" : "none"}
-      style={[styles.wrap, { bottom: fabTop(insets.bottom) + GAP, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
+      style={[styles.wrap, { bottom: tabBarTop(insets.bottom) + GAP, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
       accessibilityLiveRegion="polite"
     >
       {action ? (

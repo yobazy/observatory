@@ -62,21 +62,21 @@ export function threadActions(
   const c = conn(hostId);
   const live = !agent.archived;
   const view: SheetAction[] = [];
-  if (live && opts.onQuick) view.push({ label: "Quick commands", more: true, onPress: opts.onQuick });
-  if (opts.here !== "thread") view.push({ label: "Conversation", onPress: () => router.push(threadHref(hostId, agent.id)) });
-  if (opts.here !== "terminal") view.push({ label: "Terminal", onPress: () => router.push(terminalHref(hostId, agent.id)) });
-  view.push({ label: "Changes", onPress: () => router.push(changesHref(hostId, agent.id)) });
-  view.push({ label: "Files", onPress: () => router.push(filesHref(hostId, agent.id)) });
-  if (opts.pr) view.push({ label: "Pull request", detail: `#${opts.pr.number}`, onPress: () => void Linking.openURL(opts.pr!.url) });
+  if (live && opts.onQuick) view.push({ label: "Quick commands", symbol: "bolt", more: true, onPress: opts.onQuick });
+  if (opts.here !== "thread") view.push({ label: "Conversation", symbol: "bubble.left", onPress: () => router.push(threadHref(hostId, agent.id)) });
+  if (opts.here !== "terminal") view.push({ label: "Terminal", symbol: "terminal", onPress: () => router.push(terminalHref(hostId, agent.id)) });
+  view.push({ label: "Changes", symbol: "plusminus", onPress: () => router.push(changesHref(hostId, agent.id)) });
+  view.push({ label: "Files", symbol: "folder", onPress: () => router.push(filesHref(hostId, agent.id)) });
+  if (opts.pr) view.push({ label: "Pull request", symbol: "arrow.triangle.pull", detail: `#${opts.pr.number}`, onPress: () => void Linking.openURL(opts.pr!.url) });
   view.push({
-    label: "Copy link",
+    label: "Copy link", symbol: "link",
     onPress: () => void Clipboard.setStringAsync(threadLink(agent, opts.machine)).then(() => toast("Link copied")),
   });
   const manage: SheetAction[] = live
     ? [
-        { label: "Restart", onPress: () => void act(`Restarted ${agent.name}`, () => c.request("RestartAgent", { id: agent.id })) },
+        { label: "Restart", symbol: "arrow.clockwise", onPress: () => void act(`Restarted ${agent.name}`, () => c.request("RestartAgent", { id: agent.id })) },
         {
-          label: "Archive",
+          label: "Archive", symbol: "archivebox",
           // S95: with Undo, and back if the machine refuses.
           // Back at the tap: on a slow link you may have gone elsewhere by
           // the time it's done. A refusal says so in a toast.
@@ -85,12 +85,12 @@ export function threadActions(
           },
         },
       ]
-    : [{ label: "Unarchive", onPress: () => void unarchiveThread(hostId, agent) }];
+    : [{ label: "Unarchive", symbol: "tray.and.arrow.up", onPress: () => void unarchiveThread(hostId, agent) }];
   // S95: rename it, its care, don't compact, don't auto-continue.
-  manage.unshift({ label: "Settings", more: true, onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), 350) });
+  manage.unshift({ label: "Settings", symbol: "slider.horizontal.3", more: true, onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), 350) });
   // Each of its threads at work, stopped by name: never the idle one for the other.
   const stop: SheetAction[] = (opts.whole ?? [agent])
     .filter((t) => !t.archived && t.status === "running")
-    .map((t, _, running) => ({ label: t.id === agent.id ? "Stop" : running.filter((x) => x.id !== agent.id).length > 1 ? `Stop review ${(opts.whole ?? []).filter((x) => x.id !== agent.id).indexOf(t) + 1}` : "Stop its review", destructive: true, onPress: () => void act(`Stopped ${t.name}`, () => stopTurn(hostId, t)) }));
+    .map((t, _, running) => ({ label: t.id === agent.id ? "Stop" : running.filter((x) => x.id !== agent.id).length > 1 ? `Stop review ${(opts.whole ?? []).filter((x) => x.id !== agent.id).indexOf(t) + 1}` : "Stop its review", symbol: "stop.circle", destructive: true, onPress: () => void act(`Stopped ${t.name}`, () => stopTurn(hostId, t)) }));
   return [view, manage, stop];
 }

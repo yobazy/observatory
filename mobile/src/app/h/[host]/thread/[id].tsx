@@ -31,9 +31,9 @@ import { useSettled } from "@/lib/settled";
 import { Composer } from "@/components/Composer";
 import { MarkOf } from "@/components/ThreadMark";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Sheet } from "@/components/Sheet";
+import { Sheet, type SheetAction } from "@/components/Sheet";
 import { Empty } from "@/components/Empty";
-import { MoreButton } from "@/components/MoreButton";
+import { HeaderTools } from "@/components/tools";
 import { clearShownThread, setShownThread } from "@/push/push";
 import { quickList, runQuick } from "@/nebula/quick";
 import { LeadChat } from "@/components/LeadChat";
@@ -59,7 +59,7 @@ import { track } from "@/metrics/track";
 // S96: where its work stands, folded over the conversation.
 import { Progress } from "@/components/Progress";
 // S107: the next thread waiting on you, from the header.
-import { NextNeeding, useHopRun } from "@/components/NextNeeding";
+import { useNextNeeding, useHopRun } from "@/components/NextNeeding";
 import { foldPr, type PullRequest } from "@shared/nebula/prFold";
 import { C, T } from "@/theme";
 import { mineTint } from "@/lib/bubbles";
@@ -102,10 +102,11 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
-  // Read at once, shown once the screen has slid in (settled.ts).
+  // Read at once, shown once the screen has slid in (settled.ts); one read a
+  // while ago slides in with it.
   const read = useTranscriptRead(hostId, agent);
   const { error: unread, again } = read;
-  const transcript = useSettled() ? read.transcript : undefined;
+  const transcript = useSettled(!read.transcript) ? read.transcript : undefined;
   // What its terminal asks while it's on screen (S78): answered here. Read
   // every 2 s while it works, for the live line too (round 1).
   // Not OpenCode's line: it draws the whole screen, with no last line to
@@ -119,8 +120,6 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const picking = useTaps(`${hostId}/${id}`)?.n === cards.live && !!cards.card;
   const hold = writing && !picking;
   const work = useThreadWork(hostId, world, id);
-  const [menu, setMenu] = useState(false);
-  const openMenu = useCallback(() => setMenu(true), []);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<PullRequest | null>(null);
   const [fresh] = useState(() => isStarted(`${hostId}/${id}`));
@@ -208,7 +207,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
-      <ThreadHead hostId={hostId} id={id} name={agent.name} where={where} fresh={fresh} onMenu={openMenu} />
+      <ThreadHead hostId={hostId} id={id} name={agent.name} where={where} fresh={fresh} />
+      <ThreadTools current={`${hostId}/${id}`} name={agent.name} actions={threadActions(hostId, agent, { here: "thread", pr, whole: work.builder?.id === id ? [work.builder, ...work.reviewers] : undefined, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), 350) })} />
       <MediaHost.Provider value={media}>
       <DropZone hostId={hostId} agentId={agent.id} off={agent.archived}>
       <OfflineBar hosts={[hostId]} />
@@ -283,12 +283,6 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
       </DropZone>
       </MediaHost.Provider>
       <Sheet
-        open={menu}
-        title={agent.name}
-        groups={!menu ? [] : threadActions(hostId, agent, { here: "thread", pr, whole: work.builder?.id === id ? [work.builder, ...work.reviewers] : undefined, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), 350) })}
-        onClose={() => setMenu(false)}
-      />
-      <Sheet
         open={quick}
         title="Quick commands"
         groups={!quick ? [] : [quickList(hostId, agent).map((c) => ({ label: c.name, onPress: () => void runQuick(hostId, c, agent) }))]}
@@ -301,7 +295,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 }
 
 /** Its top bar: the header is set again only when what it says changes. */
-const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, onMenu }: { hostId: string; id: string; name: string; where: string; fresh: boolean; onMenu(): void }) {
+const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh }: { hostId: string; id: string; name: string; where: string; fresh: boolean }) {
   return (
     <Stack.Screen
       options={{
@@ -323,16 +317,16 @@ const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, on
             ) : null}
           </View>
         ),
-        headerRight: () => (
-          <View style={styles.right}>
-            <NextNeeding current={`${hostId}/${id}`} />
-            <MoreButton label={`${name}: actions`} onPress={onMenu} color={C.accent} />
-          </View>
-        ),
       }}
     />
   );
 });
+
+/** Across from it: the next thread that needs you, and this one's actions. */
+function ThreadTools({ current, name, actions }: { current: string; name: string; actions: SheetAction[][] }) {
+  const next = useNextNeeding(current);
+  return <HeaderTools tools={[...(next ? [next] : []), { id: "more", symbol: "ellipsis", glyph: "more", label: `${name}: actions`, menu: actions }]} />;
+}
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
@@ -343,7 +337,6 @@ const styles = StyleSheet.create({
   dotAt: { alignItems: "center", justifyContent: "center" },
   name: { color: C.text, fontSize: T.body, fontWeight: "600", flexShrink: 1 },
   where: { color: C.faint, fontSize: T.caption },
-  right: { flexDirection: "row", alignItems: "center", gap: 8 },
   strip: { paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   liveAlone: { paddingHorizontal: 16, paddingBottom: 12 },
   state: { color: C.faint, fontSize: T.note, marginTop: 12, textAlign: "center" },

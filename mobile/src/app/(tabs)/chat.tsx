@@ -7,7 +7,7 @@
 // Projects now. The morning brief
 // (S98) is a card above the conversation on the day it's sent. S107: the
 // search button in its header is Go to (components/GoTo.tsx).
-import { StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp, useSockets } from "@/nebula/store";
@@ -18,11 +18,14 @@ import { LeadChat } from "@/components/LeadChat";
 import { BriefCard } from "@/components/BriefCard";
 import { useBrief } from "@/nebula/brief";
 import { OfflineBar } from "@/components/OfflineBar";
-import { TabHeader } from "@/components/TabHeader";
-import { GoToButton } from "@/components/GoTo";
+import { TabPage } from "@/components/TabPage";
+import { useGoTo } from "@/components/GoTo";
+import { asTab } from "@/lib/tabs";
 import { Empty, Unpaired } from "@/components/Empty";
 
-export default function Chat() {
+export default asTab("chat", Chat);
+
+function Chat() {
   const hosts = useApp((s) => s.hosts);
   const sockets = useSockets();
   const booted = useApp((s) => s.booted);
@@ -30,6 +33,7 @@ export default function Chat() {
   const focused = useIsFocused();
   const { at, home, statuses } = useAssistant();
 
+  const go = useGoTo("chat");
   // S98: the morning brief, at the top while it's today's.
   const brief = useBrief(at ? (home?.hostId ?? at.hostId) : null, focused);
 
@@ -47,6 +51,7 @@ export default function Chat() {
     );
   if (at)
     return (
+      <>
       <LeadChat
         key={`${at.hostId}/${at.agent.id}`}
         hostId={at.hostId}
@@ -54,9 +59,11 @@ export default function Chat() {
         agent={at.agent}
         assistant
         bare="tab"
-        tools={<GoToButton from="chat" />}
+        tools={[go.tool]}
         above={brief.brief ? <BriefCard brief={brief.brief} homeId={home?.hostId ?? at.hostId} onPutAway={brief.putAway} /> : null}
       />
+      {go.sheet}
+      </>
     );
 
   const known = hosts.filter((h) => statuses[h.id] !== undefined);
@@ -66,11 +73,9 @@ export default function Chat() {
     toast(ok && say.startsWith("The assistant lives") ? `Starting the assistant on ${name}` : say);
   };
   return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
+    <TabPage title="Chat" tools={[go.tool]}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ flexGrow: 1 }}>
       <OfflineBar said={!known.length} />
-      <View style={styles.head}>
-        <TabHeader title="Chat" right={<GoToButton from="chat" />} />
-      </View>
       {!known.length ? (
         <Reaching rows={3} label="Connecting" />
       ) : home ? (
@@ -86,10 +91,8 @@ export default function Chat() {
       ) : (
         <Empty glyph="update" title="Update Observatory first" body="The assistant needs the latest `observatory serve`." />
       )}
-    </View>
+      </ScrollView>
+      {go.sheet}
+    </TabPage>
   );
 }
-
-const styles = StyleSheet.create({
-  head: { paddingHorizontal: 16 },
-});

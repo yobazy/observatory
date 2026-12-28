@@ -28,6 +28,7 @@ import { FileChips } from "./FileChips";
 import { PageView } from "./PageView";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { CsvView, DocView, ImageView, TextView } from "./PreviewBody";
+import { HeaderTools } from "./tools";
 import { C, MONO, R, T, TAP } from "@/theme";
 
 /** Bigger than this, a picture is left to the Mac. */
@@ -164,27 +165,29 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
 
   const canComment = kind === "image" || kind === "html" || kind === "markdown" || kind === "text" || kind === "csv";
   const header = (
-    <Stack.Screen
-      options={{
-        title: baseName(file),
-        headerRight: () =>
-          canComment ? (
-            <Pressable
-              hitSlop={10}
-              onPress={() => {
-                haptic.tap();
-                setCommenting(!commenting);
-                setPending(null);
-                if (side === "before") setSide("after");
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: commenting }}
-            >
-              <Text style={styles.headBtn}>{commenting ? "Done" : "Comment"}</Text>
-            </Pressable>
-          ) : null,
-      }}
-    />
+    <>
+      <Stack.Screen options={{ title: baseName(file) }} />
+      <HeaderTools
+        tools={
+          canComment
+            ? [
+                {
+                  id: "comment",
+                  symbol: commenting ? "checkmark" : "text.bubble",
+                  glyph: commenting ? "check" : "bubble",
+                  label: commenting ? "Done commenting" : "Comment on it",
+                  on: commenting,
+                  onPress: () => {
+                    setCommenting(!commenting);
+                    setPending(null);
+                    if (side === "before") setSide("after");
+                  },
+                },
+              ]
+            : []
+        }
+      />
+    </>
   );
 
   if (!host) return <Empty title="Not paired" body="That machine isn't paired with this phone any more." />;
@@ -348,7 +351,6 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
 }
 
 const styles = StyleSheet.create({
-  headBtn: { color: C.accent, fontSize: T.title, fontWeight: "600", paddingHorizontal: 6 },
   none: { color: C.faint, fontSize: T.small, padding: 16, textAlign: "center" },
   seg: { paddingHorizontal: 16, paddingVertical: 8 },
   updated: { position: "absolute", top: 8, alignSelf: "center", zIndex: 2, color: C.accentInk, backgroundColor: C.done, borderRadius: R.pill, overflow: "hidden", paddingHorizontal: 12, paddingVertical: 4, fontWeight: "700" },

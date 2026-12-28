@@ -1,24 +1,13 @@
-// The tab bar (S75), as Orca's mobile Home's (MobileHomeTabBar, MobileHomeFab):
-// five tabs (Home, Chat, Tasks, Decisions, Projects; Settings is behind the
-// gear on Home) with drawn glyphs (no icon library: lucide needs
-// react-native-svg, a native module), outlined when idle and filled when
-// on, Decisions badged with the open decisions and Home with what its gear
-// says (machines not reached, an update ready); and the tab's one creating
-// action floating above it, ＋: New task, Add project or a terminal on
-// Tasks and Projects, none on Decisions (its cards' Sends are at the foot) or Home and Chat (their boxes are).
-// Both step aside while the keyboard is up. S82: a tab's icon springs as it's
-// chosen, and ＋ gives under the finger.
+// The web preview's tab bar: the five tabs with drawn glyphs, outlined when
+// idle and filled when on, Decisions badged with the open decisions and Home
+// with what its gear says. It steps aside while the keyboard is up. The
+// iPhone's is iOS's own (app/(tabs)/_layout.tsx).
 import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
-import { useApp, useSockets } from "@/nebula/store";
 import { threadsToAnswer } from "@shared/nebula/taskStates";
 import { useWaitingNow } from "@/nebula/decisions";
-import { openShellAt } from "@/nebula/shellNav";
-import { toast } from "@/nebula/toast";
-import { Sheet, type SheetAction } from "./Sheet";
-import { Pop, Press } from "./Motion";
+import { Pop } from "./Motion";
 import { useSettingsCount } from "./SettingsButton";
 import { native, useReduceMotion } from "@/lib/motion";
 import { SPRING } from "@/lib/joy";
@@ -31,39 +20,16 @@ const LABEL: Record<TabId, string> = { index: "Home", chat: "Chat", tasks: "Task
 export const TAB_BAR_HEIGHT = 52;
 /** The tab bar's height over the screen's foot, its safe area included. */
 export const tabBarTop = (insetBottom: number) => TAB_BAR_HEIGHT + Math.max(insetBottom, 12);
-const FAB = 56;
-/** ＋'s room over the tab bar. */
-const FAB_LIFT = 14;
-/** The top of ＋ over the screen's foot: a toast sits clear of it. */
-export const fabTop = (insetBottom: number) => tabBarTop(insetBottom) + FAB_LIFT + FAB;
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
-  const sockets = useSockets();
-  const hosts = useApp((s) => s.hosts);
   const keyboard = useKeyboardUp();
   const decisions = useWaitingNow(); // Waiting now only (Decisions round 2)
-  const [menu, setMenu] = useState(false);
-  const active = state.routes[state.index]?.name as TabId;
   const badges: Partial<Record<TabId, number>> = { decisions, index: useSettingsCount() };
   const bottom = tabBarTop(insets.bottom) - TAB_BAR_HEIGHT;
-
-  const plus: SheetAction[][] = [
-    [
-      { label: "New task", onPress: () => router.push("/new") },
-      { label: "Add project", note: "Folder, clone or new", onPress: () => router.push("/add") },
-    ],
-    hosts.map((h) => ({
-      label: `Terminal on ${h.name}`,
-      detail: sockets[h.id] === "up" ? undefined : "not reached",
-      onPress: () => (sockets[h.id] === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
-    })),
-  ];
-  const fab = !hosts.length || active === "decisions" || active === "index" || active === "chat" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
 
   if (keyboard) return null;
   return (
     <View>
-      <Fab visible={!!fab} label={fab?.label ?? ""} bottom={tabBarTop(insets.bottom) + FAB_LIFT} onPress={() => (haptic.press(), fab?.run())} />
       <View style={[styles.bar, { paddingBottom: bottom }]} accessibilityRole={Platform.OS === "ios" ? "tabbar" : "tablist"}>
         {state.routes.map((route, i) => {
           const id = route.name as TabId;
@@ -100,7 +66,6 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
           );
         })}
       </View>
-      <Sheet open={menu} onClose={() => setMenu(false)} groups={plus} />
     </View>
   );
 }
@@ -134,21 +99,6 @@ function Badge({ count }: { count: number }) {
       <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>
         {shown ? count : last}
       </Text>
-    </Animated.View>
-  );
-}
-
-/** The tab's creating action, bottom right above the bar; it fades and grows
- *  in when a tab has one and fades out when it hasn't. */
-function Fab({ visible, label, bottom, onPress }: { visible: boolean; label: string; bottom: number; onPress(): void }) {
-  const shown = useVisibility(visible, true);
-  const scale = shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
-  return (
-    <Animated.View style={[styles.fabAt, { bottom, opacity: shown, transform: [{ scale }] }]} pointerEvents={visible ? "box-none" : "none"}>
-      <Press onPress={onPress} scaleTo={0.92} accessibilityRole="button" accessibilityLabel={label} accessibilityElementsHidden={!visible} hitSlop={6} style={styles.fab}>
-        <View style={styles.plusH} />
-        <View style={styles.plusV} />
-      </Press>
     </Animated.View>
   );
 }
@@ -236,10 +186,6 @@ const styles = StyleSheet.create({
     borderColor: C.night,
   },
   badgeText: { color: C.accentInk, fontSize: T.tiny, lineHeight: 13, fontWeight: "700", textAlign: "center", includeFontPadding: false },
-  fabAt: { position: "absolute", right: 18 },
-  fab: { width: FAB, height: FAB, borderRadius: FAB / 2, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-  plusH: { position: "absolute", width: 22, height: 2.6, borderRadius: 1.3, backgroundColor: C.accentInk },
-  plusV: { position: "absolute", width: 2.6, height: 22, borderRadius: 1.3, backgroundColor: C.accentInk },
   bubble: { position: "absolute", left: 1, top: 3, width: 22, height: 17, borderRadius: 8, borderBottomLeftRadius: 1.5 },
   cardBack: { position: "absolute", left: 5, top: 2, width: 17, height: 14, borderRadius: 3 },
   cardFront: { position: "absolute", left: 1, top: 7, width: 17, height: 14, borderRadius: 3 },

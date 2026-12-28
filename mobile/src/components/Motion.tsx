@@ -242,7 +242,29 @@ export function Skeleton({ rows = 3, kind = "rows", label = "Loading" }: { rows?
   );
 }
 
+/** Over a page until it's ready, then fading off it, so what was read comes up
+ *  through its placeholders rather than in their place. `children`: the
+ *  placeholders. */
+export function Veil({ on, children }: { on: boolean; children: ReactNode }) {
+  const t = useRef(new Animated.Value(1)).current;
+  const [there, setThere] = useState(on);
+  if (on && !there) setThere(true);
+  useEffect(() => {
+    if (on) return t.setValue(1);
+    const fade = Animated.timing(t, { toValue: 0, duration: DUR.base, easing: Easing.out(Easing.quad), useNativeDriver: native });
+    fade.start(({ finished }) => finished && setThere(false));
+    return () => fade.stop();
+  }, [on, t]);
+  if (!there) return null;
+  return (
+    <Animated.View style={[styles.veil, { opacity: t }]} pointerEvents="none">
+      {children}
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
+  veil: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, justifyContent: "flex-end", paddingBottom: 14, backgroundColor: C.night },
   burst: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.raised, marginTop: 4, marginLeft: 6 },
