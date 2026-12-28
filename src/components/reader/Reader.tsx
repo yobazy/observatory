@@ -56,8 +56,7 @@ import { useAway, useNewRows } from "./useNewRows";
 import { useTurnLeave } from "./useTurnLeave";
 import { useDockInset } from "./useDockInset";
 import { ThreadTeam } from "./ThreadTeam";
-import { KeptPassages, useKept, useTarget } from "./KeptPassages";
-import { Composer, useDraft } from "./Composer";
+import { Composer, useDraft, type Pointed } from "./Composer";
 import { CatchUp } from "./CatchUp";
 import { NextChips, useSuggestions } from "./NextChips";
 import { nextInBox } from "../../nebula/nextprompts";
@@ -247,8 +246,9 @@ export function Reader({
       el.classList.add("is-flash");
     });
   };
-  const [pointed, setPointed] = useTarget(thread);
-  const shelf = useKept(agent.id, entries);
+  // "Point at this": a reply you want looked at, with a screenshot of how it
+  // showed, sent along with whatever you say about it.
+  const [pointed, setPointed] = useState<Pointed | null>(null);
   // Text selected in a reply, offered as "Reply about this" beside it.
   const { selected, setSelected, readSelection } = useSelected(scroller);
   const [pointing, setPointing] = useState<number | null>(null);
@@ -496,7 +496,7 @@ export function Reader({
                   </>
                 )}
               </div>
-              {selected && <AboutSelection at={selected} onKeep={(n, text) => shelf.keep(n, reply.clean(text))} onQuote={quote} onDone={() => setSelected(null)} />}
+              {selected && <AboutSelection at={selected} onQuote={quote} onDone={() => setSelected(null)} />}
               {scroll.behind && (
                 <div className="rd-latest-at">
                   <button className="rd-latest" onClick={() => scroll.toBottom("smooth")}>
@@ -510,7 +510,6 @@ export function Reader({
             </div>
             {/* Over the foot of the thread, which scrolls on behind it. */}
             <div className="rd-dock" ref={dockEl}>
-              {!waiting && <KeptPassages shelf={shelf} show={showReply} quote={quote} latest={() => scroll.toBottom(reducedMotion() ? "auto" : "smooth")} />}
               {ready && entries.length > 0 && <CatchUp hidden={waiting} agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
               {!waiting && docked && <DockedTodos todos={docked} />}
               {!waiting && <TeamRoster agent={agent} />}
