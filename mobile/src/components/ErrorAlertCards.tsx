@@ -1,12 +1,13 @@
 // An app's errors jumped (S180): one card an alert at the top of Tasks, where
 // its notification opens. Start a fix opens New task filled in, when the
-// machine has Observatory's own project; once a thread is on it, that thread
-// and how it's doing instead. × puts it away on every device. Read
+// machine has Observatory's own project; once a thread is on it, the card says
+// so, with that thread and how it's doing, and goes when it's finished. × puts
+// it away on every device. Read
 // from the machine the metrics go to when Tasks comes to the front.
 import { useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import { alertLine, alertTitle, fixOf, fixOver, fixTask, readAlerts, type ErrorAlert } from "@shared/nebula/errorAlerts";
+import { alertLine, alertTitle, fixOf, fixStand, fixTask, readAlerts, startsFix, type ErrorAlert } from "@shared/nebula/errorAlerts";
 import { isObservatory } from "@shared/nebula/lead";
 import { isOnline } from "@shared/hub/fleet";
 import { conn } from "@/nebula/conns";
@@ -56,59 +57,63 @@ export function ErrorAlertCards({ on }: { on: boolean }) {
   return (
     <>
       {alerts.map((a) => (
-        <View key={a.id} style={styles.card} accessibilityRole="alert">
-          <View style={styles.head}>
-            <Text style={styles.title}>{alertTitle(a)}</Text>
-            <Pressable hitSlop={SLOP} onPress={() => away(a)} accessibilityRole="button" accessibilityLabel="Put this alert away" style={styles.close}>
-              <Text style={styles.closeText}>×</Text>
-            </Pressable>
-          </View>
-          <Text style={styles.line}>{alertLine(a)}</Text>
-          <Fix
-            alert={a}
-            onStart={
-              project
-                ? () => {
-                    haptic.tap();
-                    router.push({ pathname: "/new", params: { task: fixTask(a), host: hostId, project } });
-                  }
-                : undefined
-            }
-          />
-        </View>
+        <Card
+          key={a.id}
+          alert={a}
+          onAway={() => away(a)}
+          onStart={
+            project
+              ? () => {
+                  haptic.tap();
+                  router.push({ pathname: "/new", params: { task: fixTask(a), host: hostId, project } });
+                }
+              : undefined
+          }
+        />
       ))}
     </>
   );
 }
 
-/** Start a fix, or the thread on it, on whichever machine, and how it's doing. */
-function Fix({ alert, onStart }: { alert: ErrorAlert; onStart?: () => void }) {
+/** One alert, with Start a fix or the thread on it, on whichever machine. */
+function Card({ alert: a, onAway, onStart }: { alert: ErrorAlert; onAway: () => void; onStart?: () => void }) {
   const machines = useMachines();
   const found = useMemo(() => {
     const host = new Map(machines.flatMap((m) => Object.values(m.world.agents).map((t) => [t, m.hostId] as const)));
-    const thread = fixOf(alert, host.keys());
+    const thread = fixOf(a, host.keys());
     return thread && { thread, hostId: host.get(thread)! };
-  }, [alert, machines]);
+  }, [a, machines]);
+  const stand = fixStand(a, found?.thread ?? null);
+  if (stand === "done") return null;
+  const start = startsFix(stand);
   const link = (label: string, onPress: () => void) => (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [styles.fix, pressed && { backgroundColor: C.press }]}>
       <Text style={styles.fixText}>{label}</Text>
     </Pressable>
   );
-  if (!found) return onStart ? link("Start a fix", onStart) : null;
-  const { thread, hostId } = found;
   return (
-    <>
-      <Text style={styles.line} numberOfLines={2}>
-        <Text style={{ color: C.text }}>{thread.name}</Text> · {thread.archived ? "Done" : <ThreadWord hostId={hostId} thread={thread} />}
-      </Text>
-      <View style={styles.acts}>
-        {link("Open fix", () => {
-          haptic.tap();
-          router.push(threadHref(hostId, thread.id));
-        })}
-        {onStart && fixOver(thread) ? link("Start another", onStart) : null}
+    <View style={styles.card} accessibilityRole="alert">
+      <View style={styles.head}>
+        <Text style={styles.title}>{alertTitle(a, stand)}</Text>
+        <Pressable hitSlop={SLOP} onPress={onAway} accessibilityRole="button" accessibilityLabel="Put this alert away" style={styles.close}>
+          <Text style={styles.closeText}>×</Text>
+        </Pressable>
       </View>
-    </>
+      <Text style={styles.line}>{alertLine(a)}</Text>
+      {found && (
+        <Text style={styles.line} numberOfLines={2}>
+          <Text style={{ color: C.text }}>{found.thread.name}</Text> · {found.thread.archived ? "Done" : <ThreadWord hostId={found.hostId} thread={found.thread} />}
+        </Text>
+      )}
+      <View style={styles.acts}>
+        {found &&
+          link("Open fix", () => {
+            haptic.tap();
+            router.push(threadHref(found.hostId, found.thread.id));
+          })}
+        {onStart && start ? link(start, onStart) : null}
+      </View>
+    </View>
   );
 }
 

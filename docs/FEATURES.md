@@ -1256,9 +1256,10 @@ than it usually does (ten times or more, and three times its usual), or an error
 happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
 the top of Metrics and at the top of the phone's Tasks. It says how many, what's usual, on which screens and
 in which version. **Start a fix** opens New task with that filled in, when you have Observatory's own project;
-nothing starts by itself. Once a thread is on it, on any device, the card names that thread and where it stands,
-with **Open fix**; **Start another** comes back when it's put away or stops with an error. × puts the card
-away on every device. The same error isn't told again unless it stopped
+nothing starts by itself. Once a thread is on it, on any device, the card says a fix is under way, names that thread and where it
+stands, and has **Open fix**. When it's merged or put away the card leaves Home and the phone's Tasks, and stays
+on Metrics as finished. **Start a new fix** is there when the thread stops with an error, or when the error is still
+happening a day after the fix finished, which the card then says. × puts the card away on every device. The same error isn't told again unless it stopped
 for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
 
 **Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in
@@ -1299,10 +1300,10 @@ one, apart from the installed app's.
 **Mark this moment** (`⇧⌘M`): noticed something off? This saves the last minute of those events,
 what's on screen (the view, project, session and its status, the window's text and what the pointer
 was on) and a picture of the window to a folder under `moments/` beside the log, and copies the
-folder's path. A card in the corner takes a line on what you saw, and the app stays yours to use
+folder's path. A card in the corner takes what you saw (`↵` saves it, `⇧↵` is a new line), and the app stays yours to use
 meanwhile. Click its picture to fill the window with it and drag to box what you mean (⌘Z takes a
 box back, and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
-screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent, a model and an effort (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
+screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or start a task from it (`⌘↵`): the line under the note picks its project, machine, agent, model and effort, as New task's does. The task asks an agent to fix it in its
 own worktree and open a PR for a second agent to review and merge. Those tasks wait in
 Dispatch's queue with the rest and run two at a time, so you can mark as many as you like. The
 minute is kept in memory whether or not the log is on, and only written when you press it. The

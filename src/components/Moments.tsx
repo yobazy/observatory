@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { byName } from "../nebula/byName";
+import { useGrow } from "./launch/useGrow";
+import { Part, useMachineItems } from "./launch/RunLine";
 import {
   dismissMoment,
   focusBack,
@@ -17,11 +19,11 @@ import {
 import { getState, sortedProjects, useAppState } from "../nebula/store";
 import { readSettings } from "../nebula/client";
 import { defaultKind, enabledKinds, KIND_LABEL } from "../nebula/harnesses";
-import type { AgentKind } from "../nebula/types";
 import { MomentMarks, markedPng } from "./MomentMarks";
 import { StartModel } from "./StartModel";
 import { usePresence } from "./usePresence";
 import { useRunOn } from "./RunOnField";
+import "./moments.css";
 
 function fitCard(el: HTMLElement, x: number, y: number) {
   return {
@@ -33,9 +35,9 @@ function fitCard(el: HTMLElement, x: number, y: number) {
 type Saved = Extract<MarkState, { kind: "saved" }>;
 
 /** After ⇧⌘M (moments.ts): a card in the corner, with the app still yours to
- *  use behind it, says the moment's saved and its path copied, and takes a
- *  line on what you noticed. Its picture opens to fill the window and box
- *  what you mean on (MomentMarks.tsx). ↵ saves both, ⌘↵ queues a task on it,
+ *  use behind it, says the moment's saved and its path copied, and takes
+ *  what you noticed, with New task's run line for where a task on it runs. Its picture opens to fill the window and box
+ *  what you mean on (MomentMarks.tsx). ↵ saves both (⇧↵ is a new line), ⌘↵ queues a task on it,
  *  on this Mac or another machine (the moment copied there), with the agent
  *  and model picked for it, Esc goes without either. Focus goes back to where it was. */
 export function MomentCard() {
@@ -53,7 +55,7 @@ export function MomentCard() {
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const kind = agent?.kind ?? defaultKind(settings);
   const kinds = [...new Set([...enabledKinds(settings), kind])];
-  const field = useRef<HTMLInputElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const card = useRef<HTMLFormElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const grip = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -76,6 +78,7 @@ export function MomentCard() {
   // Where the task runs, as New task picks it (RunOnField.tsx): where the
   // project's last task ran, else Settings' "New tasks run on".
   const runOn = useRunOn(state, state.projects[project], null);
+  const machines = useMachineItems(runOn.choices, runOn.machine, runOn.pick);
   const canStart = !!project && !runOn.cantRun;
   const start = () => {
     if (!canStart) return;
@@ -89,6 +92,7 @@ export function MomentCard() {
   const shown = last.current;
   const { mounted, state: presence } = usePresence(open);
   const picture = usePresence(open && drawing);
+  useGrow(field, note, mounted);
 
   useEffect(() => {
     if (mark.kind === "saved") {
@@ -154,8 +158,8 @@ export function MomentCard() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      // The model menu open over the card has its own keys.
-      if (document.activeElement?.closest(".strip-menu")) return;
+      // A picker's menu open over the card has its own keys.
+      if (document.activeElement?.closest(".strip-menu, .menu")) return;
       if (e.key === "Escape" && (drawing || card.current?.contains(document.activeElement))) {
         e.preventDefault();
         e.stopPropagation();
@@ -172,6 +176,7 @@ export function MomentCard() {
   }, [open, drawing]);
 
   const marks = (): Marks | undefined => (shot && boxes.length ? { boxes, png: markedPng(shot, boxes) } : undefined);
+  const save = () => void noteMoment(note, marks());
   useEffect(() => {
     tellDraft(open ? () => ({ note, marks: marks() }) : null);
     return () => tellDraft(null);
@@ -192,14 +197,14 @@ export function MomentCard() {
       <form
         ref={card}
         style={position ? { ...position, bottom: "auto", right: "auto", margin: 0 } : undefined}
-        className={`notice moment-float moment-card${drawing ? (top ? " is-top" : "") : " is-corner"}`}
+        className={`notice moment-float moment-card${drawing ? ` is-wide${top ? " is-top" : ""}` : " is-corner"}`}
         data-state={presence}
         inert={!open || undefined}
         role="dialog"
         aria-label="Marked moment"
         onSubmit={(e) => {
           e.preventDefault();
-          void noteMoment(note, marks());
+          save();
         }}
         // From the pickers too, not only the note.
         onKeyDown={(e) => {
@@ -232,68 +237,13 @@ export function MomentCard() {
               <img src={shot.src} alt="" draggable={false} />
             </button>
           )}
-          <p>
-            <strong>Marked.</strong> Its path is copied.
-            {shot && (drawing ? " Drag on the picture to box what you mean." : boxes.length ? ` ${boxes.length} boxed; click the picture to change that.` : " Click the picture to box what you mean.")}
-            {shown.noScreenshot && <span className="moment-hint"> {shown.noScreenshot}</span>}
-          </p>
-        </div>
-        <input
-          ref={field}
-          className="setting-input"
-          value={note}
-          placeholder="What did you notice? (optional)"
-          aria-label="What did you notice"
-          spellCheck={false}
-          onChange={(e) => setNote(e.target.value)}
-        />
-        <div className="moment-agent">
-          {kinds.length > 1 && (
-            <select value={kind} onChange={(e) => setAgent({ kind: e.target.value as AgentKind })} aria-label="Agent for the task" title="The agent “Start task” starts">
-              {kinds.map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABEL[k]}
-                </option>
-              ))}
-            </select>
-          )}
-          <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} card={top && (drawing || moved) ? "down" : "up"} apart />
-        </div>
-        <div className="moment-actions">
-          <select
-            value={project}
-            onChange={(e) => {
-              setProject(e.target.value);
-              runOn.pick(undefined);
-            }}
-            aria-label="Project for the task"
-            title="Where “Start task” starts one"
-          >
-            <option value="" disabled>
-              Project…
-            </option>
-            {byName(projects).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          {runOn.choices.length > 1 && (
-            <select
-              className="moment-machine"
-              value={runOn.machine ?? ""}
-              onChange={(e) => runOn.pick(e.target.value || null)}
-              aria-label="Machine for the task"
-              title={runOn.cantRun ?? "Where “Start task” runs: the moment is copied there for it"}
-            >
-              {runOn.choices.map((c) => (
-                <option key={c.machine ?? ""} value={c.machine ?? ""} disabled={!c.ready || !c.projectId}>
-                  {c.label}
-                  {!c.ready ? " · unreachable" : !c.projectId ? " · not set up" : ""}
-                </option>
-              ))}
-            </select>
-          )}
+          <div className="moment-says">
+            <h2>Moment marked</h2>
+            <p>
+              {drawing ? "Drag on the picture to box what you mean." : boxes.length ? `${boxes.length} boxed. Click the picture to change that.` : shot ? "Path copied. Click the picture to box what you mean." : "Path copied."}
+              {shown.noScreenshot && ` ${shown.noScreenshot}`}
+            </p>
+          </div>
           {drawing && boxes.length > 0 && (
             <button type="button" className="link-btn moment-boxes" onClick={undo} title="Take back the last box (⌘Z)">
               {boxes.length} {boxes.length === 1 ? "box" : "boxes"} · Undo
@@ -313,21 +263,76 @@ export function MomentCard() {
               {top ? "↓" : "↑"}
             </button>
           )}
+        </div>
+        <textarea
+          ref={field}
+          className="task-box moment-note"
+          rows={2}
+          value={note}
+          placeholder="What did you notice? (optional)"
+          aria-label="What did you notice"
+          spellCheck={false}
+          onChange={(e) => setNote(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.metaKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            save();
+          }}
+        />
+        {/* A press on a picker leaves the focus in the note, for its menu to give back. */}
+        <div className="task-run" role="group" aria-label="Where and how a task on it runs" onMouseDown={(e) => e.preventDefault()}>
+          <span className="task-run-pair">
+            <span className="task-run-word">In</span>
+            <Part
+              name="Project"
+              words={state.projects[project]?.name ?? "Pick a project"}
+              items={byName(projects).map((p) => ({
+                label: p.name,
+                checked: p.id === project,
+                run: () => {
+                  setProject(p.id);
+                  runOn.pick(undefined);
+                },
+              }))}
+              note="The project a task on it is for"
+              over
+            />
+          </span>
+          {runOn.choices.length > 1 && (
+            <span className="task-run-pair">
+              <span className="task-run-word">on</span>
+              <Part name="Machine" words={runOn.chosen?.label ?? "This Mac"} items={machines} changed={!!runOn.cantRun} note="Where the task runs: the moment is copied there for it" over />
+            </span>
+          )}
+          <span className="task-run-pair">
+            <span className="task-run-word">with</span>
+            {kinds.length > 1 ? (
+              <Part name="Agent" words={KIND_LABEL[kind]} items={kinds.map((k) => ({ label: KIND_LABEL[k], checked: k === kind, run: () => setAgent({ kind: k }) }))} changed={kind !== defaultKind(settings)} over />
+            ) : (
+              <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
+            )}
+          </span>
+          <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} over apart />
+        </div>
+        <div className="moment-foot">
+          <span className="moment-foot-note" role="status">
+            {project ? runOn.cantRun : ""}
+          </span>
           {drawing ? (
-            <button type="button" className="btn btn-sm" onClick={() => setDrawing(false)}>
+            <button type="button" className="btn" onClick={() => setDrawing(false)} title="Back to the app, keeping the boxes (Esc)">
               Back
             </button>
           ) : (
-            <button type="button" className="btn btn-sm" onClick={dismissMoment}>
+            <button type="button" className="btn" onClick={dismissMoment} title="Close this without a note. The moment stays saved (Esc)">
               Skip
             </button>
           )}
-          <button type="submit" className="btn btn-sm">
+          <button type="submit" className="btn" title="Keep the note and boxes with the moment, and start nothing (↵)">
             Save
           </button>
           <button
             type="button"
-            className="btn btn-sm btn-primary"
+            className="btn btn-primary"
             disabled={!canStart}
             onClick={start}
             title={
@@ -336,6 +341,7 @@ export function MomentCard() {
             }
           >
             Start task
+            <kbd aria-hidden>⌘↵</kbd>
           </button>
         </div>
       </form>
