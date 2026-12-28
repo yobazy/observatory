@@ -13,7 +13,6 @@ import { useReaderScroll } from "${src}components/reader/useReaderScroll.ts";
 import { useReaderKeys } from "${src}components/reader/useReaderKeys.ts";
 import { useFind } from "${src}components/reader/useFind.ts";
 import { ReaderFind } from "${src}components/ReaderFind.tsx";
-import { BackToPlace } from "${src}components/reader/BackToPlace.tsx";
 import "${src}styles.css";
 const entries = Array.from({ length: 60 }, (_, n) => ({ n, kind: "claude", text: "x", at: 1, steps: [] }));
 const block = { display: "block", margin: 0, padding: 0, maxWidth: "none", minHeight: 0 };
@@ -33,8 +32,6 @@ function Reader() {
     h("div", { id: "box", tabIndex: -1, ref: scroll.scroller, onScroll: scroll.onScroll, ...scroll.inputs, style: { height: 300, overflowY: "auto", position: "relative" } },
       h("div", { className: "rd-col", style: block },
         entries.filter((e) => foldTo === null || e.n >= foldTo).map((e) => h("div", { key: e.n, "data-n": e.n, style: { height: 200, overflow: "hidden" } }, "mockup " + e.n + " m".repeat(99))))),
-    scroll.left && !find.finding && h(BackToPlace, { onBack: scroll.goBack, onStay: scroll.forgetPlace }),
-    h("button", { id: "latest", onClick: () => scroll.toBottom("auto") }, "latest"),
     h("textarea", { id: "reply", ref: reply }));
 }
 createRoot(document.getElementById("root")).render(h(Reader));
@@ -142,40 +139,4 @@ test('Find counts every match but draws only those near the view, and keeps up a
   await page.evaluate(() => (document.getElementById('box').scrollTop = 20 * 200));
   await page.waitForTimeout(200);
   assert.deepEqual(await drawn(), { some: true, few: true, rows: [18, 19, 20, 21, 22] });
-});
-
-test('Back to my place returns you after a jump to the latest, and × in Find offers it too', { timeout: 90_000 }, async (t) => {
-  const page = await openThread(t);
-  const back = page.getByText('Back to my place');
-  await readAt45(page);
-  assert.equal(await back.count(), 0);
-  await page.locator('#latest').click();
-  await page.waitForTimeout(100);
-  assert.equal(await page.evaluate(() => window.stick.current), true);
-  await back.click();
-  await page.waitForTimeout(200);
-  assert.deepEqual(await where(page), { n: 45, into: 50 });
-  assert.equal(await page.evaluate(() => window.stick.current), false);
-  assert.equal(await back.count(), 0);
-  await page.keyboard.press('Meta+f');
-  await page.keyboard.type('mockup 7');
-  await page.waitForTimeout(200);
-  await page.getByLabel('Close find').click();
-  await back.click();
-  await page.waitForTimeout(200);
-  assert.deepEqual(await where(page), { n: 45, into: 50 });
-});
-
-test('Back to my place goes once you scroll there yourself, and never shows from the end', { timeout: 90_000 }, async (t) => {
-  const page = await openThread(t);
-  const back = page.getByText('Back to my place');
-  await page.locator('#latest').click();
-  assert.equal(await back.count(), 0);
-  await readAt45(page);
-  await page.locator('#latest').click();
-  await page.waitForTimeout(100);
-  assert.equal(await back.count(), 1);
-  await page.locator('#box').hover();
-  for (let i = 0; i < 26; i++) await page.mouse.wheel(0, -100), await page.waitForTimeout(20);
-  await back.waitFor({ state: 'detached', timeout: 20_000 });
 });

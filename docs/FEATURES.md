@@ -415,8 +415,7 @@ search, ⌘K and the phone.
   above).
 - **It follows the thread's end** as replies come in, and stops only when you scroll up yourself
   (a picture loading or a fold opening never moves you). Past a short way up, **Jump to latest**
-  takes you back. After a jump (that button, the outline, sending a reply, or closing Find with **×**),
-  **Back to my place** at the top returns you to where you were reading. Switch to another thread and back, and it opens where you were reading, unless
+  takes you back. Switch to another thread and back, and it opens where you were reading, unless
   something new came in since (then it opens there). The thread scrolls on behind the reply box,
   so the scrollbar runs to the bottom edge. What came in or kept growing while you were away gets
   a small **New** line above it, until you type a reply. A turn that finishes while you watch
