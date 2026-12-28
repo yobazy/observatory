@@ -53,8 +53,11 @@ export async function renameThread(hostId: string, agent: Agent, name: string): 
     });
 }
 
-/** Archive it, with Undo (UnarchiveAgent). */
-/** `whole`: every thread of the piece of work it stands for (S161), put away
+/** You've read it (MarkAgentSeen), without opening it. */
+export const markRead = (hostId: string, agent: Agent) =>
+  optimistic(hostId, agent.id, { unseen: false }, () => conn(hostId).request("MarkAgentSeen", { id: agent.id }), `Couldn't mark ${agent.name} read`);
+
+/** Archive it, with Undo (UnarchiveAgent). `whole`: every thread of the piece of work it stands for (S161), put away
  *  together and brought back together. */
 export async function archiveThread(hostId: string, agent: Agent, whole: Agent[] = [agent]): Promise<boolean> {
   const all = whole.some((t) => t.id === agent.id) ? whole : [agent];
@@ -67,15 +70,6 @@ export async function archiveThread(hostId: string, agent: Agent, whole: Agent[]
 export async function unarchiveThread(hostId: string, agent: Agent): Promise<void> {
   const ok = await optimistic(hostId, agent.id, { archived: false }, () => conn(hostId).request("UnarchiveAgent", { id: agent.id }), `Couldn't unarchive ${agent.name}`);
   if (ok) toast(`Unarchived ${agent.name}`, 2_400, true);
-}
-
-export async function restartThread(hostId: string, agent: Agent): Promise<void> {
-  try {
-    await conn(hostId).request("RestartAgent", { id: agent.id });
-    toast(`Restarted ${agent.name}`, 2_400, true);
-  } catch (e) {
-    toast(`Couldn't restart ${agent.name}: ${errText(e)}`, 5_000);
-  }
 }
 
 /** Don't compact it while idle, or don't auto-continue it (`set_thread_health`). */

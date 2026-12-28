@@ -1,4 +1,4 @@
-// Settings (S75), the fourth tab: Machines (the paired machines as Orca's
+// Settings (S75), the last tab: Machines (the paired machines as Orca's
 // host list, each with whether it's reached; ⋯ opens a terminal on it (S71:
 // in its first project's main checkout, since nebula keeps every terminal in
 // a checkout), renames it, changes its address (the same machine at another
@@ -6,7 +6,7 @@
 // another), Notifications (each machine's on or off, and a test buzz; S98:
 // quiet hours, check-ins and the morning brief, on their own page), Usage
 // (S83: the plan limits' line, opening the meters that were a tab), Threads
-// and projects (S95: Every thread and each project's page), Assistant (S97:
+// and projects (S95: Thread defaults and each project's page), Assistant (S97:
 // the machine it lives on, or off), and App
 // (its version, what it's running, Check for updates, and the workflow
 // metrics, S79; Celebrations, S82; Report a bug, BugReport.tsx), and Appearance (the desktop's themes). A machine on an older Observatory says
@@ -16,15 +16,12 @@
 // they're set to on the right, and no sentence under each: a machine's
 // address is in its sheet, what a switch does behind its (i).
 import { memo, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { TabHeader } from "@/components/TabHeader";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { formatAddress, parseAddress } from "@/api/address";
 import { removeHost, updateHost, type Host } from "@/api/hosts";
 import { hostsChanged } from "@/nebula/boot";
-import { online, useApp, type HostLive } from "@/nebula/store";
+import { getApp, online, useApp, type HostLive } from "@/nebula/store";
 import { Sheet } from "@/components/Sheet";
 import { AppUpdate } from "@/components/AppUpdate";
 import { reportBug } from "@/components/BugReport";
@@ -35,8 +32,10 @@ import { UsageRow } from "@/components/UsageLine";
 import { SessionsSetting } from "@/components/Health";
 import { AssistantSetting } from "@/components/AssistantSetting";
 import { ThemeSetting } from "@/components/ThemeSetting";
-import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
+import { sure } from "@/lib/sure";
+import { menuGone } from "@/nebula/threadActions";
+import { HoldArea, HoldItems } from "@/components/HoldMenu";
 import { IconLine, IconRow, Toggle } from "@/components/SettingRows";
 import { TINT } from "@/components/icons";
 import { disablePush, enablePush, turnOffPush } from "@/push/push";
@@ -51,64 +50,70 @@ import { C, LH, R, SECTION, T, TAP } from "@/theme";
 import { Glyph } from "@/components/icons";
 import { Button } from "@/components/Button";
 import { EDGE } from "@/lib/edge";
+import { FOOT, TabPage, UNDER_BAR } from "@/components/TabPage";
+import { asTab } from "@/lib/tabs";
+import { ToTop } from "@/lib/toTop";
 
-/** The router hands a tab new props whenever which one is in front moves:
- *  nothing here goes by them, so none of the page is drawn again for it. */
-export default function SettingsTab() {
-  return <Hosts />;
-}
+const NONE = [] as const;
 
-const Hosts = memo(function Hosts() {
+export default asTab("settings", memo(Settings));
+
+function Settings() {
   const hosts = useApp((s) => s.hosts);
   // How each machine is reached, and nothing else it sends.
   const says = useApp((s) => JSON.stringify(s.hosts.map((h) => [h.id, s.live[h.id] ? { socket: s.live[h.id].socket, link: s.live[h.id].world.link.state, hello: s.live[h.id].hello } : null])));
   const live = useMemo(() => Object.fromEntries(JSON.parse(says) as [string, Pick<HostLive, "socket" | "hello"> & { link: string } | null][]), [says]);
   const [menu, setMenu] = useState<Host | null>(null);
-  const [removing, setRemoving] = useState<Host | null>(null);
   const [editing, setEditing] = useState<Host | null>(null);
-  // Where Terminal would open on the machine whose sheet is up.
-  const upNow = useApp((s) => !!menu && online(s, menu.id));
-  const shell = useApp((s) => (menu && s.live[menu.id] ? machineShellProject(s.live[menu.id].world) : null));
-  const insets = useSafeAreaInsets();
-  useRefusals();
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
+  useRefusals();
 
   /** Terminal, said where it opens. */
   const terminal = (h: Host): SheetAction => {
-    const p = shell;
+    const s = getApp();
+    const p = s.live[h.id] ? machineShellProject(s.live[h.id].world) : null;
     const open = () => {
       // Out of this sheet, then the terminal.
-      setTimeout(() => void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }), 350);
+      setTimeout(() => void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }), menuGone());
     };
-    if (!upNow) return { label: "Terminal", detail: "not reached", onPress: () => toast(`Can't reach ${h.name} now`) };
+    if (!online(s, h.id)) return { label: "Terminal", detail: "not reached", onPress: () => toast(`Can't reach ${h.name} now`) };
     if (!p) return { label: "Terminal", detail: "needs a project", onPress: () => toast(`No projects on ${h.name} yet: a terminal opens in a project's folder. Add one first.`) };
-    return { label: "Terminal", detail: `in ${p.name}`, onPress: open };
+    return { label: "Terminal", symbol: "terminal", detail: `in ${p.name}`, onPress: open };
   };
+  const remove = (h: Host) =>
+    sure(`Remove ${h.name} from this phone?`, "Its threads leave this phone. Pairing it again needs a new code from it.", "Remove", () => {
+      // Gone here at once; its notifications stop when it's reached.
+      void disablePush(h);
+      void removeHost(h.id).then(hostsChanged);
+    });
+  const menuOf = (h: Host): SheetAction[][] => [
+    [terminal(h)],
+    [{ label: "Edit name and address", symbol: "pencil", onPress: () => void setTimeout(() => setEditing(h), menuGone()) }],
+    [{ label: "Remove from this phone", symbol: "trash", destructive: true, onPress: () => void setTimeout(() => remove(h), menuGone()) }],
+  ];
 
   return (
-    <ScrollView ref={page} style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
-      <ToTop list={page} />
-      <View style={styles.head}>
-        <TabHeader title="Settings" />
-      </View>
+    <TabPage title="Settings" tools={NONE}>
+    <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: FOOT }]} {...UNDER_BAR}>
       <Section title="Machines">
         {hosts.map((h, i) => {
           const l = live[h.id];
           const st = l?.socket;
           const up = st === "up" && l?.link === "connected";
-          const state = st === "revoked" ? "Pair again" : st !== "up" ? (st === "connecting" ? "Connecting" : "Can't reach") : up ? "Online" : "nebula isn't answering";
+          const state = st === "revoked" ? "Pair again" : st !== "up" ? (st === "connecting" ? "Connecting" : "Can't reach") : up ? "Online" : "Agents aren't answering";
           const dot = up ? C.done : st === "connecting" || st === "up" ? C.amber : C.error;
           const older = olderServer(h.id, l?.hello) ? olderWords(h.name) : null;
           return (
             <View key={h.id}>
               {i > 0 && <IconLine />}
+              <HoldArea items={() => <HoldItems groups={menuOf(h)} />}>
               <IconRow
                 icon="machine"
                 tint={up ? TINT.blue : TINT.grey}
                 label={h.name}
-                sub={older ? older.title : null}
+                sub={older ? "Update available" : null}
                 a11y={`${h.name}, ${state}${older ? `. ${older.title}. ${older.how}` : ""}`}
-                onPress={() => (st === "revoked" ? router.push("/pair") : setMenu(h))}
+                onPress={() => (st === "revoked" ? router.push({ pathname: "/pair", params: { host: h.address, again: h.id } }) : setMenu(h))}
                 right={
                   <View style={styles.state}>
                     <View style={[styles.dot, { backgroundColor: dot }]} />
@@ -119,6 +124,7 @@ const Hosts = memo(function Hosts() {
                   </View>
                 }
               />
+              </HoldArea>
             </View>
           );
         })}
@@ -154,7 +160,7 @@ const Hosts = memo(function Hosts() {
                         <Text style={styles.pillText}>Test</Text>
                       </Pressable>
                     ) : null}
-                    <Toggle on={!!h.push} label={`Notifications from ${h.name}`} onChange={() => void (h.push ? turnOffPush(h) : enablePush(h)).then(toast, (e) => toast(errText(e)))} />
+                    <Toggle on={!!h.push} label={`Notifications from ${h.name}`} onChange={() => (h.push ? turnOffPush(h) : enablePush(h)).then(toast, (e) => toast(errText(e)))} />
                   </View>
                 ) : (
                   <></>
@@ -175,7 +181,7 @@ const Hosts = memo(function Hosts() {
 
       {/* S95: what every thread gets on each machine, and each project's own. */}
       <Section title="Threads and projects">
-        <IconRow icon="list" tint={TINT.purple} label="Every thread" onPress={() => router.push("/every")} />
+        <IconRow icon="list" tint={TINT.purple} label="Thread defaults" onPress={() => router.push("/every")} />
         <IconLine />
         <IconRow icon="stack" tint={TINT.teal} label="Projects" onPress={() => router.push("/projects-settings")} />
       </Section>
@@ -210,21 +216,7 @@ const Hosts = memo(function Hosts() {
         open={!!menu}
         title={menu ? `${menu.name} · ${menu.sameOrigin ? "same origin (dev only)" : menu.address}` : undefined}
         onClose={() => setMenu(null)}
-        groups={
-          menu
-            ? [
-                [terminal(menu)],
-                [{ label: "Edit name and address", onPress: () => setTimeout(() => setEditing(menu), 350) }],
-                [
-                  {
-                    label: "Remove from this phone",
-                    destructive: true,
-                    onPress: () => setTimeout(() => setRemoving(menu), 350),
-                  },
-                ],
-              ]
-            : []
-        }
+        groups={menu ? menuOf(menu) : []}
       >
         {/* On an older Observatory: how to update it, which the row only names. */}
         {menu && olderServer(menu.id, live[menu.id]?.hello) ? (
@@ -234,36 +226,14 @@ const Hosts = memo(function Hosts() {
           </View>
         ) : null}
       </Sheet>
-      <Sheet
-        open={!!removing}
-        title={removing ? `Remove ${removing.name} from this phone?` : undefined}
-        onClose={() => setRemoving(null)}
-        groups={
-          removing
-            ? [
-                [
-                  {
-                    label: "Remove",
-                    destructive: true,
-                    onPress: () => {
-                      // Gone here at once; its notifications stop when it's reached.
-                      void disablePush(removing);
-                      void removeHost(removing.id).then(hostsChanged);
-                    },
-                  },
-                ],
-              ]
-            : []
-        }
-      >
-        <View style={styles.older}>
-          <Text style={styles.olderHow}>Its threads leave this phone. Pairing it again needs a new code from it.</Text>
-        </View>
+      <Sheet open={!!editing} title="Edit machine" onClose={() => setEditing(null)}>
+        {editing ? <EditHost host={editing} onClose={() => setEditing(null)} /> : null}
       </Sheet>
-      {editing && <EditHost host={editing} onClose={() => setEditing(null)} />}
     </ScrollView>
+    <ToTop list={page} />
+    </TabPage>
   );
-});
+}
 
 /** A heading and its card of rows. */
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -290,13 +260,14 @@ function EditHost({ host, onClose }: { host: Host; onClose(): void }) {
     onClose();
   };
   return (
-    <Sheet open title="Edit machine" onClose={onClose}>
+    <View>
       <View style={styles.group}>
-        <TextInput value={name} onChangeText={setName} style={styles.input} placeholder="Name" placeholderTextColor={C.faint} accessibilityLabel="Name" />
+        <TextInput selectionColor={C.accent} value={name} onChangeText={setName} style={styles.input} placeholder="Name" placeholderTextColor={C.faint} accessibilityLabel="Name" />
         {!host.sameOrigin && (
           <>
             <View style={styles.line} />
             <TextInput
+              selectionColor={C.accent}
               value={address}
               onChangeText={setAddress}
               style={styles.input}
@@ -312,16 +283,14 @@ function EditHost({ host, onClose }: { host: Host; onClose(): void }) {
       </View>
       <Text style={styles.hint}>Changing the address only changes where this phone connects. It stays paired.</Text>
       <Button label="Save" disabled={!ok} onPress={() => void save()} style={{ marginBottom: 6 }} />
-    </Sheet>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   section: { ...SECTION, paddingHorizontal: 4, marginTop: 14, marginBottom: -6 },
   pill: { backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 6 },
-  pillText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
-  // The title sits where the other tabs have it.
-  head: { marginBottom: -8 },
+  pillText: { color: C.link, fontSize: T.small, fontWeight: "600" },
   wrap: { paddingHorizontal: 16, gap: 14 },
   group: { ...EDGE, backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   state: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },

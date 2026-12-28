@@ -10,7 +10,7 @@
 // and native-chat-reader-scroll-input.ts beside it.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type UIEvent, type WheelEvent } from "react";
 import { entrySize, markRead } from "../../nebula/readmark";
-import { setReadingAt, type ReadingAt } from "../../nebula/readingPosition";
+import { placeLeft, setReadingAt, type Left, type ReadingAt } from "../../nebula/readingPosition";
 import { REARM_PX, SCROLL_KEYS, fromEnd, geometryOf, gestureDirection, gestureLeavesEnd, modifiedScrollKey, nearEnd, nextFollowing, scrollMarks, showsJump, type Geometry, type Gesture } from "../../nebula/follow";
 import type { Entry } from "../../nebula/transcript";
 import { onPhone, reducedMotion } from "../ReaderArrival";
@@ -18,6 +18,13 @@ import { onPhone, reducedMotion } from "../ReaderArrival";
 /** A restored place holds through late layout (pictures, code coloring)
  *  this long, unless you move first. */
 const HOLD_MS = 1500;
+
+/** Where the thread is scrolled: the row at the view's top, and whether it
+ *  was following the end. */
+export interface Spot {
+  at: ReadingAt | null;
+  end: boolean;
+}
 
 /** The rows a place is kept by: each entry's own element in the column. */
 const rowsOf = (el: HTMLElement) => el.querySelectorAll<HTMLElement>(".rd-col > [data-n]");
@@ -51,6 +58,12 @@ function placeOf(el: HTMLElement): ReadingAt | null {
   const row = rows[lo];
   return row ? { n: Number(row.dataset.n), offset: el.scrollTop - contentTop(el, row) } : null;
 }
+
+/** Whether the view is within half a screen of `at`. */
+const near = (el: HTMLElement, at: ReadingAt) => {
+  const row = el.querySelector<HTMLElement>(`.rd-col > [data-n="${at.n}"]`);
+  return !!row && Math.abs(contentTop(el, row) + at.offset - el.scrollTop) < el.clientHeight / 2;
+};
 
 /** Nested scroll areas (a long code block, a picker) keep a gesture until
  *  they can't move any further its way. */
@@ -94,6 +107,9 @@ export function useReaderScroll(o: {
   // Where you're reading, kept as you scroll, for when the thread closes.
   const place = useRef<ReadingAt | null>(null);
   const [behind, setBehind] = useState(false);
+  // The place a jump took you from, and whether you've scrolled by hand since.
+  const [left, setLeft] = useState<Left | null>(null);
+  const moved = useRef(false);
   const latest = useRef(entries);
   latest.current = entries;
 
@@ -120,6 +136,7 @@ export function useReaderScroll(o: {
     const el = scroller.current;
     stick.current = false;
     gliding.current = false;
+    hold.current = null;
     if (el) prevFromEnd.current = fromEnd(geometryOf(el));
     sync();
   };
@@ -128,9 +145,31 @@ export function useReaderScroll(o: {
     hold.current = null;
     setBehind(false);
   };
+  /** A jump is taking you from where you're reading (or from `at`): it's kept
+   *  for "Back to my place", unless you were at the end or are still there. */
+  const leavePlace = (at?: ReadingAt | null) => {
+    const el = scroller.current;
+    const last = latest.current?.[latest.current.length - 1]?.n;
+    if (!el || last === undefined || (at && near(el, at))) return;
+    // From the end there's nothing to keep, and moving about there wasn't
+    // reading somewhere else: the place already kept stays.
+    if (!at && stick.current) {
+      moved.current = false;
+      return;
+    }
+    const from = at ?? placeOf(el);
+    if (from) setLeft((kept) => placeLeft(kept, from, last, moved.current));
+    moved.current = false;
+  };
+  /** To the end, when that's more than half a screen off. */
+  const leaveForEnd = () => {
+    const el = scroller.current;
+    if (el && fromEnd(geometryOf(el)) > el.clientHeight / 2) leavePlace();
+  };
   const toBottom = (how: ScrollBehavior) => {
     const el = scroller.current;
     if (!el) return;
+    leaveForEnd();
     follow();
     const smooth = how === "smooth" && !(bubbles && !onPhone()) && !reducedMotion();
     if (!smooth) return setTop(el.scrollHeight);
@@ -174,6 +213,34 @@ export function useReaderScroll(o: {
   };
   useEffect(() => () => window.clearTimeout(holding.current), []);
 
+  /** Back to `at`, held there while the rows settle. */
+  const holdAt = (at: ReadingAt): boolean => {
+    const el = scroller.current;
+    if (!el || !restore(at)) return false;
+    if (stick.current) return true;
+    hold.current = { at, until: performance.now() + HOLD_MS };
+    // The browser keeping its own place as rows grow (Chromium, Linux's
+    // WebKit) would read as your scroll and end the hold.
+    el.style.overflowAnchor = "none";
+    window.clearTimeout(holding.current);
+    holding.current = window.setTimeout(letGo, HOLD_MS);
+    return true;
+  };
+  /** Where you are now, and going back there after the rows change (Find). */
+  const spot = (): Spot => ({ at: scroller.current && placeOf(scroller.current), end: stick.current });
+  const goBack = () => {
+    if (left) goTo({ at: left, end: false });
+    setLeft(null);
+    scroller.current?.focus({ preventScroll: true });
+  };
+  const goTo = (to: Spot) => {
+    if (to.end) {
+      follow();
+      pin();
+    } else if (to.at) holdAt(to.at);
+    sync();
+  };
+
   // Opening, and entries coming in.
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -190,15 +257,7 @@ export function useReaderScroll(o: {
         stick.current = false;
         setTop(at);
         prevFromEnd.current = fromEnd(geometryOf(el));
-      } else if (!since && o.place && restore(o.place)) {
-        if (!stick.current) {
-          hold.current = { at: o.place, until: performance.now() + HOLD_MS };
-          // The browser keeping its own place as rows grow (Chromium, Linux's
-          // WebKit) would read as your scroll and end the hold.
-          el.style.overflowAnchor = "none";
-          holding.current = window.setTimeout(letGo, HOLD_MS);
-        }
-      } else pin();
+      } else if (since || !o.place || !holdAt(o.place)) pin();
       place.current = stick.current ? null : placeOf(el);
       prev.current = geometryOf(el);
     } else pin();
@@ -249,6 +308,8 @@ export function useReaderScroll(o: {
       keeping.current = 0;
       const el = scroller.current;
       if (el) place.current = stick.current ? null : placeOf(el);
+      // Scrolled back there yourself: there's nowhere to go back to.
+      if (el && left && moved.current && near(el, left)) setLeft(null);
       lightTurn();
     });
   };
@@ -271,6 +332,7 @@ export function useReaderScroll(o: {
   // decides following before its scroll event comes.
   const gesture = (g: Gesture, e: UIEvent<HTMLDivElement>) => {
     hold.current = null;
+    moved.current = true;
     const el = e.currentTarget;
     if (!reachesThread(e.target, el, gestureDirection(g))) return;
     if (stick.current && gestureLeavesEnd(g, geometryOf(el))) leaveEnd();
@@ -369,5 +431,5 @@ export function useReaderScroll(o: {
     lightTurn();
   };
 
-  return { scroller, stick, behind, toBottom, onScroll, inputs, setTop, pin, leaveEnd, follow, activeTurn, findActiveTurn };
+  return { scroller, stick, behind, toBottom, onScroll, inputs, setTop, pin, leaveEnd, follow, leaveForEnd, leavePlace, left, goBack, forgetPlace: () => setLeft(null), spot, goTo, activeTurn, findActiveTurn };
 }

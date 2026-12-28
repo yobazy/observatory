@@ -12,7 +12,7 @@ import { budgetHold, topLine } from "../nebula/budgetHold";
 import { changedFiles, neverPushed, type GitStatus } from "../nebula/git";
 import { openOutside } from "../nebula/links";
 import { liveUrls, portOf } from "../nebula/serving";
-import { STATUS_LABEL } from "../nebula/status";
+import { threadLabel } from "../nebula/standingNow";
 import { AgentDot } from "./StatusDot";
 import {
   STATUS_ITEMS,
@@ -186,7 +186,7 @@ function ThreadsItem({ state }: { state: State }) {
               <button className="status-row" onClick={() => go(a)}>
                 <AgentDot agent={a} />
                 <span className="status-row-name">{a.name}</span>
-                <span className="status-row-meta">{STATUS_LABEL[a.status]}</span>
+                <span className="status-row-meta">{threadLabel(a)}</span>
               </button>
             </li>
           ))}

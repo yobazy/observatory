@@ -105,11 +105,12 @@ vi.mock("expo-router", async () => {
   const { useEffect } = await import("react");
   return { router: { push: () => {} }, useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]), useLocalSearchParams: () => ({}) };
 });
+vi.mock("@/nebula/threadState", () => ({ useThreadWord: (_: string, a: { status: string }) => (a.status === "finished" ? "Done" : a.status) }));
 vi.mock("@/lib/haptics", () => ({ haptic: { tap: () => {}, press: () => m.taps++, heavy: () => {}, ok: () => {}, warn: () => {} } }));
 vi.mock("@/lib/motion", () => ({ native: false, useReduceMotion: () => m.still, layoutNext: () => {} }));
 vi.mock("@/metrics/track", () => ({ track: () => {} }));
 vi.mock("@/components/Health", () => ({ AutoContinueCard: () => null, IdleDivider: () => null }));
-vi.mock("@/components/Motion", () => ({ Skeleton: () => null }));
+vi.mock("@/components/Motion", () => ({ Skeleton: () => null, Veil: () => null }));
 vi.mock("@/components/Entry", async () => {
   const { createElement: h } = await import("react");
   return { EntryView: ({ e }: { e: Entry }) => h("Text", null, e.kind === "steps" ? "[steps]" : e.text) };

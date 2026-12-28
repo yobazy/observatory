@@ -8,7 +8,7 @@ import { isAssistant } from "../nebula/assistant";
 import { isChats } from "../nebula/chats";
 import { heldNow, useHeldClock, useSharedTasks } from "../nebula/sharedTaskStore";
 import { listedProject, setState, useAppState } from "../nebula/store";
-import { statusLabel } from "../nebula/status";
+import { threadLabel, useStandings } from "../nebula/standingNow";
 import { useOverlayKeys } from "./Overlay";
 import { SharedTaskDialog } from "./SharedTaskDialog";
 import { useFlip } from "./useFlip";
@@ -16,6 +16,7 @@ import "../sharedBoard.css";
 
 export function SharedBoard({ mine }: { mine: boolean }) {
   const state = useAppState();
+  useStandings();
   const { tasks } = useSharedTasks();
   useHeldClock();
   const [project, filter] = useState("");
@@ -46,7 +47,7 @@ export function SharedBoard({ mine }: { mine: boolean }) {
         {step && <>
           <span className="sb-owner">{t.later ? "Later · " : ""}{owners[step.owner]}</span>
           <span>{step.text}</span>
-          {(agent || why.get(t.id)) && <span className="sb-meta">{agent && agent.name + " · "}{why.get(t.id) ?? (agent && statusLabel(agent))}</span>}
+          {(agent || why.get(t.id)) && <span className="sb-meta">{agent && agent.name + " · "}{why.get(t.id) ?? (agent && threadLabel(agent))}</span>}
         </>}
       </button>
     </li>;

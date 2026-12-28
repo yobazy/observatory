@@ -209,7 +209,7 @@ pub(crate) fn on_disk(p: &Path) -> PathBuf {
 }
 
 /// Whether the glob `pattern` (`*`, `?`, `[…]`) matches `name`.
-pub(super) fn glob(pattern: &str, name: &str) -> bool {
+pub(crate) fn glob(pattern: &str, name: &str) -> bool {
     fn go(p: &[char], n: &[char]) -> bool {
         match p.first() {
             None => n.is_empty(),

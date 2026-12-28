@@ -35,9 +35,9 @@ import { ImageView } from "./PreviewPicture";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The files open in the preview, over the terminal or beside it. */
-export function PreviewPane() {
+export function PreviewPane({ docked = false }: { docked?: boolean }) {
   const { preview, prefs } = useAppState();
-  const beside = besideThread(preview, prefs.previewPlacement);
+  const beside = docked || besideThread(preview, prefs.previewPlacement);
   const root = useRef<HTMLElement>(null);
   const [screen, setScreen] = useState<Screen>("full");
   const file = preview ? preview.files[preview.active] : undefined;

@@ -1,3 +1,4 @@
+import { useStandings } from "../nebula/standingNow";
 import { nameIn } from "../nebula/copies";
 import { useMemo, useState } from "react";
 import { selectAgent } from "./Sidebar";
@@ -31,6 +32,8 @@ export function useTriageQueue(): { rows: QueueRow[]; stale: QueueRow[] } {
   const { records, acks } = useTriage();
   const stuck = useStuck();
   const reviews = useReviews();
+  // Its rows say each thread's label.
+  useStandings();
   return useMemo(
     () => queueOf({ agents, limits, git }, records, acks, reviews.records, stuck),
     [agents, limits, git, records, acks, reviews.records, stuck],

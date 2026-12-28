@@ -27,7 +27,7 @@ export async function limitBlocks(hostId: string, a: Agent, look = false): Promi
     if (!/not available|isn't connected/.test(errText(e))) throw e;
     // Loaded only here: it brings React Native, which what sends does without.
     const { readScreen } = await import("./screen");
-    const lines = await readScreen(hostId, a);
+    const lines = await readScreen(hostId, a).catch(() => null);
     if (!lines) return "its screen can't be read";
     return looksLikeMenu(lines) ? "it's at its usage-limit menu. Answer that in its terminal" : null;
   }

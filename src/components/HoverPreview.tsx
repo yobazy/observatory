@@ -5,7 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from "react-dom";
 import { POP_EXIT, useExit } from "./useExit";
 import { projectOfWorktree, useAppState } from "../nebula/store";
-import { agentSpec, relativeTime, statusLabel } from "../nebula/status";
+import { labelTone, speaker, threadLabel } from "../nebula/standingNow";
+import { agentSpec, relativeTime } from "../nebula/status";
 import { AgentDot } from "./StatusDot";
 import { findQuestion, lastRows, readScreen } from "../nebula/screen";
 import { useSessionCosts } from "../nebula/budget";
@@ -130,6 +131,7 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
 
   if (!agent) return null;
   const item = itemOf(state, agent);
+  const says = speaker(item);
   const staged = speaksUp(state, item);
   const wt = state.worktrees[agent.worktree_id];
   const project = projectOfWorktree(state, agent.worktree_id);
@@ -154,7 +156,7 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
       <header className="preview-head">
         <AgentDot agent={item.speaks} />
         <span className="preview-name">{agent.name}</span>
-        <span className={`pill pill-${item.speaks.status}`}>{statusLabel(item.speaks)}</span>
+        <span className={`pill pill-${labelTone(says)}`}>{threadLabel(says)}</span>
       </header>
       <dl className="preview-facts">
         {staged && (

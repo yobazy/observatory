@@ -33,7 +33,7 @@ vi.mock("react-native", () => {
   };
 });
 vi.mock("react-native-screens", () => ({ FullWindowOverlay: (p: { children: ReactNode }) => createElement("over-window", null, p.children) }));
-vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+vi.mock("react-native-safe-area-context", () => ({ initialWindowMetrics: null, useSafeAreaInsets: () => ({ bottom: 0 }) }));
 vi.mock("react-native-view-shot", () => ({ captureScreen: vi.fn() }));
 vi.mock("expo-router", () => ({ router: {}, useSegments: () => ["new"], usePathname: () => "/new", useGlobalSearchParams: () => ({}) }));
 vi.mock("expo-screen-capture", () => ({ addScreenshotListener: vi.fn() }));
@@ -48,7 +48,7 @@ vi.mock("@/nebula/worktrees", () => ({}));
 vi.mock("@/lib/updater", () => ({ updatesOn: false }));
 vi.mock("@/lib/haptics", () => ({ haptic: {} }));
 vi.mock("@/lib/keyboard", () => ({ useKeyboardHeight: () => 0 }));
-vi.mock("@/lib/motion", () => ({ native: true, stillNow: () => true, useReduceMotion: () => true }));
+vi.mock("@/lib/motion", () => ({ native: true, useAt: () => () => 0, stillNow: () => true, useReduceMotion: () => true }));
 vi.mock("@/lib/joy", () => ({ DUR: {}, SPRING: {}, PRESS_SCALE: 0.97, releaseVelocity: () => 0 }));
 vi.mock("@/theme", () => ({ C: {}, LH: {}, R: {}, T: {}, TAP: 44 }));
 

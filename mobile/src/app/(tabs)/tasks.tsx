@@ -16,8 +16,7 @@ import type { OfItem } from "@shared/nebula/hostItems";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { byState, type NextIdea, type Task, type TaskState } from "@shared/nebula/taskStates";
+import { byState, readyWords, type NextIdea, type Task, type TaskState } from "@shared/nebula/taskStates";
 import { useApp } from "@/nebula/store";
 import { refreshHost } from "@/nebula/client";
 import { useProjectGroups } from "@/nebula/fleet";
@@ -25,7 +24,7 @@ import { useTasks, useLiveLines } from "@/nebula/useTasks";
 import { ideaHref, type LineParts } from "@/nebula/taskView";
 import { lastReplyOf, recheck, useLastReply } from "@/nebula/decisions";
 import { facetsFor, filtered, NO_FILTER, type Filter } from "@/nebula/decisionView";
-import { threadActions } from "@/nebula/threadActions";
+import { rowSwipes } from "@/nebula/rowSwipes";
 import { threadHref } from "@/nebula/routes";
 import { track } from "@/metrics/track";
 import { Reaching } from "@/components/Reaching";
@@ -36,40 +35,49 @@ import { useBrief } from "@/nebula/brief";
 import { useAssistant } from "@/nebula/assistant";
 import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Sheet } from "@/components/Sheet";
-import { TabHeader } from "@/components/TabHeader";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
+import { ThreadHold } from "@/components/ThreadHold";
+import { usePlus } from "@/components/usePlus";
 import { Empty } from "@/components/Empty";
 import { RollingCount } from "@/components/Motion";
 import { StateBar } from "@/components/StateBar";
-import { WhereFilter } from "@/components/WhereFilter";
+import { whereTool, whereWords } from "@/components/WhereFilter";
 import { PipelineRows } from "@/components/PipelineRows";
 import { usePipelineRows } from "@/nebula/pipelines";
-import { GoToButton } from "@/components/GoTo";
+import { useGoTo } from "@/components/GoTo";
 import { TaskGlyph } from "@/components/icons";
 import { RowCard } from "@/components/RowCard";
+import { SwipeRow } from "@/components/SwipeRow";
 import { sameProps } from "@/lib/same";
-import { layoutNext, useLayoutOnChange } from "@/lib/motion";
+import { layoutNext } from "@/lib/motion";
+import { useSteady } from "@/lib/steady";
 import { useMinute } from "@/lib/useMinute";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
-import { C, LH, SECTION, T, TAP } from "@/theme";
+import { asTab } from "@/lib/tabs";
+import { Narrowed } from "@/components/Narrowed";
+import { FOOT, TabPage, UNDER_BAR } from "@/components/TabPage";
+import { C, LH, SECTION, SMALL, T, TAP } from "@/theme";
 
+/** A section's words grow this far, so they stay one line. */
+const HEAD = 1.3;
 /** Resolved, opened, shows this many; Projects has every thread. */
 const RESOLVED_SHOWN = 40;
 
 type Item = { kind: "task"; t: Task } | { kind: "idea"; n: NextIdea };
-type Section = { key: TaskState; title: string; count: number; data: Item[] };
+type Section = { key: TaskState; title: string; count: number; note?: string; data: Item[] };
 
 const TITLE: Record<TaskState, string> = { ready: "Ready for you", working: "Working", stopped: "Stopped", next: "Up next", resolved: "Resolved" };
 const COLOR: Record<TaskState, string> = { ready: C.waiting, working: C.running, stopped: C.amber, next: C.idle, resolved: C.done };
 const ORDER: TaskState[] = ["ready", "working", "stopped", "next", "resolved"];
 /** A state's pill: short. */
+/** A pill with nothing behind it. */
+const NONE: Record<TaskState, string> = { ready: "Nothing needs you", working: "Nothing is working", stopped: "Nothing has stopped", next: "Nothing is up next", resolved: "Nothing resolved yet" };
 const SHORT: Record<TaskState, string> = { ready: "Ready", working: "Working", stopped: "Stopped", next: "Up next", resolved: "Resolved" };
 
-export default function TasksTab() {
+export default asTab("tasks", TasksTab);
+
+function TasksTab() {
   const hosts = useApp((s) => s.hosts);
-  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   // The morning brief (S98) shows here only while Chat has no assistant to show it on.
   const { at: assistantAt, home } = useAssistant();
@@ -81,7 +89,6 @@ export default function TasksTab() {
   const [resolvedOpen, setResolvedOpen] = useState(false);
   /** One state only, from its pill; null for all. */
   const [only, setOnly] = useState<TaskState | null>(null);
-  const [held, setHeld] = useState<(Task & { item?: OfItem }) | null>(null);
   const list = useRef<SectionList<Item, Section>>(null);
 
   useEffect(() => {
@@ -117,10 +124,6 @@ export default function TasksTab() {
     track("action", "tasks.open", { kind: t.state }, t.hostId);
     router.push(threadHref(t.hostId, t.agent.id));
   }, []);
-  const holdTask = useCallback((t: Task) => {
-    haptic.heavy();
-    setHeld(t);
-  }, []);
   const startIdea = useCallback((n: NextIdea) => {
     haptic.press();
     track("action", "tasks.start_idea", { c: Math.round(n.score.score) }, n.hostId);
@@ -149,9 +152,11 @@ export default function TasksTab() {
   }, [focused, resolvedOpen]);
   const counts: Record<TaskState, number> = { ready: by.ready.length, working: by.working.length, stopped: by.stopped.length, next: next.length, resolved: by.resolved.length };
   const pipes = usePipelineRows();
+  /** What a filter leaves out that's waiting on you. */
+  const elsewhere = tasks.by.ready.length - by.ready.length;
   const calm = !counts.ready && !counts.working && !counts.stopped && !pipes.length;
 
-  const sections = useMemo<Section[]>(() => {
+  const made = useMemo<Section[]>(() => {
     const out: Section[] = [];
     for (const key of ORDER) {
       if (only && key !== only) continue;
@@ -162,11 +167,12 @@ export default function TasksTab() {
       const rows = by[key];
       if (!rows.length) continue;
       const shown = key === "resolved" ? (resolvedOpen || only === "resolved" ? rows.slice(0, RESOLVED_SHOWN) : []) : rows;
-      out.push({ key, title: TITLE[key], count: rows.length, data: shown.map((t) => ({ kind: "task", t })) });
+      out.push({ key, title: TITLE[key], count: rows.length, note: key === "ready" ? readyWords(rows) : undefined, data: shown.map((t) => ({ kind: "task", t })) });
     }
     return out;
   }, [by, next, tasks.ideas, resolvedOpen, only]);
-  useLayoutOnChange(sections.map((s) => `${s.key}:${s.data.map((d) => (d.kind === "task" ? d.t.key : d.n.key)).join(",")}`).join("\n"));
+  // Not moved by the agents' news while you scroll or touch it (steady.ts).
+  const { rows: sections, yours, list: steady } = useSteady(made, made.map((s) => `${s.key}:${s.data.map((d) => (d.kind === "task" ? d.t.key : d.n.key)).join(",")}`).join("\n"));
 
   const onRefresh = useCallback(async () => {
     setPulling(true);
@@ -179,6 +185,7 @@ export default function TasksTab() {
   const choose = (kind: "project" | "machine", key: string | null) => {
     haptic.tap();
     layoutNext();
+    yours();
     if (key === null) setFilter(NO_FILTER);
     else setFilter((x) => (kind === "project" ? { ...x, project: x.project === key ? null : key } : { ...x, hostId: x.hostId === key ? null : key }));
     track("action", "tasks.filter", { kind: key ? kind : "all" });
@@ -188,6 +195,7 @@ export default function TasksTab() {
   const pick = (key: TaskState | null) => {
     haptic.tap();
     layoutNext();
+    yours();
     setOnly(key);
     track("action", "tasks.only", { kind: key ?? "all" });
   };
@@ -198,24 +206,20 @@ export default function TasksTab() {
     () => (
       <SectionList
         ref={list}
+        {...UNDER_BAR}
+        {...steady}
         sections={sections}
-        keyExtractor={(it) => (it.kind === "task" ? it.t.key : `idea:${it.n.key}`)}
+        // Where it stands too: one that goes to another part isn't followed there.
+        keyExtractor={(it) => (it.kind === "task" ? `${it.t.state}:${it.t.key}` : `idea:${it.n.key}`)}
         initialNumToRender={Platform.OS === "web" ? 1000 : 12}
         stickySectionHeadersEnabled={false}
         onScrollToIndexFailed={() => {}}
-        contentContainerStyle={{ paddingBottom: TAB_BAR_HEIGHT + 90 }}
+        contentContainerStyle={{ paddingBottom: FOOT }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <TabHeader
-              title="Tasks"
-              right={
-                <View style={styles.tools}>
-                  <WhereFilter machines={machines} projects={projects} live={f} onPick={choose} />
-                  <GoToButton from="tasks" />
-                </View>
-              }
-            />
+            <OfflineBar said={!tasks.loaded} />
+            <Narrowed words={whereWords(machines, projects, f)} onClear={() => choose("project", null)} />
             {/* S98: the morning brief, here when there's no Chat to show it. */}
             {brief.brief && home ? <BriefCard brief={brief.brief} homeId={home.hostId} onPutAway={brief.putAway} /> : null}
             <ErrorAlertCards on={focused && active} />
@@ -227,12 +231,17 @@ export default function TasksTab() {
                 <PipelineRows rows={pipes} now={now} machines={hosts.length} />
               </View>
             ) : null}
-            {tasks.loaded && calm && (!only || only === "ready" || only === "working" || only === "stopped") ? (
+            {tasks.loaded && calm && (!only || only === "ready") ? (
               <View style={styles.calm} accessibilityRole="summary">
                 <View style={styles.done}>
                   <TaskGlyph why="done" status="finished" size={32} />
                 </View>
-                <Text style={styles.calmTitle}>Nothing needs you</Text>
+                <Text style={styles.calmTitle}>{filtering ? "Nothing here needs you" : "Nothing needs you"}</Text>
+                {filtering && elsewhere ? <Text style={styles.calmBody}>{elsewhere === 1 ? "1 task does" : `${elsewhere} tasks do`} elsewhere</Text> : null}
+              </View>
+            ) : tasks.loaded && only && !counts[only] && !(only === "ready" && pipes.length) ? (
+              <View style={styles.calm} accessibilityRole="summary">
+                <Text style={styles.calmTitle}>{NONE[only]}</Text>
               </View>
             ) : null}
           </View>
@@ -245,6 +254,7 @@ export default function TasksTab() {
               onToggle={() => {
                 haptic.tap();
                 layoutNext();
+                yours();
                 if (only === "resolved") setOnly(null);
                 setResolvedOpen((o) => !(o || only === "resolved"));
               }}
@@ -267,7 +277,7 @@ export default function TasksTab() {
               live={live[t.key] ?? null}
               waiting={tasks.decisions.get(t.key)?.w ?? null}
               onOpen={openTask}
-              onHold={holdTask}
+              yours={yours}
             />
           );
         }}
@@ -275,28 +285,25 @@ export default function TasksTab() {
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sections, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, pipes, only, resolvedOpen, placeOf, machineOf],
+    [focused && active, sections, steady.maintainVisibleContentPosition, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, by, pipes, only, resolvedOpen, placeOf, machineOf],
   );
 
+  const go = useGoTo("tasks");
+  const plus = usePlus();
+  const where = whereTool(machines, projects, f, choose);
   if (!hosts.length)
     return (
-      <View style={{ flex: 1, paddingTop: insets.top }}>
+      <TabPage title="Tasks" tools={[]}>
         <Empty glyph="list" title="Pair a machine" body="See what your agents are doing." action="Pair" onAction={() => router.push("/pair")} />
-      </View>
+      </TabPage>
     );
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
-      <OfflineBar said={!tasks.loaded} />
-      <ToTop list={list} />
+    <TabPage title="Tasks" tools={[...(where ? [where] : []), go.tool, plus]}>
       {shownList}
-      <Sheet
-        open={!!held}
-        title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.item?.lead ?? held.agent, { here: "list", whole: held.item?.members, machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }) : []}
-        onClose={() => setHeld(null)}
-      />
-    </View>
+      <ToTop list={list} />
+      {go.sheet}
+    </TabPage>
   );
 }
 
@@ -313,9 +320,9 @@ const TaskLine = memo(function TaskLine({
   live,
   waiting,
   onOpen,
-  onHold,
+  yours,
 }: {
-  task: Task;
+  task: Task & { item?: OfItem };
   first: boolean;
   last: boolean;
   now: number;
@@ -324,11 +331,16 @@ const TaskLine = memo(function TaskLine({
   places?: MarkPlace[];
   machine?: string;
   onOpen(t: Task): void;
-  onHold(t: Task): void;
+  /** Told as a swipe takes it from the list. */
+  yours(): void;
 } & Omit<LineParts, "limit" | "now" | "reply">) {
   const reply = useLastReply(task.key);
+  const swipes = rowSwipes(task.hostId, task.item?.lead ?? task.agent, task.item?.members, yours);
   return (
     <RowCard first={first} last={last} inset={46}>
+      <SwipeRow swipes={swipes}>
+      <ThreadHold hostId={task.hostId} agent={task.item?.lead ?? task.agent} whole={task.item?.members}>
+      {(more) => (
       <TaskRow
         task={task}
         now={now}
@@ -336,8 +348,12 @@ const TaskLine = memo(function TaskLine({
         machine={machine}
         parts={{ live, waiting, reply }}
         onPress={() => onOpen(task)}
-        onLongPress={() => onHold(task)}
+        onLongPress={more}
+        swipes={swipes}
       />
+      )}
+      </ThreadHold>
+      </SwipeRow>
     </RowCard>
   );
 }, sameProps);
@@ -354,8 +370,8 @@ function SectionHead({ section, open, onToggle }: { section: Section; open: bool
   const title = (
     <View style={styles.headWords}>
       <View style={[styles.headDot, { backgroundColor: COLOR[section.key] }]} />
-      <Text style={styles.sectionTitle}>{section.title}</Text>
-      <RollingCount value={section.count} style={[styles.sectionTitle, styles.headCount]} />
+      <Text style={styles.sectionTitle} maxFontSizeMultiplier={HEAD}>{section.title}</Text>
+      <RollingCount grows={HEAD} value={section.count} style={[styles.sectionTitle, styles.headCount]} />
     </View>
   );
   if (section.key === "resolved")
@@ -372,9 +388,10 @@ function SectionHead({ section, open, onToggle }: { section: Section; open: bool
       </Pressable>
     );
   return (
-    <View style={styles.sectionHead} accessibilityRole="header" accessible accessibilityLabel={`${section.title}, ${section.count}`}>
+    <View style={styles.sectionHead} accessibilityRole="header" accessible accessibilityLabel={`${section.title}, ${section.note || section.count}`}>
       {title}
-      {section.key === "next" && !section.count ? <Text style={styles.headNote}>No scored ideas</Text> : null}
+      {section.key === "ready" ? <Text style={styles.headNote} maxFontSizeMultiplier={SMALL}>{section.note}</Text> : null}
+      {section.key === "next" && !section.count ? <Text style={styles.headNote} maxFontSizeMultiplier={SMALL}>No scored ideas</Text> : null}
     </View>
   );
 }
@@ -382,9 +399,9 @@ function SectionHead({ section, open, onToggle }: { section: Section; open: bool
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingBottom: 2, gap: 14 },
   bleed: { marginHorizontal: -16 },
-  tools: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   calm: { paddingVertical: 28, gap: 12, alignItems: "center" },
   done: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.panel, alignItems: "center", justifyContent: "center" },
+  calmBody: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   calmTitle: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "700" },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4, minHeight: TAP },
   headWords: { flex: 1, flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" },
@@ -392,5 +409,5 @@ const styles = StyleSheet.create({
   sectionTitle: { ...SECTION },
   headCount: { color: C.faint, fontVariant: ["tabular-nums"] },
   headNote: { color: C.faint, fontSize: T.note },
-  toggle: { color: C.accent, fontSize: T.small, fontWeight: "600" },
+  toggle: { color: C.link, fontSize: T.small, fontWeight: "600" },
 });

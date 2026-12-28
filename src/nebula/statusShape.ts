@@ -8,6 +8,7 @@
 // src/renderer/src/components/sidebar/workspace-card/surface/StatusIndicator.tsx.
 import type { AgentStatus } from "./types.ts";
 import type { Phase } from "./board.ts";
+import { STANDING_WORD, type Standing } from "./standing.ts";
 
 export type Shape = "spinner" | "question" | "error" | "done" | "idle" | "offline";
 /** The color a shape is drawn in: a status color (styles.css `--st-*`). */
@@ -128,10 +129,10 @@ export const markedOnPlate = (shape: Shape): boolean => shape === "spinner" || s
  *  leads with (StateWord.tsx). A word, not a shape, so the sidebar reads
  *  without decoding dots; whether you've read its latest turn is a separate
  *  dot. */
-export type StateKind = "needs" | "working" | "review" | "failed" | "done" | "new" | "offline";
+export type StateKind = Standing | "working" | "review" | "failed" | "done" | "new" | "offline";
 
 const STATE_TEXT: Record<StateKind, string> = {
-  needs: "Needs you",
+  ...STANDING_WORD,
   working: "Working",
   review: "Ready for review",
   failed: "Failed",
@@ -147,9 +148,12 @@ export interface StateExtras {
   pr?: "open" | "draft" | "merged" | "closed" | null;
   /** Its last reply said ✅ Safe to close. */
   safe?: boolean;
+  /** What it says over its status: an open question, a usage limit (standing.ts). */
+  standing?: Standing | null;
 }
 
-/** The thread's state word. At rest it's Ready for review when its branch
+/** The thread's state word. An open question or a usage limit comes first,
+ *  before how its last turn ended. At rest it's Ready for review when its branch
  *  has a PR still open (a draft too: the work waits on you either way) or
  *  its last reply said it's safe to close, and Done otherwise; an archived
  *  thread is Done whatever it was doing. */
@@ -158,8 +162,9 @@ export function stateWord(a: { status: AgentStatus; archived: boolean }, extras:
   return { kind, text: STATE_TEXT[kind] };
 }
 
-function stateKind(a: { status: AgentStatus; archived: boolean }, { reason, pr, safe }: StateExtras): StateKind {
+function stateKind(a: { status: AgentStatus; archived: boolean }, { reason, pr, safe, standing }: StateExtras): StateKind {
   if (a.archived) return "done";
+  if (standing) return standing;
   if (reason === "error") return "failed";
   switch (a.status) {
     case "needs_feedback":

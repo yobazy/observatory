@@ -5,11 +5,15 @@
 // steps with a selection tap at each, saved once when let go; VoiceOver
 // adjusts them a step at a time. Views and Animated only (no SVG in the
 // build); the time math is the shared src/nebula/quietStrip.ts.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, PanResponder, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Easing, StyleSheet, Text, View } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { minutesOf, type PushPrefs } from "@shared/nebula/pushPrefs";
 import { clock24, clockWords, dragTo, hourLabels, nightBands, nudge, STARS, stripSpan, stripSummary, stripTimes, xOf } from "@shared/nebula/quietStrip";
 import { haptic } from "@/lib/haptics";
+import { SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { C, LH, R, T } from "@/theme";
 import { EDGE } from "@/lib/edge";
@@ -274,39 +278,47 @@ function Handle(props: HandleProps) {
   const still = useReduceMotion();
   const ref = useRef(props);
   ref.current = props;
-  const grow = useRef(new Animated.Value(1)).current;
-  const pan = useMemo(() => {
-    let grabbed = 0;
-    let last = 0;
-    const let_go = () => {
-      ref.current.onDrop(last !== grabbed ? last : null);
-      if (!still) Animated.spring(grow, { toValue: 1, friction: 6, tension: 140, useNativeDriver: native }).start();
-    };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => !ref.current.disabled,
-      onMoveShouldSetPanResponder: () => !ref.current.disabled,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => {
-        grabbed = last = ref.current.clock;
-        ref.current.onGrab();
-        haptic.press();
-        if (!still) Animated.spring(grow, { toValue: 1.25, friction: 6, tension: 160, useNativeDriver: native }).start();
-      },
-      onPanResponderMove: (_, g) => {
-        const { width, span, other } = ref.current;
-        const next = dragTo({ grabbed, dx: g.dx, width, span, other, last });
-        if (next !== last) {
-          last = next;
-          ref.current.onStep(next);
-        }
-      },
-      onPanResponderRelease: let_go,
-      onPanResponderTerminate: let_go,
-    });
-  }, [still, grow]);
+  const was = useRef({ grabbed: 0, last: 0 });
+  const grow = useSharedValue(1);
+  const grab = () => {
+    was.current = { grabbed: ref.current.clock, last: ref.current.clock };
+    ref.current.onGrab();
+    haptic.press();
+  };
+  const move = (dx: number) => {
+    const { width, span, other } = ref.current;
+    const { grabbed, last } = was.current;
+    const next = dragTo({ grabbed, dx, width, span, other, last });
+    if (next === last) return;
+    was.current.last = next;
+    ref.current.onStep(next);
+  };
+  const drop = () => ref.current.onDrop(was.current.last !== was.current.grabbed ? was.current.last : null);
+  // Sideways it's the edge's; up and down, the page's.
+  const pan = usePanGesture({
+    enabled: !props.disabled,
+    activeOffsetX: [-3, 3],
+    failOffsetY: [-12, 12],
+    onActivate: () => {
+      "worklet";
+      if (!still) grow.value = withSpring(1.3, SPRING.ui);
+      scheduleOnRN(grab);
+    },
+    onUpdate: (e) => {
+      "worklet";
+      scheduleOnRN(move, e.translationX);
+    },
+    onDeactivate: () => {
+      "worklet";
+      grow.value = still ? 1 : withSpring(1, SPRING.ui);
+      scheduleOnRN(drop);
+    },
+  });
+  const knob = useAnimatedStyle(() => ({ transform: [{ scale: grow.value }] }));
   return (
+    <GestureDetector gesture={pan}>
     <View
-      {...pan.panHandlers}
+      collapsable={false}
       style={[styles.handle, { left: props.x - 22 }]}
       accessible
       accessibilityRole="adjustable"
@@ -319,8 +331,9 @@ function Handle(props: HandleProps) {
       hitSlop={{ top: 8, bottom: 8 }}
     >
       <View style={[styles.line, props.held && { backgroundColor: C.accent }]} />
-      <Animated.View style={[styles.knob, props.held && { backgroundColor: C.accent }, { transform: [{ scale: grow }] }]} />
+      <Reanimated.View style={[styles.knob, props.held && { backgroundColor: C.accent }, knob]} />
     </View>
+    </GestureDetector>
   );
 }
 

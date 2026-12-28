@@ -1,5 +1,5 @@
-// Your chats that belong to no project (`@shared/nebula/chats`), under
-// Home's box while it's on Chat: each by its name and the last thing you
+// Your chats that belong to no project (`@shared/nebula/chats`), on
+// their own page: each by its name and the last thing you
 // said in it, under the day you said it.
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -8,12 +8,17 @@ import { relativeTime } from "@shared/nebula/age";
 import { byDay, chattedAt, lastSaid } from "@shared/nebula/chats";
 import { chatsAcross, type PhoneChat } from "@/nebula/chatPlace";
 import type { HostMachine } from "@/nebula/fleet";
-import { statusWord } from "@/nebula/home";
+import { useThreadWord } from "@/nebula/threadState";
 import { threadHref } from "@/nebula/routes";
+import { rowActions, rowSwipes } from "@/nebula/rowSwipes";
+import { layoutNext } from "@/lib/motion";
+import { NATIVE_HOLD } from "@/lib/hold";
 import { haptic } from "@/lib/haptics";
 import { useMinute } from "@/lib/useMinute";
 import { C, LH, SECTION, SLOP, T } from "@/theme";
 import { RowCard } from "./RowCard";
+import { SwipeRow } from "./SwipeRow";
+import { ThreadHold } from "./ThreadHold";
 import { MarkOf } from "./ThreadMark";
 
 /** Listed before "Show all". */
@@ -27,7 +32,7 @@ export const Chats = memo(function Chats({ machines }: { machines: readonly Host
   // The machine is only worth saying when they're on more than one.
   const mixed = new Set(all.map((c) => c.hostId)).size > 1;
   const of = new Map(shown.map((c) => [c.agent, c]));
-  if (!all.length) return machines.some((m) => m.world.loaded) ? <Text style={styles.none}>Think out loud: an idea, a question, a brain dump. Your chats are listed here.</Text> : null;
+  if (!all.length) return null;
   return (
     <View style={styles.wrap}>
       {byDay(shown.map((c) => c.agent), now).map(({ day, chats }) => (
@@ -51,16 +56,23 @@ export const Chats = memo(function Chats({ machines }: { machines: readonly Host
 
 function ChatRow({ chat: { hostId, hostName, agent }, now, machine, first, last }: { chat: PhoneChat; now: number; machine: boolean; first: boolean; last: boolean }) {
   const said = lastSaid(agent);
+  const word = useThreadWord(hostId, agent);
+  const swipes = rowSwipes(hostId, agent, undefined, layoutNext);
   const age = relativeTime(chattedAt(agent), now);
   return (
     <RowCard first={first} last={last} inset={42}>
+      <SwipeRow swipes={swipes}>
+      <ThreadHold hostId={hostId} agent={agent}>
+      {(more) => (
       <Pressable
+        onLongPress={NATIVE_HOLD ? undefined : more}
+        {...rowActions(swipes, more)}
         onPress={() => {
           haptic.tap();
           router.push(threadHref(hostId, agent.id));
         }}
         accessibilityRole="button"
-        accessibilityLabel={`${agent.name}${machine ? ` on ${hostName}` : ""}, ${statusWord(agent.status)}. ${said} ${age}`}
+        accessibilityLabel={`${agent.name}${machine ? ` on ${hostName}` : ""}, ${word}. ${said} ${age}`}
         style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
       >
         <View style={styles.lead}>
@@ -80,6 +92,9 @@ function ChatRow({ chat: { hostId, hostName, agent }, now, machine, first, last 
           ) : null}
         </View>
       </Pressable>
+      )}
+      </ThreadHold>
+      </SwipeRow>
     </RowCard>
   );
 }
@@ -93,6 +108,5 @@ const styles = StyleSheet.create({
   name: { flex: 1, color: C.text, fontSize: T.body, fontWeight: "500" },
   age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
   said: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
-  none: { color: C.muted, fontSize: T.small, lineHeight: LH.small, paddingHorizontal: 4, marginTop: 8 },
-  all: { color: C.accent, fontSize: T.small, paddingHorizontal: 20 },
+  all: { color: C.link, fontSize: T.small, paddingHorizontal: 20 },
 });

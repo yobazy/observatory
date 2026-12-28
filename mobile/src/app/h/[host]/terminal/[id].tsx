@@ -15,17 +15,17 @@ import { conn, errText } from "@/nebula/client";
 import { useHostId } from "@/nebula/routes";
 import { shellPlace } from "@/nebula/shell";
 import { toast } from "@/nebula/toast";
-import { Sheet } from "@/components/Sheet";
 import { haptic } from "@/lib/haptics";
 import { noteSize } from "@/nebula/screen";
 import { TerminalView, type TerminalHandle } from "@/terminal/TerminalView";
 import type { FromPage } from "@/terminal/page";
 import { TermKeys } from "@/components/TermKeys";
 import { OfflineBar } from "@/components/OfflineBar";
-import { useHeaderOffset } from "@/lib/keyboard";
+import { useHeaderOffset, useKeyboardUp } from "@/lib/keyboard";
 import { C, T } from "@/theme";
 import { Mic, useDictation } from "@/components/Mic";
-import { MoreButton } from "@/components/MoreButton";
+import { HeaderTools } from "@/components/tools";
+import { ReadNotice } from "@/components/ReadNotice";
 import { Reaching } from "@/components/Reaching";
 
 const BASE_FONT = 12;
@@ -40,7 +40,6 @@ export default function Terminal() {
   const { world, socket } = useLive(hostId);
   const nameOf = useTreeNames();
   const name = tab ? (shellPlace(world, world.terminals[id], (wt) => nameOf(hostId, wt)) ?? world.terminals[id]?.name) : world.agents[id]?.name;
-  const [menu, setMenu] = useState(false);
   const up = socket === "up" && world.loaded && world.link.state === "connected";
   // What it last showed stays when the line drops; before that, why there's nothing.
   const [everUp, setEverUp] = useState(up);
@@ -55,8 +54,12 @@ export default function Terminal() {
   const [ctrlOn, setCtrlOn] = useState(false);
   // The saved text size, read before the page is made (null until then).
   const [scale, setScale] = useState<number | null>(null);
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
   const [ended, setEnded] = useState<number | null | undefined>(undefined);
-  const [keyboard, setKeyboard] = useState(false);
+  const keyboard = useKeyboardUp(true);
+  /** Why it couldn't attach, till it does. */
+  const [failed, setFailed] = useState("");
   const session = tab ? { Terminal: id } : { Agent: id };
   const dictation = useDictation(hostId);
 
@@ -80,7 +83,11 @@ export default function Terminal() {
     attachedRef.current = true;
     term.current?.post({ type: "reset" });
     setEnded(undefined);
-    void c.attach(session, size.current).catch(() => (attachedRef.current = false));
+    setFailed("");
+    void c.attach(session, size.current).catch((e) => {
+      attachedRef.current = false;
+      setFailed(errText(e));
+    });
     if (!tab) noteSize(hostId, id, size.current.cols, size.current.rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostId, id, up]);
@@ -103,6 +110,13 @@ export default function Terminal() {
     (m: FromPage) => {
       if (m.type === "ready" || m.type === "resize") {
         const first = !size.current;
+        // Made again under us: iOS ends a page it wants the memory of. It
+        // comes back empty, at the size of text it first had.
+        if (m.type === "ready" && !first) {
+          if (attachedRef.current) void c.detach(session).catch(() => {});
+          attachedRef.current = false;
+          term.current?.post({ type: "font", size: scaledSize(BASE_FONT, scaleRef.current ?? 100) });
+        }
         size.current = { cols: m.cols, rows: m.rows };
         if (first || !attachedRef.current) doAttach();
         else {
@@ -122,6 +136,8 @@ export default function Terminal() {
     [hostId, id, doAttach],
   );
 
+  const typeHeard = (words: string) =>
+    void c.sendInput(session, words).catch((e) => toast(`Not typed: ${errText(e)}`, 20_000, undefined, { label: "Try again", keep: true, run: () => typeHeard(words) }));
   const press = (k: TermKeyId) => void c.sendInput(session, keyBytes(k, appCursor.current));
   const close = async () => {
     try {
@@ -147,14 +163,9 @@ export default function Terminal() {
         options={{
           title: name ?? "Terminal",
           headerStyle: { backgroundColor: C.term },
-          headerRight: tab
-            ? () => (
-                <MoreButton label="Terminal: actions" onPress={() => setMenu(true)} />
-              )
-            : undefined,
         }}
       />
-      <Sheet open={menu} title={name ?? "Terminal"} onClose={() => setMenu(false)} groups={[[{ label: "Close terminal", destructive: true, onPress: () => void close() }]]} />
+      {tab ? <HeaderTools tools={[{ id: "more", symbol: "ellipsis", glyph: "more", label: "Terminal: actions", menu: [[{ label: "Close terminal", symbol: "xmark", destructive: true, onPress: () => void close() }]] }]} /> : null}
       <OfflineBar hosts={[hostId]} said={!everUp} />
       {ended !== undefined && (
         <Text style={styles.ended}>{`The session ended${ended === null ? "" : ` (exit ${ended})`}.${tab ? "" : " Send a reply to start it again."}`}</Text>
@@ -167,12 +178,17 @@ export default function Terminal() {
             <Reaching hosts={[hostId]} rows={6} label="Connecting" />
           </View>
         )}
+        {everUp && failed ? (
+          <View style={styles.reaching}>
+            <ReadNotice subject="the terminal" error={failed} hint={null} onAgain={doAttach} />
+          </View>
+        ) : null}
       </View>
       <View pointerEvents={up ? "auto" : "none"} accessibilityElementsHidden={!up} style={{ opacity: up ? 1 : 0.4, paddingBottom: keyboard ? 0 : insets.bottom, backgroundColor: C.panel, flexDirection: "row", alignItems: "center" }}>
         {dictation && (
           <View style={{ paddingLeft: 8 }}>
             {/* What's said is typed into the terminal, not sent: ⏎ sends it. */}
-            <Mic hostId={hostId} size={36} onText={(heard) => void c.sendInput(session, heard)} />
+            <Mic hostId={hostId} size={36} onText={typeHeard} />
           </View>
         )}
         <View style={{ flex: 1 }}>
@@ -186,7 +202,6 @@ export default function Terminal() {
           onSize={size_}
           onKeyboard={() => {
             term.current?.post({ type: keyboard ? "blur" : "focus" });
-            setKeyboard(!keyboard);
           }}
         />
         </View>

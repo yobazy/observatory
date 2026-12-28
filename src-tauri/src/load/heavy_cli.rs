@@ -1,12 +1,18 @@
-//! `observatory heavy [--kind build|app] [--wait MINUTES] -- <command>`
+//! `observatory heavy [--kind build|app|test|start] [--wait MINUTES] -- <command>`
 //! (S153): wait for a turn (turns.rs), run the command, and end with its exit
 //! code. Why it waits goes to stderr. With no command it lists the turns.
+//! A `start` waits only for memory, and then this process becomes the command.
+//! `--as-needed` is the thread's own npm asking (js-shim.sh): sort.rs says
+//! which kind the command is, and one that's neither runs at once.
 
 mod child;
 
+use super::sort::{self, At};
 use super::turns::{self, Kind, Look, Step, Ticket, Turn};
 use super::{Memory, GB};
 use child::run_command;
+use std::io::IsTerminal;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -23,8 +29,10 @@ const SAY_EVERY: Duration = Duration::from_secs(60);
 /// How long a step with no other under way waits for memory.
 const ALONE_WAIT: Duration = Duration::from_secs(5 * 60);
 
-const USAGE: &str = "usage: observatory heavy [--kind build|app] [--wait MINUTES] -- <command>\n\
+const USAGE: &str = "usage: observatory heavy [--kind build|app|test|start] [--wait MINUTES] -- <command>\n\
     Runs the command when it's its turn: full builds and test runs go one or two at a time on a machine.\n\
+    --kind start is for a server or a browser: it waits until there's memory, and has no turn.\n\
+    observatory heavy --as-needed -- <command> waits only if the command is a test run, a server or a browser.\n\
     With no command, lists what has a turn and what waits. OBSERVATORY_HEAVY=off runs things straight away.";
 
 pub fn cli_entry(args: &[String]) -> Option<i32> {
@@ -34,6 +42,8 @@ pub fn cli_entry(args: &[String]) -> Option<i32> {
 #[derive(Debug, PartialEq)]
 pub struct Ask {
     pub kind: Kind,
+    /// Find the kind from the command.
+    pub as_needed: bool,
     pub wait: Duration,
     pub command: Vec<String>,
 }
@@ -46,6 +56,7 @@ pub fn parse(args: &[String], wait_env: Option<&str>) -> Result<Ask, String> {
     };
     let mut ask = Ask {
         kind: Kind::Build,
+        as_needed: false,
         // A bad variable is no reason to fail a build.
         wait: wait_env
             .and_then(|v| minutes(v).ok())
@@ -60,6 +71,7 @@ pub fn parse(args: &[String], wait_env: Option<&str>) -> Result<Ask, String> {
                 let v = value()?;
                 ask.kind = Kind::parse(v).ok_or(format!("there's no kind {v}"))?;
             }
+            "--as-needed" => ask.as_needed = true,
             "--wait" => ask.wait = minutes(value()?)?,
             "--" => {
                 ask.command = it.cloned().collect();
@@ -72,19 +84,29 @@ pub fn parse(args: &[String], wait_env: Option<&str>) -> Result<Ask, String> {
 }
 
 /// Whether a step within one whose turns are `has` needs no turn itself.
+/// A test run may still wait there for a build's turn, or the app's, so neither
+/// of those ever waits for a test run's: that way round they'd wait for each
+/// other. Nothing within a step waits to start: the memory is the step's.
 pub fn covered(has: Option<&str>, kind: Kind) -> bool {
+    let by: &[Kind] = match kind {
+        Kind::Build => &[Kind::Build],
+        Kind::App => &[Kind::App],
+        Kind::Test => &[Kind::Test, Kind::App, Kind::Build],
+        Kind::Start => &Kind::ALL,
+    };
     has.is_some_and(|v| {
         v.split(',')
-            .any(|k| k == "off" || k == "0" || k == kind.name())
+            .any(|k| k == "off" || k == "0" || by.iter().any(|b| b.name() == k))
     })
 }
 
-/// How many builds go at once on a machine with this much memory.
+/// How many of a kind go at once on a machine with this much memory.
 pub fn turns_for(kind: Kind, memory: Option<&Memory>, linux: bool) -> usize {
     match kind {
-        Kind::App => 1,
-        Kind::Build => {
-            if !linux && memory.is_some_and(|m| m.total >= 24 * GB) {
+        Kind::App | Kind::Start => 1,
+        Kind::Build | Kind::Test => {
+            let one = linux && kind == Kind::Build;
+            if !one && memory.is_some_and(|m| m.total >= 24 * GB) {
                 2
             } else {
                 1
@@ -186,11 +208,30 @@ pub fn short(
     if m.available >= need || (!linux_build && others == 0 && waited >= ALONE_WAIT) {
         return None;
     }
-    Some(format!(
+    Some(low(m, machine))
+}
+
+fn low(m: &Memory, machine: &str) -> String {
+    format!(
         "memory is low on {machine} ({} of {} free)",
         gb(m.available),
         gb(m.total)
-    ))
+    )
+}
+
+/// The same for a test run, a server or a browser, with what may still be
+/// `growing`: 2 GB for a build or a test run under way, as above, and 1 GB
+/// for each server or browser just started. It never goes for having waited.
+pub fn short_of_room(
+    memory: Option<&Memory>,
+    (steps, starts): (usize, usize),
+    machine: &str,
+) -> Option<String> {
+    let m = memory?;
+    let more = if steps > 0 { 2 * GB } else { 0 } + starts as u64 * GB;
+    // A quarter at most, or a small machine would never have it.
+    let need = memory_floor(m) + more.min(m.total / 4);
+    (m.available < need).then(|| low(m, machine))
 }
 
 fn steps(by: &[Step]) -> String {
@@ -275,7 +316,8 @@ pub fn title(command: &[String]) -> String {
         command
             .iter()
             .skip(1)
-            .filter(|a| !a.starts_with(['-', '+']))
+            // Nor the code in `node -e`.
+            .filter(|a| !a.starts_with(['-', '+']) && !a.contains(char::is_whitespace))
             .take(2)
             .map(name),
     );
@@ -313,6 +355,17 @@ fn list() -> i32 {
     0
 }
 
+/// This process becomes the command: its PID, signals, keys and exit code are
+/// the command's own, and nothing of ours is left to hold a turn.
+fn become_command(command: &[String], vars: &[(&str, &str)]) -> i32 {
+    let err = std::process::Command::new(&command[0])
+        .args(&command[1..])
+        .envs(vars.iter().copied())
+        .exec();
+    eprintln!("observatory: couldn't run {}: {err}", command[0]);
+    127
+}
+
 fn run(args: &[String]) -> i32 {
     if args
         .first()
@@ -322,7 +375,7 @@ fn run(args: &[String]) -> i32 {
         return 0;
     }
     let env = std::env::var(WAIT_VAR).ok();
-    let ask = match parse(args, env.as_deref()) {
+    let mut ask = match parse(args, env.as_deref()) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("observatory heavy: {e}\n{USAGE}");
@@ -333,7 +386,21 @@ fn run(args: &[String]) -> i32 {
         return list();
     }
     let has = std::env::var(VAR).ok().filter(|v| !v.is_empty());
+    let cwd = std::env::current_dir().unwrap_or_default();
+    if ask.as_needed {
+        let at = At {
+            dir: cwd.clone(),
+            terminal: std::io::stdin().is_terminal(),
+        };
+        match sort::sort(&ask.command, &at) {
+            Some(kind) if !covered(has.as_deref(), kind) => ask.kind = kind,
+            _ => return become_command(&ask.command, &[]),
+        }
+    }
     if covered(has.as_deref(), ask.kind) {
+        if ask.kind == Kind::Start {
+            return become_command(&ask.command, &[]);
+        }
         let has = has.as_deref().unwrap_or_default();
         return run_command(&ask.command, &[(VAR, has)], None, false);
     }
@@ -341,12 +408,11 @@ fn run(args: &[String]) -> i32 {
         || ask.kind.name().to_string(),
         |h| format!("{h},{}", ask.kind.name()),
     );
-    let cwd = std::env::current_dir().unwrap_or_default();
     let step = Step {
         pid: std::process::id(),
         what: match ask.kind {
-            Kind::Build => title(&ask.command),
             Kind::App => "the sandbox app".into(),
+            _ => title(&ask.command),
         },
         place: place(&cwd),
         since: turns::now_ms(),
@@ -356,14 +422,27 @@ fn run(args: &[String]) -> i32 {
     let guarded = linux && ask.kind == Kind::Build;
     let turns = turns_for(ask.kind, super::memory().as_ref(), linux);
     let out = output_folders(&cwd, &ask.command, |v| std::env::var(v).ok());
+    // Tests and servers write little; the disk is a build's to fill.
+    let light = matches!(ask.kind, Kind::Test | Kind::Start);
     let no_disk = || {
+        if light {
+            return None;
+        }
         let free = |d: &PathBuf| super::disk(&d.to_string_lossy()).map(|d| d.free);
         disk_low(out.iter().filter_map(free).min(), &machine)
     };
+    // As it was typed, unless it's a page of code.
+    let mut typed = ask.command.clone();
+    if ask.as_needed {
+        // The stand-in for `npm` gave its whole path.
+        typed[0] = typed[0].rsplit('/').next().unwrap_or_default().to_string();
+    }
+    let shown = Some(typed.join(" "))
+        .filter(|c| !c.contains('\n'))
+        .unwrap_or_else(|| title(&ask.command));
     let refuse = |why: &str| {
         eprintln!(
-            "observatory: {why}. `{}` didn't run. Free some space first; {VAR}=off runs it all the same.",
-            ask.command.join(" ")
+            "observatory: {why}. `{shown}` didn't run. Free some space first; {VAR}=off runs it all the same."
         );
         GAVE_UP
     };
@@ -378,6 +457,10 @@ fn run(args: &[String]) -> i32 {
             turns,
             |others, waited| {
                 let memory = super::memory();
+                if light {
+                    let growing = turns::growing(&turns::dir(), turns::now_ms());
+                    return short_of_room(memory.as_ref(), growing, &machine);
+                }
                 short(memory.as_ref(), others, waited, guarded, &machine)
             },
             |line| eprintln!("observatory: {line}"),
@@ -387,9 +470,8 @@ fn run(args: &[String]) -> i32 {
         Ok(Ok(turn)) => Some(turn),
         Ok(Err(why)) => {
             eprintln!(
-                "observatory: gave up after {} min, still {why}. `{}` didn't run. Try again later; {VAR}=off skips the line.",
-                ask.wait.as_secs() / 60,
-                ask.command.join(" ")
+                "observatory: gave up after {} min, still {why}. `{shown}` didn't run. Try again later; {VAR}=off skips the line.",
+                ask.wait.as_secs() / 60
             );
             return GAVE_UP;
         }
@@ -408,6 +490,10 @@ fn run(args: &[String]) -> i32 {
         return refuse(&why);
     }
     let mut vars = vec![(VAR, now_has.as_str())];
+    if ask.kind == Kind::Start {
+        drop(turn);
+        return become_command(&ask.command, &vars);
+    }
     let set = std::env::var(JOBS_VAR).ok();
     vars.extend(cargo_jobs(guarded, set.as_deref()).map(|n| (JOBS_VAR, n)));
     // Only a build lends its turn: the sandbox app can start a daemon that

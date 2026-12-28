@@ -8,7 +8,8 @@
 //!
 //! A project lead (S31):
 //! - Reading inside the project (its checkout and worktrees) or the lead's
-//!   notes folder is fine; anywhere else asks, and `~/Library` is refused.
+//!   notes folder is fine, and so are your note folders (`notes.rs`,
+//!   `lead_reads.rs`); anywhere else asks, and `~/Library` is refused.
 //! - Writing is only for its notes. A lead never edits the project's files:
 //!   it starts a task for that.
 //! - Shell commands that start, send, move or merge (`nebula spawn`, `git
@@ -51,6 +52,7 @@ use crate::traffic;
 mod app_tests;
 mod calls;
 mod folders;
+mod lead_reads;
 #[cfg(test)]
 mod lead_tests;
 mod long_wait;
@@ -176,24 +178,6 @@ impl Guard {
         }
     }
 
-    fn reading(&self, raw: Option<&str>) -> Verdict {
-        let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else {
-            return Verdict::Allow;
-        };
-        let p = self.resolve(raw);
-        match self.place(&p) {
-            Place::Notes | Place::Project => Verdict::Allow,
-            Place::Library => Verdict::Deny(format!(
-                "{} is in ~/Library, which a lead never reads.",
-                p.display()
-            )),
-            Place::Home | Place::System if self.top => Verdict::Allow,
-            Place::Home | Place::System => {
-                Verdict::Ask(format!("{} is outside this lead's project.", p.display()))
-            }
-        }
-    }
-
     fn writing(&self, raw: Option<&str>) -> Verdict {
         let p = self.resolve(raw.unwrap_or(""));
         match self.place(&p) {
@@ -255,7 +239,7 @@ impl Guard {
                 return Verdict::Deny("A lead doesn't cut releases itself: at Merge and release, write RELEASE <branch>: <brief>.".into());
             }
         }
-        for w in &words {
+        for w in &self.judged_words(command) {
             // `--file=/x` names a path too.
             let w = w.rsplit_once('=').map_or(w.as_str(), |(_, v)| v);
             let pathy = w.starts_with('/')

@@ -2967,6 +2967,7 @@ As a user, I want a reply to offer the next step as a button, so that I don't go
 Notes:
 - A fixed list of app actions. A reply names one; it never supplies a command or an address that's run as it is.
 - Anything that leaves the app or can't be undone asks first, in words made from what the app knows and not from the reply.
+- On the phone (since 2026-12-27) the same steps are buttons, except that Merge opens the thread's own pull request on GitHub. Before, they were text there.
 
 Acceptance criteria:
 - Given an action that isn't on the list, or a pull request or file that isn't the thread's own, then there's no button (unit tests, one per refusal).
@@ -3267,7 +3268,7 @@ Notes:
 - Then the chat moves there as "Move to project…" does, in New task for you to start. A thread that isn't a chat stays put.
 - New chats are told of it (`chatLine.ts`). One already going can still get there: New task's project list ends in New project… and Clone from URL….
 - Not through the assistant: it can only write to its own folder, and the button does it without a second thread.
-- On the phone the block is text, as S186's are.
+- On the phone it's a button too, and fills in the phone's Add a project (since 2026-12-27; the chat doesn't move from there).
 
 Acceptance criteria:
 - Given a name that's a path, a command or an option, or an address with a password, a port or a query, or on anything but https or ssh, then there's no button (unit tests).
@@ -3325,5 +3326,51 @@ Acceptance criteria:
 - Given a FAIL by anyone but the owner, then nothing is sent (tests).
 - Given a FAIL by the owner on the newest commit, then the builder gets one message, over a restart and with a review's thread that left it too (tests).
 - Given the builder archived, or several on the branch, then the lead hears it once (tests).
+
+Status: in review
+
+## One box, and the model said or picked (S205)
+
+Asked for 2026-12-27: "there's no way for me to choose the model or the effort in the task start. i think we should just combine chat and task. ideally you just specify it using your voice or the text … or it's an option but we don't need two separate ones", and a phone Home that shows it, after a study of Claude Duet.
+
+### S205: Home is one box, and a task starts on the model you say or pick
+Type: feature · Risk: medium (the phone's first screen; the assistant's tab goes) · Blocked by: S172, S196, S200
+As a user, I want one box that takes a task, a question or a thought, and to say or pick its model and effort, so that I never choose a mode first and each task gets the model it's worth.
+
+Notes:
+- No Task/Chat switch on the phone or the Mac. `homeRoute.ts` sends words that ask to think out loud to a chat, unless they name a project; when it isn't clear, "Just chat" is among the picks.
+- `saidStart.ts` reads the agent, model and effort in the words; `startOn.ts` puts together what was picked, said and in Settings, for both apps. A pick by hand wins. They're for that thread only.
+- On the phone: the box is at the foot, with a pill for the model and effort (`StartOnSheet.tsx`); the model lists are each machine's own (`models.ts`). New task has a Model row. No server change.
+- The assistant's chat is opened from the top of Home, not a tab: `/chat` still works for notes and the assistant itself.
+- From Duet: one place to say anything, work that starts at once with Undo, and each waiting row with its actual question. Duet keeps the model in Settings; here it's per task.
+
+Acceptance criteria:
+- Given "fix the badge with Sonnet on low effort", then the thread starts on Sonnet at low effort, on the phone and the Mac (unit tests, phone web build).
+- Given words that only mention a model, a level or an agent, then nothing changes (unit tests).
+- Given an agent said that isn't on there, then the box says so and what it starts on instead (unit tests).
+- Given "let's brainstorm names", then a chat starts and opens; naming a project, it's that project's task (unit tests, phone web build).
+- Given "go to tasks" in the assistant's chat, then the tab opens and Back returns to the chat (phone web build).
+
+Status: in review
+
+## The phone says what's true on a full account (S206)
+
+Asked for 2026-12-27: go through the phone app on the real machines, read-only, for bugs the sandbox misses. Eleven were found; "A all 11".
+
+### S206: What the phone shows of real threads can be read, answered and believed
+Type: fix · Risk: medium (reads prompts and answers them; words shared with the Mac) · Blocked by: S151, S186, S200
+As a user, I want the phone to show my real threads right, so that I can answer from it without opening the terminal.
+
+Acceptance criteria:
+- Given a prompt drawn on a wide terminal, then its command is read at that width, taken from the prompt's own lines; given one drawn in place whose width can't be told, or that was drawn past the width guessed, then it has no buttons and nothing is pressed (tests).
+- Given a question left open in an earlier reply, then Decisions shows it with its options, and the answer, tapped or typed, names the reply it's for (tests, phone web build).
+- Given `obs-do` steps, then they're buttons on the newest reply; Merge opens the thread's own pull request on GitHub (tests, phone web build).
+- Given a long option, then it shows whole (phone web build).
+- Given a Needs you that only says nothing is needed, or lines telling its lead it's done, then nothing waits on you for it (tests).
+- Given a thread never told anything, an hour on, then it's "Not started" under Resolved, not Working (tests).
+- Given the assistant started a task "on Codex …", then its card finds the thread, and says Merged when its pull request has (tests, phone web build).
+- Given two weeks too far apart to compare, then the week says so and gives no percentage (tests).
+- Given a usage window that has reset since it was read, then it shows 0% used (phone web build).
+- Given four or more updates in a row in a lead's chat, then the earlier ones fold into one line and the latest stays; a long note shows three lines (tests, phone web build).
 
 Status: in review

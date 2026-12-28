@@ -15,6 +15,9 @@ export interface BlockHome {
   id: string;
   /** It's the latest reply, and still takes an answer. */
   live: boolean;
+  /** Nothing you've said comes after it: its next steps are still offered,
+   *  whether or not it takes an answer. */
+  latest: boolean;
   asks: readonly Ask[];
   picks: Picks;
   pick?(n: number, letter: string): void;
@@ -27,7 +30,7 @@ export interface BlockHome {
   send?(): void;
 }
 
-const nobody: BlockHome = { hostId: "", agentId: "", id: "", live: false, asks: [], picks: {}, said: null };
+const nobody: BlockHome = { hostId: "", agentId: "", id: "", live: false, latest: false, asks: [], picks: {}, said: null };
 export const BlockHomeContext = createContext<BlockHome>(nobody);
 export const useBlockHome = () => useContext(BlockHomeContext);
 

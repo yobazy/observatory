@@ -5,7 +5,8 @@
 import { treeName } from "../nebula/copies";
 import { IS_WEB, isPreview } from "../nebula/client";
 import { flash, projectOfWorktree, type State } from "../nebula/store";
-import { relativeTime, statusLabel, statusReason } from "../nebula/status";
+import { threadLabel } from "../nebula/standingNow";
+import { relativeTime, statusReason } from "../nebula/status";
 import { statusLook, type Look } from "../nebula/statusShape";
 import { threadTagsOf } from "../nebula/threadtags";
 import { baseName, dirName, openPreview } from "../nebula/preview";
@@ -18,7 +19,7 @@ import type { SettingEntry } from "../nebula/settingsRows";
 import type { Agent } from "../nebula/types";
 import { openInList, turnListTo } from "./showInList";
 
-export type Group = "Do" | "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Made" | "Projects" | "Settings";
+export type Group = "Do" | "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Workspaces" | "Made" | "Projects" | "Settings";
 
 export interface Item {
   id: string;
@@ -62,7 +63,7 @@ export function taskItem(s: State, a: Agent, also: string[] = []): Item {
     id: `task:${a.id}`,
     group: "Tasks",
     label: a.name,
-    detail: [statusLabel(a), ...(wt && !wt.is_main ? [treeName(wt)] : []), ...(tags.length ? [tags.join(" ")] : [])].join(" · "),
+    detail: [threadLabel(a), ...(wt && !wt.is_main ? [treeName(wt)] : []), ...(tags.length ? [tags.join(" ")] : [])].join(" · "),
     find: [project, ...also].filter(Boolean).join(" "),
     meta: metaLine("Thread", project, relativeTime(a.status_changed_at)),
     agentId: a.id,

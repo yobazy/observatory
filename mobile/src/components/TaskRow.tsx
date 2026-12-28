@@ -9,15 +9,23 @@ import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
 import { round1 } from "@shared/nebula/rice";
+import type { OfItem } from "@shared/nebula/hostItems";
 import type { NextIdea, Task } from "@shared/nebula/taskStates";
-import { statusWord } from "@/nebula/home";
+import { useStanding, useThreadWord } from "@/nebula/threadState";
 import { taskLine, WHY_WORD, type LineParts } from "@/nebula/taskView";
 import { useThreadHealth } from "@/nebula/health";
 import { useSendMark } from "@/nebula/outbox";
+import { readAhead } from "@/nebula/useTranscript";
+import { NATIVE_HOLD } from "@/lib/hold";
+import { rowActions, type RowSwipes } from "@/nebula/rowSwipes";
 import { TaskGlyph } from "./icons";
 import { RowMeter } from "./Health";
 import { Press } from "./Motion";
-import { C, LH, R, T, TAP } from "@/theme";
+import { PRESS_DELAY } from "@/lib/motion";
+import { C, LH, R, SMALL, T, TAP } from "@/theme";
+
+/** Why a row can't go on without you: as strong as an unread one. */
+const BLOCKS: Partial<Record<Task["why"], boolean>> = { decide: true, prompt: true, ended: true };
 
 export const TaskRow = memo(function TaskRow({
   task,
@@ -27,8 +35,9 @@ export const TaskRow = memo(function TaskRow({
   now,
   onPress,
   onLongPress,
+  swipes,
 }: {
-  task: Task;
+  task: Task & { item?: OfItem };
   /** What its line is told from, but the usage limit's card, read here. */
   parts: Omit<LineParts, "limit" | "now">;
   /** Its project's icon. */
@@ -37,7 +46,10 @@ export const TaskRow = memo(function TaskRow({
   machine?: string;
   now: number;
   onPress(): void;
+  /** What holding it opens; iOS's own menu is round the row (ThreadHold.tsx), and only VoiceOver asks here. */
   onLongPress?(): void;
+  /** For VoiceOver, which can't swipe it. */
+  swipes?: RowSwipes;
 }) {
   const { agent } = task;
   const sending = useSendMark(task.hostId, agent.id);
@@ -47,35 +59,42 @@ export const TaskRow = memo(function TaskRow({
   const limit = useThreadHealth(task.hostId, task.why === "limit" ? agent.id : undefined)?.continue;
   const line = taskLine(task, { ...parts, limit, now });
   // A prompt in its terminal draws as one, whether or not Decisions lists it.
-  const why = task.why === "decide" && parts.waiting?.prompt ? "prompt" : task.why;
+  // One that's a limit's own menu says the limit, as the thread's label does.
+  const speaks = task.item?.shown ?? agent;
+  const standing = useStanding(task.hostId, speaks);
+  const rest = useThreadWord(task.hostId, speaks);
+  const why = standing === "limit" ? "limit" : task.why === "decide" && parts.waiting?.prompt ? "prompt" : task.why;
   // VoiceOver says what the mark shows.
   const word = WHY_WORD[why];
   const project = task.project?.name;
   const glyph = <TaskGlyph why={why} status={agent.status} />;
   return (
     <Pressable
+      onPressIn={() => readAhead(task.hostId, agent)}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={NATIVE_HOLD ? undefined : onLongPress}
       delayLongPress={350}
+      unstable_pressDelay={PRESS_DELAY}
       accessibilityRole="button"
-      accessibilityLabel={`${agent.name}${project ? `, ${project}` : ""}${machine ? ` on ${machine}` : ""}, ${word ?? statusWord(agent.status)}: ${line}. ${relativeTime(task.since, now)}`}
+      accessibilityLabel={`${agent.name}${project ? `, ${project}` : ""}${machine ? ` on ${machine}` : ""}, ${word ?? rest}: ${line}. ${relativeTime(task.since, now)}`}
+      {...rowActions(swipes, onLongPress)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.lead}>{mark ?? glyph}</View>
       <View style={styles.body}>
         <View style={styles.top}>
           {mark ? glyph : null}
-          <Text style={[styles.name, agent.unseen && styles.unseen]} numberOfLines={1}>
+          <Text style={[styles.name, (agent.unseen || BLOCKS[why]) && styles.unseen]} numberOfLines={big ? 2 : 1}>
             {agent.name}
           </Text>
           {machine ? (
-            <Text style={styles.machine} numberOfLines={1}>
+            <Text style={styles.machine} numberOfLines={1} maxFontSizeMultiplier={SMALL}>
               {machine}
             </Text>
           ) : null}
-          {sending ? <Text style={[styles.sending, sending === "failed" && { color: C.error }]}>{sending === "failed" ? "Not sent" : "↑ Sending"}</Text> : null}
+          {sending ? <Text style={[styles.sending, sending === "failed" && { color: C.error }]} maxFontSizeMultiplier={SMALL}>{sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : "Sending"}</Text> : null}
           <RowMeter hostId={task.hostId} agentId={agent.id} />
-          <Text style={styles.age}>{relativeTime(task.since, now)}</Text>
+          <Text style={styles.age} maxFontSizeMultiplier={SMALL}>{relativeTime(task.since, now)}</Text>
         </View>
         <Text style={styles.line} numberOfLines={big ? 2 : 1}>
           {line}
@@ -105,7 +124,7 @@ export const IdeaRow = memo(function IdeaRow({ next, mark, machine, onStart }: {
             {project}
           </Text>
           {machine ? (
-            <Text style={styles.machine} numberOfLines={1}>
+            <Text style={styles.machine} numberOfLines={1} maxFontSizeMultiplier={SMALL}>
               {machine}
             </Text>
           ) : null}
@@ -123,8 +142,8 @@ const styles = StyleSheet.create({
   lead: { width: 34, alignItems: "center", alignSelf: "flex-start", paddingTop: 1 },
   body: { flex: 1, gap: 2 },
   top: { flexDirection: "row", alignItems: "center", gap: 6 },
-  name: { color: C.text, fontSize: T.body, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
-  unseen: { fontWeight: "700" },
+  name: { color: C.text, fontSize: T.body, fontWeight: "400", flexShrink: 1, marginRight: "auto" },
+  unseen: { fontWeight: "600" },
   machine: {
     color: C.muted,
     fontSize: T.tiny,
@@ -137,11 +156,11 @@ const styles = StyleSheet.create({
     maxWidth: 110,
     flexShrink: 0,
   },
-  sending: { color: C.accent, fontSize: T.caption, fontWeight: "600" },
+  sending: { color: C.link, fontSize: T.caption, fontWeight: "600" },
   age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
   line: { fontSize: T.small, lineHeight: LH.small, color: C.muted },
   where: { color: C.faint, fontSize: T.note, flexShrink: 1 },
-  score: { color: C.accent, fontSize: T.label, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  score: { color: C.link, fontSize: T.label, fontWeight: "700", fontVariant: ["tabular-nums"] },
   idea: { color: C.text, fontSize: T.body, lineHeight: LH.body },
   start: { minHeight: TAP, minWidth: 64, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", marginLeft: 8 },
   startText: { color: C.accentInk, fontSize: T.label, fontWeight: "700" },

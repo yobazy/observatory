@@ -47,8 +47,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Home** opens with the app. **Threads** shows the projects sidebar. **Inbox** shows the feed (`⇧⌘S` switches between
   them). Hover a page for its name and shortcut. **Settings** is at the foot.
 - **All threads** opens the Threads page across projects and machines. **Active** means every
-  unarchived thread here. **Needs you** includes failed pipelines. **Working** shows turns in
-  progress and **Done** shows finished turns. **Archived** keeps their history. Filter by project
+  unarchived thread here. **Needs you** has open questions, threads at a usage limit and failed
+  pipelines. **Working** shows turns in progress and **Done** the finished turns that leave nothing
+  open. **Archived** keeps their history. Filter by project
   and sort by last activity, status, name, project, branch, machine or pull request.
 - **Mini board** in `⌘K` keeps a small window on top with waiting, working and finished threads.
   **Map** draws projects and their threads and shows traffic between agents.
@@ -196,7 +197,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
   did and the end of its screen. The Active group's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
-- A coloured word says what the thread is doing. Hover an idle, read thread's dot for **Done**
+- A coloured word says what the thread is doing: **Needs you** while a question of its waits in
+  Decisions (one put off with Later too), **Limit reached** until its usage limit resets or it goes
+  on by itself, and **Done** only when neither is so. A thread at work says **Working**, even with an
+  old question open. Its header, the stage in its top bar and the phone say the same. Hover an idle, read thread's dot for **Done**
   to archive it with Undo. Settings › Sessions can show its latest pictures under the row.
 - **Terminal**: attach to any agent or shell. Shift+Enter inserts a newline in Claude Code.
   `⌘↑`/`⌘↓` page through the scrollback and `⇧⌘↑`/`⇧⌘↓` jump to either end; hold `⌥` while
@@ -270,7 +274,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Home** (`⇧⌘H`, or the top button on the rail) is what the app opens to: one box, whichever
   project it's for. The line in the box says where your words will go before you send them, going by
   each project's name and what its threads have been on; click any part of it to change the project,
-  checkout, agent or model. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
+  checkout, agent or model. Say the model or effort in the task ("fix the badge with Sonnet on low effort") and
+  that's what it starts on, for that thread only. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
@@ -282,8 +287,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   asleep when nothing does, and a task that starts crosses as a shooting star. The far stars drift and twinkle, and
   by day clouds go over; under Reduce motion they keep still. The iPhone app opens
   to the same page: putting the phone away starts what's held, and a list goes to the assistant.
-- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. Switch
-  Home's box from **Task** to **Chat** (or New chat, in `⌘K` or at the top of the list) and press `↵`: it starts at
+- **Chats** are for talk that belongs to no project: a brain dump, a question, an idea to turn over. There's no
+  mode to pick: start with "let's brainstorm…", "brain dump:" or "think through…" in Home's box, or pick **A chat,
+  in no project** where the box says where it goes (or New chat, in `⌘K` or at the top of the list). It starts at
   once and opens to read. The bubble on the rail lists every chat by day, with a filter once there are more than
   eight. A chat is an ordinary thread, on any agent, told to talk rather than build; when part of it becomes work it
   offers that as a task, and you pick the project. **Move to project…**, over an open chat or in its right-click
@@ -291,8 +297,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   16,000 characters of it. When it needs a project you don't have yet, the chat offers one, to make or to clone:
   press the button, check the name, and the chat goes on there. Where New task lets you pick the project, its list
   ends in **New project…** and **Clone from URL…** too. Chats live in `~/.local/share/observatory/chats` on your
-  assistant's machine, or on this Mac when that's away. The iPhone app's Home has the same switch, with your chats
-  under the box.
+  assistant's machine, or on this Mac when that's away. The iPhone app has your chats in Recent on its Home, and
+  all of them behind **All chats**.
+- **The iPhone's Home** has the same one box at its foot: a task, a question or a thought, typed or dictated. The line
+  over the words says where they go, and the pill under them which model and effort they start on; tap either to change
+  it, or say it. Over the box, the assistant with the last thing it said, what needs you, and what moved last, tasks
+  and chats together. New task has the model and effort too.
 - **Daily briefing** on desktop Home suggests a thread to return to, starting with unanswered requests. Expand the project count to see open threads by project. **History** reads the available conversation on demand and shows requests, explicit decisions, the last reply and changed files. Mark threads active to keep them ahead of older work. After seven quiet days, inactive threads come back into view. Open Ideas for parked work and captures. The optional top Lead briefing sends a question to your running Lead only when clicked.
 - **Quick entry** (`⌃⌥Space` by default) opens over other apps. Type `@project` and a task,
   or press Return on a recognised command. Esc hides the box and keeps your draft. `⌥↵` sends the words as a message instead.
@@ -367,7 +377,9 @@ search, ⌘K and the phone.
 - **Read**, the first of a thread's tabs in the top band, shows a Claude Code, Codex or OpenCode thread as a
   conversation, starting right under the band, with a reply box below it. A small line at the top
   says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
-  `⌘F` finds in the thread, and an outline down the side has one dot per turn. A long thread stays
+  `⌘F` finds in the thread, starting from where you are: `↵` and `⇧↵` step through the matches, `Esc`
+  goes back to where you were and **×** stays at the match. While Find is open, typing goes to it until
+  you click the reply box. An outline down the side has one dot per turn. A long thread stays
   quick: a new read redraws only what changed. A thread that can't be read says why, with
   **Retry** (what was already read stays on screen, with a note); one with no conversation or whose
   log has gone says that. When a Codex thread starts a new conversation as it opens again, Read moves
@@ -407,7 +419,8 @@ search, ⌘K and the phone.
   above).
 - **It follows the thread's end** as replies come in, and stops only when you scroll up yourself
   (a picture loading or a fold opening never moves you). Past a short way up, **Jump to latest**
-  takes you back. Switch to another thread and back, and it opens where you were reading, unless
+  takes you back. After a jump (that button, the outline, sending a reply, or closing Find with **×**),
+  **Back to my place** at the top returns you to where you were reading. Switch to another thread and back, and it opens where you were reading, unless
   something new came in since (then it opens there). The thread scrolls on behind the reply box,
   so the scrollbar runs to the bottom edge. What came in or kept growing while you were away gets
   a small **New** line above it, until you type a reply. A turn that finishes while you watch
@@ -688,6 +701,41 @@ search, ⌘K and the phone.
 
 ## Organizing
 
+### Workspaces
+
+A **workspace** is a named group of one project's threads with a plan of your own beside them.
+On **Home**, choose **Just chat** to pick an agent and start a conversation without choosing a project.
+You can type or dictate first. Choosing **Just chat** keeps your words in the box. **Start chat** opens the conversation in Chats.
+
+- **Make one** from Home (**New workspace**), a project's right-click menu, ⌘K, or the thread you're in: **Add to
+  a workspace…** in its ⋯ or right-click menu, and in the inspector's Plan tab. Give it a name and tick the threads
+  that go in. It holds threads of one project on one machine, so a copy of the project on pc has its own. A thread is
+  in one workspace at most, and stays where it was in the list and in search.
+- **From a quick chat**, choose **Add to a workspace…** to link the conversation to a project on the
+  same machine. The chat stays in Chats. Linking it doesn't send its contents to other agents.
+- **Open a plan** by clicking the workspace under its project in the sidebar or **Open plan** on Home.
+  Add steps, check them off, edit their wording, reorder them and link them to threads. The plan tops the
+  inspector's **Plan** tab, over the thread's own task list, and stays put as you go from thread to thread. **Plan**
+  on the workspace's bar toggles it beside the chat. **Expand** gives it a page. No agent reads
+  it or acts on it. **Keep in workspace plan** copies a thread’s task list and its current checkmarks.
+  Later replies don’t overwrite your edits.
+- **The bar** under a thread's band shows while it's in a workspace: the others to switch to, **+** for a new thread
+  in it, and how far along the plan is.
+- **Preview** opens a browser beside the conversation on desktop. If the thread has a running server, **Website**
+  opens it. You can also open a file from a reply. **Enlarge** and **Shrink** change how much room it gets.
+  Switch to **Plan** or **Chat** and back to **Preview** to keep the current page open. Closing the preview
+  ends the page. Existing split layouts keep their own preview card.
+- **+ Keep** saves the address or the path to the workspace. Saved items appear beside the conversation and under
+  **Kept here** on the workspace page. Choose one to reopen it. **×** removes the reference, leaving the file
+  and its open tab alone. Only keep shareable URLs, as the whole address is stored with your preferences.
+  A file opens on its original machine. Saved items can be opened by hand and are never sent to the agent.
+- **Home** has the workspaces you were in last, each with its next step, what needs you and what was last said. Click
+  one to go back to the thread you had open there. **Projects**, at the foot, opens each project to its workspaces and
+  the threads in none.
+- **Ungroup…** on its page takes the group and its plan away and leaves the threads. **Undo** puts it back.
+
+They're kept with the app's other settings on that machine (`desktop.json`), and nebula's terminal app doesn't show them.
+
 - Pin projects and set their icons and colours from the project menu. Collapse or expand
   all projects there too.
 - **Folders, names and tags for projects**, from a project's right-click menu. Folders fold away
@@ -815,6 +863,8 @@ search, ⌘K and the phone.
   running, for up to 12 hours after its turn, while the app or the machine's server is on. If its
   session closes on them all the same, its lead is told (besides that it finished or stalled), and
   once it's started again the Read view shows them as stopped.
+- **A lead reads your notes without asking.** Your Obsidian vault and Claude's memory notes are open to
+  it, as they are to threads. It never changes them, and anything else outside its project still asks.
 - **A lead hears when a thread didn't take its message.** A NUDGE or REPLY to a thread that's asleep
   with messages already waiting starts the thread, and says it's waiting rather than sent. A thread
   that doesn't start in 20 seconds, or starts no turn within a minute, is said once, with why; one
@@ -1024,6 +1074,21 @@ each machine, and says so when something waits.
   disk has under 5 GB free. Any other heavy command can join with
   `observatory heavy -- <command>`; `observatory heavy` alone lists the turns; and
   `OBSERVATORY_HEAVY=off` skips them. Other agents' threads can use the command if it's on their PATH.
+- **On Linux, test runs, dev servers and browsers wait for room too.** In a Claude Code thread, a
+  JavaScript test run (`npm test`, `vitest`, `jest`, `playwright test`, `node --test`, and the same
+  through npx, pnpm, yarn or bun) takes one of two turns of its own, one on a machine with under
+  24 GB, so it never waits behind a build. A dev server (`vite`, `next dev`, `npm run dev`) or a
+  browser (Chrome, or a Node script that opens Playwright or Puppeteer) waits only for memory and
+  holds no turn once it's up. Each needs what counts as low above to stay free, plus 2 GB while a
+  build or test run is under way and 1 GB for each server or browser started in the last minute. The
+  thread sees "waiting: memory is low on pc (2 GB of 31 GB free)", and the 20 minutes, the exit code
+  75 and `OBSERVATORY_HEAVY=off` are the same. Installs, linting, builds, `--version` and a single
+  `node --test` file aren't held. What a test run starts doesn't wait, except a full Rust build, which
+  takes its own turn.
+- **Not covered:** Codex and other agents' threads, whose PATH Observatory doesn't set; browsers an
+  MCP server opens; Python's Playwright; and code piped into `node`. Put
+  `observatory heavy --kind start --` before a server or a browser, or `--kind test --` before a test
+  run, to have it wait.
 - **Finished threads clean up after themselves.** When a worktree is removed, the servers its
   threads started are stopped. When its PR merged but it stays (it has a `.env`, say), its servers
   are stopped and its build output (`target`, `dist`, `.next` and the like, where git ignores them)

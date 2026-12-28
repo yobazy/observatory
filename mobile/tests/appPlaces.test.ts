@@ -41,8 +41,8 @@ describe("the places the iPhone app can go to", () => {
     expect(href(plainGo("show me what's waiting", world))).toEqual({ href: "/decisions", tab: true });
   });
   it("opens the nearest page for a setting, and none for one only the Mac has", () => {
-    expect(href(findPlace("setting", "notifications", world).fits[0])?.href).toBe("/notifications");
-    expect(href(findPlace("setting", "", world).fits[0])?.href).toBe("/settings");
+    expect(href(findPlace("setting", "notifications", world).fits[0])).toEqual({ href: "/notifications", tab: false });
+    expect(href(findPlace("setting", "", world).fits[0])).toEqual({ href: "/settings", tab: true });
     expect(href(findPlace("setting", "leads", world).fits[0])).toBeNull();
   });
 });
