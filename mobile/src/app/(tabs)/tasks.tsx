@@ -282,7 +282,7 @@ function TasksTab() {
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sections, steady.maintainVisibleContentPosition, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, pipes, only, resolvedOpen, placeOf, machineOf],
+    [focused && active, sections, steady.maintainVisibleContentPosition, now, live, pulling, onRefresh, machines, projects, f, brief.brief, home?.hostId, tasks, pipes, only, resolvedOpen, placeOf, machineOf],
   );
 
   const go = useGoTo("tasks");

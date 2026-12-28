@@ -4,7 +4,7 @@
 // Restart, Archive, Stop), and its settings (S95).
 import { threadKey } from "@shared/nebula/projectThreads";
 import { waitsOnYou } from "./decisions";
-import { Linking } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
@@ -32,6 +32,20 @@ async function act(what: string, run: () => Promise<unknown>) {
   }
 }
 
+/** By when the menu a pick came from is out of the way of a sheet: one of our
+ *  own (Sheet.tsx) once it's slid down, iOS's at once. */
+export const menuGone = (native = false) => (native && Platform.OS === "ios" ? 60 : 350);
+
+/** Restart it, asked first while it's at work: that would cut its turn short. */
+function sureRestart(hostId: string, agent: Agent) {
+  const go = () => void act(`Restarted ${agent.name}`, () => conn(hostId).request("RestartAgent", { id: agent.id }));
+  if (agent.status !== "running" || Platform.OS === "web") return go();
+  Alert.alert(`Restart ${agent.name}?`, "It's working. Restarting stops this turn; the conversation stays.", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Restart", style: "destructive", onPress: go },
+  ]);
+}
+
 /** What archiving a whole row (S161) would cut short besides `agent`: a review
  *  at work, or one that wants something of you. */
 function busyReview(hostId: string, agent: Agent, whole: Agent[] = []): string | null {
@@ -57,9 +71,8 @@ export function archiveRow(hostId: string, agent: Agent, whole?: Agent[], going?
 export function threadActions(
   hostId: string,
   agent: Agent,
-  opts: { here: "list" | "thread" | "terminal"; pr?: { number: number; url: string } | null; onQuick?: () => void; /** Every open thread of its piece of work (S161), when it stands for all of them: Archive takes them all. */ whole?: Agent[]; machine?: string | null },
+  opts: { here: "list" | "thread" | "terminal"; /** iOS draws the menu they're in. */ native?: boolean; pr?: { number: number; url: string } | null; onQuick?: () => void; /** Every open thread of its piece of work (S161), when it stands for all of them: Archive takes them all. */ whole?: Agent[]; machine?: string | null },
 ): SheetAction[][] {
-  const c = conn(hostId);
   const live = !agent.archived;
   const view: SheetAction[] = [];
   if (live && opts.onQuick) view.push({ label: "Quick commands", symbol: "bolt", more: true, onPress: opts.onQuick });
@@ -74,7 +87,7 @@ export function threadActions(
   });
   const manage: SheetAction[] = live
     ? [
-        { label: "Restart", symbol: "arrow.clockwise", onPress: () => void act(`Restarted ${agent.name}`, () => c.request("RestartAgent", { id: agent.id })) },
+        { label: "Restart", symbol: "arrow.clockwise", onPress: () => sureRestart(hostId, agent) },
         {
           label: "Archive", symbol: "archivebox",
           // S95: with Undo, and back if the machine refuses.
@@ -87,7 +100,7 @@ export function threadActions(
       ]
     : [{ label: "Unarchive", symbol: "tray.and.arrow.up", onPress: () => void unarchiveThread(hostId, agent) }];
   // S95: rename it, its care, don't compact, don't auto-continue.
-  manage.unshift({ label: "Settings", symbol: "slider.horizontal.3", more: true, onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), 350) });
+  manage.unshift({ label: "Settings", symbol: "slider.horizontal.3", more: true, onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), menuGone(opts.here === "thread" || opts.native)) });
   // Each of its threads at work, stopped by name: never the idle one for the other.
   const stop: SheetAction[] = (opts.whole ?? [agent])
     .filter((t) => !t.archived && t.status === "running")

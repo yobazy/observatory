@@ -23,7 +23,7 @@ import { conn } from "@/nebula/client";
 import { terminalHref, useHostId } from "@/nebula/routes";
 import { useTranscriptRead } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
-import { threadActions } from "@/nebula/threadActions";
+import { menuGone, threadActions } from "@/nebula/threadActions";
 import { AskPanel } from "@/components/AskPanel";
 import { useHeaderOffset } from "@/lib/keyboard";
 import { useLayoutOnChange } from "@/lib/motion";
@@ -208,7 +208,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={headerOffset}>
       <ThreadHead hostId={hostId} id={id} name={agent.name} where={where} fresh={fresh} />
-      <ThreadTools current={`${hostId}/${id}`} name={agent.name} actions={threadActions(hostId, agent, { here: "thread", pr, whole: work.builder?.id === id ? [work.builder, ...work.reviewers] : undefined, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), 350) })} />
+      <ThreadTools current={`${hostId}/${id}`} name={agent.name} actions={threadActions(hostId, agent, { here: "thread", pr, whole: work.builder?.id === id ? [work.builder, ...work.reviewers] : undefined, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), menuGone(true)) })} />
       <MediaHost.Provider value={media}>
       <DropZone hostId={hostId} agentId={agent.id} off={agent.archived}>
       <OfflineBar hosts={[hostId]} />

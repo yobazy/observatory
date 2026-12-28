@@ -32,6 +32,7 @@ import { terminalHref } from "@/nebula/routes";
 import { announce, toast } from "@/nebula/toast";
 import { askId, gateOf } from "@/nebula/answerGate";
 import { haptic } from "@/lib/haptics";
+import { risky } from "@/lib/risky";
 import { layoutNext } from "@/lib/motion";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
@@ -260,34 +261,54 @@ export function AskPanel({
   );
 }
 
-/** What a prompt is about, such as the command it would run: its first lines,
- *  and all of it on a tap, so nothing is approved unread. */
+/** What a prompt is about, such as the command it would run: how it starts
+ *  and how it ends, with how much is between, and all of it on a tap. One
+ *  that does what can't be undone (risky.ts) is whole from the start. */
 function Detail({ text, lines }: { text: string; lines: number }) {
-  const [all, setAll] = useState(false);
-  const [cut, setCut] = useState(false);
+  const [all, setAll] = useState(() => risky(text));
+  /** Its lines as they wrap here, once they're too many. */
+  const [cut, setCut] = useState<string[] | null>(null);
+  const join = (of: string[]) => of.map((l) => l.replace(/\n$/, "")).join("\n");
+  const between = cut ? cut.length - lines + 1 : 0;
   return (
     <Pressable
-      disabled={!cut && !all}
+      disabled={!cut}
       onPress={() => {
         haptic.tap();
         layoutNext();
         setAll((a) => !a);
       }}
-      accessibilityRole={cut || all ? "button" : "text"}
-      accessibilityState={cut || all ? { expanded: all } : undefined}
+      accessibilityRole={cut ? "button" : "text"}
+      accessibilityState={cut ? { expanded: all } : undefined}
       style={({ pressed }) => [styles.detail, pressed && { opacity: 0.8 }]}
     >
       {/* Drawn whole and unseen, to tell whether the lines shown are all of it. */}
-      <Text style={[styles.detailText, styles.measure]} onTextLayout={(e) => setCut(e.nativeEvent.lines.length > lines)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Text
+        style={[styles.detailText, styles.measure]}
+        onTextLayout={(e) => {
+          const now = e.nativeEvent.lines.map((l) => l.text);
+          setCut(now.length > lines + 1 ? now : null);
+        }}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
         {text}
       </Text>
-      <Text style={styles.detailText} numberOfLines={all ? undefined : lines}>
-        {text}
-      </Text>
-      {cut || all ? <Text style={styles.more}>{all ? "Show less" : "Show all of it"}</Text> : null}
+      {cut && !all ? (
+        <>
+          <Text style={styles.detailText}>{join(cut.slice(0, lines - TAIL))}</Text>
+          <Text style={styles.more}>{`Show ${between} more ${between === 1 ? "line" : "lines"}`}</Text>
+          <Text style={styles.detailText}>{join(cut.slice(-(TAIL - 1)))}</Text>
+        </>
+      ) : (
+        <Text style={styles.detailText}>{text}</Text>
+      )}
+      {cut && all ? <Text style={styles.more}>Show less</Text> : null}
     </Pressable>
   );
 }
+/** Of a cut one's lines, the last two and the row that says how many are out. */
+const TAIL = 3;
 
 /** A box a list's row is ticked in. */
 function Tick({ on }: { on: boolean }) {

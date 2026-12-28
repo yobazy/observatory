@@ -43,8 +43,9 @@ export function StateBar<K extends string>({ states, on, onPick }: { states: Sta
 
 const styles = StyleSheet.create({
   // One line, out to the screen's edges (Tasks' 16 points).
-  row: { marginHorizontal: -16, flexGrow: 0 },
-  pills: { gap: 6, paddingHorizontal: 16 },
+  // Its own room above and below, or a pill's reach would stop at its edge.
+  row: { marginHorizontal: -16, marginVertical: -5, flexGrow: 0 },
+  pills: { gap: 6, paddingHorizontal: 16, paddingVertical: 5 },
   pill: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 34, paddingHorizontal: 11, borderRadius: R.pill, borderWidth: 1, borderColor: C.line },
   dot: { width: 8, height: 8, borderRadius: 4 },
   count: { color: C.text, fontSize: T.small, fontWeight: "700", fontVariant: ["tabular-nums"] },
