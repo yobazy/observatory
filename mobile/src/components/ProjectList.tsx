@@ -14,7 +14,7 @@
 // search opens every match for as long as it lasts. S82: a fold, and Show N
 // more, ease open and shut. S97: a project opens as a channel (its chat,
 // tasks and notes) from its header; the chevron folds it. The assistant's
-// own project isn't one: it's the Chat tab.
+// own project isn't one: it's at the top of Home.
 import type { OfItem } from "@shared/nebula/hostItems";
 import { useFoldRows, useItemPrs } from "@/nebula/items";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";

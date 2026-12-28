@@ -43,6 +43,12 @@ describe("where a chat from the phone goes", () => {
     expect(asked).toEqual(["read_settings", `trust codex-toml ${FOLDER}`]);
   });
 
+  it("runs on the agent picked for it, when it's on there", async () => {
+    const both = { quick_prompt_kind: "claude", codex_enabled: true };
+    expect((await chatPlace(AT, machine({ made: true, settings: both }).deps, "codex")).kind).toBe("codex");
+    expect((await chatPlace(AT, machine({ made: true, settings: {} }).deps, "codex")).kind).toBe("claude");
+  });
+
   it("makes it once for two sent together", async () => {
     const { asked, deps } = machine();
     await Promise.all([chatPlace(AT, deps), chatPlace(AT, deps)]);

@@ -1,4 +1,4 @@
-// The tabs (S75), as Orca's mobile Home has them: Home (S172), Chat (S97), Tasks (S96),
+// The tabs (S75), as Orca's mobile Home has them: Home (S172), Tasks (S96),
 // Decisions (S83), Projects, Settings (Usage opens from Settings since
 // S83), with our own bar
 // (components/TabBar.tsx). Each tab is kept once drawn; the ones not seen yet
@@ -21,7 +21,6 @@ const SETTLE_MS = 1_500;
 const NEXT_MS = 600;
 const TABS = [
   { name: "index", title: "Home" },
-  { name: "chat", title: "Chat" },
   { name: "tasks", title: "Tasks" },
   { name: "decisions", title: "Decisions" },
   { name: "projects", title: "Projects" },

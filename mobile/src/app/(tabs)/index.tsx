@@ -1,59 +1,56 @@
-// Home (S172), the first tab: one box to say what needs doing, whichever
-// project it's for. What you type is matched with each project's name and
-// threads (homeGuess.ts), and the line under the box says where it will go
-// before you send it; a tap on it changes the project, machine, checkout or
-// agent. When it isn't clear you pick from the likeliest few. Send holds it
-// a few seconds for Undo, then starts it (homeDesk.ts). A question, or a
-// list, goes to the assistant and opens Chat. Under it, what needs you and
-// the threads that moved last, a few of each. Its other half is Chat: words
-// for no project, started at once and opened, with your chats under the box.
-import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+// Home (S172, S205), the first tab: one box for everything. What you say is
+// matched with each project's name and threads (homeGuess.ts), and the line
+// over the box says where it goes before you send it: a task to its project,
+// a question or a list to the assistant, thinking out loud to a chat of its
+// own. A model or an effort in the words is what it starts on (saidStart.ts),
+// and the pill says so. A tap on either changes it. When it isn't clear you
+// pick from the likeliest few. Send holds a task a few seconds for Undo, then
+// starts it (homeDesk.ts). The box sits at the foot, under your thumb; above
+// it, the assistant, what needs you, and what moved last.
+import { type ComponentRef, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { byName } from "@shared/nebula/byName";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { petLine } from "@shared/nebula/cornerPet";
 import { homeRoute, type HomePick } from "@shared/nebula/homeRoute";
-import type { Out } from "@shared/nebula/homeOut";
+import { saidStart } from "@shared/nebula/saidStart";
 import type { AgentKind } from "@shared/nebula/types";
 import { useAssistant } from "@/nebula/assistant";
-import { conn } from "@/nebula/client";
 import { defaultHost, useMachines, useProjectGroups } from "@/nebula/fleet";
 import { chatHost } from "@/nebula/chatPlace";
 import { homeLeads, homeProjects, homeTargets, listAsk } from "@/nebula/homeGuess";
-import { homeOut, homeShowing, setChatting, setHomeDraft, undoHome, useChatting, useHomeDraft, useHomeOut, type HomeHow } from "@/nebula/homeDesk";
+import { homeOut, homeShowing, setChatting, setHomeDraft, useChatting, useHomeDraft } from "@/nebula/homeDesk";
 import { leadDeliver } from "@/nebula/leadOutbox";
-import { kindsOffered } from "@/nebula/newTask";
+import { useAgents } from "@/nebula/models";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
-import { leadChatHref, threadHref } from "@/nebula/routes";
+import { leadChatHref } from "@/nebula/routes";
+import { asksFor, onWords, startOn, type Hand } from "@shared/nebula/startOn";
 import { getApp, useApp, useSockets } from "@/nebula/store";
 import { habitOf, placeFor } from "@/nebula/taskMemory";
 import { useTaskMemory } from "@/nebula/useTaskMemory";
 import { useLeadsAcross } from "@/nebula/useLeads";
 import { track } from "@/metrics/track";
-import { Button } from "@/components/Button";
 import { Empty, Unpaired } from "@/components/Empty";
-import { Chats } from "@/components/Chats";
 import { Chevron } from "@/components/icons/Chevron";
+import { Glyph } from "@/components/icons";
 import { GoToButton } from "@/components/GoTo";
+import { HomeBelow } from "@/components/HomeBelow";
+import { HomeSent } from "@/components/HomeSent";
+import { HomeWhere, marks } from "@/components/HomeWhere";
 import { Mic, useDictation } from "@/components/Mic";
 import { Press } from "@/components/Motion";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Option, PickGroup, PickRow } from "@/components/PickRow";
-import { Segmented } from "@/components/Segmented";
 import { ProjectMark } from "@/components/ProjectMark";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
+import { RoundButton } from "@/components/ReplyField";
+import { StartOnPill, StartOnSheet } from "@/components/StartOnSheet";
 import { TabHeader } from "@/components/TabHeader";
-import { HomeBelow, marks } from "@/components/HomeBelow";
 import { WeekLine } from "@/components/WeekLine";
 import { withHeard } from "@/lib/dictation";
 import { ToTop } from "@/lib/toTop";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
-import { C, LH, R, SLOP, T, TAP } from "@/theme";
-
-type Row = "project" | "machine" | "where" | "agent";
+import { C, LH, R, T, TAP } from "@/theme";
 
 /** What's been picked by hand for the words in the box. */
 interface ByHand {
@@ -61,7 +58,8 @@ interface ByHand {
   /** The machine, for the project it was picked for. */
   host?: { id: string; project: string };
   fresh?: boolean;
-  kind?: AgentKind;
+  /** The agent, model and effort. */
+  on?: Hand;
 }
 
 export default function Home() {
@@ -79,8 +77,7 @@ export default function Home() {
   const text = useHomeDraft();
   const chatting = useChatting();
   const [byHand, setByHand] = useState<ByHand>({});
-  const [editing, setEditing] = useState(false);
-  const [open, setOpen] = useState<Row | null>(null);
+  const [sheet, setSheet] = useState<"where" | "on" | null>(null);
   /** Send was tapped with the project still to pick: picking one sends it. */
   const [asked, setAsked] = useState(false);
 
@@ -99,14 +96,20 @@ export default function Home() {
   );
   const whole = machines.every((m) => m.world.loaded);
   const route = useMemo(() => homeRoute(text, targets, projects, chatting ? { to: "chat" } : (byHand.where ?? null), [], Date.now(), whole), [text, targets, projects, chatting, byHand.where, whole]);
+  const chatOn = chatHost(machines, answersOn, defaultHost(getApp()));
 
   const key = route.to === "project" ? route.id : route.to === "nothing" && !chatting && byHand.where?.to === "project" ? byHand.where.id : null;
   const group = groups.find((g) => g.key === key);
   const habit = group && habitOf(memory, group);
   const place = group && (group.locations.find((l) => byHand.host?.project === group.key && l.hostId === byHand.host.id) ?? usualPlace(group));
-  const kinds = useKinds(place);
-  // Its machine's default until that's read, so never said as a guess.
-  const kind = byHand.kind ?? kinds?.find((k) => k === habit?.run) ?? kinds?.[0] ?? null;
+  const chat = chatting || route.to === "chat";
+  // With nowhere to go yet, the machine it would most likely be on says what there is.
+  const onHost = chat ? chatOn?.hostId : (place?.hostId ?? defaultHost(getApp()) ?? undefined);
+  const agents = useAgents(onHost, focused && machines.some((m) => m.hostId === onHost && m.online));
+  const hand = byHand.on ?? {};
+  const said = useMemo(() => saidStart(text, agents.codex, agents.models("claude")), [text, agents]);
+  const on = useMemo(() => startOn({ hand, said, kinds: agents.kinds, usual: chat ? undefined : habit?.run, settings: agents.settings, models: agents.models }), [byHand.on, said, agents, chat, habit?.run]);
+  const words = onWords(on, on.kind ? agents.models(on.kind) : []);
   const fresh = byHand.fresh ?? habit?.where !== "main";
 
   function usualPlace(g: ProjectGroup): Location {
@@ -119,8 +122,7 @@ export default function Home() {
   useEffect(() => {
     if (had.current && !text) {
       setByHand({});
-      setEditing(false);
-      setOpen(null);
+      setChatting(false);
     }
     had.current = !!text;
   }, [!text]);
@@ -132,37 +134,43 @@ export default function Home() {
   const clear = () => {
     type("");
     setByHand({});
-    setEditing(false);
-    setOpen(null);
+    setChatting(false);
   };
 
-  function start(g: ProjectGroup, words: string) {
+  function start(g: ProjectGroup, task: string) {
     const mine = g.key === group?.key && place;
     const h = habitOf(memory, g);
     const at = mine || usualPlace(g);
     haptic.press();
     layoutNext();
-    homeOut.send({ text, where: g.name, how: { at, text: words, fresh: mine ? fresh : h?.where !== "main", kind: mine ? kind : null } });
+    // Another project than was shown: its own agent and place, unless you
+    // asked for one. Then it's all that was shown, whatever its Settings say.
+    const asked = asksFor(hand, said);
+    const usual = h?.run && h.run !== "terminal" ? (h.run as AgentKind) : null;
+    const start = mine
+      ? { fresh, kind: on.kind, picked: on.picked, on: on.kind ? words : undefined }
+      : { fresh: h?.where !== "main", ...(!asked ? { kind: usual } : on.missing ? { kind: on.missing, picked: { model: said?.model, effort: said?.effort } } : { kind: on.kind, picked: on.launch, on: on.kind ? words : undefined }) };
+    homeOut.send({ text, where: g.name, how: { at, text: task, ...start } });
     track("action", "home.send", { kind: "task" }, at.hostId);
     Keyboard.dismiss();
     clear();
   }
 
   const asks = route.to === "assistant" || (route.to === "list" && !!assistant && !targets.away);
-  const chatOn = chatHost(machines, answersOn, defaultHost(getApp()));
   const goes = asks || (route.to === "chat" && !!chatOn) || route.to === "pick" || route.to === "open" || route.to === "projectLead" || (route.to === "project" && !!place?.online);
+  function startChat() {
+    if (!chatOn) return;
+    haptic.press();
+    layoutNext();
+    homeOut.send({ text, where: "Chats", how: { chat: true, at: { hostId: chatOn.hostId, hostName: chatOn.name }, text: text.trim(), kind: on.kind, picked: on.picked, on: on.kind ? words : undefined }, open: true });
+    track("action", "home.send", { kind: "chat" }, chatOn.hostId);
+    Keyboard.dismiss();
+    clear();
+  }
   function send() {
     if (!goes) return;
     if (route.to === "project" && group) return start(group, route.text);
-    if (route.to === "chat" && chatOn) {
-      haptic.press();
-      layoutNext();
-      homeOut.send({ text, where: "Chats", how: { chat: true, at: { hostId: chatOn.hostId, hostName: chatOn.name }, text: text.trim() }, open: true });
-      track("action", "home.send", { kind: "chat" }, chatOn.hostId);
-      Keyboard.dismiss();
-      clear();
-      return setChatting(false);
-    }
+    if (route.to === "chat") return startChat();
     if (route.to === "pick") {
       haptic.tap();
       Keyboard.dismiss();
@@ -194,7 +202,14 @@ export default function Home() {
   const choose = (g: ProjectGroup) => {
     if (asked) return start(g, text.trim());
     haptic.tap();
+    layoutNext();
     setByHand((b) => ({ ...b, where: { to: "project", id: g.key } }));
+  };
+  const chooseChat = () => {
+    if (asked) return startChat();
+    haptic.tap();
+    layoutNext();
+    setChatting(true);
   };
   const dictateOn = place?.online ? place.hostId : machines.find((m) => m.online)?.hostId;
   const dictation = useDictation(dictateOn);
@@ -212,16 +227,15 @@ export default function Home() {
       </View>
     );
 
-  const goesTo = !chatting && group && place?.online ? group.name : null;
   const line = (() => {
-    if (chatting) return chatOn ? `In no project${hosts.length > 1 ? ` · ${chatOn.name}` : ""}` : "A chat can start once a machine is reached";
+    if (chat) return chatOn ? `A chat, in no project${hosts.length > 1 ? ` · ${chatOn.name}` : ""}` : "A chat can start once a machine is reached";
     if (group && place) {
       if (!place.online) return `${place.hostName} can't be reached, so nothing can start in ${group.name} there now`;
-      return [group.name, hosts.length > 1 ? place.hostName : null, fresh ? "new worktree" : "main checkout", kind ? KIND_LABEL[kind] : "your default agent"].filter(Boolean).join(" · ");
+      return [hosts.length > 1 ? place.hostName : null, fresh ? "new worktree" : "main checkout"].filter(Boolean).join(" · ");
     }
     switch (route.to) {
       case "nothing":
-        return "Say it, and it finds the project";
+        return "Goes where your words say";
       case "pick":
         return asked ? "Pick one to start it" : "Not sure which project this is for";
       case "list":
@@ -231,48 +245,78 @@ export default function Home() {
         if (!machines.every((m) => m.world.loaded)) return machines.some((m) => m.online) ? "Finding your projects…" : "Your projects show once a machine answers";
         return "Add a project to start tasks in";
       case "assistant":
-        return "Asks the assistant, in Chat";
+        return "Asks the assistant";
       case "projectLead":
         return route.open ? petLine(route, targets) : `Asks ${route.name}'s lead, in its chat`;
       case "nobody":
         if (route.quiet) return route.line;
-        return Object.values(statuses).some(Boolean) ? "The assistant is off. Chat turns it on, or pick a project" : "There's no assistant to ask. Pick a project to start it as a task";
+        return Object.values(statuses).some(Boolean) ? "The assistant is off. Turn it on above, or start a chat" : "There's no assistant to ask. Start a chat, or pick a project";
       default:
-        return route.to === "project" || route.to === "chat" ? "" : petLine(route, targets);
+        return route.to === "project" ? "" : petLine(route, targets);
     }
   })();
-  const toggle = (r: Row) => setOpen((o) => (o === r ? null : r));
-  const label = chatting ? "Send" : asks || (route.to === "projectLead" && !route.open) ? "Ask" : route.to === "open" || route.to === "projectLead" ? "Open" : "Start";
+  const label = chat ? "Start the chat" : asks || (route.to === "projectLead" && !route.open) ? "Ask" : route.to === "open" || route.to === "projectLead" ? "Open" : "Start";
+  // Those that go to a thread there already is start on nothing.
+  const starts = !asks && route.to !== "open" && route.to !== "projectLead" && route.to !== "nobody";
+  const note = starts && on.missing ? `${KIND_LABEL[on.missing]} isn't on there, so it starts on ${words}` : null;
+  const because = route.to === "project" && route.because.length ? `From ${route.because.map((w) => `“${w}”`).join(", ")}` : null;
+  const chips = route.to === "pick" ? route.options.flatMap((o) => groups.find((g) => g.key === o.id) ?? []) : [];
+  const more = () => {
+    haptic.tap();
+    const params = { ...(place ? { project: place.projectId, host: place.hostId } : {}), ...(text.trim() ? { task: route.to === "project" ? route.text : text, home: "1" } : {}), ...(hand.kind || hand.model ? { kind: hand.kind ?? hand.model!.kind } : {}), ...(hand.model?.model ? { model: hand.model.model } : {}), ...(hand.model?.effort ? { effort: hand.model.effort } : {}) };
+    router.push({ pathname: "/new", params });
+  };
 
   return (
-    <View style={{ flex: 1, paddingTop: insets.top }}>
+    // The tab bar steps aside for the keyboard, so nothing sits between them.
+    <KeyboardAvoidingView style={{ flex: 1, paddingTop: insets.top }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <OfflineBar said={!anyLoaded} />
       <ToTop list={page} />
-      <ScrollView ref={page} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + insets.bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+      <ScrollView ref={page} style={{ flex: 1 }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <TabHeader title="Home" right={<GoToButton from="home" />} />
-        <Segmented
-          value={chatting ? "chat" : "task"}
-          options={[
-            { id: "task", label: "Task" },
-            { id: "chat", label: "Chat" },
-          ]}
-          onChange={(v) => {
-            layoutNext();
-            setChatting(v === "chat");
-            setAsked(false);
-            setEditing(false);
-            setOpen(null);
-          }}
-        />
+        <WeekLine on={focused} />
+        <HomeBelow hosts={hosts.length} groups={groups} />
+      </ScrollView>
+
+      <View style={styles.dock}>
+        <HomeSent />
+        {chips.length || (route.to === "nobody" && !route.quiet) ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.chipsOut} contentContainerStyle={styles.chips} accessibilityLabel="Which project is it for?">
+            {chips.map((g) => (
+              <Chip key={g.key} label={g.name} a11y={asked ? `Start in ${g.name}` : g.name} asked={asked} onPress={() => choose(g)}>
+                <ProjectMark name={g.name} places={marks(g)} size={18} />
+              </Chip>
+            ))}
+            {chatOn ? (
+              <Chip label="Just chat" a11y="Just chat, in no project" asked={asked} onPress={chooseChat}>
+                <Glyph id="bubble" color={C.muted} size={16} />
+              </Chip>
+            ) : null}
+          </ScrollView>
+        ) : null}
         <View style={styles.box}>
+          <Pressable
+            onPress={() => (haptic.tap(), Keyboard.dismiss(), setSheet("where"))}
+            hitSlop={{ top: 6, bottom: 4 }}
+            style={({ pressed }) => [styles.dest, pressed && { opacity: 0.6 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`${group ? `${group.name}, ` : ""}${line}. Change where it goes`}
+          >
+            {group && !chat ? <ProjectMark name={group.name} places={marks(group)} size={18} /> : null}
+            <Text style={styles.line} numberOfLines={2} accessibilityLiveRegion="polite">
+              {group && !chat && place?.online ? <Text style={styles.destName}>{group.name}</Text> : null}
+              {group && !chat && place?.online ? `  ${line}` : line}
+            </Text>
+            <Chevron color={C.muted} />
+          </Pressable>
           <TextInput
             value={text}
             onChangeText={type}
-            placeholder={chatting ? "What's on your mind?" : "What needs doing?"}
+            placeholder="A task, a question, a thought…"
             placeholderTextColor={C.faint}
             multiline
             style={styles.input}
-            accessibilityLabel={chatting ? "What's on your mind?" : "What needs doing?"}
+            accessibilityLabel="A task, a question, a thought"
             // A keyboard on the web preview or an iPad: ↵ sends, ⇧↵ is a new line.
             onKeyPress={(e) => {
               const k = e.nativeEvent as { key: string; shiftKey?: boolean };
@@ -281,214 +325,67 @@ export default function Home() {
               send();
             }}
           />
+          {note || because ? <Text style={[styles.because, note && { color: C.amber }]}>{note ?? because}</Text> : null}
           <View style={styles.foot}>
-            {dictation && dictateOn ? <Mic hostId={dictateOn} size={36} onText={(heard) => type(withHeard(text, heard))} /> : null}
-            <View style={{ flex: 1 }} />
-            <Button small label={label} onPress={send} disabled={!goes} />
+            <Press onPress={more} hitSlop={4} accessibilityRole="button" accessibilityLabel="More options: photos, branch, terminal" style={styles.plus}>
+              <Glyph id="plus" color={C.text} size={16} />
+            </Press>
+            <View style={styles.pillAt}>{starts ? <StartOnPill on={on} models={on.kind ? agents.models(on.kind) : []} onPress={() => (Keyboard.dismiss(), setSheet("on"))} /> : null}</View>
+            {dictation && dictateOn ? <Mic hostId={dictateOn} size={40} onText={(heard) => type(withHeard(text, heard))} /> : null}
+            <RoundButton label={label} onPress={send} disabled={!goes} />
           </View>
         </View>
-
-        <Pressable
-          disabled={chatting}
-          onPress={() => {
-            haptic.tap();
-            layoutNext();
-            setEditing((e) => !e);
-            setOpen(editing ? null : "project");
-          }}
-          hitSlop={SLOP}
-          style={({ pressed }) => [styles.line, chatting ? null : styles.dest, pressed && { opacity: 0.6 }]}
-          accessibilityRole={chatting ? "text" : "button"}
-          accessibilityState={chatting ? undefined : { expanded: editing }}
-          accessibilityLabel={chatting ? line : `${line}. Change where it goes`}
-        >
-          {group ? <ProjectMark name={group.name} places={marks(group)} size={goesTo ? 26 : 18} /> : null}
-          <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
-            {goesTo ? (
-              <Text style={styles.destName} numberOfLines={2}>
-                {goesTo}
-              </Text>
-            ) : null}
-            <Text style={styles.lineText}>{goesTo ? line.slice(goesTo.length + 3) : line}</Text>
-          </View>
-          {chatting ? null : (
-            <>
-              <Text style={styles.change}>{editing ? "Done" : goesTo ? "Change" : "Choose"}</Text>
-              <Chevron open={editing} color={C.accent} />
-            </>
-          )}
-        </Pressable>
-        {route.to === "project" && route.because.length ? <Text style={styles.because}>Picked from {route.because.map((w) => `“${w}”`).join(", ")}</Text> : null}
-
-        {route.to === "pick" && !editing ? (
-          <View style={styles.chips} accessibilityLabel="Which project is it for?">
-            {route.options.map((o) => {
-              const g = groups.find((x) => x.key === o.id);
-              return g ? (
-                <Press key={o.id} onPress={() => choose(g)} accessibilityRole="button" accessibilityLabel={asked ? `Start in ${o.name}` : o.name} style={[styles.chip, asked && { borderColor: C.accent }]}>
-                  <ProjectMark name={g.name} places={marks(g)} size={18} />
-                  <Text style={styles.chipText} numberOfLines={1}>
-                    {o.name}
-                  </Text>
-                </Press>
-              ) : null;
-            })}
-          </View>
-        ) : null}
-
-        {editing ? (
-          <PickGroup>
-            <PickRow first label="Goes to" value={byHand.where?.to === "assistant" ? "The assistant" : (group?.name ?? "Any project")} open={open === "project"} onPress={() => toggle("project")}>
-              <Option label="Guess from what I write" on={!byHand.where} onPress={() => (setByHand({}), setOpen(null))} />
-              {assistant ? <Option label="Ask the assistant" on={byHand.where?.to === "assistant"} onPress={() => (setByHand({ where: { to: "assistant" } }), setOpen(null))} /> : null}
-              {byName(groups.filter((g) => projects.some((p) => p.id === g.key))).map((g) => (
-                <Option
-                  key={g.key}
-                  label={g.name}
-                  icon={<ProjectMark name={g.name} places={marks(g)} size={24} />}
-                  detail={g.locations.map((l) => l.hostName).join(" · ")}
-                  on={g.key === group?.key}
-                  onPress={() => (setByHand({ where: { to: "project", id: g.key } }), setOpen(null))}
-                />
-              ))}
-            </PickRow>
-            {group && place ? (
-              <>
-                {group.locations.length > 1 ? (
-                  <PickRow label="Run on" value={place.hostName} open={open === "machine"} onPress={() => toggle("machine")}>
-                    {group.locations.map((l) => (
-                      <Option key={l.hostId} label={l.hostName} detail={l.online ? l.path : "Not reached now"} disabled={!l.online} on={l.hostId === place.hostId} onPress={() => (setByHand((b) => ({ ...b, host: { id: l.hostId, project: group.key }, kind: undefined })), setOpen(null))} />
-                    ))}
-                  </PickRow>
-                ) : null}
-                <PickRow label="Where" value={fresh ? "New worktree" : "Main checkout"} open={open === "where"} onPress={() => toggle("where")}>
-                  <Option label="New worktree" detail="A copy on a branch of its own" on={fresh} onPress={() => (setByHand((b) => ({ ...b, fresh: true })), setOpen(null))} />
-                  <Option label="Main checkout" detail="The project as it is there now" on={!fresh} onPress={() => (setByHand((b) => ({ ...b, fresh: false })), setOpen(null))} />
-                </PickRow>
-                <PickRow label="Agent" value={kind ? KIND_LABEL[kind] : "Your default agent"} open={open === "agent"} onPress={kinds ? () => toggle("agent") : undefined}>
-                  {(kinds ?? []).map((k) => (
-                    <Option key={k} label={KIND_LABEL[k]} on={k === kind} onPress={() => (setByHand((b) => ({ ...b, kind: k })), setOpen(null))} />
-                  ))}
-                </PickRow>
-              </>
-            ) : null}
-          </PickGroup>
-        ) : null}
-        {editing && group && place && text.trim() ? (
-          <Pressable
-            onPress={() => router.push({ pathname: "/new", params: { project: place.projectId, host: place.hostId, task: route.to === "project" ? route.text : text, home: "1" } })}
-            hitSlop={SLOP}
-            style={({ pressed }) => pressed && { opacity: 0.5 }}
-            accessibilityRole="button"
-          >
-            <Text style={styles.link}>More options: photos, branch, terminal</Text>
-          </Pressable>
-        ) : null}
-
-        <Sent />
-        {chatting ? (
-          <Chats machines={machines} />
-        ) : (
-          <>
-            <WeekLine on={focused} />
-            <HomeBelow hosts={hosts.length} groups={groups} />
-          </>
-        )}
-      </ScrollView>
-    </View>
-  );
-}
-
-/** The agents Settings › Agents has on at `at`, its default first; null until read. */
-function useKinds(at: Location | undefined): AgentKind[] | null {
-  const [by, setBy] = useState<Record<string, AgentKind[]>>({});
-  const id = at?.hostId;
-  const online = !!at?.online;
-  useEffect(() => {
-    if (!id || !online || by[id]) return;
-    void conn(id)
-      .invoke<Record<string, unknown>>("read_settings")
-      .then(
-        (s) => setBy((m) => ({ ...m, [id]: kindsOffered(s ?? {}) })),
-        () => {},
-      );
-  }, [id, online, by]);
-  return (id && by[id]) || null;
-}
-
-/** What's been sent from here, newest first, until you put it away. */
-function Sent() {
-  const out = useHomeOut();
-  if (!out.length) return null;
-  return (
-    <View style={{ gap: 8 }}>
-      {out.map((o) => (
-        <SentRow key={o.id} o={o} />
-      ))}
-    </View>
-  );
-}
-
-function SentRow({ o }: { o: Out<HomeHow> }) {
-  const words = o.how.chat && o.state === "starting" ? "Starting the chat…" : {
-    held: `Starting in ${o.where}…`,
-    starting: `Starting in ${o.where}…`,
-    started: `Started in ${o.where}`,
-    failed: o.maybe ? `May have started in ${o.where}. ${o.note}` : `Didn't start in ${o.where}: ${o.note}`,
-  }[o.state];
-  const act = (label: string, run: () => void) => (
-    <Pressable
-      onPress={() => {
-        haptic.tap();
-        layoutNext();
-        run();
-      }}
-      style={({ pressed }) => [styles.act, pressed && { opacity: 0.6 }]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Text style={styles.actText}>{label}</Text>
-    </Pressable>
-  );
-  return (
-    <View style={styles.out}>
-      <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
-        <Text style={styles.outText} numberOfLines={1}>
-          {o.text.trim()}
-        </Text>
-        <Text style={[styles.outNote, o.state === "failed" && { color: C.error }]}>{words}</Text>
       </View>
-      {o.state === "held" ? act("Undo", () => undoHome(o.id)) : null}
-      {o.state === "failed" ? act("Edit", () => undoHome(o.id)) : null}
-      {o.state === "started" && o.thread
-        ? act("Open", () => {
-            homeOut.dismiss(o.id);
-            router.push(threadHref(o.how.at.hostId, o.thread!));
-          })
-        : null}
-      {o.state === "started" || o.maybe ? act("Hide", () => homeOut.dismiss(o.id)) : null}
-    </View>
+
+      <HomeWhere
+        open={sheet === "where"}
+        onClose={() => setSheet(null)}
+        projects={groups.filter((g) => projects.some((p) => p.id === g.key))}
+        group={chat ? undefined : group}
+        place={place}
+        fresh={fresh}
+        picked={chatting ? "chat" : byHand.where?.to === "assistant" ? "assistant" : byHand.where ? "project" : null}
+        assistant={!!assistant}
+        chat={!!chatOn}
+        onPick={(to) => {
+          setAsked(false);
+          setChatting(to === "chat");
+          const where: HomePick | undefined = to === "assistant" ? { to: "assistant" } : to && to !== "chat" ? { to: "project", id: to.project } : undefined;
+          setByHand((b) => ({ on: b.on, where }));
+        }}
+        onMachine={(id) => group && setByHand((b) => ({ ...b, host: { id, project: group.key } }))}
+        onFresh={(f) => setByHand((b) => ({ ...b, fresh: f }))}
+      />
+      <StartOnSheet open={sheet === "on"} onClose={() => setSheet(null)} on={on} models={agents.models} kinds={agents.kinds} hand={hand} onHand={(h) => setByHand((b) => ({ ...b, on: h }))} />
+    </KeyboardAvoidingView>
+  );
+}
+
+function Chip({ label, a11y, asked, onPress, children }: { label: string; a11y: string; asked: boolean; onPress(): void; children: ReactNode }) {
+  return (
+    <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} style={[styles.chip, asked && { borderColor: C.accent }]}>
+      {children}
+      <Text style={styles.chipText} numberOfLines={1}>
+        {label}
+      </Text>
+    </Press>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 16, gap: 12 },
-  box: { backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  input: { color: C.text, fontSize: T.title, lineHeight: 24, padding: 14, paddingBottom: 6, minHeight: 104, maxHeight: 260, textAlignVertical: "top" },
-  foot: { flexDirection: "row", alignItems: "center", padding: 8 },
-  line: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, minHeight: TAP },
-  dest: { gap: 10, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  destName: { color: C.text, fontSize: T.label, fontWeight: "700" },
-  change: { color: C.accent, fontSize: T.label, fontWeight: "600" },
-  lineText: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
-  because: { color: C.faint, fontSize: T.note, paddingHorizontal: 4, marginTop: -8 },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: TAP, maxWidth: "100%", paddingHorizontal: 14, borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised },
+  wrap: { paddingHorizontal: 16, paddingBottom: 20, gap: 14 },
+  dock: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 8, gap: 8, backgroundColor: C.night },
+  box: { backgroundColor: C.panel, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  dest: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 36, paddingHorizontal: 14, paddingTop: 8 },
+  destName: { color: C.text, fontWeight: "700" },
+  line: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  input: { color: C.text, fontSize: T.title, lineHeight: 24, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6, minHeight: TAP, maxHeight: 168, textAlignVertical: "top" },
+  because: { color: C.faint, fontSize: T.note, lineHeight: LH.note, paddingHorizontal: 14 },
+  foot: { flexDirection: "row", alignItems: "center", gap: 8, padding: 8 },
+  plus: { width: 40, height: 40, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  pillAt: { flex: 1, flexDirection: "row" },
+  chipsOut: { marginHorizontal: -12, flexGrow: 0 },
+  chips: { gap: 8, paddingHorizontal: 12 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: TAP, maxWidth: 240, paddingHorizontal: 14, borderRadius: R.pill, borderWidth: 1, borderColor: C.line, backgroundColor: C.raised },
   chipText: { color: C.text, fontSize: T.label, fontWeight: "600", flexShrink: 1 },
-  link: { color: C.accent, fontSize: T.small, paddingHorizontal: 4 },
-  out: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 14, paddingRight: 6, paddingVertical: 8, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  outText: { color: C.text, fontSize: T.label },
-  outNote: { color: C.muted, fontSize: T.note, lineHeight: LH.note },
-  act: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 10 },
-  actText: { color: C.accent, fontSize: T.label, fontWeight: "600" },
 });
