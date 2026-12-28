@@ -95,7 +95,8 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   // While one is dragged, the order it was picked up in.
   const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : rows;
   const asking = useLeadsAsking();
-  const needs = rows.filter((r) => r.ws ? !!wantsYou(state, r.ws) : asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked!]).some((t) => standingNow(t))).length;
+  // Those whose row says Needs you, or whose bigger task is at your turn, so folding it away doesn't change the number.
+  const needs = rows.filter((r) => (r.ws ? !!wantsYou(state, r.ws) : asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked!]).some((t) => standingNow(t) === "needs"))).length;
   if (!rows.length) return null;
   return (
     <section className="active-group" aria-label="Active">
@@ -166,6 +167,7 @@ function WorkRow({ item, marked, onMenu }: { item: Item; marked: Agent; onMenu: 
         item={item}
         inProject={chat}
         mark={marked}
+        asker={waits}
         asks={waits ? (statusLine(waits) ?? "") : undefined}
         text={lastPrompt(item.lead)}
         onOpen={() => (chat ? openThread(item.lead.id) : selectAgent(waits ?? item.opens))}
