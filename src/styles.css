@@ -8582,6 +8582,36 @@ button.rd-sub:focus-visible .rd-sub-open {
 .rd-latest:hover {
   border-color: var(--accent);
 }
+/* Where a jump took you from. At the top, clear of the newest words. */
+.rd-back {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  animation: fade var(--dur-quick) var(--ease-quick);
+}
+.rd-back button {
+  padding: 5px 4px 5px 13px;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.rd-back button + button {
+  padding: 5px 11px 5px 6px;
+  color: var(--faint);
+}
+.rd-back button:hover {
+  color: var(--accent);
+}
 /* A reply that lands while you watch comes in word by word, as a streamed
    one does (nebula/reveal.ts). It's hidden until its words are split, so it
    never shows whole first. */
@@ -8615,7 +8645,8 @@ button.rd-sub:focus-visible .rd-sub-open {
   .rd-open,
   .rd-picked,
   .rd-pulse,
-  .rd-latest {
+  .rd-latest,
+  .rd-back {
     animation: none;
   }
   .rd-opt,
