@@ -156,6 +156,8 @@ export function AskPanel({
   };
 
   const detail = ask.kind === "question" ? shownDetail(ask.q.detail ?? [], compact) : "";
+  // A card shows a prompt's last rows, unless what's above them can't be undone.
+  const tail = ask.kind === "question" ? "" : shownTail(ask.tail, compact && !risky(ask.tail.join("\n")));
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
     <View style={[styles.panel, compact && styles.compact, bottom && !keyboard ? { paddingBottom: bottom + 8 } : null]} accessibilityLabel={`${agent.name} asks`}>
@@ -200,7 +202,7 @@ export function AskPanel({
         </ScrollView>
       ) : (
         <>
-          {shownTail(ask.tail, compact && !risky(ask.tail.join("\n"))) ? <Text style={styles.tail}>{shownTail(ask.tail, compact)}</Text> : null}
+          {tail ? <Text style={styles.tail}>{tail}</Text> : null}
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
               <Pressable

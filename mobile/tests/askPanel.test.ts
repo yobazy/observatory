@@ -89,6 +89,14 @@ describe("the panel once you've answered", () => {
     expect(text()).toContain("rm -rf data");
   });
 
+  it("shows more than a y/n prompt's last rows on a card when one above can't be undone", async () => {
+    const yn = (first: string) => createElement(AskPanel, { hostId: "pc", agent: agent(id, "w1"), fresh: true, compact: true, ask: { kind: "yesno", prompt: "Go on?", tail: [first, "b", "c", "d"], yes: "y", no: "n" } });
+    await draw(yn("git status") as ReturnType<typeof panel>);
+    expect(text()).not.toContain("git status");
+    await draw(yn("rm -rf data") as ReturnType<typeof panel>);
+    expect(text()).toContain("rm -rf data");
+  });
+
   it("a failed answer can be tapped again at once, and says why", async () => {
     m.answer.mockRejectedValueOnce(new Error("no answer"));
     await draw(panel(id, ask("Proceed?")));
