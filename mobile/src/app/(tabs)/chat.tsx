@@ -7,9 +7,8 @@
 // Projects now. The morning brief
 // (S98) is a card above the conversation on the day it's sent. S107: the
 // search button in its header is Go to (components/GoTo.tsx).
-import { ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { router, useIsFocused } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp, useSockets } from "@/nebula/store";
 import { assistantLead, setAssistantHome, useAssistant } from "@/nebula/assistant";
 import { toast } from "@/nebula/toast";
@@ -29,7 +28,6 @@ function Chat() {
   const hosts = useApp((s) => s.hosts);
   const sockets = useSockets();
   const booted = useApp((s) => s.booted);
-  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const { at, home, statuses } = useAssistant();
 
@@ -39,15 +37,15 @@ function Chat() {
 
   if (booted && !hosts.length)
     return (
-      <View style={{ flex: 1, paddingTop: insets.top }}>
+      <TabPage title="Chat" tools={[]}>
         <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
-      </View>
+      </TabPage>
     );
   if (hosts.length && hosts.every((h) => sockets[h.id] === "revoked"))
     return (
-      <View style={{ flex: 1, paddingTop: insets.top }}>
+      <TabPage title="Chat" tools={[]}>
         <Unpaired />
-      </View>
+      </TabPage>
     );
   if (at)
     return (

@@ -10,7 +10,6 @@
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { byName } from "@shared/nebula/byName";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { petLine } from "@shared/nebula/cornerPet";
@@ -73,7 +72,6 @@ function Home() {
   const sockets = useSockets();
   const booted = useApp((s) => s.booted);
   const anyLoaded = useApp((a) => a.hosts.some((h) => a.live[h.id]?.world.loaded));
-  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   useEffect(() => {
     homeShowing(focused);
@@ -203,23 +201,20 @@ function Home() {
   const dictateOn = place?.online ? place.hostId : machines.find((m) => m.online)?.hostId;
   const dictation = useDictation(dictateOn);
 
+  const go = useGoTo("home");
+  const settings = useSettingsTool();
+
   if (booted && !hosts.length)
     return (
-      <View style={{ flex: 1, paddingTop: insets.top }}>
-        <View style={styles.wrap}>
-          <TabHeader title="Home" right={<SettingsButton />} />
-        </View>
+      <TabPage title="Home" tools={[settings]}>
         <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
-      </View>
+      </TabPage>
     );
   if (hosts.length && hosts.every((h) => sockets[h.id] === "revoked"))
     return (
-      <View style={{ flex: 1, paddingTop: insets.top }}>
-        <View style={styles.wrap}>
-          <TabHeader title="Home" right={<SettingsButton />} />
-        </View>
+      <TabPage title="Home" tools={[settings]}>
         <Unpaired />
-      </View>
+      </TabPage>
     );
 
   const goesTo = !chatting && group && place?.online ? group.name : null;
@@ -251,8 +246,6 @@ function Home() {
         return route.to === "project" || route.to === "chat" ? "" : petLine(route, targets);
     }
   })();
-  const go = useGoTo("home");
-  const settings = useSettingsTool();
   const toggle = (r: Row) => setOpen((o) => (o === r ? null : r));
   const label = chatting ? "Send" : asks || (route.to === "projectLead" && !route.open) ? "Ask" : route.to === "open" || route.to === "projectLead" ? "Open" : "Start";
 

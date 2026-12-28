@@ -16,7 +16,6 @@ import type { OfItem } from "@shared/nebula/hostItems";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { byState, readyWords, type NextIdea, type Task, type TaskState } from "@shared/nebula/taskStates";
 import { useApp } from "@/nebula/store";
 import { refreshHost } from "@/nebula/client";
@@ -77,7 +76,6 @@ export default asTab("tasks", TasksTab);
 
 function TasksTab() {
   const hosts = useApp((s) => s.hosts);
-  const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   // The morning brief (S98) shows here only while Chat has no assistant to show it on.
   const { at: assistantAt, home } = useAssistant();
@@ -292,9 +290,9 @@ function TasksTab() {
   const where = whereTool(machines, projects, f, choose);
   if (!hosts.length)
     return (
-      <View style={{ flex: 1, paddingTop: insets.top }}>
+      <TabPage title="Tasks" tools={[]}>
         <Empty glyph="list" title="Pair a machine" body="See what your agents are doing." action="Pair" onAction={() => router.push("/pair")} />
-      </View>
+      </TabPage>
     );
 
   return (
