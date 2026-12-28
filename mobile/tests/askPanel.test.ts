@@ -4,7 +4,7 @@ import { createElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ answer: vi.fn(), toast: vi.fn() }));
+const m = vi.hoisted(() => ({ answer: vi.fn(), toast: vi.fn(), line: null as null | { onSent?(): void } }));
 vi.mock("react-native", () => {
   const tag = (name: string) => (p: Record<string, unknown> & { children?: ReactNode }) => createElement(name, p, p.children);
   return { Pressable: tag("button"), ScrollView: tag("div"), Text: tag("span"), TextInput: tag("input"), View: tag("div"), StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1 } };
@@ -18,7 +18,7 @@ vi.mock("@/lib/haptics", () => ({ haptic: { press() {}, ok() {}, warn() {}, tap(
 vi.mock("@/lib/motion", () => ({ layoutNext() {} }));
 vi.mock("@/lib/keyboard", () => ({ useKeyboardUp: () => false }));
 vi.mock("@/theme", () => ({ C: {}, LH: {}, MONO: "", R: {}, SLOP: {}, T: {}, TAP: 44 }));
-vi.mock("@/components/TypeIn", () => ({ KeyRow: () => null, TypeIn: () => null }));
+vi.mock("@/components/TypeIn", () => ({ KeyRow: () => null, TypeIn: (p: { onSent?(): void }) => ((m.line = p), null) }));
 vi.mock("@/components/icons", () => ({ Glyph: () => null }));
 
 import { AskPanel } from "@/components/AskPanel";
@@ -105,6 +105,17 @@ describe("the panel once you've answered", () => {
     expect(choice("Yes").props.disabled).toBe(false);
     await tap("Yes");
     expect(m.answer).toHaveBeenCalledTimes(2);
+  });
+
+  it("a card stays for a form's other questions once its first is answered in your own words", async () => {
+    const gone = vi.fn();
+    const own: TerminalAsk = { kind: "question", q: { prompt: "Which colour?", choices: [{ key: "1", label: "Red", selected: true }, { key: "2", label: "Type something else", selected: false, typed: true, stays: true }] } } as never;
+    await draw(panel(id, own, gone));
+    await tap("Type something else");
+    // Its line open, it reads as a menu.
+    await draw(panel(id, { kind: "menu", tail: ["Which colour?", "1. Red", "❯ 2. Type something else"] }, gone));
+    await act(async () => m.line!.onSent!());
+    expect(gone).not.toHaveBeenCalled();
   });
 
   it("on a card, which goes, a toast says what was answered", async () => {

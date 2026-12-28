@@ -304,7 +304,7 @@ const HEAD = 1.3;
 /** Its top bar: the header is set again only when what it says changes. */
 const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, next }: { hostId: string; id: string; name: string; where: string; fresh: boolean; /** Next is in the bar: iOS lets a title of ours run on under it. */ next: boolean }) {
   const { width } = useWindowDimensions();
-  const room = { maxWidth: width - (next ? 240 : 190) };
+  const room = { maxWidth: width - (next ? 220 : 190) };
   return (
     <Stack.Screen
       options={{

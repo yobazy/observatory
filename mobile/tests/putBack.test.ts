@@ -35,6 +35,36 @@ describe("a line typed for a question", () => {
   });
 });
 
+describe("your own answer to a question of Claude's", () => {
+  const read = (name: string) => {
+    const fs = (globalThis as unknown as { process: { getBuiltinModule(n: string): { readFileSync(p: string, e: string): string } } }).process.getBuiltinModule("node:fs");
+    return readAsk(fs.readFileSync(`../tests/fixtures/claude-ask/${name}.txt`, "utf8").split("\n"))!;
+  };
+  it("is still for it once its line is open, when it reads as a menu", () => {
+    const was = read("one");
+    const now = read("one-own-row");
+    expect([was.kind, now.kind]).toEqual(["question", "menu"]);
+    expect(answersStill(was, now, true)).toBe(true);
+    // Not when no choice opened a line, nor in another menu.
+    expect(answersStill(was, now)).toBe(false);
+    expect(answersStill(was, { kind: "menu", tail: ["Pick a branch", "main", "dev"] }, true)).toBe(false);
+  });
+});
+
+describe("a y or n, or a line, over something that changed", () => {
+  const yn = (over: string) => readAsk([over, "Continue? [y/N]"])!;
+  it("isn't the one you read", () => {
+    expect(yn("Publishing 1.0").kind).toBe("yesno");
+    expect(answersStill(yn("Publishing 1.0"), yn("Publishing 1.0"))).toBe(true);
+    expect(answersStill(yn("Publishing 1.0"), yn("Deleting the registry"))).toBe(false);
+  });
+  it("a commit message doesn't go into a password, and a clock ticking changes nothing", () => {
+    const line = (...tail: string[]) => ({ kind: "text", tail }) as never;
+    expect(answersStill(line("Commit message:"), line("Password:"))).toBe(false);
+    expect(answersStill(line("Waiting 12s", "Commit message:"), line("Waiting 13s", "Commit message:"))).toBe(true);
+  });
+});
+
 const a1 = agent("agent-1", "w1");
 const photo = (name: string): Picked => ({ uri: `file:///app-2/cache/ImagePicker/${name}`, name, kind: "image", size: 9 });
 

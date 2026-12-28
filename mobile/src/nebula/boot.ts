@@ -7,6 +7,7 @@ import { addHost, currentHostId, loadHosts, setCurrentHost, updateHost, type Hos
 import { DEV_SAME_ORIGIN, authHeaders, hello, socketFor } from "@/api/api";
 import { HubSocket } from "@/api/socket";
 import { back, putAway } from "./beforeAway";
+import "./outboxAway";
 import { openWs } from "./client";
 import { createConns, useConns } from "./conns";
 import { getApp, setApp } from "./store";

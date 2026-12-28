@@ -9,6 +9,7 @@ import { keyBytes, TERM_KEYS, type TermKeyId } from "@shared/web/termKeyBytes";
 import { conn, errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
+import { Press } from "./Motion";
 import { C, MONO, R, T, TAP } from "@/theme";
 
 /** The keys a prompt is answered with; ⇧Tab and ^D stay on the terminal's row. */
@@ -42,11 +43,17 @@ export function KeyRow({ hostId, agent, off, onKey }: { hostId: string; agent: A
 }
 
 /** "Type into terminal": a line and Send, which types it and presses Enter. */
-export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId: string; agent: Agent; placeholder?: string; /** The first letter of a line. */ onBegin?(): void; /** Is it still what `line` was typed for? Asked just before it goes. */ still(line: string): Promise<boolean>; onSent?: () => void }>(function TypeIn(
-  { hostId, agent, placeholder, onBegin, still, onSent },
+export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId: string; agent: Agent; placeholder?: string; /** What was left on the line. */ begun?: string; onText?(text: string): void; /** Is it still what `line` was typed for? Asked just before it goes. */ still(line: string): Promise<boolean>; onSent?: () => void }>(function TypeIn(
+  { hostId, agent, placeholder, begun = "", onText, still, onSent },
   ref,
 ) {
-  const [text, setText] = useState("");
+  const [text, set] = useState(begun);
+  const now = useRef(text);
+  const setText = (t: string) => {
+    now.current = t;
+    set(t);
+    onText?.(t);
+  };
   const [busy, setBusy] = useState(false);
   const going = useRef(false);
   // S84: the line is taken at the tap and cleared in the same moment; a
@@ -65,7 +72,7 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
       onSent?.();
     } catch (e) {
       haptic.warn();
-      setText((now) => (now ? `${line}${now}` : line));
+      setText(`${line}${now.current}`);
       toast(`Not typed: ${errText(e)}`, 5_000);
     } finally {
       going.current = false;
@@ -78,11 +85,9 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
         selectionColor={C.accent}
         ref={ref}
         value={text}
-        onChangeText={(t) => {
-          if (t && !text) onBegin?.();
-          setText(t);
-        }}
-        onSubmitEditing={() => void send()}
+        onChangeText={setText}
+        // The keyboard's own key with nothing typed would be Enter on whatever is marked: ⏎ beside it says so.
+        onSubmitEditing={() => void (text ? send() : undefined)}
         placeholder={placeholder ?? "Type into terminal"}
         placeholderTextColor={C.faint}
         autoCapitalize="none"
@@ -91,9 +96,9 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
         style={styles.input}
         accessibilityLabel={`Type into ${agent.name}'s terminal`}
       />
-      <Pressable onPress={() => void send()} disabled={busy} accessibilityRole="button" accessibilityLabel="Send, then Return" style={[styles.send, busy && { opacity: 0.5 }]}>
+      <Press onPress={() => void send()} disabled={busy} accessibilityRole="button" accessibilityLabel="Send, then Return" style={[styles.send, busy && { opacity: 0.5 }]}>
         <Text style={styles.sendText}>{busy ? "Sending…" : text ? "Send" : "⏎"}</Text>
-      </Pressable>
+      </Press>
     </View>
   );
 });
@@ -102,7 +107,7 @@ const styles = StyleSheet.create({
   // Over the keyboard the question gives way, not the keys.
   keyRow: { flexGrow: 0, flexShrink: 0 },
   keys: { gap: 6 },
-  key: { minWidth: 40, minHeight: 36, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  key: { minWidth: TAP, minHeight: TAP, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   keyText: { color: C.text, fontSize: T.label, fontFamily: MONO },
   line: { flexDirection: "row", gap: 8, alignItems: "center" },
   input: { flex: 1, color: C.text, fontFamily: MONO, fontSize: T.label, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, minHeight: TAP },

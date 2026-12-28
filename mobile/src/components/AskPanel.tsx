@@ -30,9 +30,10 @@ import { stepLine } from "@shared/nebula/claudeAsk";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
 import { announce, toast } from "@/nebula/toast";
-import { aboutOf, answersStill, askId, gateOf } from "@/nebula/answerGate";
+import { aboutOf, answersStill, stillShows, askId, gateOf } from "@/nebula/answerGate";
 import { haptic } from "@/lib/haptics";
 import { risky } from "@/lib/risky";
+import { keepLine, lineOf } from "@/nebula/typedLine";
 import { layoutNext } from "@/lib/motion";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
@@ -40,10 +41,10 @@ import { KeyRow, TypeIn } from "./TypeIn";
 import { Glyph } from "@/components/icons";
 
 /** y or n, after checking the same prompt is still up. */
-async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: string) {
-  const lines = await readScreen(hostId, agent);
+async function answerYesNo(hostId: string, agent: Agent, ask: TerminalAsk, word: string) {
+  const lines = await readScreen(hostId, agent, undefined, true);
   const now = lines && readAsk(lines);
-  if (now?.kind !== "yesno" || now.prompt !== prompt) throw new Error(`${agent.name} isn't asking that any more`);
+  if (!answersStill(ask, now)) throw new Error(`${agent.name} isn't asking that any more`);
   await conn(hostId).sendInput({ Agent: agent.id }, `${word}\r`);
 }
 
@@ -87,10 +88,10 @@ export function AskPanel({
   // answers (not on a card, where Keys opens them), or once you ask for
   // them, or once a choice opens a line.
   // A menu only the keys answer: open on a card too.
-  const [typing, setTyping] = useState((ask.kind === "text" && !compact) || ask.kind === "menu");
+  const [typing, setTyping] = useState((ask.kind === "text" && !compact) || ask.kind === "menu" || !!lineOf(`${hostId}/${agent.id}`));
   /** A line a choice opened for your own answer, and whether its form is
    *  still asking after it (another tab), so the card stays. */
-  const [ownAnswer, setOwnAnswer] = useState<{ stays: boolean } | null>(null);
+  const [ownAnswer, setOwnAnswer] = useState<{ stays: boolean; of: Question } | null>(null);
   /** Rows ticked or unticked here, shown at once until the screen is read
    *  again, so a second quick tap doesn't take the tick back. */
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
@@ -108,18 +109,25 @@ export function AskPanel({
   const reply = ask.kind === "text";
 
   // Another question: the line a choice opened was the last one's.
-  const about = ask.kind === "question" ? aboutOf(ask.q) : ask.kind;
-  useEffect(() => setOwnAnswer(null), [about]);
+  // The same one with that line open doesn't read as a question any more.
+  const gone = !!ownAnswer && (ask.kind === "question" ? aboutOf(ask.q) !== aboutOf(ownAnswer.of) : ask.kind === "yesno" || !stillShows(ask.tail, ownAnswer.of));
+  useEffect(() => void (gone && setOwnAnswer(null)), [gone]);
   /** What the line was begun for, against what its screen asks now. Told it
    *  asks something else, you can send it to that. */
-  const forAsk = useRef({ ask, own: false });
-  const begin = () => void (forAsk.current = { ask, own: !!ownAnswer });
+  const lineKey = `${hostId}/${agent.id}`;
+  const [forAsk] = useState(() => ({ current: lineOf(lineKey) ?? { text: "", ask, own: false } }));
+  const typed = (text: string) => {
+    // Its first letter: it's for what's asked now.
+    if (text && !forAsk.current.text) forAsk.current = { text, ask, own: !!ownAnswer };
+    forAsk.current.text = text;
+    keepLine(lineKey, forAsk.current);
+  };
   const still = async (line: string) => {
-    if (!line) begin();
+    if (!line) forAsk.current = { text: "", ask, own: !!ownAnswer };
     const lines = await readScreen(hostId, agent, undefined, true);
     const now = lines && readAsk(lines);
     const ok = answersStill(forAsk.current.ask, now, forAsk.current.own);
-    if (!ok && now) forAsk.current = { ask: now, own: false };
+    if (!ok && now) forAsk.current = { text: line, ask: now, own: false };
     return ok;
   };
 
@@ -160,7 +168,7 @@ export function AskPanel({
           setTicked((t) => ({ ...t, [c.label]: to }));
         }
         if (c.typed) {
-          setOwnAnswer({ stays: !!c.stays });
+          setOwnAnswer({ stays: !!c.stays, of: q });
           setTyping(true);
           setTimeout(() => input.current?.focus(), 100);
           // A tick, or another step of the same form: it's still asking.
@@ -200,6 +208,7 @@ export function AskPanel({
             <Detail key={detail} text={detail} lines={compact ? 5 : 8} />
           ) : null}
           {ask.q.prompt ? <Text style={[styles.prompt, compact && styles.promptSmall]}>{ask.q.prompt}</Text> : null}
+          {danger ? <Text style={styles.danger}>You may not be able to undo this.</Text> : null}
           <View style={styles.choices}>
             {ask.q.choices.map((c) => (
               <Pressable
@@ -232,11 +241,12 @@ export function AskPanel({
               <Text style={styles.tail}>{tail}</Text>
             </ScrollView>
           ) : null}
+          {danger ? <Text style={styles.danger}>You may not be able to undo this.</Text> : null}
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
               <Pressable
                 disabled={busy}
-                onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), () => leave("Yes"))}
+                onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask, ask.yes), () => leave("Yes"))}
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.btn, !danger && styles.yes, (busy || pressed) && { opacity: busy ? 0.5 : 0.75 }]}
               >
@@ -244,7 +254,7 @@ export function AskPanel({
               </Pressable>
               <Pressable
                 disabled={busy}
-                onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), () => leave("No"))}
+                onPress={() => void run("No", () => answerYesNo(hostId, agent, ask, ask.no), () => leave("No"))}
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.btn, pressed && { backgroundColor: C.press }, busy && { opacity: 0.5 }]}
               >
@@ -261,7 +271,8 @@ export function AskPanel({
           hostId={hostId}
           agent={agent}
           placeholder={ownAnswer ? "Your answer" : undefined}
-          onBegin={begin}
+          begun={forAsk.current.text}
+          onText={typed}
           still={still}
           onSent={() => {
             const stays = ownAnswer?.stays;
@@ -360,6 +371,7 @@ const styles = StyleSheet.create({
   steps: { color: C.muted, fontSize: T.note },
   stepAt: { color: C.text, fontWeight: "600" },
   detail: { backgroundColor: C.term, borderRadius: R.row, padding: 10, gap: 8, overflow: "hidden" },
+  danger: { color: C.amber, fontSize: T.small, lineHeight: LH.small, fontWeight: "600" },
   what: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
   detailText: { fontFamily: MONO, fontSize: T.note, lineHeight: LH.note, color: C.text },
   measure: { position: "absolute", top: 0, left: 10, right: 10, opacity: 0 },

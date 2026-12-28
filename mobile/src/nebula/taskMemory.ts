@@ -8,6 +8,7 @@
 // however many machines have it), so typing or starting in one never
 // touches another's; a worktree a failed Start made is kept with it. Pure,
 // with the phone's storage handed in, so its tests run under Node.
+import type { Hand } from "@shared/nebula/startOn";
 import type { ProjectGroup } from "./projectGroups";
 import type { KeyValue } from "./putAway";
 
@@ -37,12 +38,27 @@ export interface TaskDraft {
   at: At;
   /** A worktree a failed Start made, picked again for the retry. */
   worktree?: string;
+  picks?: DraftPicks;
   /** When it was last written (ms). */
   t: number;
 }
 
 /** What a form keeps: a draft without its place and time. */
-export type DraftText = Pick<TaskDraft, "task" | "branch" | "worktree">;
+export type DraftText = Pick<TaskDraft, "task" | "branch" | "worktree" | "picks">;
+
+/** What was picked by hand for it: the branch it's from, and what it runs on. */
+export interface DraftPicks {
+  base?: string;
+  run?: string;
+  hand?: Hand;
+}
+
+/** Those of them that were picked. */
+export const draftPicks = (p: { base: string | null; run: string | null; hand: Hand }): DraftPicks => ({
+  ...(p.base ? { base: p.base } : {}),
+  ...(p.run ? { run: p.run } : {}),
+  ...(Object.keys(p.hand).length ? { hand: p.hand } : {}),
+});
 
 export interface TaskMemory {
   /** Unsent tasks by the machine's project they were typed for (`habitKey`),
@@ -79,6 +95,8 @@ function readDraft(v: unknown): TaskDraft | null {
   if (!isAt(d.at)) return null;
   const draft: TaskDraft = { task: str(d.task) ? d.task : "", branch: str(d.branch) ? d.branch : "", at: { hostId: d.at.hostId, projectId: d.at.projectId }, t: typeof d.t === "number" ? d.t : 0 };
   if (str(d.worktree) && d.worktree) draft.worktree = d.worktree;
+  const p = d.picks as Record<string, unknown> | null | undefined;
+  if (p && typeof p === "object") draft.picks = { ...(str(p.base) ? { base: p.base } : {}), ...(str(p.run) ? { run: p.run } : {}), ...(p.hand && typeof p.hand === "object" ? { hand: p.hand as Hand } : {}) };
   return hasText(draft) ? draft : null;
 }
 
@@ -177,6 +195,7 @@ export function putDraft(m: TaskMemory, to: At, draft: DraftText | null, clear: 
   if (draft && hasText(draft)) {
     const d: TaskDraft = { task: draft.task, branch: draft.branch, at: { hostId: to.hostId, projectId: to.projectId }, t: now };
     if (draft.worktree) d.worktree = draft.worktree;
+    if (draft.picks && Object.keys(draft.picks).length) d.picks = draft.picks;
     drafts[habitKey(to)] = d;
   } else delete drafts[habitKey(to)];
   return { ...m, drafts: pruned(drafts, now) };

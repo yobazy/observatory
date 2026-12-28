@@ -75,12 +75,9 @@ export function Toast() {
       setText(t.text);
       setOk(!!t.ok);
       setAction(t.action);
-      if (still) return v.setValue(1);
       v.setValue(0);
+      if (still) return Animated.timing(v, { toValue: 1, duration: DUR.quick, useNativeDriver: native }).start();
       Animated.spring(v, { toValue: 1, ...SPRING.sheet, useNativeDriver: native }).start();
-    } else if (still) {
-      v.setValue(0);
-      setText(null);
     } else {
       Animated.timing(v, { toValue: 0, duration: DUR.quick, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setText(null));
     }
@@ -92,7 +89,7 @@ export function Toast() {
   const pill = (
     <Animated.View
       pointerEvents={action && t ? "box-none" : "none"}
-      style={[styles.in, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
+      style={[styles.in, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [still ? 0 : 14, 0] }) }] }]}
       accessibilityLiveRegion="polite"
     >
       {action ? (

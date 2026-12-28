@@ -146,7 +146,7 @@ export const T = {
   /** Links, field values. */
   label: 15,
   /** What you read and type. */
-  body: 16,
+  body: 17,
   /** Buttons and a screen's own title. */
   title: 17,
   /** A row's › chevron. */
@@ -170,7 +170,7 @@ export const LH = {
   note: 18,
   small: 20,
   label: 21,
-  body: 22,
+  body: 23,
   title: 23,
   heading: 27,
 };

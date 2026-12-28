@@ -23,14 +23,28 @@ export const askId = (ask: TerminalAsk): string =>
 /** A question by what it asks and what about: its command, not only its words. */
 export const aboutOf = (q: Question) => [q.prompt, q.about ?? "", ...(q.detail ?? [])].join("\n");
 
+/** The end of a prompt that isn't a question: without the menu's mark, and
+ *  the numbers in it, which may be a clock. */
+const lastRows = (tail: string[]) => tail.map((l) => l.replace(/[❯›>▶●\d]/g, "").trim()).filter(Boolean).slice(-2).join("\n");
+
+/** Its own-answer line opened, a question is read as its last rows: they
+ *  still have what it asks, or one of its other choices. */
+export function stillShows(tail: string[], q: Question): boolean {
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+  const rows = flat(tail.join(" "));
+  const asks = flat(q.prompt.split("\n").pop() ?? "");
+  return (!!asks && rows.includes(asks)) || q.choices.some((c) => !c.typed && c.label.length > 3 && rows.includes(flat(c.label)));
+}
+
 /** Whether a line typed for `was` still answers `now`, read just before it
  *  goes. Not askId: its ticks and its marked row may have moved meanwhile.
- *  `own`: a choice opened the line, which some CLIs draw as a bare one. */
+ *  `own`: a choice opened the line, so the question no longer reads as one. */
 export function answersStill(was: TerminalAsk, now: TerminalAsk | null, own = false): boolean {
   if (!now) return false;
-  if (was.kind === "question") return now.kind === "question" ? aboutOf(now.q) === aboutOf(was.q) : own && now.kind === "text";
+  if (was.kind === "question") return now.kind === "question" ? aboutOf(now.q) === aboutOf(was.q) : own && now.kind !== "yesno" && stillShows(now.tail, was.q);
   if (was.kind === "yesno") return now.kind === "yesno" && now.prompt === was.prompt && now.tail.join("\n") === was.tail.join("\n");
-  return now.kind === was.kind;
+  if (now.kind === "question" || now.kind !== was.kind) return false;
+  return lastRows(now.tail) === lastRows(was.tail);
 }
 
 export class AnswerGate {

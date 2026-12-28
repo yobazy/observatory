@@ -967,6 +967,10 @@ export type KeptItem = Pick<OutItem, "hostId" | "agentId" | "text" | "draft" | "
 
 const KEPT_FOR_MS = 7 * 24 * 3600_000;
 
+/** One is on its way to a machine that's there, not waiting on anything of its own. */
+export const goingNow = (): boolean =>
+  [...lists.values()].flat().some((i) => i.state === "sending" && i.step !== "offline" && i.step !== "prompt" && i.step !== "limit" && i.step !== "away" && online(getApp(), i.hostId));
+
 export const onOutbox = (f: () => void) => listen(f);
 
 /** Every message that hasn't gone, to write down. */

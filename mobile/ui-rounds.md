@@ -318,3 +318,22 @@ A fresh reviewer put the last round at 8.0. What it named, and what changed:
 |The keys squashed under a tall question|The question gives way|
 
 [A question that changed, New task, Home](ui-rounds/yours-dark.webp)
+
+## A Yes goes to what you read, 2026-12-27
+
+Another fresh reviewer put that at 7.7: it found a Yes that could land on a command you hadn't seen. What it named, and what changed:
+
+|Seen|Now|
+|:--|:--|
+|Yes, y and a typed line checked the words of a question, not the command under them|They check both, and press nothing when it's another|
+|A machine that didn't answer read as "isn't asking that any more", and took the question away|The question stays, and it says the machine didn't answer|
+|A line half typed, gone when its panel went|It's there when the panel is back|
+|The keyboard's Send on an empty line pressed Enter|It does nothing; ⏎ beside it does|
+|An `rm -rf` marked only by what wasn't lit|"You may not be able to undo this."|
+|A reply on its way, cut off by the phone put away|It has the few seconds iOS gives to finish|
+|New task forgot its agent, model and branch|Kept with its words|
+|Home's box, a third of the screen with nothing in it|One line, until you write|
+|Long errors gone in 2.4 s|They stay as long as they take to read|
+|Words at 16 pt, terminal keys at 36|iOS's 17, and 44|
+
+[Home at rest, and writing](ui-rounds/rest-dark.webp)

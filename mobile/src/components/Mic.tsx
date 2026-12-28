@@ -43,6 +43,10 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
   );
 
   useEffect(() => onBusy?.(state !== "idle"), [state]);
+  // Gone mid-way, nothing is held up for it.
+  const busy = useRef(onBusy);
+  busy.current = onBusy;
+  useEffect(() => () => busy.current?.(false), []);
 
   // Getting ready takes a moment: a second tap meanwhile isn't another start.
   const starting = useRef(false);

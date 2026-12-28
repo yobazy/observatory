@@ -85,6 +85,7 @@ function Home() {
   const onFoot = useFoot();
   /** The mic is on, or its words are on their way. */
   const [hearing, setHearing] = useState(false);
+  const [writing, setWriting] = useState(false);
   const focused = useIsFocused();
   useEffect(() => {
     homeShowing(focused);
@@ -286,6 +287,18 @@ function Home() {
     router.push({ pathname: "/new", params });
   };
 
+  // Nothing in it and the keyboard down, it's one line, and the list has the room.
+  // The mic stays where it is while it's on: moved, it would stop.
+  const calm = useRef(true);
+  if (!hearing) calm.current = !text && !writing && !note && !chatting && !byHand.where && !byHand.on;
+  const rest = calm.current;
+  const plus = (
+    <Press onPress={more} hitSlop={4} accessibilityRole="button" accessibilityLabel="More options: photos, branch, terminal" style={styles.plus}>
+      <Glyph id="plus" color={C.text} size={16} />
+    </Press>
+  );
+  const mic = dictation && dictateOn ? <Mic hostId={dictateOn} size={40} onBusy={setHearing} onText={(heard) => type(withHeard(text, heard))} /> : null;
+
   return (
     <TabPage title="Home" tools={[go.tool]}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -318,7 +331,7 @@ function Home() {
           </ScrollView>
         ) : null}
         <Glass style={styles.box}>
-          <Pressable
+          {rest ? null : <Pressable
             onPress={() => (haptic.tap(), Keyboard.dismiss(), setSheet("where"))}
             hitSlop={{ top: 6, bottom: 4 }}
             style={({ pressed }) => [styles.dest, pressed && { opacity: 0.6 }]}
@@ -331,7 +344,9 @@ function Home() {
               {group && !chat && place?.online ? `  ${line}` : line}
             </Text>
             <Chevron color={C.muted} />
-          </Pressable>
+          </Pressable>}
+          <View style={rest && styles.resting}>
+          {rest ? plus : null}
           <TextInput
             selectionColor={C.accent}
             value={text}
@@ -339,7 +354,9 @@ function Home() {
             placeholder="A task, a question, a thought…"
             placeholderTextColor={C.faint}
             multiline
-            style={styles.input}
+            onFocus={() => (layoutNext(), setWriting(true))}
+            onBlur={() => (layoutNext(), setWriting(false))}
+            style={[styles.input, rest && styles.atRest]}
             accessibilityLabel="A task, a question, a thought"
             // A keyboard on the web preview or an iPad: ↵ sends, ⇧↵ is a new line.
             onKeyPress={(e) => {
@@ -349,15 +366,15 @@ function Home() {
               send();
             }}
           />
-          {note || because ? <Text style={[styles.because, note && { color: C.amber }]}>{note ?? because}</Text> : null}
-          <View style={styles.foot}>
-            <Press onPress={more} hitSlop={4} accessibilityRole="button" accessibilityLabel="More options: photos, branch, terminal" style={styles.plus}>
-              <Glyph id="plus" color={C.text} size={16} />
-            </Press>
-            <View style={styles.pillAt}>{starts ? <StartOnPill on={on} models={on.kind ? agents.models(on.kind) : []} onPress={() => (Keyboard.dismiss(), setSheet("on"))} /> : null}</View>
-            {dictation && dictateOn ? <Mic hostId={dictateOn} size={40} onBusy={setHearing} onText={(heard) => type(withHeard(text, heard))} /> : null}
-            <RoundButton label={label} onPress={send} disabled={!goes || hearing} />
+          {rest ? mic : null}
           </View>
+          {note || because ? <Text style={[styles.because, note && { color: C.amber }]}>{note ?? because}</Text> : null}
+          {rest ? null : <View style={styles.foot}>
+            {plus}
+            <View style={styles.pillAt}>{starts ? <StartOnPill on={on} models={on.kind ? agents.models(on.kind) : []} onPress={() => (Keyboard.dismiss(), setSheet("on"))} /> : null}</View>
+            {mic}
+            <RoundButton label={label} onPress={send} disabled={!goes || hearing} />
+          </View>}
         </Glass>
       </View>
       </View>
@@ -413,6 +430,8 @@ const styles = StyleSheet.create({
   destName: { color: C.text, fontWeight: "700" },
   line: { flex: 1, color: C.muted, fontSize: T.small, lineHeight: LH.small },
   input: { color: C.text, fontSize: T.title, lineHeight: 24, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 6, minHeight: TAP, maxHeight: 168, textAlignVertical: "top" },
+  resting: { flexDirection: "row", alignItems: "center", paddingLeft: 8, paddingRight: 8, paddingVertical: 6 },
+  atRest: { flex: 1, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 10 },
   because: { color: C.faint, fontSize: T.note, lineHeight: LH.note, paddingHorizontal: 14 },
   foot: { flexDirection: "row", alignItems: "center", gap: 8, padding: 8 },
   plus: { width: 40, height: 40, borderRadius: R.pill, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
