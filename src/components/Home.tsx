@@ -42,6 +42,7 @@ import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { useThreadIndex } from "../nebula/threadIndex";
 import type { Agent } from "../nebula/types";
 import { ErrorAlerts } from "./ErrorAlerts";
+import { AgentMissing } from "./AgentMissing";
 import { AttachMenu } from "./AttachMenu";
 import { useGrow } from "./launch/useGrow";
 import { useTaskDrop } from "./launch/useTaskDrop";
@@ -89,6 +90,7 @@ export function Home<C>({
   const options = useRef<HTMLDivElement>(null);
   const [byHand, setByHand] = useState<ByHand>({});
   const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [loaded, setLoaded] = useState(false);
   const [codex, setCodex] = useState<CodexModel[]>([]);
   /** ↵ was pressed with the project still to pick: picking one sends it. */
   const [asked, setAsked] = useState<"send" | "open" | null>(null);
@@ -135,7 +137,7 @@ export function Home<C>({
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
     let live = true;
-    void readSettings().then((s) => live && setSettings(s), () => {});
+    void readSettings().then((s) => live && (setSettings(s), setLoaded(true)), () => {});
     void codexModels().then((m) => live && setCodex(m));
     return () => {
       live = false;
@@ -379,6 +381,7 @@ export function Home<C>({
               </button>
             </div>
           </form>
+          {loaded && !runsOn && <AgentMissing kind={kind} onUse={(k, s) => (setSettings(s), setByHand((b) => ({ ...b, kind: k })))} />}
           {route.to === "project" && (
             <p className={`home-note${runOn.cantRun ? " is-bad" : ""}`}>
               {runOn.cantRun ?? (route.because.length ? `Picked ${route.name} from ${route.because.map((w) => `“${w}”`).join(", ")}` : "")}
