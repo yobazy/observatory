@@ -125,7 +125,7 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
 /** Whether a workspace waits on you: its step does, or a thread in it asks. */
 function wantsYou(s: State, w: Workspace): string | null {
   if (nextLine(w, turnNow(s, w).turn)?.you) return "Your turn";
-  return w.threads.some((t) => s.agents[t] && !s.agents[t].archived && standingNow(s.agents[t])) ? "Needs you" : null;
+  return w.threads.some((t) => s.agents[t] && !s.agents[t].archived && standingNow(s.agents[t]) === "needs") ? "Needs you" : null;
 }
 
 function WorkspaceRow({ ws, row }: { ws: Workspace; row: ReturnType<ReturnType<typeof useWorkspaceMenu>["row"]> }) {

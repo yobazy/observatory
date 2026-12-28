@@ -73,8 +73,8 @@ const { output } = await (
     // The one react-dom draws with, so its hooks work.
     external: [resolve('node_modules/react/index.js')],
     logLevel: 'silent',
-    // Vite's own worker import has nothing to do here.
-    plugins: [{ name: 'worker', resolveId: (id) => (id.endsWith('?worker') ? '\0worker' : null), load: (id) => (id === '\0worker' ? 'export default class {}' : null) }],
+    // Vite's own imports (a worker, a file's address or text) have nothing to do here.
+    plugins: [{ name: 'worker', resolveId: (id) => (/\?(worker|url|raw)$/.test(id) ? '\0worker' : null), load: (id) => (id === '\0worker' ? 'export default class {}' : null) }],
     resolve: { alias: { react: join(dir, 'react.mjs') } },
     moduleTypes: { '.css': 'empty', '.svg': 'text', '.png': 'dataurl' },
     transform: { define: { 'import.meta.env.DEV': 'false' } },
