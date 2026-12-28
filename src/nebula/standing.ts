@@ -5,8 +5,8 @@
 // Decisions lists (waiting.ts) and the limit bar goes by (limitCard.ts),
 // never by a reply's words. Pure, so its tests run under Node.
 import { limitStop, resetOf, stopOf } from "./limitCard.ts";
-import type { AutoContinue } from "./sessionHealth.ts";
-import type { AgentStatus } from "./types.ts";
+import type { AutoContinue, ThreadHealth } from "./sessionHealth.ts";
+import type { Agent, AgentStatus } from "./types.ts";
 
 /** `needs`: only you can move it on. `limit`: its usage limit still stands. */
 export type Standing = "needs" | "limit";
@@ -24,6 +24,18 @@ export interface Stop {
   auto?: AutoContinue | null;
   /** You queued a "continue" for the reset. */
   queued?: boolean;
+}
+
+/** The usage limit a thread is stopped at: the one its log ends on, else the
+ *  one the app saw itself (`shown`), else (an older machine) the one its
+ *  continue is for, until that goes. Null once a later turn is under way: a
+ *  Claude thread at its limit still counts as running to nebula, since before
+ *  it stopped. */
+export function stopOn(a: Pick<Agent, "status" | "status_changed_at">, h: Pick<ThreadHealth, "limit" | "continue"> | null | undefined, shown?: { text: string; at: number } | null): Stop | null {
+  const c = h?.continue;
+  const l = h?.limit ?? shown ?? (c && c.state !== "sent" ? { text: c.text, at: c.stopAt } : null);
+  if (!l || (a.status === "running" && a.status_changed_at > l.at)) return null;
+  return { text: l.text, at: l.at, onScreen: !h?.limit && !!shown, auto: c };
 }
 
 /** How long a continue that was sent has to show in the thread's log. */
@@ -68,4 +80,11 @@ export function standingOf(a: { status: AgentStatus; archived: boolean }, f: Sta
   if (a.status === "finished" && f.asks) return "needs";
   if (f.limit) return "limit";
   return a.status === "needs_feedback" ? "needs" : null;
+}
+
+/** Of a piece of work's threads, the one whose label speaks for its row: a
+ *  question first, then a limit. Undefined when none says either. */
+export function loudest<T>(threads: readonly T[], of: (t: T) => Standing | null | undefined): T | undefined {
+  const all = threads.map((t) => ({ t, standing: of(t) }));
+  return (all.find((x) => x.standing === "needs") ?? all.find((x) => x.standing))?.t;
 }

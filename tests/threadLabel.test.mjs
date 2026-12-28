@@ -8,6 +8,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement } from 'react';
 import { rolldown } from 'rolldown';
 import { agent, project, worktree } from './hubFixtures.mjs';
 
@@ -19,6 +21,13 @@ const none = () => {};
 const el = () => ({ style: { setProperty: none }, dataset: {}, classList: { add: none, remove: none, toggle: none }, setAttribute: none, appendChild: none, addEventListener: none, querySelector: () => null, querySelectorAll: () => [] });
 const kept = new Map();
 let logs = {};
+// Nor does the run wait for the app's long timers.
+const later = globalThis.setTimeout;
+globalThis.setTimeout = (f, ms, ...a) => {
+  const t = later(f, ms, ...a);
+  if (ms > 5_000) t.unref();
+  return t;
+};
 Object.assign(globalThis, {
   window: globalThis,
   addEventListener: none,
@@ -37,14 +46,16 @@ Object.assign(globalThis, {
 });
 const src = resolve(import.meta.dirname, '../src');
 const from = [
-  ['nebula/standingNow', 'standingNow, threadLabel, labelTone, useStandings'],
+  ['nebula/standingNow', 'standingNow, speaker, threadLabel, labelTone, useStandings'],
   ['nebula/decisions', 'useWaiting, recheck, keepPutAway'],
   ['nebula/laterStore', 'putOff'],
   ['nebula/healthLoad', 'hear'],
   ['nebula/store', 'setState, getState'],
   ['nebula/statusShape', 'stateWord'],
+  ['nebula/itemsNow', 'itemOf'],
 ];
-writeFileSync(join(dir, 'entry.ts'), from.map(([f, names]) => `export { ${names} } from ${JSON.stringify(join(src, `${f}.ts`))};`).join('\n'));
+from.push(['components/StateWord.tsx', 'StateWord'], ['components/SideThreadRow.tsx', 'SideThreadRow'], ['components/ChatsList.tsx', 'ChatRows']);
+writeFileSync(join(dir, 'entry.ts'), from.map(([f, names]) => `export { ${names} } from ${JSON.stringify(join(src, f.endsWith('.tsx') ? f : `${f}.ts`))};`).join('\n'));
 const react = JSON.stringify(resolve('node_modules/react/index.js'));
 writeFileSync(join(dir, 'react.mjs'), `export * from ${react};\nimport React from ${react};\nexport default React;\nexport const useEffect = (f) => void f();\nexport const useSyncExternalStore = (sub, read) => {
   let was = read();
@@ -169,10 +180,56 @@ test('a limit nothing continues lets go as it resets, with nothing else happenin
   assert.equal(label('a6'), 'Done');
 });
 
-test('a thread on a machine that is away: cut off says Offline, and what Decisions still lists needs you', async () => {
+test('a thread on a machine that is away still needs you while Decisions lists it, and one cut off here says Offline', async () => {
   await open('a7', ASKED, {}, { machineOf: { a7: 'pc' } });
   await until(() => listed('a7'), 'the question is listed');
   assert.equal(label('a7'), 'Needs you');
+  // Its rows stay as they were last seen: only this Mac's own are cut off.
+  mac.setState({ machineOf: {} });
   put('a7', { status: 'disconnected' });
   assert.equal(label('a7'), 'Offline');
+});
+
+test('an older machine tells of a limit by its continue alone', async () => {
+  await open('a8', said(['you', 'go'], ['claude', LIMIT]));
+  await hear(health('a8', undefined, cont()));
+  assert.equal(label('a8'), 'Limit reached');
+  await hear(health('a8', undefined, null));
+  assert.equal(label('a8'), 'Done');
+});
+
+test('one nebula still has at work says its limit at once, and Working after a turn begun since', async () => {
+  await open('a9', said(['you', 'go'], ['claude', LIMIT]), { status: 'running', status_changed_at: T0 - 2 * MIN });
+  assert.equal(label('a9'), 'Working');
+  await hear(health('a9', atLimit, cont()));
+  assert.equal(label('a9'), 'Limit reached');
+  put('a9', { status_changed_at: T0 });
+  assert.equal(label('a9'), 'Working');
+});
+
+const text = (el) => renderToStaticMarkup(el).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
+test("the row beside a builder's question says Needs you, though its reviewer is at a limit", async () => {
+  await open('b1', ASKED);
+  mac.setState((s) => ({ agents: { ...s.agents, r1: agent('r1', 'w1', { status: 'needs_feedback', status_changed_at: T0 - MIN }) } }));
+  await until(() => listed('b1'), 'the question is listed');
+  await hear(health('r1', atLimit, cont()));
+  const [b, r] = [now('b1'), now('r1')];
+  const item = { ...mac.itemOf(mac.getState(), b), threads: [b, r], reviewers: [r], speaks: r };
+  assert.equal(label('r1'), 'Limit reached');
+  const row = text(createElement(mac.SideThreadRow, { agent: b, item, asks: 'Ship it?' }));
+  assert.match(row, /Needs you · Ship it\?/);
+  assert.doesNotMatch(row, /Limit reached/);
+  assert.equal(mac.speaker(item).id, 'b1');
+});
+
+test('a finished chat with a question open says so on its row, and nothing once that is put away', async () => {
+  await open('c1', ASKED);
+  await until(() => listed('c1'), 'the question is listed');
+  const row = () => text(createElement(mac.ChatRows, { chats: [now('c1')] }));
+  assert.match(row(), /Needs you/);
+  assert.match(text(createElement(mac.StateWord, { agent: now('c1') })), /Needs you/);
+  mac.keepPutAway('c1', 1);
+  await until(() => !listed('c1'), 'the question is put away');
+  assert.doesNotMatch(row(), /Needs you|Done/);
 });

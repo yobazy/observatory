@@ -3,9 +3,8 @@
 // (decisions.ts) and what each machine says of a usage limit (health.ts).
 // Rows, marks, the header and the line at a thread's foot all ask here.
 import { useEffect, useState } from "react";
-import { limitStands, standingOf, STANDING_WORD, type Standing, type Stop } from "@shared/nebula/standing";
+import { limitStands, standingOf, STANDING_WORD, stopOn, type Standing } from "@shared/nebula/standing";
 import { threadKey } from "@shared/nebula/projectThreads";
-import type { ThreadHealth } from "@shared/nebula/sessionHealth";
 import type { Agent, AgentStatus } from "@shared/nebula/types";
 import { useGated } from "./asleep";
 import { asksOf, onDecisions } from "./decisions";
@@ -14,17 +13,6 @@ import { statusWord } from "./home";
 import { getApp, subscribe } from "./store";
 
 type Thread = Pick<Agent, "id" | "status" | "status_changed_at" | "archived">;
-
-/** The usage limit it's stopped at: the one its log ends on, else (a CLI
- *  whose log doesn't say, or an older machine) the one its continue is for,
- *  until that goes. Null once a later turn is under way. A Claude thread at
- *  its limit still counts as running to nebula, since before it stopped. */
-export function stopOn(a: Thread, h: ThreadHealth | null): Stop | null {
-  const c = h?.continue;
-  const l = h?.limit ?? (c && c.state !== "sent" ? { text: c.text, at: c.stopAt } : null);
-  if (!l || (a.status === "running" && a.status_changed_at > l.at)) return null;
-  return { text: l.text, at: l.at, auto: c };
-}
 
 /** `until`: when the clock alone changes it. */
 function standsAt(hostId: string, a: Thread, now: number): { standing: Standing | null; until: number | null } {

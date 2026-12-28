@@ -101,8 +101,8 @@ export function SideThreadRow({
         )}
         {asks !== undefined ? (
           <>
-            {/* What it asks, or the limit it stopped at. */}
-            <AskWord agent={item?.speaks ?? agent} />
+            {/* Its own word, whichever of the work's threads speaks for it: the question beside it is its own. */}
+            <AskWord agent={agent} />
             {asks && (
               <>
                 <span className="row-detail-separator" aria-hidden>

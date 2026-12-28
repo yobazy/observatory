@@ -81,7 +81,7 @@ export const useThreadHealth = (agent: string | undefined): ThreadHealth | null 
 let limitsOf: { threads: Health["threads"]; said: string } | null = null;
 export function limitsSaid(): string {
   if (limitsOf?.threads !== state.threads) {
-    const said = Object.values(state.threads).flatMap((t) => (t.limit ? [[t.agent, t.limit.at, t.continue?.state, t.continue?.resetAt, t.continue?.fullAt, t.continue?.sentAt].join(" ")] : []));
+    const said = Object.values(state.threads).flatMap((t) => (t.limit || t.continue ? [[t.agent, t.limit?.at, t.continue?.state, t.continue?.resetAt, t.continue?.fullAt, t.continue?.sentAt].join(" ")] : []));
     limitsOf = { threads: state.threads, said: said.join("\n") };
   }
   return limitsOf!.said;

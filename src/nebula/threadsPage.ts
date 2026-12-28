@@ -5,6 +5,7 @@
 import type { Agent } from "./types.ts";
 import type { PrState } from "./prs.ts";
 import { stateWord, type StateExtras, type StateKind } from "./statusShape.ts";
+import { loudest } from "./standing.ts";
 import { asOne, itemsOf, type AskFacts, type WorkGroup, type WorkItem } from "./workItems.ts";
 import type { PipelineFailure } from "./pipelineFailures.ts";
 
@@ -63,6 +64,8 @@ export interface ThreadRow {
   /** Its builder, with the status that speaks for the work (asOne). */
   agent: Agent;
   item: WorkItem<Agent>;
+  /** The thread whose label the row says: one with a question or at a limit first. */
+  says: Agent;
   /** Its state word (statusShape.ts stateWord). */
   kind: StateKind;
   word: string;
@@ -89,7 +92,7 @@ function inTab({ agent: a, kind }: Pick<ThreadRow, "agent" | "kind">, tab: Threa
   if (a.archived) return false;
   const stopped = a.status === "needs_feedback" || kind === "needs" || kind === "limit";
   if (tab === "needs") return stopped;
-  if (tab === "working") return a.status === "running";
+  if (tab === "working") return a.status === "running" && !stopped;
   if (tab === "done") return a.status === "finished" && !stopped;
   return true;
 }
@@ -101,10 +104,12 @@ function rowOf(s: PageStore, item: WorkItem<Agent>): ThreadRow {
   const projectId = own ? (s.twins?.get(own) ?? own) : null;
   const found = s.prs[a.worktree_id];
   const pr = found?.kind === "found" ? { number: found.pr.number, state: found.pr.state, url: found.pr.url } : null;
-  const { kind, text } = stateWord(a, { ...s.extras?.(item.speaks), pr: pr?.state ?? null });
+  const says = (item.threads.length > 1 && loudest(item.threads, (t) => s.extras?.(t).standing)) || item.speaks;
+  const { kind, text } = stateWord(a, { ...s.extras?.(says), pr: pr?.state ?? null });
   return {
     agent: a,
     item,
+    says,
     kind,
     word: text,
     projectId,

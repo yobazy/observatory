@@ -7,27 +7,28 @@ import { listedFor, useWaiting } from "./decisions";
 import { healthOf, limitsSaid, onHealth } from "./healthLoad";
 import { CONTINUE_TEXT } from "./limitCard";
 import { shownLimit } from "./limitShown";
-import { limitStands, standingOf, STANDING_WORD, type Standing, type Stop } from "./standing";
+import { limitStands, loudest, standingOf, STANDING_WORD, stopOn, type Standing, type Stop } from "./standing";
 import { statusLabel } from "./status";
+import { onRateLimitHit } from "./statusHooksRunner";
 import { getState, subscribe } from "./store";
 import type { Agent } from "./types";
+import type { Item } from "./itemsNow";
 
-/** The stop it's at now: its machine's word, from its log, else what the app
- *  saw itself. Null once it's at work again (limits.ts holds one that only
- *  looks at work as waiting on you). */
+/** The stop it's at now, as the limit bar has it (LimitCard.tsx). */
 function stopNow(a: Agent): Stop | null {
-  if (a.archived || a.status === "running") return null;
+  if (a.archived) return null;
   const s = getState();
-  const health = healthOf(a.id);
-  const shown = health?.limit ? null : shownLimit(s, a);
-  const l = health?.limit ?? shown;
-  return l && { text: l.text, at: l.at, onScreen: !!shown, auto: health?.continue, queued: !!s.queue[a.id]?.some((q) => q.notBefore && q.text === CONTINUE_TEXT) };
+  const stop = stopOn(a, healthOf(a.id), shownLimit(s, a));
+  return stop && { ...stop, queued: !!s.queue[a.id]?.some((q) => q.notBefore && q.text === CONTINUE_TEXT) };
 }
 
 export function standingNow(a: Agent, now = Date.now()): Standing | null {
   const stop = stopNow(a);
   return standingOf(a, { asks: listedFor(a.id), limit: stop && limitStands(stop, now).stands });
 }
+
+/** Whose label a piece of work's one row says. */
+export const speaker = (item: Pick<Item, "threads" | "speaks">): Agent => loudest(item.threads, (t) => standingNow(t)) ?? item.speaks;
 
 /** Its status in words, for a header, a row's tooltip or a list: what it
  *  asks for when its CLI says ("Needs you: permission"). */
@@ -56,11 +57,13 @@ function arm() {
     return (stop && limitStands(stop, now).until) ?? [];
   });
   if (next.length)
-    timer = setTimeout(() => {
-      ticks++;
-      arm();
-      subs.forEach((f) => f());
-    }, Math.min(LONGEST, Math.min(...next) - now + 50));
+    timer = setTimeout(again, Math.min(LONGEST, Math.min(...next) - now + 50));
+}
+
+function again() {
+  ticks++;
+  arm();
+  subs.forEach((f) => f());
 }
 
 function look() {
@@ -76,7 +79,7 @@ function look() {
 function listen(f: () => void) {
   subs.add(f);
   if (subs.size === 1) {
-    offs = [subscribe(look), onHealth(look)];
+    offs = [subscribe(look), onHealth(look), onRateLimitHit(again)];
     look();
   }
   return () => {

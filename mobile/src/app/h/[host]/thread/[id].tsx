@@ -302,10 +302,10 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 /** iOS's header keeps its height, whatever the text size: two lines fit it to here. */
 const HEAD = 1.3;
 
-/** Its top bar: the header is set again only when what it says changes. */
 /** A thread deleted while its screen is open. */
 const GONE = { id: "", status: "disconnected", status_changed_at: 0, archived: false } as const;
 
+/** Its top bar: the header is set again only when what it says changes. */
 const ThreadHead = memo(function ThreadHead({ hostId, id, name, where, fresh, next }: { hostId: string; id: string; name: string; where: string; fresh: boolean; /** Next is in the bar: iOS lets a title of ours run on under it. */ next: boolean }) {
   const { width } = useWindowDimensions();
   const room = { maxWidth: width - (next ? 220 : 190) };

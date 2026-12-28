@@ -70,6 +70,20 @@ test('a finished thread with a question open, or at its limit, is under Needs yo
   assert.deepEqual([n.needs, n.done, n.active], [2, 1, 3]);
 });
 
+test("a piece of work says its reviewer's limit, and its builder's question before that, in one tab", () => {
+  const work = (status, standing) => {
+    const s = store([agent('b', 'w0', 'Cart Sync', status, 1), agent('r', 'w0', 'Review Cart Sync', 'finished', 2)]);
+    const group = { key: 'b', worktree: 'w0', builder: 'b', reviewers: ['r'] };
+    s.groups = new Map([['b', group], ['r', group]]);
+    s.extras = (a) => ({ standing: standing[a.id] ?? null });
+    return ['needs', 'working', 'done'].flatMap((tab) => rows(s, tab, 'activity', { project: null }).map((r) => `${tab}: ${r.word}`));
+  };
+  assert.deepEqual(work('finished', { r: 'limit' }), ['needs: Limit reached']);
+  assert.deepEqual(work('running', { r: 'limit' }), ['needs: Limit reached']);
+  assert.deepEqual(work('finished', { b: 'needs', r: 'limit' }), ['needs: Needs you']);
+  assert.deepEqual(work('finished', {}), ['done: Done']);
+});
+
 test('the Archived tab lists only archived threads, by when they were archived', () => {
   const s = mixed();
   s.threads.push(agent('a7', 'w2', 'Older Archive', 'finished', 10, { archived: true, archived_at: NOW - 90 * MIN }));

@@ -16,7 +16,7 @@ import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
 import { awayAgents, feedGroups, feedItems, feedTime, inboxFeed, type FeedGroupKey, type FeedKind } from "../nebula/inboxFeed";
 import { activeClick, isActive, isAutoFollowUp, isFollowUp, followUpAgents, threadRowKey, toggleFlag } from "../nebula/organize";
 import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
-import { threadLabel } from "../nebula/standingNow";
+import { threadLabel, useStandings } from "../nebula/standingNow";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
 import { projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
 import { turnMarks } from "../nebula/turnMarks";
@@ -258,6 +258,7 @@ const FeedItem = memo(function FeedItem({
   /** Right-click: the thread's menu (RowMenu.tsx). */
   onMenu: (e: React.MouseEvent, lead: Agent) => void;
 }) {
+  useStandings();
   const failed = agent.status === "terminated";
   const label = failed && kind !== "waiting" ? "Stopped" : reminder && kind === "followup" ? "Reminder" : KIND[kind];
   // The edge only where a row went wrong: in the waiting group its heading

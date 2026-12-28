@@ -192,7 +192,7 @@ function PageRow({ row, onOpen, onMenu }: { row: ThreadRow; onOpen: () => void; 
   return (
     <button className="tp-row" data-agent={agent.id} onClick={onOpen} onContextMenu={onMenu} onKeyDown={(e) => void threadRowKey(e, item.lead)}>
       <span className="tp-word">
-        <StateWord agent={item.speaks} />
+        <StateWord agent={row.says} />
       </span>
       <span className="tp-main">
         <span className="tp-name">{agent.name}</span>
