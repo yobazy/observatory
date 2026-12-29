@@ -18,6 +18,8 @@ import {
 } from "../nebula/moments";
 import { getState, sortedProjects, useAppState } from "../nebula/store";
 import { readSettings } from "../nebula/client";
+import { useOpened, useWorkspaces } from "../nebula/workspaceStore";
+import { lastWorkspace, rememberWorkspace, workspaceAt, workspaceChoices } from "../nebula/workspaceStarts";
 import { defaultKind, enabledKinds, KIND_LABEL } from "../nebula/harnesses";
 import { MomentMarks, markedPng } from "./MomentMarks";
 import { StartModel } from "./StartModel";
@@ -79,11 +81,18 @@ export function MomentCard() {
   // project's last task ran, else Settings' "New tasks run on".
   const runOn = useRunOn(state, state.projects[project], null);
   const machines = useMachineItems(runOn.choices, runOn.machine, runOn.pick);
+  // The workspace its thread joins: the one the last moment's went in, until
+  // picked. One on another machine moves the task there.
+  const [group, setGroup] = useState<string | null>(null);
+  const groups = workspaceChoices(state, useWorkspaces(), runOn.choices, useOpened());
+  const workspace = workspaceAt(groups, group, runOn.machine);
   const canStart = !!project && !runOn.cantRun;
   const start = () => {
     if (!canStart) return;
     runOn.remember();
-    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject } : undefined, agent ?? undefined);
+    // With none to pick from, there was no saying no to the last one.
+    if (groups.length) rememberWorkspace(workspace?.id ?? null);
+    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject, workspaceId: workspace?.id } : undefined, agent ?? undefined);
   };
 
   // The saved moment stays on screen while it leaves.
@@ -105,6 +114,7 @@ export function MomentCard() {
       setDrawing(false);
       setProject(momentProject(getState()) ?? "");
       runOn.pick(undefined);
+      setGroup(lastWorkspace());
       setAgent(null);
       void readSettings().then(setSettings, () => {});
       const was = document.activeElement as HTMLElement | null;
@@ -302,6 +312,31 @@ export function MomentCard() {
             <span className="task-run-pair">
               <span className="task-run-word">on</span>
               <Part name="Machine" words={runOn.chosen?.label ?? "This Mac"} items={machines} changed={!!runOn.cantRun} note="Where the task runs: the moment is copied there for it" over />
+            </span>
+          )}
+          {groups.length > 0 && (
+            <span className="task-run-pair">
+              <span className="task-run-word">workspace</span>
+              <Part
+                name="Workspace"
+                words={workspace?.name ?? "None"}
+                items={[
+                  { label: "None", checked: !workspace, run: () => setGroup(null) },
+                  ...groups.map((g, i) => ({
+                    label: g.workspace.name,
+                    // Picking it moves the task to its machine.
+                    hint: g.machine === runOn.machine ? undefined : `on ${g.machine ?? "This Mac"}`,
+                    separated: i === 0,
+                    checked: g.workspace === workspace,
+                    run: () => {
+                      setGroup(g.workspace.id);
+                      runOn.pick(g.machine);
+                    },
+                  })),
+                ]}
+                note="The workspace the task’s thread joins once it starts"
+                over
+              />
             </span>
           )}
           <span className="task-run-pair">
