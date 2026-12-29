@@ -118,6 +118,7 @@ import { Palette, type PaletteContext } from "./components/Palette";
 import { CornerPet } from "./components/CornerPet";
 import { doDeps } from "./components/doActions";
 import { useListForAsk } from "./components/showInList";
+import { toggleMoreInProject } from "./components/MoreInProject";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
 
@@ -296,6 +297,7 @@ export default function App() {
     [hideProjects, setHideProjects],
   );
   useListForAsk(() => showPage("threads"));
+  const toggleMore = useCallback(() => toggleMoreInProject(hideProjects, () => setHideProjects(false)), [hideProjects, setHideProjects]);
   const openMap = useCallback(() => {
     if (getState().view === "sessions") return toggleMap();
     setState({ view: "sessions" });
@@ -334,10 +336,11 @@ export default function App() {
       toggleTasks: () => (fromSettings() ? setHideTasks(false) : setHideTasks((h) => !h)),
       toggleGrid: () => setGrid((g) => !g),
       toggleMap,
+      toggleMore,
       showMap: () => (setState({ view: "sessions" }), setColumnMode("map")),
       prompt: setTextDialog,
     }),
-    [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, setColumnMode],
+    [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, toggleMore, setColumnMode],
   );
   // Quick entry's sends; its commands run as ⌘K's "Do:" rows do (S144).
   const quickApp = { deps: (say: typeof flash) => doDeps(paletteCtx.showMap, say), openPalette: setPalette };
@@ -353,7 +356,7 @@ export default function App() {
   const atRail = hideProjects && (hideTasks || river) && !phone.on;
   const revealLeft = atRail ? `calc(${LIGHTS_PAD} + 10px)` : "10px";
 
-  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘H Home, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one (⇧⌘[ and ⇧⌘] go between tabs, threadTabsStore.ts); ⇧⌘A marks the open thread active, or clears the mark.
+  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘H Home, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one (⇧⌘[ and ⇧⌘] go between tabs, threadTabsStore.ts); ⇧⌘A marks the open thread active, or clears the mark; ⌥⌘A lists the project's threads that aren't.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
@@ -429,6 +432,9 @@ export default function App() {
         if (!agent || agent.archived) return;
         e.preventDefault();
         void toggleActive(agent);
+      } else if (e.code === "KeyA" && e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        toggleMore();
       } else if (e.key === "[" && !e.shiftKey) {
         e.preventDefault();
         previousThread();
@@ -451,7 +457,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, showPage]);
+  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, toggleMore, showPage]);
 
   return (
     <div
