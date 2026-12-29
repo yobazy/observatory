@@ -25,7 +25,9 @@ function set(to: boolean, key: boolean) {
   open = to;
   subs.forEach((f) => f());
   if (to) return;
-  if (key && from?.isConnected) from.focus({ preventScroll: true });
+  // Not if they've gone somewhere else since.
+  const at = document.activeElement;
+  if (key && from?.isConnected && (!at || at === document.body || at.closest(".more-active"))) from.focus({ preventScroll: true });
   from = null;
 }
 
