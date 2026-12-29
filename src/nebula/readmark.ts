@@ -55,6 +55,22 @@ interface Seen extends Partial<Sized> {
   kind: string;
 }
 
+/** What folds away over the turns shown: `foldTo` is the first entry still
+ *  shown (null when they all are), `turns` how many are before it. */
+export interface Fold {
+  foldTo: number | null;
+  turns: number;
+}
+
+/** The fold after the `count` turns before `foldTo` come in above it. */
+export function earlierPage(entries: { n: number; kind: string }[], foldTo: number, count: number): Fold {
+  const starts = entries.flatMap((e, i) => (e.kind === "you" && e.n < foldTo ? [i] : []));
+  // What was said before your first message counts as a turn, as in readPlan.
+  const lead = starts[0] === 0 ? 0 : 1;
+  if (starts.length + lead <= count) return { foldTo: null, turns: 0 };
+  return { foldTo: entries[starts[starts.length - count]].n, turns: starts.length - count + lead };
+}
+
 /** Where the Read view's "since you left" line goes and what folds above
  *  it. `unread` is the first entry after `seen` (null when nothing is new,
  *  or the thread was never opened); `foldTo` is the first entry still shown,
@@ -67,7 +83,7 @@ export function readPlan(
   seen: number | null,
   keep = 2,
   seenSize: number | null = null,
-): { unread: number | null; foldTo: number | null; turns: number } {
+): { unread: number | null } & Fold {
   const grew = (e: Seen) => e.n === seen && seenSize !== null && entrySize({ ...e, text: e.text ?? "" }) > seenSize;
   const unreadAt = seen === null ? -1 : entries.findIndex((e) => e.n > seen || grew(e));
   const unread = unreadAt > 0 ? entries[unreadAt].n : null;
