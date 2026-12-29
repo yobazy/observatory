@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import { scopeOf, type Thought } from "../nebula/fluidIdeas";
 import { workspaceFor } from "../nebula/workspaceStore";
@@ -11,14 +11,6 @@ import { useExit } from "./useExit";
 import "./fluidRoom.css";
 
 export type Along = "activity" | "ideas" | "invite" | "guest" | null;
-let visitor: { from: string; open: (id: string) => void } | null = null;
-// The workspace bar is outside Read. With a single Fluid reader open,
-// changing conversations can leave its work and draft mounted.
-export function readBeside(from: string, id: string) {
-  if (!visitor || visitor.from !== from || from === id) return false;
-  visitor.open(id);
-  return true;
-}
 
 export function useRoom(agent: Agent, context: string, work: string) {
   const state = useAppState();
@@ -38,10 +30,10 @@ export function useRoom(agent: Agent, context: string, work: string) {
   return { ws, scope, context, ideas, selected, choose, hold, panel, open, guest, visit };
 }
 
-function Side({ name, close, children, inert }: { name: string; close: () => void; children: React.ReactNode; inert: boolean }) {
+function Side({ name, close, children }: { name: string; close: () => void; children: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   useExit(ref, "fluid-aside", { parts: [{ to: { opacity: 0, transform: "translateY(6px)" } }] });
-  return <aside className="flow-panel fs-desk" ref={ref} inert={inert} aria-label={name}
+  return <aside className="flow-panel fs-desk" ref={ref} aria-label={name}
     onKeyDown={(e) => {
       if (e.key === "Escape" && !e.nativeEvent.isComposing && !e.defaultPrevented) {
         e.stopPropagation();
@@ -65,13 +57,12 @@ type Props = {
   visitors: string[];
   resume: (idea: Thought) => void;
   put: (text: string) => void;
-  inert: boolean;
   ownerDraft: string;
   tab?: string;
   reference: string;
 };
 
-export function FluidRoom({ agent, room, bring, forget, visitors, resume, put, inert, tab, reference, ownerDraft }: Props) {
+export function FluidRoom({ agent, room, bring, forget, visitors, resume, put, tab, reference, ownerDraft }: Props) {
   const s = useAppState();
   const activity = useActivity(agent.id);
   const [selected, inspect] = useState("");
@@ -94,13 +85,8 @@ export function FluidRoom({ agent, room, bring, forget, visitors, resume, put, i
     inspect(id);
     open("activity");
   }
-  useEffect(() => {
-    const handle = { from: agent.id, open: bring };
-    visitor = handle;
-    return () => { if (visitor === handle) visitor = null; };
-  }, [agent.id, bring]);
   return <>
-    <nav className="flow-band" aria-label="Workspace controls" data-wide={wide} inert={inert}>
+    <nav className="flow-band" aria-label="Workspace controls" data-wide={wide}>
       <div className="flow-title" title={[project?.name, ws?.name, agent.name].filter(Boolean).join(" / ")}>
         <small>{project?.name}{ws && " / " + ws.name}</small>
         <strong>{agent.name}</strong>
@@ -119,11 +105,11 @@ export function FluidRoom({ agent, room, bring, forget, visitors, resume, put, i
         {!waiting && !active && !done && !activity.tasks.length && "Activity"}
       </button>
     </nav>
-    <Arrivals activity={activity} quiet={quiet || !!panel || inert || s.view !== "sessions"} inspect={(id) => {
+    <Arrivals self={agent.id} activity={activity} quiet={quiet || !!panel || s.view !== "sessions"} inspect={(id) => {
       if (activity.questions.some((w) => w.agent.id === id)) look(id);
       else bring(id);
     }} />
-    {panel && <Side name={title} inert={inert} close={close}>
+    {panel && <Side name={title} close={close}>
       {panel === "ideas" && <FluidIdeas key={scope} scope={scope} ideas={ideas} chosen={room.selected}
         ownerDraft={ownerDraft} tab={tab} select={room.choose} context={room.context} hold={room.hold} resume={resume} agent={agent} put={draft} />}
       {panel === "activity" && <FluidActivity data={activity} inspect={selected} select={inspect} visit={bring}

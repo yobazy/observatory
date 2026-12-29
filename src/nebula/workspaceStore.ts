@@ -115,6 +115,7 @@ export function showWorkspace(id: string) {
   shown = id;
   tell();
 }
+export const openedNow = (id: string) => opened[id]?.thread;
 export const useOpened = () => useSyncExternalStore(listen, () => opened);
 
 /** Its page: the whole plan, and its threads. */

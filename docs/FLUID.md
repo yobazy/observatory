@@ -2,6 +2,16 @@
 
 Choose **Fluid** on Home or in a workspace. Open a thread in **Read** with a single pane. Terminal, custom splits, separate thread windows and the phone keep their own layouts. Choose **Classic** below the work or back on Home to return to the original reader. The layout choice applies on this device.
 
+## Move between a workspace's threads
+
+A thread opens inside its workspace. Pick another from the bar above it, from Active or from any list, and only the conversation changes: the work in front stays as it is, with its scroll and its place in a film. Each thread keeps its own unsent reply and its own place in the conversation.
+
+- Work from another thread says which one. Click the name to go to it. **Follow this chat** shows the open thread's work instead.
+- A plan or checklist left in front keeps up with the thread it's from. Tick it from that thread.
+- Go to another workspace and back, and the work you left in front is there again until the app quits.
+- **Active** lists what you marked under each workspace's name. Click the name to go back in on the thread you had open there.
+- Working notes, and the conversations you brought in, belong to the workspace.
+
 ## Keep something open while you talk
 
 The conversation, unsent reply and agent controls stay available. **Work** lists recent replies, media, changes, interactive parts, sites and your working notes. Pick something to keep it in front. On an older message use **⋯ → Keep beside chat**. **Follow latest** lets new work take its place. Drag the dotted handle or click it to put the work aside. Pick a small object to bring it back.
@@ -11,7 +21,7 @@ The conversation, unsent reply and agent controls stay available. **Work** lists
 - **Video** lets you comment at the current time. For several clips, move them earlier or later and draft the proposed order. The agent receives that instruction when you send it. The player does no video encoding.
 - **Sites** open on request. **Open here** uses the Mac browser in Observatory. **Phone** narrows the preview. The browser's existing selection and comment tools can point to an element for the agent to change.
 - **Changes** shows the thread's diffs. Open a file to inspect its changes.
-- **Working notes** is a separate local draft for this conversation. **Edit in notes** copies a reply there. **Add to reply** puts your version in the composer.
+- **Working notes** is a separate local draft for the workspace, or for the thread when it has none. **Edit in notes** copies a reply there. **Add to reply** puts your version in the composer.
 - **+ Bring in** lets you read a guest thread beside yours, quote an individual message into your draft, or send a question directly to that guest. The guest receives only what you explicitly send. Starting a new agent opens the normal new-task flow.
 
 ## Try a layout change

@@ -4,8 +4,8 @@
 // switching between the two or scrolling one leaves it where it is, and a row
 // keeps its place while its state changes. The Inbox lists the rest, and at
 // its foot are the other threads of the project you're in (MoreInProject.tsx).
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { activeOrder, allMarks, moveMark } from "../nebula/activeGroup";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { activeOrder, allMarks, byWorkspace, moveMark } from "../nebula/activeGroup";
 import { isChats } from "../nebula/chats";
 import { itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
 import { useAssistantLead, useLeads } from "../nebula/leadCalls";
@@ -22,8 +22,10 @@ import { getState, machineFilterOf, projectOfWorktree, useAppState, type State }
 import { isShared, nextLine } from "../nebula/workspacePlan";
 import { turnNow, useTurnClock } from "../nebula/workspaceRun";
 import { progress, projectOf, workspacesIn, type Workspace } from "../nebula/workspaces";
-import { changeWorkspaces, useShownWorkspace, workspaceFor } from "../nebula/workspaceStore";
+import { changeWorkspaces, useShownWorkspace, useWorkspaces, workspaceFor } from "../nebula/workspaceStore";
 import type { Agent } from "../nebula/types";
+import { openFluidWorkspace } from "./FluidBoard";
+import { useFluid } from "./FluidLayout";
 import { Fold } from "./Fold";
 import { PreviewArea } from "./HoverPreview";
 import { MoreInProject } from "./MoreInProject";
@@ -48,13 +50,13 @@ import "./activeGroup.css";
 /** One row: a workspace, a lead, or a piece of work by the thread in it that's marked. */
 type Row = { id: string; ws: Workspace; marked?: undefined; lead?: undefined; item?: undefined } | { id: string; ws?: undefined; marked: Agent; lead?: LeadEntry; item?: Item };
 
-/** What's marked, whichever machine it's on. */
-const marksOf = (s: State) => allMarks(s.prefs.activeThreads, workspacesIn(s.prefs), (t) => workspaceFor(s, s.agents[t])?.id);
+/** What's marked, whichever machine it's on. Fluid keeps the marked threads of a workspace that's going in sight. */
+const marksOf = (s: State, fluid: boolean) => allMarks(s.prefs.activeThreads, workspacesIn(s.prefs), (t) => (fluid ? undefined : workspaceFor(s, s.agents[t])?.id));
 
 /** Put a row at place `to` of the group, whose rows on screen are `shown`. */
-function moveRow(id: string, to: number, shown: string[]) {
+function moveRow(id: string, to: number, shown: string[], fluid: boolean) {
   const s = getState();
-  const was = marksOf(s);
+  const was = marksOf(s, fluid);
   const times = moveMark(was, shown, id, to);
   if (Object.keys(s.prefs.activeThreads ?? {}).some((t) => t in times && times[t] !== was[t])) void retimeActive(times);
   const late = (w: Workspace) => w.active !== undefined && w.id in times && times[w.id] !== w.active;
@@ -66,8 +68,9 @@ export function useActiveRows(): Row[] {
   const state = useAppState();
   const leads = useLeads();
   const assistant = useAssistantLead();
+  const fluid = useFluid();
   return useMemo(() => {
-    const marks = marksOf(state);
+    const marks = marksOf(state, fluid);
     const going = new Map(workspacesIn(state.prefs).map((w) => [w.id, w]));
     const filter = machineFilterOf(state);
     const byId = new Map([...leads, ...(assistant ? [assistant] : [])].map((l) => [l.agentId, l]));
@@ -86,7 +89,7 @@ export function useActiveRows(): Row[] {
       const item = items.get(a.id);
       return lead ? [{ id: a.id, marked: a, lead }] : item ? [{ id: a.id, marked: a, item }] : [];
     });
-  }, [state, leads, assistant]);
+  }, [state, leads, assistant, fluid]);
 }
 
 export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
@@ -97,10 +100,15 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   const wsMenu = useWorkspaceMenu();
   const rows = useActiveRows();
   const [folded, setFolded] = useRemembered("observatory.sidebar.activeFolded", (raw) => raw === "1", (on) => (on ? "1" : "0"));
-  const reorder = useReorder((id, to, ids) => moveRow(id, to, ids));
-  const ids = rows.map((r) => r.id);
+  // In Fluid, what's in a workspace stands under its name, or under its row while it's going.
+  const fluid = useFluid();
+  const reorder = useReorder((id, to, ids) => moveRow(id, to, ids, fluid));
+  const workspaces = useWorkspaces();
+  const groups = fluid ? byWorkspace(rows.map((r) => r.id), (id) => rows.find((r) => r.id === id)?.ws?.id ?? workspaceFor(state, state.agents[id])?.id) : [{ workspace: null, ids: rows.map((r) => r.id) }];
+  const ids = groups.flatMap((g) => [...g.ids].sort((a, b) => Number(b === g.workspace) - Number(a === g.workspace)));
   // While one is dragged, the order it was picked up in.
-  const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : rows;
+  const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : ids.flatMap((id) => rows.find((r) => r.id === id) ?? []);
+  const headed = new Map(groups.length > 1 || groups[0]?.workspace ? groups.filter((g) => !g.workspace || !g.ids.includes(g.workspace)).map((g) => [g.ids[0], g.workspace]) : []);
   const asking = useLeadsAsking();
   // Those whose row says Needs you, or whose bigger task is at your turn, so folding it away doesn't change the number.
   const needs = rows.filter((r) => (r.ws ? !!wantsYou(state, r.ws) : asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked!]).some((t) => standingNow(t) === "needs"))).length;
@@ -131,9 +139,12 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
         <PreviewArea className="active-rows">
           <ul ref={reorder.list}>
             {shown.map((r, i) => (
-              <li key={r.id} {...reorder.item(r.id)} onKeyDown={(e) => reorderKey(e, i, shown.length, (to) => moveRow(r.id, to, ids))}>
-                {r.ws ? <WorkspaceRow ws={r.ws} row={wsMenu.row(r.id)} /> : r.lead ? <LeadRow lead={r.lead} agent={r.marked} asking={asking.find((a) => a.lead.agentId === r.id)} /> : <WorkRow item={r.item!} marked={r.marked} onMenu={onMenu} />}
+              <Fragment key={r.id}>
+              {headed.has(r.id) && <GroupHead name={workspaces.find((w) => w.id === headed.get(r.id))?.name} open={() => openFluidWorkspace(headed.get(r.id)!)} />}
+              <li {...reorder.item(r.id)} onKeyDown={(e) => reorderKey(e, i, shown.length, (to) => moveRow(r.id, to, ids, fluid))}>
+                {r.ws ? <WorkspaceRow ws={r.ws} fluid={fluid} row={wsMenu.row(r.id)} /> : r.lead ? <LeadRow lead={r.lead} agent={r.marked} asking={asking.find((a) => a.lead.agentId === r.id)} /> : <WorkRow item={r.item!} marked={r.marked} onMenu={onMenu} />}
               </li>
+              </Fragment>
             ))}
           </ul>
         </PreviewArea>
@@ -152,14 +163,14 @@ function wantsYou(s: State, w: Workspace): string | null {
   return w.threads.some((t) => s.agents[t] && !s.agents[t].archived && standingNow(s.agents[t]) === "needs") ? "Needs you" : null;
 }
 
-function WorkspaceRow({ ws, row }: { ws: Workspace; row: ReturnType<ReturnType<typeof useWorkspaceMenu>["row"]> }) {
+function WorkspaceRow({ ws, fluid, row }: { ws: Workspace; fluid: boolean; row: ReturnType<ReturnType<typeof useWorkspaceMenu>["row"]> }) {
   const state = useAppState();
   const open = useShownWorkspace() === ws.id && state.view === "workspace";
   const { done, all } = progress(ws.plan);
   const you = wantsYou(state, ws);
   const next = nextLine(ws, turnNow(state, ws).turn);
   return (
-    <button type="button" className={`side-row${open ? " is-selected" : ""}`} aria-current={open ? "page" : undefined} title={next?.text} {...row}>
+    <button type="button" className={`side-row${open ? " is-selected" : ""}`} aria-current={open ? "page" : undefined} title={next?.text} {...row} onClick={(e) => (fluid && !e.shiftKey ? openFluidWorkspace(ws.id) : row.onClick(e))}>
       <span className="side-row-name">{ws.name}</span>
       <span className="side-row-sub">
         <WorkspaceGlyph />
@@ -171,6 +182,21 @@ function WorkspaceRow({ ws, row }: { ws: Workspace; row: ReturnType<ReturnType<t
         </span>
       </span>
     </button>
+  );
+}
+
+function GroupHead({ name, open }: { name: string | undefined; open: () => void }) {
+  return (
+    <li className="active-ws">
+      {name ? (
+        <button type="button" onClick={open} title={`Go back to ${name} as you left it`}>
+          <WorkspaceGlyph />
+          <span>{name}</span>
+        </button>
+      ) : (
+        <span>Not in a workspace</span>
+      )}
+    </li>
   );
 }
 

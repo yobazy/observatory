@@ -303,7 +303,9 @@ p {
   min-width: 0;
   min-height: 0;
 }
-.column > :first-child {
+/* The button for a hidden list comes first, and takes no room. */
+.column > :first-child,
+.column > .reveal + * {
   flex: 1;
   min-height: 0;
 }
