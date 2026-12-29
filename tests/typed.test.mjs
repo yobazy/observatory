@@ -71,3 +71,11 @@ test('stopping a turn is one Esc, and two for OpenCode, which asks again', () =>
   assert.deepEqual(stopKeys('claude'), ['\x1b']);
   assert.deepEqual(stopKeys('open_code'), ['\x1b', '\x1b']);
 });
+
+test('a message ending in a file reference ends in a space, so Enter sends it rather than pick from the file list', () => {
+  const paste = '@"/Users/b/Application Support/pastes/paste-1.txt"';
+  assert.equal(promptKeys('claude', paste), `${paste} `);
+  assert.equal(promptKeys('claude', `what is this\n\n${paste}`), `\x1b[200~what is this\n\n${paste} \x1b[201~`);
+  assert.equal(promptKeys('claude', '@/a.txt '), '@/a.txt ');
+  assert.equal(promptKeys('claude', '@/a.txt\nthat one'), '\x1b[200~@/a.txt\nthat one\x1b[201~');
+});

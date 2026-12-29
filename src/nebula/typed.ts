@@ -11,9 +11,13 @@ import type { AgentKind } from "./types";
  *  fold into a "[Pasted text]" placeholder) and several as a bracketed
  *  paste, so line breaks stay line breaks. Codex always gets the paste: it
  *  reads keys arriving this fast as one, and the Enter after them as a line
- *  break in it, so the reply sat in its box unsent. */
+ *  break in it, so the reply sat in its box unsent. A last line with an `@`
+ *  in it (a long paste goes as `@"…/paste-1.txt"`) ends in a space: at the
+ *  end of a file's name the CLI's file list is up, and Enter picks from the
+ *  list instead of sending. */
 export function promptKeys(kind: AgentKind | undefined, text: string): string {
-  return kind === "codex" || text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text;
+  const line = /@[^\n]*\S$/.test(text) ? `${text} ` : text;
+  return kind === "codex" || line.includes("\n") ? `\x1b[200~${line}\x1b[201~` : line;
 }
 
 /** The key presses that stop `kind`'s turn: Esc, and OpenCode asks for it

@@ -15,6 +15,7 @@ import { errorPlace, lastDay, screenLines, taskLines } from "../nebula/metricsRo
 import { ErrorAlerts } from "./ErrorAlerts";
 import { Empty } from "./Marks";
 import { RefreshButton } from "./RefreshButton";
+import { TrendView } from "./TrendView";
 import { useKept } from "./useKept";
 import { PAGE, WeekView } from "./WeekView";
 import "./metrics.css";
@@ -33,6 +34,7 @@ const APPS = [
 const PAGES = [
   { value: "numbers", label: "Numbers" },
   { value: "week", label: "Your week" },
+  { value: "trend", label: "Over time" },
 ] as const;
 
 /** Screens listed before "All 15 screens". */
@@ -44,7 +46,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function MetricsView({ onFix }: { onFix: (text: string, repo: string) => void }) {
   const { prefs } = useAppState();
   // Kept while the app runs: coming back finds the filters you picked.
-  const [page, setPage] = useKept<"numbers" | "week">(PAGE, "numbers");
+  const [page, setPage] = useKept<(typeof PAGES)[number]["value"]>(PAGE, "numbers");
   const [days, setDays] = useKept<number>("metrics.days", 7);
   const [app, setApp] = useKept("metrics.app", "");
   const [machine, setMachine] = useKept("metrics.machine", "");
@@ -152,6 +154,10 @@ export function MetricsView({ onFix }: { onFix: (text: string, repo: string) => 
         <div className="usage-body">
           <ErrorAlerts onFix={onFix} fixed />
           <WeekView onFix={onFix} />
+        </div>
+      ) : page === "trend" ? (
+        <div className="usage-body">
+          <TrendView />
         </div>
       ) : !summary ? (
         error ? (

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { noteAround, withoutPicks } from '../src/nebula/replyPicks.ts';
 import { answerText, isCard, pointerText, readAsk, readCard, readChips, replyQuote, suggested } from '../src/nebula/replycard.ts';
+import { readsEvenly } from './support/speed.mjs';
 
 const reply = `**Yes. The Read view already exists, so cards are a small step.**
 
@@ -194,10 +195,14 @@ test('round 3: answers read in linear time, with trailing words after two or mor
   assert.deepEqual(answersIn('1A 2B also do X'), { 1: 'A', 2: 'B' });
   assert.deepEqual(answersIn('2 B thanks'), {});
   assert.deepEqual(answersIn('5 a.m. works'), {});
-  const t = performance.now();
-  answersIn('1 a '.repeat(500) + 'x y');
-  readCard('Details' + ' '.repeat(5000) + 'x');
-  assert.ok(performance.now() - t < 200);
+  readsEvenly(answersIn, (n) => '1 a '.repeat(n) + 'x y', 4000);
+  // A card read before is kept: another text each time.
+  let k = 0;
+  const read = (text) => readCard(text + k++);
+  readsEvenly(read, (n) => 'Details' + ' '.repeat(n) + 'x', 40_000, 'a heading');
+  readsEvenly(read, (n) => `**X**\n\n✅ done${' '.repeat(n)}x`, 40_000, 'a status line');
+  readsEvenly(read, (n) => `**X**\n\n**Needs you**\n1. Ship${' '.repeat(n)}it?  A yes · B no`, 40_000, 'a question');
+  readsEvenly(read, (n) => `**X**\n\n**Needs you**\n1. Ship${' '.repeat(n)}it?  A · B · C`, 40_000, 'letters alone');
 });
 
 test('a card offers the answers it recommends', async () => {

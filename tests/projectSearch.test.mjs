@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { firstFound, isWords, placeFound, projectsNamed, stillSays } from '../src/nebula/projectSearch.ts';
+import { readsEvenly } from './support/speed.mjs';
 
 const project = (name, repo_path = `/Users/me/code/${name}`) => ({ id: name, name, repo_path });
 const names = (p) => [p.name];
@@ -77,12 +78,16 @@ test('typing on keeps only the lines that say the new words too', () => {
 });
 
 test('thousands of projects and threads are searched well within a keystroke', () => {
-  const list = Array.from({ length: 2000 }, (_, i) => project(`project-${i}`));
-  const prefs = { projectFolders: [{ id: 'f', name: 'All', projects: list.map((p) => p.repo_path) }] };
-  const rows = Array.from({ length: 20000 }, (_, i) => ({ in: `project-${i % 2000}` }));
-  const at = performance.now();
-  const named = projectsNamed(list, 'ject-1', prefs, names);
-  placeFound(list, named, rows, (r) => r.in);
-  assert.equal(named.length, 1111);
-  assert.ok(performance.now() - at < 500);
+  const made = (n) => {
+    const list = Array.from({ length: n }, (_, i) => project(`project-${i}`));
+    const prefs = { projectFolders: [{ id: 'f', name: 'All', projects: list.map((p) => p.repo_path) }] };
+    return { list, prefs, rows: Array.from({ length: n * 10 }, (_, i) => ({ in: `project-${i % n}` })) };
+  };
+  const search = ({ list, prefs, rows }) => {
+    const named = projectsNamed(list, 'ject-1', prefs, names);
+    placeFound(list, named, rows, (r) => r.in);
+    return named;
+  };
+  assert.equal(search(made(2000)).length, 1111);
+  readsEvenly(search, made, 2000);
 });

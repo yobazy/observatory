@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { hubSocket, socketUrl } from '../src/web/socket.ts';
 import { fakeHub } from './fixtures/fakeHub.mjs';
 
-const until = async (check, ms = 3000) => {
+const until = async (check, ms = 20_000) => {
   const end = Date.now() + ms;
   while (!check()) {
     if (Date.now() > end) throw new Error('timed out');

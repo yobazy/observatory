@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readsEvenly } from './support/speed.mjs';
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 const { parseActions, replyToAct, reportLine, runActions, runPasses, withoutActions } = await import('../src/nebula/leadActions.ts');
 const { worktreeFacts } = await import('../src/nebula/leadWorktrees.ts');
@@ -204,11 +205,12 @@ test("a list that isn't one is read as before: a path with a comma, a why with o
 });
 
 test('a long list with no colon after it is refused whole, and read as fast as any line', () => {
-  const line = `ARCHIVE ${Array.from({ length: 400 }, (_, i) => `a${i}`).join(',')} all merged`;
-  const t = performance.now();
+  const list = (n) => `ARCHIVE ${Array.from({ length: n }, (_, i) => `a${i}`).join(',')} all merged`;
+  const line = list(400);
   assert.equal(withoutActions(`Tidying.\n${line}`), `Tidying.\n${line}`);
   assert.deepEqual(parseActions(line), [{ kind: 'unread', line, why: 'write it as ARCHIVE <agent id>: <why>, or with several between commas and nothing else' }]);
-  assert.ok(performance.now() - t < 200);
+  readsEvenly(withoutActions, (n) => `Tidying.\n${list(n)}`, 16_000);
+  readsEvenly(parseActions, list, 16_000);
 });
 
 test('a thread, PR or branch named twice on one line is acted on once', () => {
@@ -353,7 +355,6 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   // #7 and #07 are one PR.
   assert.deepEqual(parseActions('MERGE #01, #1: green'), [{ kind: 'merge', pr: 1, why: 'green' }]);
   // And as fast as any line, with no colon to end on.
-  const t = performance.now();
   assert.equal(parseActions(`MERGE ${'12, '.repeat(20_000)}and so on for a long while`).length, 1);
   assert.deepEqual(parseActions(`ARCHIVE ${'a,'.repeat(20_000)} b c`), []);
   assert.equal(parseActions(`REMOVE x ${'and '.repeat(20_000)}`).length <= 1, true);
@@ -362,7 +363,17 @@ test('a list written any wrong way is refused, never dropped without a word; a s
   assert.equal(parseActions(`MERGE #1, #2: ok ${'a: '.repeat(50_000)}`).length, 1);
   assert.equal(parseActions(`MERGE #1, #2: ok ${')'.repeat(100_000)}x: y`).length, 1);
   assert.equal(withoutActions(`MERGE #1, #2: ${'a:'.repeat(100_000)}b`), '');
-  assert.ok(performance.now() - t < 500);
+  const long = [
+    (n) => `MERGE ${'12, '.repeat(n)}and so on for a long while`,
+    (n) => `ARCHIVE ${'a,'.repeat(n)} b c`,
+    (n) => `REMOVE x ${'and '.repeat(n)}`,
+    (n) => `MERGE x${' '.repeat(n)}y, z`,
+    (n) => `MERGE #1, #2: ${'a'.repeat(n)}`,
+    (n) => `MERGE #1, #2: ok ${'a: '.repeat(n)}`,
+    (n) => `MERGE #1, #2: ok ${')'.repeat(n)}x: y`,
+    (n) => `MERGE #1, #2: ${'a:'.repeat(n)}b`,
+  ];
+  for (const make of long) for (const read of [parseActions, withoutActions]) readsEvenly(read, make, 40_000, `${read.name}, ${make}`);
   // Numbers too long to count aren't taken for one another: refused.
   assert.deepEqual(parseActions('MERGE #9007199254740993, #9007199254740992: ok').map((g) => g.kind), ['unread']);
   assert.deepEqual(parseActions('MERGE #9007199254740993: ok').map((g) => g.kind), ['unread']);

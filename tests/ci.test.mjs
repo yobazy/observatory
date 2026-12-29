@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { gatedBy, needs, scope } from '../scripts/ci-scope.mjs';
+import { readsEvenly } from './support/speed.mjs';
 
 const plain = ['fn add(a: u32, b: u32) -> u32 { a + b }\n'];
 const none = { rust: false, macos: false };
@@ -77,9 +78,11 @@ test('a file only a Mac compiles is known by the `mod` line that says so', () =>
   ])
     assert.deepEqual(gatedBy('src-tauri/src/lib.rs', `mod git;\n${above}pub mod imp;\n`), found, above);
   // Comments with no `mod` under them are passed over, not gone through every way they could be split.
-  const at = performance.now();
-  assert.deepEqual(gatedBy('src-tauri/src/lib.rs', '/* a */\n'.repeat(200) + '// b\n'.repeat(200) + '#[c]\n'.repeat(200)), []);
-  assert.ok(performance.now() - at < 2000);
+  // It does look on from each of them, so twice as many take four times as long, and no more.
+  const loose = (n) => '/* a */\n'.repeat(n) + '// b\n'.repeat(n) + '#[c]\n'.repeat(n);
+  const gated = (text) => gatedBy('src-tauri/src/lib.rs', text);
+  assert.deepEqual(gated(loose(200)), []);
+  readsEvenly(gated, loose, 400, 'comments', 2);
   const gates = ['src-tauri/src/dock/'];
   assert.deepEqual(scope(['src-tauri/src/git.rs', 'src-tauri/src/dock/tile.rs'], () => plain, gates), { rust: 'src-tauri/src/git.rs', macos: 'src-tauri/src/dock/tile.rs' });
 });

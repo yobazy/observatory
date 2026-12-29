@@ -385,7 +385,8 @@ search, ⌘K and the phone.
 
 - **Read**, the first of a thread's tabs in the top band, shows a Claude Code, Codex or OpenCode thread as a
   conversation, starting right under the band, with a reply box below it. A small line at the top
-  says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
+  says where it runs. It opens at what's new since you last looked, with earlier turns
+  folded away; scroll up and they come in above you, a few at a time, without moving what you're reading.
   `⌘F` finds in the thread, starting from where you are: `↵` and `⇧↵` step through the matches, `Esc`
   goes back to where you were and **×** stays at the match. While Find is open, typing goes to it until
   you click the reply box. An outline down the side has one dot per turn. A long thread stays
@@ -1283,6 +1284,13 @@ of the moments you marked, on that machine and on a Mac that sends its metrics t
 you'd gain, and one number it should move, counted by Observatory. **Start this fix** opens New task filled
 in; **Not this one** keeps it from being suggested again. When nothing stands out, or too little happened,
 nobody is asked and it says so. Home tells you of a review you haven't seen.
+
+**Over time**, the third page of Metrics, says whether you're getting more done: your merged pull requests each
+week for up to 16 weeks, in every project or one, and the last four full weeks against the four before. This week is
+drawn dashed and never compared, since it isn't over. Under it, each week has how long its tasks took from start
+to merge, how many waited on you and how many failed a review, for the weeks Observatory was watching. The count
+comes from GitHub, asked by `gh` as you on the machine that keeps your metrics (or this one when that doesn't
+answer), and isn't written into the metrics. It counts pull requests, not their size, and nothing pushed without one.
 
 **Read what I wrote, in projects I pick**, a second switch, also hands it your messages in the threads of the
 projects you tick, after each conversation's first, and those projects' CLAUDE.md with your own. No other
