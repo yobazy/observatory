@@ -220,8 +220,8 @@ test("Flow opens from the actual object and lands back on its artwork, respectin
   const item = page.locator(".fluid-object").first();
   await item.click();
   await until(() => page.evaluate(() => window.flights), ["fluid-stage"]);
-  await still(page);
-  assert.equal(await page.locator(".fluid-carried").count(), 0);
+  // Each goes as its own end is told, which can be a moment after it stops.
+  await until(() => page.locator(".fluid-carried").count(), 0);
   await press("‹ Fluid Home");
   await until(() => page.evaluate(() => window.flights), ["fluid-stage", "fluid-art"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
