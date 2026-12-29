@@ -4,6 +4,7 @@
 import { goToThread, heldAs, newThreadIn, openWorkspace, workspaceFor } from "../nebula/workspaceStore";
 import { WorkspaceTools } from "./WorkspaceTools";
 import { OWN_THREAD } from "../nebula/ownThread";
+import { returnHome } from "./fluidMotion";
 import { useFluid } from "./FluidLayout";
 import { setState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
@@ -15,7 +16,7 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
   const state = useAppState();
   const ws = workspaceFor(state, agent);
   const fluid = useFluid() && !OWN_THREAD;
-  const back = fluid && <button type="button" className="ws-bar-name" onClick={() => setState({ view: "home" })}>‹ Fluid Home</button>;
+  const back = fluid && <button type="button" className="ws-bar-name" onClick={() => returnHome(agent.id, () => setState({ view: "home" }))}>‹ Fluid Home</button>;
   if (!ws) return back ? <nav className="ws-bar" aria-label="Thread navigation">{back}</nav> : null;
   const here = heldAs(state, agent).id;
   // A thread's own window is for that one.

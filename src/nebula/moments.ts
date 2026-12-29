@@ -83,7 +83,7 @@ export function snapshot(s: State) {
 export type MarkState =
   | { kind: "idle" }
   | { kind: "saving" }
-  | { kind: "saved"; dir: string; noScreenshot: string | null }
+  | { kind: "saved"; dir: string; noScreenshot: string | null; design?: boolean }
   | { kind: "error"; message: string };
 
 let mark: MarkState = { kind: "idle" };
@@ -135,7 +135,7 @@ export async function saveMoment(): Promise<{ dir: string; noScreenshot: string 
 
 /** Save this moment, before anything else shows, so the screenshot is of
  *  what you saw. */
-export async function markMoment() {
+export async function markMoment(design = false) {
   if (mark.kind === "saving") return;
   // Marking another while the last one's card is up keeps what you'd typed
   // and boxed on it.
@@ -145,7 +145,7 @@ export async function markMoment() {
   if (before.kind === "saved" && draft) void annotate(before.dir, draft.note, draft.marks).catch(() => {});
   try {
     const saved = await saveMoment();
-    setMark({ kind: "saved", dir: saved.dir, noScreenshot: saved.noScreenshot });
+    setMark({ kind: "saved", dir: saved.dir, noScreenshot: saved.noScreenshot, design });
   } catch (e) {
     setMark({ kind: "error", message: e instanceof Error ? e.message : String(e) });
   }

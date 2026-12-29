@@ -15,10 +15,12 @@ import { goToThread, useOpened } from "../nebula/workspaceStore";
 import { openItem } from "../nebula/workspaceDock";
 import { itemLabel, itemLocation, type WorkspaceItem } from "../nebula/workspaceItems";
 import { StateWord, UnreadDot } from "./StateWord";
+import { openFrom } from "./fluidMotion";
+import { useLook } from "./fluidDesign";
 import { FluidArt } from "./FluidArt";
 
 type Thing = {
-  id: string; name: string; hint: string; waiting?: boolean; agent?: Agent; item?: WorkspaceItem; open: () => void;
+  id: string; name: string; hint: string; waiting?: boolean; thread: string; agent?: Agent; item?: WorkspaceItem; open: () => void;
 };
 type Grab = { pointer: number; id: string; from: Point; origin: Point; now?: Point; over?: boolean };
 
@@ -44,7 +46,7 @@ export function FluidBoard({ scope, agents, ws }: { scope: string; agents: Agent
     const line = index[a.id];
     const hint = (line && line.at === a.status_changed_at && line.summary) || a.recent_prompts.at(-1)?.text || "";
     return {
-      id: "thread-" + item.lead.id, name: item.lead.name, agent, waiting,
+      id: "thread-" + item.lead.id, name: item.lead.name, agent, waiting, thread: a.id,
       hint: [a.name !== item.lead.name ? a.name : "", hint].filter(Boolean).join(" · "),
       open: () => {
         goToThread(a.id);
@@ -56,7 +58,7 @@ export function FluidBoard({ scope, agents, ws }: { scope: string; agents: Agent
   // Don't store file paths or URLs in placement preferences. A removed
   // preview simply gives its spot to the next preview in the workspace.
   const kept: Thing[] = ws && last ? (ws.items ?? []).map((item, i) => ({
-    id: "kept-" + i, name: itemLabel(item), hint: itemLocation(item), item,
+    id: "kept-" + i, thread: last.id, name: itemLabel(item), hint: itemLocation(item), item,
     open() { goToThread(last.id); void openItem(ws.id, last.id, item); },
   })) : [];
   const things = [...threads.slice(0, 1), ...kept.slice(0, 2), ...threads.slice(1), ...kept.slice(2)];
@@ -80,7 +82,10 @@ function Desk({ scope, things }: { scope: string; things: Thing[] }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  const design = useLook();
+  const one = design.focus === "one";
   const g = geometry(size.width, size.height);
+  if (one) g.count = 1;
   const total = Math.ceil(things.length / g.count);
   const at = Math.max(0, Math.min(total - 1, page));
   const start = at * g.count;
@@ -152,7 +157,7 @@ function Desk({ scope, things }: { scope: string; things: Thing[] }) {
           const drop = dragged(e);
           setGrab(undefined);
           skip.current = !!drop;
-          if (drop?.over) o.open();
+          if (drop?.over) openFrom(e.currentTarget, scope, o.thread, o.open);
           else if (drop) move(o.id, drop.now);
         }}
         onLostPointerCapture={() => { if (held) setGrab(undefined); }}
@@ -163,7 +168,7 @@ function Desk({ scope, things }: { scope: string; things: Thing[] }) {
             y: point.y + (e.key === "ArrowUp" ? -24 : e.key === "ArrowDown" ? 24 : 0) });
         }}
         onClick={(e) => {
-          if (!e.detail || !skip.current) o.open();
+          if (!e.detail || !skip.current) openFrom(e.currentTarget, scope, o.thread, o.open);
           skip.current = false;
         }}>
         <FluidArt name={o.name} item={o.item} />
@@ -176,7 +181,7 @@ function Desk({ scope, things }: { scope: string; things: Thing[] }) {
     );
   }
   return (
-    <section className="fluid-board" aria-label="Work in focus">
+    <section className="fluid-board" data-scope={scope} style={{ "--fluid-art": design.art + "%" } as React.CSSProperties} aria-label="Work in focus">
       <div className="fluid-pager">
         <button type="button" className="link-btn" aria-pressed={list} onClick={() => setList(!list)}>{list ? "Show objects" : "List all"} ({things.length})</button>
         {!list && total > 1 && <>
@@ -184,7 +189,7 @@ function Desk({ scope, things }: { scope: string; things: Thing[] }) {
           <span aria-live="polite">{start + 1}–{start + slice.length}</span>
           <button type="button" className="icon-btn" aria-label="Next objects" disabled={at + 1 === total} onClick={() => changePage(at + 1)}>›</button>
         </>}
-        {!!waiting && <span className="fluid-waiting">{waiting} {waiting === 1 ? "needs" : "need"} you</span>}
+        {!!waiting && <span className="fluid-waiting">{waiting} {design.header === "quiet" ? "awaiting reply" : waiting === 1 ? "needs you" : "need you"}</span>}
         {!list && !!Object.keys(saved).length && <button type="button" className="link-btn" onClick={() => save({})}>Reset positions</button>}
       </div>
       <div className={list ? "fluid-field is-list" : "fluid-field"} ref={box}>

@@ -5,6 +5,8 @@ import { openThreads } from "../nebula/threadsNav";
 import { askWorkspace, newThreadIn, openWorkspace } from "../nebula/workspaceStore";
 import { progress } from "../nebula/workspaces";
 import { MachineSwitch } from "../web/machines";
+import { useLook } from "./fluidDesign";
+import { Part } from "./launch/RunLine";
 import { FluidBoard } from "./FluidBoard";
 import { ProjectIcon } from "./ProjectIcon";
 import { useProjectWorkspaces } from "./ProjectWorkspaces";
@@ -15,6 +17,7 @@ let last = { project: "", workspace: "" };
 
 export function FluidHome({ add, task }: { add: () => void; task: (id: string) => void }) {
   const s = useAppState();
+  const quiet = useLook().header === "quiet";
   const projects = sidebarList(sortedProjects(s), s.prefs).shown;
   const under = useProjectWorkspaces();
   const [where, setWhere] = useState(last);
@@ -28,8 +31,16 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
   const ws = workspaces?.find((w) => w.id === where.workspace);
   const agents = project ? projectAgents(s, project.id) : [];
   const next = ws && progress(ws.plan).next;
+  const actions = !project ? [] : ws ? [
+    { label: "Open plan", run: () => openWorkspace(ws.id) },
+    { label: "New thread", run: () => newThreadIn(ws) },
+  ] : [
+    { label: "New workspace", run: () => askWorkspace({ kind: "new", project: project.id }) },
+    { label: "Task here", run: () => task(project.id), note: "Set the project for the message below" },
+    { label: "Threads", run: () => openThreads({ project: project.id, tab: "active" }) },
+  ];
   return (
-    <div className="fluid-home">
+    <div className="fluid-home" data-quiet={quiet}>
       <div className="sky-dust" aria-hidden="true" />
       <nav className="fluid-projects" aria-label="Fluid projects">
         <div className="fluid-project-head">Projects<button type="button" className="icon-btn" aria-label="Add project" onClick={add}>+</button></div>
@@ -45,19 +56,15 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
         <div className="fluid-scope">
           <div><small>Project</small><b title={project.name}>{project.name}</b></div>
           <label><small>Workspace</small>
-            <select value={ws?.id ?? ""} onChange={(e) => browse(project.id, e.target.value)}>
+            <select aria-label="Workspace" value={ws?.id ?? ""} onChange={(e) => browse(project.id, e.target.value)}>
               <option value="">All threads</option>
               {workspaces?.map((w) => <option value={w.id} key={w.id}>{w.name}{w.machine ? " · " + w.machine : ""}</option>)}
             </select>
           </label>
-          {ws ? <>
-            <button type="button" className="link-btn" onClick={() => openWorkspace(ws.id)}>Open plan</button>
-            <button type="button" className="link-btn" onClick={() => newThreadIn(ws)}>New thread</button>
-          </> : <>
-            <button type="button" className="link-btn" onClick={() => askWorkspace({ kind: "new", project: project.id })}>New workspace</button>
-            <button type="button" className="link-btn" title="Set the project for the message below" onClick={() => task(project.id)}>Task here</button>
-            <button type="button" className="link-btn" onClick={() => openThreads({ project: project.id, tab: "active" })}>Threads</button>
-          </>}
+          {quiet ? <Part name="Project actions" words="More" items={actions.map((a) => ({
+            label: a.note ?? (a.label === "Threads" ? "Browse project threads" : a.label), run: a.run,
+          }))} /> : actions.map((a) =>
+            <button key={a.label} type="button" className="link-btn" title={a.note} onClick={a.run}>{a.label}</button>)}
         </div>
         {ws && next && <button type="button" className="fluid-next" title={next.text} onClick={() => openWorkspace(ws.id)}>Next · {next.text}</button>}
         <FluidBoard scope={ws ? "workspace-" + ws.id : "project-" + project.id} ws={ws}

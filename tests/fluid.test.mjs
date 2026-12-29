@@ -112,3 +112,118 @@ test("Fluid is optional, keeps the composer and opens the right thread, workspac
   await page.reload();
   await ready(page.locator(".sky"));
 });
+
+test("Live design previews the open project, across a round trip, without committing until Keep", { timeout: 90000 }, async (t) => {
+  // The shared stylesheet pins the menu to the viewport. Without it, a
+  // focused menu item scrolls the whole page and closes its own menu.
+  const { page, ready } = await openPage(t, `import "${src}styles.css";\n` + PAGE);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("observatory.fluidLook")));
+  const objects = page.locator(".fluid-object");
+  const quiet = page.locator('.fluid-home[data-quiet=true]');
+  await press("Fluid");
+  const box = page.locator(".home-box");
+  await box.fill("Draft before preview");
+  await press("Live design");
+  await press("Try quieter Home & fluid opening");
+  await ready(quiet);
+  assert.equal(await saved(), null);
+  await press("Compare");
+  await ready(page.getByText("Task here"));
+  assert.equal(await box.inputValue(), "Draft before preview");
+  await press("Show preview");
+  await still(page);
+  await press("Project actions: More");
+  await page.getByRole("menuitem", { name: "Set the project for the message below" }).click();
+  assert.equal(await box.inputValue(), "Draft before preview");
+  await objects.first().click();
+  await press("‹ Fluid Home");
+  await ready(quiet);
+  await press("Revert");
+  assert.equal(await saved(), null);
+  await press("Live design");
+  await press("One at a time");
+  await until(() => objects.count(), 1);
+  await press("Next objects");
+  await press("Quiet header");
+  await press("Keep");
+  assert.equal((await saved()).focus, "one");
+  await page.reload();
+  await ready(quiet);
+  await press("Live design");
+  await press("Undo layout");
+  await until(() => objects.count(), 5);
+  await ready(page.getByText("Task here"));
+});
+
+test("a marked Home gets its own suggestion, then refines that preview in the same conversation", { timeout: 90000 }, async (t) => {
+  const code = PAGE
+    .replace("import { Home }", `import { MomentCard } from "${src}components/Moments.tsx";import { Home }`)
+    .replace("<Demo />", "<Demo /><MomentCard/>");
+  const { page, ready } = await openPage(t, code, { swap: {
+    "/nebula/queue.ts": (s) => s.replace("export async function enqueue(", `
+      export async function enqueue(a, text, opts) {
+        const id = text.match(/Fluid trial ([a-f0-9-]+)/)[1];
+        window.sent = [...(window.sent || []), {id:a.id, text}];
+        const look = JSON.parse(text.split("Fluid trial " + id + "\\n")[1].split("\\n")[0]);
+        const reply = { ...look, header:"quiet", art: window.sent.length === 1 ? 85 : 60 };
+        window.answer = { kind:"claude", text:"Fluid trial " + id + "\\n" + JSON.stringify(reply) };
+        return "sent";
+      }
+      async function unusedEnqueue(`),
+    "/reader/useTranscript.ts": (s) => s.replace("export function useTranscript(agent: Agent): Transcript | null {",
+      "export function useTranscript(agent: Agent): Transcript | null { if (agent.id === 'a1') return { entries: [window.answer] };"),
+  }});
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  await press("Fluid");
+  await page.locator(".home-box").fill("Still typing");
+  await press("Live design");
+  await press("Mark moment");
+  const picker = page.getByLabel("Feedback thread");
+  await ready(picker);
+  await until(() => picker.inputValue(), "choose");
+  await picker.selectOption("a1");
+  await page.getByLabel("What did you notice").fill("Make the header quieter");
+  await page.getByRole("button", { name: /Send to Edit page 1/ }).click();
+  await press("Try suggested layout");
+  await ready(page.locator(".fluid-home[data-quiet=true]"));
+  await page.getByLabel("Refine this design").fill("Smaller artwork");
+  await press("Send to Edit page 1");
+  await press("Try suggested layout");
+  const sent = await page.evaluate(() => window.sent);
+  assert.deepEqual(sent.map((s) => s.id), ["a1", "a1"]);
+  assert.match(sent[1].text, /"art":85/);
+  assert.doesNotMatch(sent[1].text, /moment.json/);
+  await press("Keep");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("observatory.fluidLook")).art), 60);
+  assert.equal(await page.locator(".home-box").inputValue(), "Still typing");
+});
+
+test("Flow opens from the actual object and lands back on its artwork, respecting reduced motion", { timeout: 90000 }, async (t) => {
+  const code = PAGE.replace("<h1>{a.name}</h1>", '<div className="reader" data-studio="left"><h1>{a.name}</h1></div>');
+  const { page, ready } = await openPage(t, code, { before: [() => {
+    const animate = Element.prototype.animate;
+    window.flights = [];
+    Element.prototype.animate = function (frames, timing) {
+      if (this.matches(".reader, .fluid-art") && frames[0]?.transform?.includes("scale(")) window.flights.push(this.getAttribute("class"));
+      return animate.call(this, frames, timing);
+    };
+  }] });
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  await press("Fluid");
+  await press("Live design");
+  await press("Try quieter Home & fluid opening");
+  const item = page.locator(".fluid-object").first();
+  await item.click();
+  await until(() => page.evaluate(() => window.flights), ["reader"]);
+  await press("‹ Fluid Home");
+  await until(() => page.evaluate(() => window.flights), ["reader", "fluid-art"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await item.click();
+  await ready(page.getByRole("heading", { name: "Edit page 1" }));
+  await press("‹ Fluid Home");
+  await ready(item);
+  await still(page);
+  assert.deepEqual(await page.evaluate(() => window.flights), ["reader", "fluid-art"]);
+});
