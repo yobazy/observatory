@@ -78,6 +78,34 @@ test('the words a step asks for close that step, not every one that asks for the
   assert.equal(left(reply(`1. ${one}\n2. ${two}`), 'you: signed in').length, 2);
 });
 
+test('a question without letters goes once answered, and stays when put off', () => {
+  const merge = reply('1. Can I merge it?');
+  for (const x of ['1: yes', 'yes', 'yes please, go ahead', 'no', '1: not without tests']) assert.deepEqual(left(merge, `you: ${x}`, '**Right.**'), [], x);
+  for (const x of ['1: later', 'no idea', '1: which branch?', 'what is in it?', 'the header is off', 'yes? what for']) assert.deepEqual(left(merge, `you: ${x}`), ['Can I merge it?'], x);
+  // Yes to something asked since isn't yes to this.
+  assert.deepEqual(left(merge, 'you: fix the header', '**Fixed. Shall I look at the footer?**', 'you: yes'), ['Can I merge it?']);
+  assert.deepEqual(left(reply('1. **Name:** what should it be called?\n2. Ship it?  A today · B Monday'), 'you: 1: Nova\n2: A'), []);
+  assert.deepEqual(left(reply('1. **Name:** what should it be called?'), 'you: yes'), ['**Name:** what should it be called?']);
+});
+
+test('a step with a question in its aside is still a step', () => {
+  const step = 'Sign in on pc (need the link?)';
+  for (const x of ['1: not done yet', '1: no link here', 'yes']) assert.deepEqual(left(reply(`1. ${step}`), `you: ${x}`), [step], x);
+  assert.deepEqual(left(reply(`1. ${step}`), 'you: 1: done'), []);
+});
+
+test('asking for a step, or thanking for it, does not say it is done', () => {
+  for (const [step, x] of [
+    ['**Signed forms:** send them to Sam', 'send the signed forms to Sam'],
+    ['**Try the updated app:** open it on the Mac', 'try the updated app'],
+    ['**Payments:** sign in', 'thanks for the updated Payments'],
+    ['**Payments:** sign in', 'thanks for updated Payments'],
+    ['**Logo:** send the updated file', 'send updated Logo file'],
+  ]) assert.ok(!saysDone(step, x), x);
+  assert.ok(saysDone('**Signed forms:** send them to Sam', 'sent the signed forms to Sam'));
+  assert.ok(saysDone('**Signed forms:** send them to Sam', 'signed forms sent'));
+});
+
 test('a question you put off is still on the list', () => {
   const asked = reply('1. Ship it?  A today · B Monday\n2. Name?  A Nova · B Atlas');
   for (const x of ['later', 'not sure yet', "I don't know", 'skip for now', 'what does B do?', 'let me think', 'need to ask Sam first', "I'll check"]) assert.deepEqual(left(asked, `you: 1: ${x}\n2: B`), ['Ship it?'], x);
