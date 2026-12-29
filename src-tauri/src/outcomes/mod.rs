@@ -15,3 +15,5 @@ pub(crate) mod sent;
 mod tests;
 mod verdict;
 pub mod watch;
+
+pub use book::hash;
