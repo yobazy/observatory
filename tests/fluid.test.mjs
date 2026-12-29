@@ -103,7 +103,7 @@ test("Fluid is optional, keeps the composer and opens the right thread, workspac
   await page.mouse.up();
   await ready(page.getByRole("heading", { name: "Edit page 1" }));
   await press("‹ Fluid Home");
-  await press("Open plan");
+  await page.locator(".fluid-scope").getByRole("button", { name: "Open plan", exact: true }).click();
   await ready(page.locator(".ws-page .fluid-board"));
   await page.getByLabel("Add a step to the plan").fill("Second draft");
   await press("Classic");
