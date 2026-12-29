@@ -1,6 +1,6 @@
 // Run with npm run test:fluid. Blood supplies every event order and the
 // expected state after each event. The browser uses the real Fluid Plan.
-import { execFileSync } from "node:child_process";
+import { measure } from "./measure.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openPage, src, until } from "../../tests/support/page.mjs";
@@ -56,9 +56,7 @@ const swap = {
 };
 
 test("Fluid keeps a draft and the latest progress across all three-read schedules", {timeout: 90000}, async (t) => {
-  const cwd = new URL("./", import.meta.url);
-  execFileSync("blood", ["test"], {cwd, stdio:"inherit"});
-  const schedules = JSON.parse(execFileSync("blood", ["run"], {cwd, encoding:"utf8"}));
+  const { schedules, complete } = measure(t);
   assert.equal(schedules.length, 15);
   const {page, ready} = await openPage(t, PAGE, {
     swap, before:[() => localStorage.setItem("observatory.homeLayout", "fluid")],
@@ -99,5 +97,6 @@ test("Fluid keeps a draft and the latest progress across all three-read schedule
   assert.equal(await titles.count(), 50);
   // One initial load and four reads per case, except the initial reset.
   assert.equal(await page.evaluate(() => window.reads), 50 + 4 * schedules.length - 1);
+  complete();
   t.diagnostic("50 chats, 15 schedules, 90 intermediate states checked");
 });
