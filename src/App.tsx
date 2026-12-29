@@ -29,7 +29,7 @@ import { editHome, pickHome } from "./nebula/homeFolder";
 import { useGitPolling } from "./nebula/git";
 import { useListHidden } from "./components/useListHidden";
 import { fitColumns, LIGHTS_PAD, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
-import { useFluid } from "./components/FluidLayout";
+import { WaitingPanel } from "./components/WaitingPanel";
 import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
 import { Home } from "./components/Home";
@@ -269,7 +269,6 @@ export default function App() {
   // A phone shows one column at a time (web/phone.tsx), and the rail's pages
   // as a row under the list.
   const phone = usePhone();
-  const fluid = useFluid() && !phone.on;
   const { river, sidebarW, setSidebarW } = useSidebarWidth();
   const railW = phone.on ? 0 : RAIL_WIDTH;
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
@@ -291,11 +290,11 @@ export default function App() {
       // Settings covers the list, so asking for either page leaves it.
       const at = getState().view;
       // So does Decisions, whose list is always the Inbox.
-      if (at === "settings" || at === "inbox" || (fluid && at === "home") || (getSidebarPrefs().page === page && !hideProjects && at !== "sessions")) setState({ view: "sessions" });
+      if (at === "settings" || at === "inbox" || (getSidebarPrefs().page === page && !hideProjects && at !== "sessions")) setState({ view: "sessions" });
       setSidebarPrefs({ page });
       if (hideProjects || at === "inbox") setHideProjects(false);
     },
-    [fluid, hideProjects, setHideProjects],
+    [hideProjects, setHideProjects],
   );
   useListForAsk(() => showPage("threads"));
   const toggleMore = useCallback(() => toggleMoreInProject(hideProjects, () => setHideProjects(false)), [hideProjects, setHideProjects]);
@@ -478,8 +477,8 @@ export default function App() {
         } as React.CSSProperties
       }
     >
-      {!phone.on && <AppRail listShown={!hideProjects && view !== "settings" && !(fluid && view === "home")} onPage={showPage} mapOn={columnMode === "map"} onMap={openMap} onDispatch={() => openDispatch()} />}
-      <div className="column column-sidebar" hidden={!sidebarShown} inert={(view === "settings" && !phone.on) || (fluid && view === "home")}>
+      {!phone.on && <AppRail listShown={!hideProjects && view !== "settings"} onPage={showPage} mapOn={columnMode === "map"} onMap={openMap} onDispatch={() => openDispatch()} />}
+      <div className="column column-sidebar" hidden={!sidebarShown} inert={view === "settings" && !phone.on}>
         {sidebarShown && (
           <>
             <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onNewTask={openLaunch} />
@@ -527,6 +526,7 @@ export default function App() {
         ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} narrow={narrow} />}
         {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
         <PreviewHost docked={!!dock} />
+        {columnMode === "single" && !phone.on && <WaitingPanel />}
         {phone.on && columnMode === "single" && !chatLead && <ThreadMore />}
       </div>
       {view !== "sessions" && (
