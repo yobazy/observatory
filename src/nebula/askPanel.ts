@@ -51,8 +51,10 @@ export function panelOn(lines: string[], from: number): AskPanel | undefined {
   const high = up(low - 1, Infinity, either)!;
   if (high >= 0 && !DASHES.test(lines[high])) return undefined;
   const top = high < 0 ? -1 : up(high - 1, HEAD, either);
-  // More rows over it than a panel's own: they're the thread's, not its.
   const framed = top !== null && top >= 0 && RULE.test(lines[top]);
+  // Rows over the dashed rule that aren't a whole head: the rule may be a line
+  // of the command, and those rows its start. Drawn as it is, they show.
+  if (!framed && high >= 0 && lines.slice(Math.max(0, high - HEAD), high).some((l) => l.trim())) return undefined;
   const body = lines.slice(high + 1, low).map(rowOf);
   while (body.length && !body[0].text) body.shift();
   while (body.length && !body[body.length - 1].text) body.pop();

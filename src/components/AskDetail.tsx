@@ -65,7 +65,8 @@ function ConnectorCard({ card, app }: { card: AskCard; app: string }) {
 }
 
 /** What a command is for and what stands out in it, with the command itself
- *  put away when it's long, unless it does something you can't take back. */
+ *  put away when it's long, unless a tag says it does something you can't
+ *  take back. */
 function CommandCard({ card, q, agent }: { card: AskCard; q: Question; agent: Agent }) {
   const summary = useAskSummary(agent, q, needsWords(card) ? card : null);
   const lines = card.command.length;
