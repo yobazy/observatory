@@ -59,3 +59,37 @@ test("a moment's note keeps the keys through its pickers", { timeout: 90_000 }, 
   await page.keyboard.press('Enter');
   await card.waitFor({ state: 'detached' });
 });
+
+test("choosing a thread routes the main action and command-enter to it, never to a new task", { timeout: 90000 }, async (t) => {
+  const code = PAGE.replace("void markMoment();", `
+    setState({ worktrees: { w: { id: "w", project_id: "alpha", is_main: true, path: "/repos/alpha" } },
+      agents: { a: { id: "a", name: "Design", kind:"codex", role:"worker", session_id: "s", worktree_id: "w", archived:false } } });
+    window.mark = markMoment;
+    void markMoment();
+  `);
+  const { page, ready } = await openPage(t, code, {
+    before: [() => localStorage.setItem("observatory.homeLayout", "fluid")],
+    swap: { "/nebula/queue.ts": (s) => s.replace("export async function enqueue(", `
+      export async function enqueue(a, text, opts) { window.sent = { id:a.id, text, opts }; return "sent"; }
+      async function unusedEnqueue(`) },
+  });
+  const note = page.getByRole("textbox", { name: "What did you notice" });
+  const picker = page.getByLabel("Feedback thread");
+  const task = page.getByRole("button", { name: /Start separate task/ });
+  await ready(task);
+  await picker.selectOption("a");
+  await note.fill("A quieter header");
+  await ready(page.getByRole("button", { name: /Send to Design/ }));
+  assert.equal(await task.count(), 0);
+  await note.press("Meta+Enter");
+  await page.waitForFunction(() => window.sent && localStorage.getItem("observatory.fluidLook.request"));
+  const sent = await page.evaluate(() => window.sent);
+  assert.equal(sent.id, "a");
+  assert.equal(sent.opts.stay, true);
+  assert.match(sent.text, /My feedback: A quieter header/);
+  assert.match(sent.text, /Fluid trial [a-f0-9-]+/);
+  await page.evaluate(() => window.mark());
+  await ready(page.getByRole("button", { name: /Send to Design/ }));
+  await page.getByRole("button", { name: "Separate task…", exact: true }).click();
+  await ready(task);
+});

@@ -1,0 +1,51 @@
+.ws-auto {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--text);
+  font-size: 14px;
+  margin: 8px 0 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ws-auto-asks .ws-question, .ws-auto-asks .flow-answer button {
+  display: block;
+  background: none;
+  color: var(--accent);
+  border: 0;
+  padding: 5px 0;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+.ws-auto-title, .ws-auto small, .ws-auto details {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ws-auto-title { margin: 5px 0; }
+.ws-auto-task { display: flex; gap: 8px; padding: 3px 0; }
+.ws-auto-task[data-active="true"] { color: var(--accent); }
+.ws-auto summary { cursor: pointer; padding-block: 4px; }
+.ws-auto button:hover, .ws-auto summary:hover { text-decoration: underline; }
+
+.ws-auto .flow-answer textarea {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.ws-auto .flow-answer button {
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: inherit;
+}
+.ws-auto .flow-answer button:is([aria-pressed="true"], .flow-action) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.ws-auto .flow-answer button:disabled { opacity: 0.5; cursor: default; }
