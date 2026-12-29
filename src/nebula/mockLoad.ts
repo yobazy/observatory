@@ -19,6 +19,7 @@ export function mockLoad(machine: string | null, folders: string[]): MachineLoad
   const step = (what: string, place: string, ago: number) => ({ pid: 1, what, place, since: Date.now() - ago * 60_000 });
   return {
     cpus: 16,
+    gpu_free: 12 * GB,
     cpu: low === "cpu" ? { used: 0.98, load: 41 } : { used: 0.84, load: 15 },
     memory: { total: 31 * GB, available: (low === "memory" ? 2 : 13) * GB, swap_total: 8 * GB, swap_free: low === "memory" ? 0 : 5 * GB },
     disks: disk(low === "disk" ? 12 : 97, 488),

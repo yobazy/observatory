@@ -64,7 +64,7 @@ export interface OpenSession {
 }
 
 export interface PlanTask {
-  /** Local to this plan, for editing; not from the router. */
+  policy?: import("./dispatchPolicy").Policy;
   id: string;
   sourceItemIds: string[];
   text: string;

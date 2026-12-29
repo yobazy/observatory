@@ -4,11 +4,22 @@ import { withoutAdded } from "./addedLines.ts";
 import { yourWords } from "./leadDesk.ts";
 import { onlyAnswers, readCard, replyQuote, type Tone } from "./replycard.ts";
 
+/** How much of a passage goes with what you say about it. */
+export const PASSAGE_MAX = 600;
+
+/** `passage` as it's sent, and what's left off its end ("" when it all goes). */
+export function cutPassage(passage: string, max = PASSAGE_MAX): { sent: string; rest: string } {
+  const all = passage.trim();
+  if (all.length <= max) return { sent: all, rest: "" };
+  const sent = all.slice(0, max - 1).trimEnd();
+  return { sent: `${sent}…`, rest: all.slice(sent.length) };
+}
+
 /** What "Reply about this" sends: the passage you selected in a reply,
  *  quoted, then what you said about it. */
-export function passageText(passage: string, said: string, max = 600): string {
-  const clipped = passage.trim().length > max ? `${passage.trim().slice(0, max - 1).trimEnd()}…` : passage.trim();
-  const quoted = clipped
+export function passageText(passage: string, said: string, max = PASSAGE_MAX): string {
+  const quoted = cutPassage(passage, max)
+    .sent
     .split("\n")
     .map((l) => `> ${l}`.trimEnd())
     .join("\n");
