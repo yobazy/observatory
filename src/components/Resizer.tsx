@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import { T } from "../nebula/motion";
+import { useRemembered } from "./SidebarChips";
 
 /** A column width the user drags, remembered across launches. */
 export interface ColumnSpec {
@@ -22,6 +23,9 @@ export const LIGHTS_PAD = "var(--lights-past-rail, 30px)";
 export const SESSIONS: ColumnSpec = { key: "sessions", label: "Resize tasks column", initial: 340, min: 280, max: 640 };
 /** Not a column: the height of a turn's details above the terminal. */
 export const TURN_STRIP: ColumnSpec = { key: "turnStrip", label: "Resize the turn's details", initial: 260, min: 96, max: 1200 };
+
+/** Nor this: how tall the Active list may get. Until dragged it goes by the window (activeGroup.css). */
+export const ACTIVE_ROWS: ColumnSpec = { key: "activeRows", label: "Resize the Active list", initial: 380, min: 90, max: 1200 };
 
 const clamp = (spec: ColumnSpec, w: number) => Math.round(Math.min(spec.max, Math.max(spec.min, w)));
 const storageKey = (spec: ColumnSpec) => `observatory.width.${spec.key}`;
@@ -47,6 +51,12 @@ export function fitColumns(sidebar: number | null, sessions: number | null, wind
   const side = sidebar === null ? 0 : Math.max(SIDEBAR.min, Math.min(sidebar, room - (sessions === null ? 0 : SESSIONS.min)));
   const sess = sessions === null ? 0 : Math.max(SESSIONS.min, Math.min(sessions, room - side));
   return [side, sess];
+}
+
+/** A panel's height once it's dragged; null leaves it to the stylesheet. */
+export function usePanelHeight(spec: ColumnSpec): [number | null, (h: number | null) => void] {
+  const [height, setHeight] = useRemembered<number | null>(storageKey(spec), (raw) => (Number(raw) ? clamp(spec, Number(raw)) : null), (h) => String(h ?? ""));
+  return [height, (h) => setHeight(h === null ? null : clamp(spec, h))];
 }
 
 export function useColumnWidth(spec: ColumnSpec): [number, (w: number) => void] {
@@ -78,6 +88,7 @@ export function Resizer({
   rows = false,
   edge = "right",
   measure,
+  onReset = () => onWidth(spec.initial),
 }: {
   spec: ColumnSpec;
   width: number;
@@ -87,6 +98,8 @@ export function Resizer({
   edge?: "left" | "right";
   /** The size as laid out, when that can be less than `width`. */
   measure?: () => number | undefined;
+  /** What a double-click does, when the default isn't one fixed size. */
+  onReset?: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
   const busy = rows ? "is-resizing-rows" : "is-resizing";
@@ -131,11 +144,12 @@ export function Resizer({
         window.addEventListener("pointerup", up);
         window.addEventListener("pointercancel", up);
       }}
-      onDoubleClick={() => onWidth(spec.initial)}
+      onDoubleClick={onReset}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 40 : 10;
-        if (e.key === (rows ? "ArrowUp" : "ArrowLeft")) onWidth(width - dir * step);
-        else if (e.key === (rows ? "ArrowDown" : "ArrowRight")) onWidth(width + dir * step);
+        const now = measure?.() ?? width;
+        if (e.key === (rows ? "ArrowUp" : "ArrowLeft")) onWidth(now - dir * step);
+        else if (e.key === (rows ? "ArrowDown" : "ArrowRight")) onWidth(now + dir * step);
         else if (e.key === "Home") onWidth(spec.min);
         else if (e.key === "End") onWidth(spec.max);
         else return;
