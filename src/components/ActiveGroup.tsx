@@ -76,20 +76,21 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   const box = useRef<HTMLElement>(null);
   const had = useRef(rows.length);
   useEffect(() => {
-    const list = box.current?.querySelector(".active-rows");
+    const list = box.current?.querySelector(".active-rows:not(.more-rows)");
     if (rows.length > had.current && moreShown() && list) list.scrollTo({ top: list.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
     had.current = rows.length;
   }, [rows.length]);
-  if (!rows.length) return more ? <section className="active-group" aria-label="Active"><MoreInProject folded onMenu={onMenu} /></section> : null;
+  if (!rows.length && !more) return null;
   return (
     <section ref={box} className="active-group" aria-label="Active">
-      <h2>
+      {/* In one place whether or not anything is marked, so the first mark leaves the list below as it was. */}
+      {rows.length > 0 && <h2>
         <button type="button" className="active-head" aria-expanded={!folded} onClick={() => setFolded(!folded)} title={`${folded ? "Show" : "Fold away"} what you marked active. ⇧-click a thread, a chat or a lead, or press ⇧⌘A with it open, to mark it or clear it. Drag to reorder.`}>
           Active <span className="projects-count">{rows.length}</span>
           {folded && needs > 0 && <span className="active-needs">{needs} waiting</span>}
         </button>
-      </h2>
-      <Fold open={!folded}>
+      </h2>}
+      {rows.length > 0 && <Fold open={!folded}>
         <PreviewArea className="active-rows">
           <ul ref={reorder.list}>
             {shown.map((r, i) => (
@@ -99,8 +100,8 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
             ))}
           </ul>
         </PreviewArea>
-      </Fold>
-      <MoreInProject folded={folded} onMenu={onMenu} />
+      </Fold>}
+      <MoreInProject folded={folded || !rows.length} onMenu={onMenu} />
     </section>
   );
 }

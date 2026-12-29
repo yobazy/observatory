@@ -49,7 +49,12 @@ export function MoreInProject({ folded, onMenu }: { folded: boolean; onMenu: Ope
   const items = useItems(state, threads);
   const marks = state.prefs.activeThreads;
   const rest = useMemo(() => restOf(items, marks), [items, marks]);
-  if (!project || isChats(project) || isAssistant(project)) return open ? <p className="more-none">Open a project to see its other threads here.</p> : null;
+  const none = !project || isChats(project) || isAssistant(project);
+  // No rows to take the keys now, so none takes them once a project opens.
+  useLayoutEffect(() => {
+    if (open && none) takeKeys();
+  });
+  if (none) return open ? <p className="more-none">Open a project to see its other threads here.</p> : null;
   if (!open && (folded || !rest.length)) return null;
   return (
     <div className="more-active">
