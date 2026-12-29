@@ -41,25 +41,22 @@ const key = (w: Waiting) => decisionKey(w.agent.id, w);
 
 // No polling per agent. A burst of finishes occupies one place. Never take
 // focus, show a startup backlog as new, or open an answer on its own.
-export function Arrivals({ self, activity, inspect, quiet }: {
-  self: string; activity: Activity; inspect: (id: string) => void; quiet: boolean;
+export function Arrivals({ activity, inspect, quiet }: {
+  activity: Activity; inspect: (id: string) => void; quiet: boolean;
 }) {
   const { questions, done } = activity;
   const [notice, show] = useState<{ id: string; label: string }>();
   const seen = useRef<Set<string> | null>(null);
-  const open = useRef(self);
   useEffect(() => {
     const list = [
       ...questions.map((w) => ({ stamp: key(w), a: w.agent, action: "Needs you" })),
       ...done.map((a) => ({ stamp: a.id + "@" + a.status_changed_at, a, action: "Finished" })),
     ];
-    const first = activity.loaded && seen.current && list.find((i) => !seen.current!.has(i.stamp) && i.a.id !== open.current);
-    // The thread you just left is no news.
-    open.current = self;
+    const first = activity.loaded && seen.current && list.find((i) => !seen.current!.has(i.stamp));
     if (activity.loaded) seen.current = new Set(list.map((i) => i.stamp));
     if (notice && (quiet || !list.some((i) => i.a.id === notice.id))) show(undefined);
     if (!quiet && first) show({ id: first.a.id, label: first.action + " · " + first.a.name });
-  }, [self, questions, done, quiet, notice, activity.loaded]);
+  }, [questions, done, quiet, notice, activity.loaded]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => show(undefined), 6500);

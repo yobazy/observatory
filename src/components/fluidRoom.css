@@ -1,20 +1,20 @@
 /* The work stays mounted. Only the conversation side changes hands. */
-.fluid-stage[data-studio]:has(> .flow-band) {
+.reader[data-studio]:has(> .flow-band) {
   --flow-span: clamp(338px, var(--fs-work), calc(100% - 380px));
   --flow-head: 46px;
   padding-top: var(--flow-head);
 }
-.fluid-stage[data-studio]:has(> .flow-band[data-wide="true"]) {
+.reader[data-studio]:has(> .flow-band[data-wide="true"]) {
   --flow-span: clamp(338px, 72%, calc(100% - 318px));
 }
-.fluid-stage[data-studio]:has(> .fs-desk[data-fold="true"]) {
+.reader[data-studio]:has(> .fs-desk[data-fold="true"]) {
   --flow-span: 120px;
 }
-.fluid-stage[data-studio] > .fs-desk:not(.flow-panel) {
+.reader[data-studio] > .fs-desk:not(.flow-panel) {
   width: var(--flow-span);
   flex: none;
 }
-.fluid-stage[data-studio] > .flow-panel.fs-desk {
+.reader[data-studio] > .flow-panel.fs-desk {
   position: absolute;
   inset: var(--flow-head) 0 0 var(--flow-span);
   width: auto;
@@ -22,10 +22,10 @@
   --fs-size: 15px;
   background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 65%), var(--term);
 }
-.fluid-stage[data-studio="right"] > .flow-panel.fs-desk {
+.reader[data-studio="right"] > .flow-panel.fs-desk {
   inset-inline: 0 var(--flow-span);
 }
-.fluid-stage[data-studio]:has(> .flow-panel:not([data-ghost])) > .fs-chat {
+.reader[data-studio]:has(> .flow-panel:not([data-ghost])) > .rd-under {
   visibility: hidden;
   pointer-events: none;
 }
@@ -250,14 +250,14 @@
   .flow-band { font-size: 12px; }
   .flow-wide { display: none; }
   .flow-band button { padding-inline: 5px; }
-  .fluid-stage[data-studio] > .fs-desk:not(.flow-panel) {
+  .reader[data-studio] > .fs-desk:not(.flow-panel) {
     width: 100%;
     inset: var(--flow-head) 0 48%;
   }
-  .fluid-stage[data-studio] > .fs-chat, .fluid-stage[data-studio] > .flow-panel.fs-desk {
+  .reader[data-studio] > .rd-under, .reader[data-studio] > .flow-panel.fs-desk {
     inset: 52% 0 0;
   }
-  .fluid-stage[data-studio]:has(> .fs-desk[data-fold="true"]) > :is(.fs-chat, .flow-panel.fs-desk) {
+  .reader[data-studio]:has(> .fs-desk[data-fold="true"]) > :is(.rd-under, .flow-panel.fs-desk) {
     top: calc(var(--flow-head) + 44px);
   }
   .flow-panel .fs-guest { min-height: 0; }
@@ -307,6 +307,6 @@
 /* A separate terminal prompt can appear over Read. Give it the one
    notification spot, then yield to the conversation the user brings in. */
 .column-terminal:has(> .waiting-panel) .flow-arrival,
-.column-terminal:has(.fluid-stage[data-studio] > .flow-panel:not([data-ghost])) > .waiting-panel {
+.column-terminal:has(.reader[data-studio] > .flow-panel:not([data-ghost])) > .waiting-panel {
   display: none;
 }

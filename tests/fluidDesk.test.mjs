@@ -53,7 +53,7 @@ const agent={id:"t1",session_id:"session",worktree_id:"wt",name:"Studio",kind:"c
 setState({agents:{t1:agent},worktrees:{wt:{id:"wt",project_id:"p1",path:"/r",is_main:true}},projects:{p1:{id:"p1",repo_path:"/r",name:"Demo"}}});
 const root=createRoot(document.getElementById("root"));
 const lines=["~~~obs-checklist\\nPlan for today\\n[ ] Write tests\\n~~~","Later reply"];
-window.draw=()=>root.render(<div className="fluid-stage" data-studio="left" style={{display:"flex",height:700,width:1100,"--fs-work":"56%"}}><FluidDesk where={{from:agent.id,root:"/r",prUrl:null,turnEndedAt:null}} agent={agent} entries={lines.map((text,n)=>({n,kind:"claude",text,steps:[]}))} root="/r" plans={{after:new Map()}} changes={new Map()} draft=""/></div>);
+window.draw=()=>root.render(<div className="reader" data-studio="left" style={{display:"flex",height:700,width:1100,"--fs-work":"56%"}}><FluidDesk agent={agent} entries={lines.map((text,n)=>({n,kind:"claude",text,steps:[]}))} root="/r" plans={{after:new Map()}} changes={new Map()} draft="" inert={false}/></div>);
 window.tryIt=()=>{requestTrial("t1","ticket-123");lines.push('Fluid trial ticket-123\\n{"work":50,"text":17,"side":"right","shelf":"compact"}');window.draw()};
 window.progress=()=>{lines.push(lines[0].replace("[ ]","[x]"),"Another reply");window.draw()};
 window.draft=()=>draftFor("t1");window.look=currentLook;window.draw();`;

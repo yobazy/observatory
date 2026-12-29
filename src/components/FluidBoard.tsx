@@ -5,13 +5,13 @@ import { arrange, clamp, firstUp, geometry, readPositions, type Point, type Posi
 import { itemsHolding, itemsIn, useItemFacts } from "../nebula/itemsNow";
 import { harnessLabel } from "../nebula/status";
 import { speaker, standingNow } from "../nebula/standingNow";
-import { getState, useAppState } from "../nebula/store";
+import { useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { useThreadIndex } from "../nebula/threadIndex";
-import { resumesAt, workspacesIn, type Workspace } from "../nebula/workspaces";
+import { resumesAt, type Workspace } from "../nebula/workspaces";
 import { showIn, arrangementOf } from "../nebula/splitsStore";
 import { cardsOf } from "../nebula/splits";
-import { goToThread, openedNow, openWorkspace, useOpened } from "../nebula/workspaceStore";
+import { goToThread, useOpened } from "../nebula/workspaceStore";
 import { openItem } from "../nebula/workspaceDock";
 import { itemLabel, itemLocation, type WorkspaceItem } from "../nebula/workspaceItems";
 import { StateWord, UnreadDot } from "./StateWord";
@@ -37,16 +37,6 @@ export function openFluidThread(a: Agent) {
   goToThread(a.id);
   const cards = cardsOf(arrangementOf(a.worktree_id).root);
   if (cards.length === 1 && cards[0].view === "terminal" && !cards[0].thread) showIn(cards[0].id, "read");
-}
-
-/** Back in a workspace, on the thread you had open there; its page when it
- *  has none. Its work is in front as you left it (FluidDesk.tsx). */
-export function openFluidWorkspace(id: string) {
-  const s = getState();
-  const ws = workspacesIn(s.prefs).find((w) => w.id === id);
-  const a = ws && resumesAt(s, ws, openedNow(id));
-  if (a && !a.archived) openFluidThread(a);
-  else openWorkspace(id);
 }
 
 interface BoardHeader {
