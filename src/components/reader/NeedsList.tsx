@@ -1,7 +1,7 @@
 // What this thread still needs from you, folded to a line over the reply box
 // and kept up through the thread (needsList.ts): a question you skipped, or a
 // step you haven't done, stays here whatever the replies after it say.
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { answerText, DECLINE } from "../../nebula/replycard";
 import { backIn, needsList, withBack, type Need } from "../../nebula/needsList";
 import { tick, tickedIn } from "../../nebula/needsTicked";
@@ -52,26 +52,36 @@ export function NeedsList({
 }) {
   const [ticked, setTicked] = useState(() => tickedIn(thread));
   const [away, setAway] = useState(() => putAwayIn(thread));
-  const [undo, setUndo] = useState<{ ids: string[]; away: number[] } | null>(null);
+  const [undo, setUndo] = useState<{ gone: Need[]; at: number } | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const all = useMemo(() => needsList(entries), [entries]);
   const open = all.filter((x) => !ticked.has(x.id) && !(x.ask && away.has(x.entry)));
-  // Only what's on the card right above: that says it already.
-  if (!undo && !open.some((x) => x.entry !== latest)) return null;
+  const again = () => (setTicked(tickedIn(thread)), setAway(putAwayIn(thread)));
+  // Kept by Decisions and the phone by the reply, not the question, and the
+  // latest reply's card is still up: put away once you've gone past it.
+  const putBy = (n: number, back: boolean) => (putAway(thread, n, back), tellAway(thread.slice(0, thread.lastIndexOf(":")), n, back));
+  useEffect(() => {
+    const asks = all.filter((x) => x.ask && x.entry !== latest && !away.has(x.entry));
+    const done = [...new Set(asks.map((x) => x.entry))].filter((n) => asks.every((x) => x.entry !== n || ticked.has(x.id)));
+    if (!done.length) return;
+    for (const n of done) putBy(n, false);
+    again();
+  }, [all, latest, ticked, away]);
+  // With nothing older left it goes, once there's something said since your last tick;
+  // the latest reply's own are on the card right above, which says them already.
+  const talk = useMemo(() => entries.reduce((at, e) => (e.kind === "you" || e.kind === "claude" ? e.n : at), -1), [entries]);
+  if (undo?.at !== talk && !open.some((x) => x.entry !== latest)) return null;
 
-  const keep = (ids: string[], entriesAway: number[], back: boolean) => {
-    tick(thread, ids, back);
-    // A reply with no question left is put away as Decisions and the phone know it.
-    for (const n of entriesAway) (putAway(thread, n, back), tellAway(thread.slice(0, thread.lastIndexOf(":")), n, back));
-    setTicked(tickedIn(thread));
-    setAway(putAwayIn(thread));
-  };
   const off = (gone: Need[]) => {
-    const ids = gone.map((x) => x.id);
-    const left = open.filter((x) => !ids.includes(x.id));
-    const done = [...new Set(gone.filter((x) => x.ask && x.entry !== latest).map((x) => x.entry))].filter((n) => !left.some((x) => x.ask && x.entry === n));
-    keep(ids, done, false);
-    setUndo({ ids, away: done });
+    tick(thread, gone.map((x) => x.id));
+    again();
+    setUndo({ gone, at: talk });
+  };
+  const bringBack = (gone: Need[]) => {
+    tick(thread, gone.map((x) => x.id), true);
+    for (const n of new Set(gone.filter((x) => x.ask && away.has(x.entry)).map((x) => x.entry))) putBy(n, true);
+    again();
+    setUndo(null);
   };
   const answer = (x: Need, letter: string) => (x.entry === latest ? onPick(x.ask!.n, letter) : onDraft(withBack(draft, x, answerText({ [x.ask!.n]: letter }, ""))));
   const now = Date.now();
@@ -114,7 +124,7 @@ export function NeedsList({
       </Rows>
       <div className="rd-need-foot">
         {undo && (
-          <button className="link-btn" onClick={() => (keep(undo.ids, undo.away, true), setUndo(null))}>
+          <button className="link-btn" onClick={() => bringBack(undo.gone)}>
             Undo
           </button>
         )}

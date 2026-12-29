@@ -51,7 +51,9 @@ const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 const DID = /\b(?:done|did|submitted|sent|signed|finished|completed|approved|ticked|merged|installed|updated|paid|created|added|sorted|handled)\b/;
 /** Said of something not done yet, or not for sure. */
-const NOT_YET = /\b(?:not|never|no|cannot|haven t|hasn t|didn t|don t|can t|couldn t|isn t|won t|wasn t|if|once|when|after|until|before|will|ll|going to|need|needs|should|let|lets|you|yet|almost|nearly)\b/;
+const NOT_YET = /\b(?:not|never|no|cannot|haven t|hasn t|didn t|don t|can t|couldn t|isn t|won t|wasn t|havent|hasnt|didnt|dont|cant|couldnt|isnt|wont|wasnt|if|once|when|after|until|before|will|ll|going to|need|needs|should|let|lets|you|yet|almost|nearly|half|partly|later|soon|tonight|tomorrow|next|gets?|getting|be|being|wrong|wrongly|badly|failed|broken|fix|redo|again)\b/;
+/** Words that say it's done, and none that say it isn't quite. */
+const sure = (said: string) => DID.test(said) && !NOT_YET.test(said.replace(/\bthank you\b/g, ""));
 const OKAY = /^(?:(?:ok|okay|yes|yep|yeah|cool|alright|and|i|i ve|ive|just|also) )+/;
 const BARE = /^(?:(?:its|it s|that s|thats|i m) )?(?:all )?(?:done|did it|did that|finished)(?: (?:it|that|now|all|them|both|everything))?$/;
 
@@ -69,7 +71,7 @@ export function saysDone(step: string, message: string, only = false): boolean {
     if (!said) return false;
     if (cues.includes(said)) return true;
     if (only && BARE.test(said)) return true;
-    return !!name && name.split(" ").length <= 4 && ` ${said} `.includes(` ${name} `) && DID.test(said) && !NOT_YET.test(plain(part));
+    return !!name && name.split(" ").length <= 4 && ` ${said} `.includes(` ${name} `) && sure(plain(part));
   });
 }
 
@@ -107,7 +109,8 @@ export function needsList(entries: Lines): Need[] {
   }
   open = open.filter((x) => {
     const said = given[x.entry]?.[Number(x.id.slice(x.id.indexOf(":") + 1))];
-    return !said || (!x.ask && !DID.test(plain(said)));
+    // A step's number with words after it ("2: not done yet") closes it only when they say so.
+    return !said || (!x.ask && (said.includes("?") || !sure(plain(said))));
   });
   return open.map((x, i) => ({ x, i })).sort((a, b) => b.x.entry - a.x.entry || a.i - b.i).map(({ x }) => x);
 }
