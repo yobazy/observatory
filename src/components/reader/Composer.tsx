@@ -188,7 +188,7 @@ export function Composer(p: {
         <div className="rd-ask">
           {p.leaving && <h4 className="rd-ask-leaving">Leaving {p.leaving}</h4>}
           {question.steps && <AskSteps steps={question.steps} />}
-          {question.detail && <AskDetail detail={question.detail} />}
+          {question.detail && <AskDetail q={question} agent={agent} />}
           {question.prompt && <p className="rd-wait">{question.prompt}</p>}
           <AskWithWords key={question.prompt} question={question} decline={decline} agent={agent} onPick={p.onChoice} onDecline={p.onDecline} />
         </div>
