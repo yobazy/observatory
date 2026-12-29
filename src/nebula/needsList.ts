@@ -6,7 +6,7 @@ import { wroteBefore } from "./heldAsks.ts";
 import { askKey } from "./askVersions.ts";
 import { answersGiven, quotesOf } from "./openDecisions.ts";
 import { emptyNote, onlyWait } from "./needsNote.ts";
-import { CATCH_UP, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
+import { CATCH_UP, DECLINE, offersPick, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
 
 export interface Need {
   /** The same thing while the thread's log is: its reply and place there. */
@@ -27,20 +27,20 @@ const ITEM = /^\s{0,1}(?:[-*+•]|(\d+)[.)])\s+(\S.*)$/;
 /** Steps written under a Needs you outside its numbered questions: a list it
  *  opens with, any numbered one after ("**Forms** 1. …"), or, alone, its one
  *  line. Other bullets further down are the reply's own. */
-export function noteSteps(card: Card): string[] {
+export function noteSteps(card: Card): { n: number | null; text: string }[] {
   const note = card.asksNote;
   if (emptyNote(note) || onlyWait(note)) return [];
   const lines = note.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").split("\n");
-  const out: string[] = [];
+  const out: { n: number | null; text: string }[] = [];
   let opening = true;
   for (const line of lines) {
     const m = ITEM.exec(line);
-    if (m && (m[1] || opening)) out.push(m[2].trim());
+    if (m && (m[1] || opening)) out.push({ n: m[1] ? Number(m[1]) : null, text: m[2].trim() });
     else if (line.trim() && !/^\s/.test(line)) opening = false;
   }
   if (out.length || card.asks.length) return out;
   const said = note.trim();
-  return said.includes("\n") || /^(#|>|\||\*\*[^*]+\*\*:?$)/.test(said) ? [] : [said];
+  return said.includes("\n") || /^(#|>|\||\*\*[^*]+\*\*:?$)/.test(said) ? [] : [{ n: null, text: said }];
 }
 
 /** What it's called: "**Domain (closes Jan 4):** …" is Domain, however its
@@ -66,7 +66,7 @@ const BARE = /^(?:(?:its|it s|that s|thats|i m) )?(?:all )?(?:done|did it|did th
 const DID_IT = new RegExp(`^${DID}(?: (?:in|up|off|it|that|them))?${NOW}$`);
 /** With its name: "submitted Photos", "signed in to Payments", "Photos is sent". */
 const didNamed = (said: string, name: string) =>
-  !!name && said.includes(name) && name.split(" ").length <= 4 && new RegExp(`^(?:${DID}(?: (?:in|up|off)(?: (?:to|for))?| with)?(?: (?:the|my))? ${name}|${name}(?: (?:is|are|s))? ${DID}(?: (?:in|up|off))?)${NOW}$`).test(said);
+  !!name && said.includes(name) && new RegExp(`^(?:${DID}(?: (?:in|up|off)(?: (?:to|for))?| with)?(?: (?:the|my))? ${name}|${name}(?: (?:is|are|s))? ${DID}(?: (?:in|up|off))?)${NOW}$`).test(said);
 const THANKS = /^(?:thanks|thank you|cheers)$/;
 /** What follows taking it back: "done, but it says error", "yes, later". */
 const BUT = /^(?:and |then )?(?:but|except|though|although|however|only|still|it|says|got|gives|shows|not|no|nope|wait|oops|sorry|almost|hold on|later|maybe|tomorrow|tonight|soon)\b/;
@@ -82,7 +82,10 @@ const TAKES_YES = /(?:^|[.:!]\s+|\*\*\s*)(?:can|could|may|shall|should|is|are|do
 const PUT_OFF = /^(?:i m |im |i )?(?:later|skip|pass|maybe|wait|hold on|soon|tonight|tomorrow|not (?:sure|yet|now|done|decided)|haven t decided|havent decided|undecided|unsure|tbd|idk|dunno|no idea|don t know|dont know|ask me later|remind me later)(?: (?:yet|now|for now|this|this one|it|about this|about it))*$/;
 /** Still thinking, however it goes on. */
 const THINKING = /^(?:i m |im |still )*thinking\b|^(?:i |i ll |ill |i m |im )?(?:let me|need to|have to|want to|going to|will|ll)? ?(?<=(?:let me|need to|have to|want to|going to|will|ll) )(?:think|ask|check|look|see|decide|get back)\b/;
-const putOff = (said: string) => said.includes("?") || PUT_OFF.test(plain(said)) || THINKING.test(plain(said));
+const SPLIT = /(?<=\?)|[!,;\n]+|\.(?=\s|$)/;
+const ASKS = /^(?:(?:but|and|so) )?(?:which|what|why|how|who|where|when)\b/;
+/** Any of it does, or asks something back: "sure, let me look first". */
+const putOff = (said: string) => said.includes("?") || said.split(SPLIT).map(plain).some((p) => PUT_OFF.test(p) || THINKING.test(p) || ASKS.test(p));
 
 /** Words that are only about whatever was just asked. */
 const JUST = (said: string) => BARE.test(said) || /^(?:ok|okay|yes|yep|ready|go|next|continue)$/.test(said);
@@ -92,15 +95,19 @@ const cuesOf = (step: string) => [...step.matchAll(/\b(?:say|tell me|reply|type)
 const PASTE = 8;
 
 /** A message's statements, in plain words: not its questions, nor one the
- *  next takes back. `first`: it opens with it. None in something pasted. */
+ *  next takes back, then the whole of it, as a name or the words a step asks
+ *  for may have a comma in them. `first`: it opens with it. None in something
+ *  pasted. */
 type Said = { words: string; bare: string; first: boolean }[];
 function statements(message: string): Said {
   if (message.split("\n").filter((l) => l.trim()).length > PASTE) return [];
-  const parts = message.split(/(?<=\?)|[.!,;\n]+/).flatMap((p) => (plain(p) ? [{ words: plain(p), asks: p.includes("?") }] : []));
-  return parts.flatMap(({ words, asks }, i) => {
+  const parts = message.split(SPLIT).flatMap((p) => (plain(p) ? [{ words: plain(p), asks: p.includes("?") }] : []));
+  const whole = parts.length > 1 && !message.includes("?") ? [{ words: plain(message), bare: plain(message).replace(OKAY, ""), first: false }] : [];
+  const each = parts.flatMap(({ words, asks }, i) => {
     const bare = words.replace(OKAY, "");
     return asks || !bare || BUT.test(parts[i + 1]?.words ?? "") ? [] : [{ words, bare, first: i === 0 }];
   });
+  return [...each, ...whole];
 }
 
 /** What a step is known by: its name and the words it asks for, in plain words. */
@@ -118,8 +125,8 @@ const knownBy = (step: string): Known => ({ name: nameOf(step), cues: cuesOf(ste
 export function saysDone(step: string, message: string | Said, { just = false, only = false, by = knownBy(step) }: { just?: boolean; only?: boolean; by?: Known } = {}): boolean {
   const { name, cues } = by;
   const said = typeof message === "string" ? statements(message) : message;
-  return said.some(({ bare, first }) => {
-    if (cues.includes(bare) && (just || !JUST(bare))) return true;
+  return said.some(({ words, bare, first }) => {
+    if (cues.some((c) => (c === words || c === bare) && (just || !JUST(c)))) return true;
     if (only && first && BARE.test(bare)) return true;
     return didNamed(bare, name);
   });
@@ -128,10 +135,36 @@ export function saysDone(step: string, message: string | Said, { just = false, o
 /** Whether an answer to a step's number says it's done: "2: signed in, thanks". */
 function answersDone(step: string, answer: string): boolean {
   if (answer.includes("?")) return false;
-  const [first = "", ...rest] = answer.split(/[.!,;]+/).map(plain).filter(Boolean);
-  const said = first.replace(OKAY, "");
-  return (BARE.test(said) || DID_IT.test(said) || didNamed(said, nameOf(step)) || cuesOf(step).includes(said)) && rest.every((p) => THANKS.test(p));
+  const cues = cuesOf(step);
+  if (cues.includes(plain(answer))) return true;
+  const [first = "", ...rest] = answer.split(SPLIT).map(plain).filter(Boolean);
+  const said = first.replace(OKAY, "").replace(/^(?:is|are) /, "");
+  return (BARE.test(said) || DID_IT.test(said) || didNamed(said, nameOf(step)) || cues.includes(first) || cues.includes(said)) && rest.every((p) => THANKS.test(p));
 }
+
+/** Answers by number, each to the end of its line or the next one: "1: Nova",
+ *  "1 A, 2 done". `colon`: written as an answer; "2. add a logo" may be a
+ *  list of your own. One the next line takes back isn't there. */
+const NUMBERED = /(?:^|(?<=[,;])|(?<=\band)|(?<=^\d{1,3}\s?[A-Za-z]))[ \t]*(\d{1,3})(:(?=\s)|[.)](?=\s)|(?=\s))[ \t]*(?=\S)/gm;
+function byNumber(message: string): { n: number; said: string; colon: boolean }[] {
+  if (message.split("\n").filter((l) => l.trim()).length > PASTE) return [];
+  const lines = message.split("\n").filter((l) => l.trim());
+  return lines.flatMap((line, i) => {
+    if (BUT.test(plain(lines[i + 1] ?? ""))) return [];
+    const at = [...line.matchAll(NUMBERED)];
+    return at.map((m, k) => ({ n: Number(m[1]), said: line.slice(m.index + m[0].length, at[k + 1]?.index).replace(/[\s,;]+(?:and)?\s*$/, ""), colon: m[2] === ":" }));
+  });
+}
+
+/** Whether an answer to its number closes it: a letter it offers, words that
+ *  don't put a question off, and for a step only that it's done. */
+function closes(x: Need, said: string, colon: boolean): boolean {
+  if (x.ask && /^[A-Za-z]$/.test(said)) return offersPick(x.ask, said.toUpperCase());
+  if (!x.ask && !asksIt(x.text)) return answersDone(x.text, said);
+  return (colon || (!x.ask && YES_NO.test(plain(said)))) && !/^[A-Za-z]$/.test(said) && !putOff(said);
+}
+/** A list a reply without anything for you gives, which a number may mean instead. */
+const OWN_LIST = /^\s*(?:\*\*)?\d+[.)]\s/m;
 
 /** What's still open, newest reply's first, in the order each reply asks.
  *  Asked again, only its newest asking counts. A reply that says it's safe to
@@ -145,7 +178,9 @@ export function needsList(entries: Lines): Need[] {
   // The reply you're answering.
   let last = -1;
   // Each one's own words, worked out once: a long thread goes over them again and again.
-  const known = new Map<string, Known & { key: string }>();
+  const known = new Map<string, Known & { key: string; n: number | null; shared: boolean }>();
+  // The reply a number means: the newest that asked something, until one gives a list of its own.
+  let numbered = -1;
   const of = (x: Need) => known.get(x.id)!;
   for (const e of entries) {
     if (e.kind === "claude") {
@@ -155,10 +190,15 @@ export function needsList(entries: Lines): Need[] {
       const from = { entry: e.n, quote: names.get(e.n) ?? replyQuote(e.text), at: e.at ?? 0 };
       const now: Need[] = [
         ...card.asks.map((a) => ({ ...from, id: `${e.n}:${a.n}`, text: a.text, ask: a.options.length ? a : null })),
-        ...noteSteps(card).map((text, i) => ({ ...from, id: `${e.n}:s${i + 1}`, text, ask: null })),
+        ...noteSteps(card).map(({ text }, i) => ({ ...from, id: `${e.n}:s${i + 1}`, text, ask: null })),
       ];
-      if (!now.length) continue;
-      for (const x of now) known.set(x.id, { key: keyOf(x.text), ...(x.ask ? { name: "", cues: [] } : knownBy(x.text)) });
+      if (!now.length) {
+        if (OWN_LIST.test(e.text)) numbered = -1;
+        continue;
+      }
+      numbered = e.n;
+      const ns = [...card.asks.map((a) => a.n), ...noteSteps(card).map((x) => x.n)];
+      for (const [i, x] of now.entries()) known.set(x.id, { n: ns[i], shared: ns.filter((n) => n !== null && n === ns[i]).length > 1, key: keyOf(x.text), ...(x.ask ? { name: "", cues: [] } : knownBy(x.text)) });
       const again = new Set(now.map((x) => of(x).key).filter(Boolean));
       open = [...open.filter((x) => !again.has(of(x).key)), ...now];
     } else if (e.kind === "you" && !wroteBefore(e.text)) {
@@ -173,6 +213,17 @@ export function needsList(entries: Lines): Need[] {
       const steps = open.filter((x) => !x.ask);
       const here = steps.filter((y) => y.entry === last).length;
       const asked = open.filter((y) => y.entry === last).length;
+      // Pointed at one reply ("Point at this"), a number means that one's.
+      const at = /^About your reply that starts "(.+)"(?: \(.*\))?$/m.exec(e.text);
+      const to = at ? ([...names].find(([, quote]) => quote === at[1])?.[0] ?? -1) : numbered;
+      const answered = new Set<string>();
+      for (const a of to < 0 ? [] : byNumber(own)) {
+        const its = open.filter((x) => of(x).n === a.n);
+        // A number that reply never had is for the one still open that has it.
+        const x = [...known].some(([id, k]) => id.startsWith(`${to}:`) && k.n === a.n) ? its.find((x) => x.entry === to) : its.length === 1 ? its[0] : undefined;
+        if (x && (!of(x).shared || (x.ask && /^[A-Za-z]$/.test(a.said))) && closes(x, a.said, a.colon)) answered.add(x.id);
+      }
+      open = open.filter((x) => !answered.has(x.id));
       const parts = statements(own);
       if (!parts.length) continue;
       // Words two steps ask for are for the later reply's, and in one reply nobody's.
@@ -182,18 +233,19 @@ export function needsList(entries: Lines): Need[] {
         const just = x.entry === last && !about;
         const only = just && here === 1;
         // "Yes" by itself to the one thing the reply asked, letters or not.
-        if (only && asked === 1 && asksIt(x.text) && TAKES_YES.test(x.text) && parts[0].first && YES_NO.test(parts[0].words)) return true;
+        if (only && asked === 1 && asksIt(x.text) && TAKES_YES.test(x.text) && parts[0].first && YES_NO.test(parts[0].words) && !putOff(own)) return true;
         return saysDone(x.text, parts, { just, only, by: { name: of(x).name, cues: of(x).cues.filter((c) => whose.get(c)!.id === x.id) } });
       };
       open = open.filter((x) => x.ask || !said(x));
     }
   }
   open = open.filter((x) => {
-    const said = given[x.entry]?.[Number(x.id.slice(x.id.indexOf(":") + 1))];
-    // A question put off ("1: later", "1: what does B do?") is still yours to
-    // answer, and a step's number with words after it ("2: not done yet")
-    // closes it only when they say so (answersDone).
-    return !said || (x.ask || asksIt(x.text) ? putOff(said) : !answersDone(x.text, said));
+    const { n, shared } = of(x);
+    const said = n === null ? undefined : given[x.entry]?.[n];
+    // Letters, and answers said against an earlier reply. A question put off
+    // ("1: later", "1: what does B do?") is still yours to answer.
+    if (!said) return true;
+    return x.ask && (/^[A-Za-z]$/.test(said) || said === DECLINE) ? false : shared || !closes(x, said, true);
   });
   return open.map((x, i) => ({ x, i })).sort((a, b) => b.x.entry - a.x.entry || a.i - b.i).map(({ x }) => x);
 }
