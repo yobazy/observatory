@@ -1,0 +1,45 @@
+ │     lines.append("B.S. Computer Science - Sample University")
+ │     path = os.path.join(BASE, name.lower().replace(" ", "_") + ".txt")
+ │     with open(path, "w") as fh:
+ │         fh.write("\n".join(lines) + "\n")
+ │     return path
+ │
+ │
+ │ CANDIDATES = [
+ │     ("Alex Sample", "Software Engineer", 5, ["Python", "SQL", "Docker"], [
+ │         ("Backend Engineer", "Example Corp", "2021-2024", [
+ │             "Built REST APIs serving 2M requests per day",
+ │             "Cut query latency 40% with index tuning",
+ │         ]),
+ │         ("Junior Developer", "Demo Labs", "2019-2021", [
+ │             "Shipped internal tooling used by 50 staff",
+ │         ]),
+ │     ]),
+ │     ("Jordan Test", "Data Analyst", 4, ["SQL", "Tableau", "Excel"], [
+ │         ("Analyst", "Placeholder Inc", "2022-2026", [
+ │             "Built weekly KPI dashboards for three teams",
+ │             "Automated monthly reporting, saving 10 hours a month",
+ │             "Trained two colleagues on SQL basics",
+ │         ]),
+ │     ]),
+ │     ("Sam Mock", "Product Manager", 6, ["Roadmapping", "User research", "Jira"], [
+ │         ("Product Manager", "Fictional Co", "2020-2026", [
+ │             "Led launch of mobile onboarding, lifting activation 15%",
+ │             "Ran 30 user interviews per quarter",
+ │         ]),
+ │     ]),
+ │ ]
+ │
+ │ for args in CANDIDATES:
+ │     print(make(*args))
+ │ EOF
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ A here-document with an unquoted end marker can run commands of its own
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+ ↑ 32 more lines
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
