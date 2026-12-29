@@ -1,0 +1,199 @@
+.ct-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: var(--r-md);
+  white-space: nowrap;
+  font: 500 13px var(--ui);
+  cursor: pointer;
+}
+.home-foot .ct-button {
+  height: 32px;
+}
+.ct-button:hover,
+.ct-button[aria-expanded="true"],
+.ct-button.is-list {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+}
+.ct-panel {
+  position: fixed;
+  z-index: 35;
+  width: min(400px, 100vw - 16px);
+  padding: 16px;
+  color: var(--text);
+  font: 13px/1.45 var(--ui);
+  background: var(--raised);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ct-row {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+}
+.ct-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ct-panel > .ct-row:first-child {
+  font-size: 16px;
+}
+.ct-panel .ct-close {
+  font-size: 20px;
+  line-height: 1;
+  color: var(--muted);
+  width: 24px;
+  height: 24px;
+}
+.ct-panel p {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ct-panel textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  background: var(--night);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  resize: vertical;
+  margin: 12px 0;
+  font: 14px/1.55 var(--ui);
+  padding: 10px 12px;
+  min-height: 72px;
+  max-height: 28vh;
+}
+.ct-panel textarea:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.ct-capacity {
+  margin: 14px 0 10px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.ct-capacity .ct-row + .ct-row {
+  margin-top: 6px;
+}
+.ct-plans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 10px 0;
+}
+.ct-plans progress {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.ct-plans progress::-webkit-progress-bar {
+  background: var(--line);
+  border-radius: 6px;
+}
+.ct-plans progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 6px;
+}
+@media (max-width: 560px) {
+  .ct-button {
+    padding: 0 4px;
+    height: 32px;
+  }
+  .ct-button svg {
+    display: none;
+  }
+  .talk .chat-compose:has(> .ct-button) :is(input, textarea) {
+    flex-basis: 110px;
+  }
+}
+.home-foot:has(.ct-status) {
+  flex-wrap: wrap;
+}
+.ct-status {
+  order: -2;
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--raised);
+  border-radius: var(--r-md);
+  font: 12px/1.45 var(--ui);
+  color: var(--text);
+}
+.ct-status span {
+  flex: 1;
+}
+.ct-status button {
+  white-space: nowrap;
+}
+.ct-tabs, .ct-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ct-tabs button {
+  border: 0; border-radius: 18px; padding: 6px 10px; cursor: pointer; background: transparent;
+  color: var(--muted); font: 550 13px var(--ui);
+}
+.ct-tabs button:hover, .ct-panel button[aria-pressed=true] {
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.ct-search { margin: 12px 0 6px; }
+.ct-results { margin-top: 10px; }
+.ct-record { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+.ct-record strong { display: block; font-weight: 550; }
+.ct-record small { color: var(--muted); font: 11px/1.6 var(--ui); }
+.ct-excerpt {
+  color: var(--muted); margin: 4px 0; white-space: pre-wrap; max-height: 112px;
+  overflow: auto; font-size: 13px;
+}
+.ct-actions { margin-top: 6px; gap: 14px; }
+.ct-file { display: block; text-align: left; overflow-wrap: anywhere; }
+.ct-record .plan-examples button { text-align: left; padding: 5px 10px; }
+.ct-panel .ct-record textarea { min-height: 52px; }
+.ct-panel .qa { flex-wrap: wrap; }
+.ct-queue { margin: 10px 0; }
+.ct-queue summary { color: var(--accent); cursor: pointer; }
+.ct-panel select {
+  width: 100%; margin-top: 8px; border-radius: 8px; padding: 6px; border: 1px solid var(--line);
+  background: var(--night); color: var(--text); font: inherit;
+}
+.ct-queue p { margin: 6px 0; }
+.ct-panel:focus { outline: none; }
+.ct-panel .ct-record .ct-row strong { min-width: 0; }
+.ct-panel .ct-row button { flex-shrink: 0; }
+.ct-panel .ct-actions button[aria-pressed=true], .ct-panel .ct-search button[aria-pressed=true] { background: transparent; }
+.ct-target { margin-top: 10px; }
+.ct-target select { min-width: 0; margin-top: 0; }
+.ct-point {
+  position: fixed; inset: 0; z-index: 250; cursor: crosshair; outline: none;
+  background: color-mix(in srgb, var(--night) 12%, transparent); touch-action: none;
+}
+.ct-outline {
+  pointer-events: none; position: fixed; outline: 2px solid var(--accent);
+  outline-offset: 4px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.ct-point-tip {
+  cursor: default; position: fixed; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--text);
+  border-radius: 12px; border: 1px solid var(--line); background: var(--raised);
+  font: 13px/1.4 var(--ui); box-shadow: var(--shadow-pop); width: max-content; max-width: min(580px, 92vw);
+}
+.ct-point-tip .ct-actions { flex-shrink: 0; margin: 0; }
+.ct-point-tip blockquote { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; }
+@media (max-width: 560px) { .ct-point-tip { flex-wrap: wrap; } }
