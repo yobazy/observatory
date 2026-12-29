@@ -1,6 +1,6 @@
 import { useCopiesPolling } from "./nebula/copies";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PanelGlyph, Sidebar, selectAgent } from "./components/Sidebar";
+import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
 import { AppRail } from "./components/AppRail";
 import { getSidebarPrefs, setSidebarPrefs, type ListPage } from "./nebula/sidebarLayout";
@@ -29,7 +29,7 @@ import { editHome, pickHome } from "./nebula/homeFolder";
 import { useGitPolling } from "./nebula/git";
 import { useListHidden } from "./components/useListHidden";
 import { fitColumns, LIGHTS_PAD, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
-import { WaitingPanel } from "./components/WaitingPanel";
+import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
 import { Home } from "./components/Home";
@@ -526,7 +526,6 @@ export default function App() {
         ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} narrow={narrow} />}
         {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
         <PreviewHost docked={!!dock} />
-        {columnMode === "single" && !phone.on && <WaitingPanel />}
         {phone.on && columnMode === "single" && !chatLead && <ThreadMore />}
       </div>
       {view !== "sessions" && (

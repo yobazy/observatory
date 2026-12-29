@@ -138,8 +138,6 @@ export interface DesktopPrefs
   /** A decision's recommended option starts picked, so Confirm is on at
    *  once (S124). Off unless on. */
   preselectRecommended?: boolean;
-  /** Another thread's prompt shows over the one you're in (S208); on unless off. */
-  waitingPanel?: boolean;
   /** Where Save as note writes a reply (notes.rs), such as an Obsidian vault. */
   notesFolder?: string;
   /** Where Add a project clones and creates new projects (S88); unset, ~/Programming or home. */

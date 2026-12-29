@@ -98,17 +98,6 @@ export function ReadView() {
           onChange={(on) => void savePrefs({ ...prefs, preselectRecommended: on || undefined })}
         />
       </Setting>
-      <Setting id="waiting-panel">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-waiting-panel">
-            Answer other threads from here
-          </label>
-          <span className="setting-hint">
-            While you&apos;re in a thread, a prompt another one stops at shows in the corner, to answer without leaving. <More>Off, it waits in the Inbox.</More>
-          </span>
-        </div>
-        <Switch id="set-waiting-panel" on={prefs.waitingPanel !== false} onChange={(on) => void savePrefs({ ...prefs, waitingPanel: on ? undefined : false })} />
-      </Setting>
       <Setting id="notes-folder">
         <div className="setting-text">
           <span className="setting-label">Notes folder</span>
