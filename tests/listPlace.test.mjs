@@ -2,7 +2,7 @@
 // Each list has to come back where it was left, in a real browser's scrolling.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openPage, src } from './support/page.mjs';
+import { openPage, pause, src, until } from './support/page.mjs';
 
 const PAGE = `
 import { createRoot } from "react-dom/client";
@@ -67,9 +67,12 @@ test('a tag picked in ⌘K while on Decisions replaces the filter kept from befo
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const settled = async (tag) => {
-    await page.waitForTimeout(300);
+    const both = () => page.evaluate(() => [window.query, window.tag()]);
+    await until(both, [`#${tag}`, tag]);
+    // Long enough for them to take turns, which they don't.
+    await pause(page, 300);
     assert.deepEqual(errors, []);
-    assert.deepEqual(await page.evaluate(() => [window.query, window.tag()]), [`#${tag}`, tag]);
+    assert.deepEqual(await both(), [`#${tag}`, tag]);
   };
   await page.evaluate(() => window.type('#a'));
   await settled('a');

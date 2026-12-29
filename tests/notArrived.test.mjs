@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { notArrived } from '../src/nebula/notArrived.ts';
-import { openPage, src } from './support/page.mjs';
+import { drawn, openPage, src } from './support/page.mjs';
 
 const agents = { a: {}, b: {}, old: { archived: true } };
 const out = (agent, phase, at = 1) => ({ [agent]: { id: `${agent}-1`, agent, key: `${agent}:5`, text: '1 A', phase, at } });
@@ -85,7 +85,7 @@ test('a prompt still closing when it is given up on keeps the words, and trying 
   assert.equal(await page.evaluate(() => window.missing.length), 1);
   // Not even one that couldn't be pressed takes them.
   await page.evaluate(() => window.denyInWords('a', 'keep dist', async () => Promise.reject(new Error('gone')), async () => {}, async () => {}).catch(() => {}));
-  await page.waitForTimeout(100);
+  await drawn(page);
   assert.equal(await page.evaluate(() => window.missing.length), 1);
 });
 

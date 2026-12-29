@@ -3,7 +3,7 @@
 // stage and the work's other threads a click away.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openPage, src } from './support/page.mjs';
+import { openPage, src, still } from './support/page.mjs';
 
 const PAGE = `
 import "${src}styles.css";
@@ -120,7 +120,7 @@ test("the phone's sheet has the files too, in a panel that fits", { timeout: 90_
   const files = page.getByRole('dialog', { name: 'Files', exact: true });
   await files.getByText('MOTION.md').waitFor();
   // Once it's done opening, and the sheet has gone.
-  await page.waitForTimeout(700);
+  await still(page);
   const box = await files.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= 390 && box.y >= 0 && box.y + box.height <= 800, JSON.stringify(box));
   assert.ok(await files.getByText('SPEC.md').isVisible());

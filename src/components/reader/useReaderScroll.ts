@@ -16,7 +16,7 @@ import type { Entry } from "../../nebula/transcript";
 import { onPhone, reducedMotion } from "../ReaderArrival";
 
 /** A restored place holds through late layout (pictures, code coloring)
- *  this long, unless you move first. */
+ *  this long once it's drawn, unless you move first. */
 const HOLD_MS = 1500;
 
 /** Where the thread is scrolled: the row at the view's top, and whether it
@@ -201,29 +201,45 @@ export function useReaderScroll(o: {
   // The hold is over. A reply that stayed too short for its place (it was cut
   // or folded since) leaves you at the end, so following takes up again.
   const holding = useRef(0);
+  const drawing = useRef(0);
   const letGo = () => {
     const el = scroller.current;
     if (!el) return;
     el.style.overflowAnchor = "";
     if (!hold.current) return;
+    // Rows that grew since the last frame haven't been heard yet.
+    restore(hold.current.at);
     hold.current = null;
     if (!nearEnd(geometryOf(el), REARM_PX)) return;
     follow();
     seenAll();
   };
-  useEffect(() => () => window.clearTimeout(holding.current), []);
+  const stopHolding = () => {
+    cancelAnimationFrame(drawing.current);
+    window.clearTimeout(holding.current);
+  };
+  useEffect(() => stopHolding, []);
 
   /** Back to `at`, held there while the rows settle. */
   const holdAt = (at: ReadingAt): boolean => {
     const el = scroller.current;
     if (!el || !restore(at)) return false;
     if (stick.current) return true;
-    hold.current = { at, until: performance.now() + HOLD_MS };
+    const held = { at, until: Number.POSITIVE_INFINITY };
+    hold.current = held;
     // The browser keeping its own place as rows grow (Chromium, Linux's
     // WebKit) would read as your scroll and end the hold.
     el.style.overflowAnchor = "none";
-    window.clearTimeout(holding.current);
-    holding.current = window.setTimeout(letGo, HOLD_MS);
+    stopHolding();
+    // From when it's drawn: on a busy machine that alone can take the whole
+    // hold, and the rows would settle with nothing holding the place.
+    drawing.current = requestAnimationFrame(() => {
+      // The frame after the one that draws it.
+      drawing.current = requestAnimationFrame(() => {
+        held.until = performance.now() + HOLD_MS;
+        holding.current = window.setTimeout(letGo, HOLD_MS);
+      });
+    });
     return true;
   };
   /** Where you are now, and going back there after the rows change (Find). */

@@ -9,6 +9,7 @@ import { isChats } from "../nebula/chats";
 import { itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
 import { useAssistantLead, useLeads } from "../nebula/leadCalls";
 import type { LeadEntry } from "../nebula/leadChat";
+import { useLitThread } from "../nebula/litThread";
 import { openThread } from "../nebula/miniBoardBridge";
 import { isFollowUp, retimeActive, threadRowKey } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
@@ -19,7 +20,7 @@ import { isShared, nextLine } from "../nebula/workspacePlan";
 import { turnNow, useTurnClock } from "../nebula/workspaceRun";
 import { progress, projectOf, workspacesIn, type Workspace } from "../nebula/workspaces";
 import { changeWorkspaces, useShownWorkspace, workspaceFor } from "../nebula/workspaceStore";
-import { sameSession, type Agent } from "../nebula/types";
+import type { Agent } from "../nebula/types";
 import { Fold } from "./Fold";
 import { PreviewArea } from "./HoverPreview";
 import { LeadAvatar } from "./LeadAvatar";
@@ -190,7 +191,7 @@ function WorkRow({ item, marked, onMenu }: { item: Item; marked: Agent; onMenu: 
 }
 
 function LeadRow({ lead, agent, asking }: { lead: LeadEntry; agent: Agent; asking?: LeadAsking }) {
-  const open = sameSession(useAppState().selectedSession, { Agent: agent.id });
+  const open = useLitThread() === agent.id;
   return (
     <button
       type="button"

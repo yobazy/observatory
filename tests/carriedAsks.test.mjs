@@ -7,7 +7,7 @@ import { NO_ANSWER, outgoing, unmarked } from '../src/nebula/inboxAnswers.ts';
 import { answersGiven, openDecisions } from '../src/nebula/openDecisions.ts';
 import { readCard } from '../src/nebula/replycard.ts';
 import { suggested } from '../src/nebula/replyPicks.ts';
-import { openPage, src } from './support/page.mjs';
+import { openPage, pause, src, until } from './support/page.mjs';
 
 const LOG = [
   '**Two leads now.**\n\n**Needs you**\n3. Keep both?  A yes · B no',
@@ -92,28 +92,31 @@ const open = async (t) => {
   const { page, ready } = await openPage(t, PAGE);
   const at = page.locator('.stage-q');
   await ready(at);
-  const k = async (key) => (await page.keyboard.press(key), page.waitForTimeout(750));
-  return { page, k, on: () => at.textContent(), sent: () => page.evaluate(() => window.sent), back: () => page.evaluate(() => window.back) };
+  const on = () => at.textContent();
+  const k = async (key, next) => {
+    await page.keyboard.press(key);
+    if (next) await until(on, next);
+    // A question just up takes no key for a moment (AGAIN_MS, InboxItem.tsx).
+    await pause(page, 500);
+  };
+  return { page, k, on, sent: () => page.evaluate(() => window.sent), back: () => page.evaluate(() => window.back) };
 };
 
 test('one is up at a time, by keys, and what goes names each reply', T, async (t) => {
   const { page, k, on, sent } = await open(t);
   assert.equal(await on(), 'Send it?');
   assert.equal(await page.locator('.inbox-earlier').count(), 0);
-  await k('b');
-  assert.equal(await on(), 'Tell Sam?');
-  await k('ArrowRight');
-  await k('a');
-  assert.equal(await on(), 'Tell Sam?');
-  await k('a');
-  assert.equal(await on(), 'Ready to send');
+  await k('b', 'Tell Sam?');
+  await k('ArrowRight', 'Keep both?');
+  await k('a', 'Tell Sam?');
+  await k('a', 'Ready to send');
   await k('Enter');
-  assert.deepEqual(await sent(), ['About your reply that starts "Two leads now.": 3 A\nAbout your reply that starts "The report is late.": 1 B, 2 A']);
+  await until(sent, ['About your reply that starts "Two leads now.": 3 A\nAbout your reply that starts "The report is late.": 1 B, 2 A']);
 });
 
 test('one answer can go without the rest', T, async (t) => {
   const { page, k, sent } = await open(t);
-  await k('a');
+  await k('a', 'Tell Sam?');
   await page.getByRole('button', { name: 'Send 1 answer' }).click();
   await page.waitForFunction(() => window.sent.length);
   assert.deepEqual(await sent(), ['About your reply that starts "The report is late.": 1 A']);
@@ -121,20 +124,20 @@ test('one answer can go without the rest', T, async (t) => {
 
 test('the question up stays up when others go from under it', T, async (t) => {
   const { page, k, on, back } = await open(t);
-  await k('3');
-  assert.equal(await on(), 'Keep both?');
+  await k('3', 'Keep both?');
   await page.evaluate(() => window.drop(3));
-  await page.waitForTimeout(500);
+  // It's the only one left, and no other comes up in its place.
+  await page.locator('.stage-steps-row').waitFor({ state: 'detached' });
+  await pause(page, 500);
   assert.equal(await on(), 'Keep both?');
   await k('b');
-  assert.deepEqual(await back(), { 1: { 3: 'B' } });
+  await until(back, { 1: { 3: 'B' } });
 });
 
 test('putting a reply away goes on to the next one, with its picks dropped', T, async (t) => {
   const { page, k, on, back } = await open(t);
-  await k('a');
+  await k('a', 'Tell Sam?');
   await page.getByRole('button', { name: 'Put both of its questions away' }).click();
-  await page.waitForTimeout(300);
-  assert.equal(await on(), 'Keep both?');
-  assert.deepEqual(await back(), {});
+  await until(on, 'Keep both?');
+  await until(back, {});
 });
