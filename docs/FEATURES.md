@@ -285,8 +285,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
   guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
-  pasted list goes to Dispatch. Under the box, what needs you (the leads in
-  Decisions, then its threads, each with what it asks) and the threads you had open last. Over it is
+  pasted list goes to Dispatch. Under the box, **Needs you** shows the decisions waiting on you.
+  **In motion** shows running work, grouped by workspace where it belongs to one.
+  **Recently finished** shows results from the last seven days, with the latest reply and pictures
+  when available. Expand **Daily briefing** for the project history and the lead's briefing.
+  In the sidebar on Home, expand a project's thread count for the full list of branches and threads.
+  Searching or opening a conversation brings the list back automatically. Over the box is
   the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
   of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
   its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and
@@ -735,9 +739,12 @@ You can type or dictate first. Choosing **Just chat** keeps your words in the bo
   **Kept here** on the workspace page. Choose one to reopen it. **×** removes the reference, leaving the file
   and its open tab alone. Only keep shareable URLs, as the whole address is stored with your preferences.
   A file opens on its original machine. Saved items can be opened by hand and are never sent to the agent.
-- **Home** has the workspaces you were in last, each with its next step, what needs you and what was last said. Click
-  one to go back to the thread you had open there. **Projects**, at the foot, opens each project to its workspaces and
-  the threads in none.
+- **Home** shows running workspaces first. Each plan has a progress ring and its next step.
+  **Steps & threads** lets you tick steps and switch conversations from Home. Click the workspace
+  name to return to its last conversation. **Projects** opens each project to its workspaces and loose threads.
+- **Preview site** on Home loads one saved site or local development server when you ask.
+  **Enlarge** and **Shrink** resize it. Use **Open beside chat** to interact with the site or if
+  the site blocks embedded previews. **Close** unloads the preview on Home.
 - **Ungroup…** on its page takes the group and its plan away and leaves the threads. **Undo** puts it back.
 
 They're kept with the app's other settings on that machine (`desktop.json`), and nebula's terminal app doesn't show them.

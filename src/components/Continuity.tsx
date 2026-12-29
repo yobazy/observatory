@@ -67,48 +67,51 @@ export function Continuity() {
       setBusy(false);
     }
   }
-  return <section className="continuity" aria-label="Daily briefing">
-    <header>
-      <strong>{new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</strong>
-      {lead && <button className="link-btn" disabled={busy} onClick={brief}>Ask top Lead for briefing</button>}
-    </header>
-    <p className="continuity-now">
-      {count(0) > 0 && <span className="is-waiting"><b>{count(0)}</b> at a prompt</span>}
-      {count(1) > 0 && <span className="is-unread"><b>{count(1)}</b> unread</span>}
-      {count(5) > 0 && <span className="is-running"><b>{count(5)}</b> running</span>}
-      {active > 0 && <span><b>{active}</b> active{active > 3 && ", consider focusing on three"}</span>}
-      {!count(0) && !count(1) && !count(5) && <span>Nothing at a prompt, nothing running</span>}
-    </p>
-    {next && <button className={`continuity-next is-${actions[next.rank].toLowerCase()}`} onClick={() => openThread(next.agent.id)}>
-      <b>{actions[next.rank]}</b>
-      <span>{next.agent.name}</span>
-      <small>{next.project.name}</small>
-    </button>}
-    <div className="continuity-more">
-    <details>
-      <summary>{projects.length} projects · {all.length} open threads{count(3) > 0 && " · " + count(3) + " quiet for a week"}</summary>
-      {projects.map(({project, rows}) => <details key={project.id}>
-        <summary>{project.name} ({rows.length}) · {actions[rows[0].rank]} · {rows[0].agent.name}</summary>
-        {rows.map(({agent, rank, active}) => {
-          const entry = index[agent.id];
-          const summary = entry?.at === agent.status_changed_at && entry.summary;
-          const showing = expanded === agent.id;
-          return <article key={agent.id}>
-            <header>
-              <button className="link-btn" onClick={() => openThread(agent.id)}>{agent.name}</button>
-              <span>{actions[rank]} · {relativeTime(agent.status_changed_at, now)}</span>
-            </header>
-            {summary && <p>{summary}</p>}
-            <button className="btn btn-sm" aria-expanded={showing} onClick={() => setExpanded(showing ? "" : agent.id)}>History</button>{" "}
-            <button className="btn btn-sm" aria-pressed={active} onClick={() => void toggleActive(agent)}>{active ? "Clear active" : "Mark active"}</button>
-            {showing && <History key={agent.status_changed_at} agent={agent} path={s.worktrees[agent.worktree_id]?.path ?? ""} />}
-          </article>;
-        })}
-      </details>)}
-    </details>
-    <button className="link-btn link-quiet" onClick={() => openIdeas()}>
-      {ideas.length - parked} ideas{parked > 0 && " · " + parked + " parked"}{duplicates > 0 && " · " + duplicates + " possible repeats"}
-    </button>
-    </div>
-  </section>;
+  return <details className="home-brief">
+    <summary>Daily briefing · {projects.length} projects · {all.length} open threads</summary>
+    <section className="continuity" aria-label="Daily briefing">
+      <header>
+        <strong>{new Date(now).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</strong>
+        {lead && <button className="link-btn" disabled={busy} onClick={brief}>Ask top Lead for briefing</button>}
+      </header>
+      <p className="continuity-now">
+        {count(0) > 0 && <span className="is-waiting"><b>{count(0)}</b> at a prompt</span>}
+        {count(1) > 0 && <span className="is-unread"><b>{count(1)}</b> unread</span>}
+        {count(5) > 0 && <span className="is-running"><b>{count(5)}</b> running</span>}
+        {active > 0 && <span><b>{active}</b> active{active > 3 && ", consider focusing on three"}</span>}
+        {!count(0) && !count(1) && !count(5) && <span>Nothing at a prompt, nothing running</span>}
+      </p>
+      {next && <button className={`continuity-next is-${actions[next.rank].toLowerCase()}`} onClick={() => openThread(next.agent.id)}>
+        <b>{actions[next.rank]}</b>
+        <span>{next.agent.name}</span>
+        <small>{next.project.name}</small>
+      </button>}
+      <div className="continuity-more">
+      <details>
+        <summary>{projects.length} projects · {all.length} open threads{count(3) > 0 && " · " + count(3) + " quiet for a week"}</summary>
+        {projects.map(({project, rows}) => <details key={project.id}>
+          <summary>{project.name} ({rows.length}) · {actions[rows[0].rank]} · {rows[0].agent.name}</summary>
+          {rows.map(({agent, rank, active}) => {
+            const entry = index[agent.id];
+            const summary = entry?.at === agent.status_changed_at && entry.summary;
+            const showing = expanded === agent.id;
+            return <article key={agent.id}>
+              <header>
+                <button className="link-btn" onClick={() => openThread(agent.id)}>{agent.name}</button>
+                <span>{actions[rank]} · {relativeTime(agent.status_changed_at, now)}</span>
+              </header>
+              {summary && <p>{summary}</p>}
+              <button className="btn btn-sm" aria-expanded={showing} onClick={() => setExpanded(showing ? "" : agent.id)}>History</button>{" "}
+              <button className="btn btn-sm" aria-pressed={active} onClick={() => void toggleActive(agent)}>{active ? "Clear active" : "Mark active"}</button>
+              {showing && <History key={agent.status_changed_at} agent={agent} path={s.worktrees[agent.worktree_id]?.path ?? ""} />}
+            </article>;
+          })}
+        </details>)}
+      </details>
+      <button className="link-btn link-quiet" onClick={() => openIdeas()}>
+        {ideas.length - parked} ideas{parked > 0 && " · " + parked + " parked"}{duplicates > 0 && " · " + duplicates + " possible repeats"}
+      </button>
+      </div>
+    </section>
+  </details>;
 }
