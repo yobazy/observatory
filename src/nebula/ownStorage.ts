@@ -27,6 +27,7 @@ export const SHARED: ReadonlySet<string> = new Set([
   "observatory.answered",
   "observatory.decisions.resolved",
   "observatory.decisions.putAway",
+  "observatory.needs.ticked",
   // A lead: its card, what you told its desk, what was done for it.
   "observatory.cards",
   "observatory.leadDesk",
