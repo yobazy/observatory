@@ -21,3 +21,14 @@ export function moveMark(marks: Marks, shown: readonly string[], id: string, to:
   for (let i = 1; i < times.length; i++) times[i] = Math.max(times[i], times[i - 1] + 1);
   return { ...marks, ...Object.fromEntries(order.map((x, i) => [x, times[i]])) };
 }
+
+/** `ids` by the workspace each is in, the workspaces in the order their first
+ *  one comes; the ones in none go last. `null` for those. */
+export function byWorkspace(ids: readonly string[], inside: (id: string) => string | undefined): { workspace: string | null; ids: string[] }[] {
+  const groups = new Map<string | null, string[]>();
+  for (const id of ids) {
+    const at = inside(id) ?? null;
+    groups.set(at, [...(groups.get(at) ?? []), id]);
+  }
+  return [...groups].sort(([a], [b]) => Number(a === null) - Number(b === null)).map(([workspace, ids]) => ({ workspace, ids }));
+}

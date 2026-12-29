@@ -3,8 +3,8 @@
 // switching between the two or scrolling one leaves it where it is, and a row
 // keeps its place while its state changes. The Inbox lists the rest, and at
 // its foot are the other threads of the project you're in (MoreInProject.tsx).
-import { useEffect, useMemo, useRef, useState } from "react";
-import { activeOrder } from "../nebula/activeGroup";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { activeOrder, byWorkspace } from "../nebula/activeGroup";
 import { isChats } from "../nebula/chats";
 import { itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
 import { useAssistantLead, useLeads } from "../nebula/leadCalls";
@@ -18,6 +18,9 @@ import { standingNow, useStandings } from "../nebula/standingNow";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
 import { machineFilterOf, projectOfWorktree, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
+import { workspaceFor, useWorkspaces } from "../nebula/workspaceStore";
+import { openFluidWorkspace } from "./FluidBoard";
+import { useFluid } from "./FluidLayout";
 import { Fold } from "./Fold";
 import { PreviewArea } from "./HoverPreview";
 import { MoreInProject } from "./MoreInProject";
@@ -30,6 +33,7 @@ import { QuickAnswer } from "./QuickAnswer";
 import { useRemembered } from "./SidebarChips";
 import { SideThreadRow } from "./SideThreadRow";
 import type { OpenMenu } from "./SessionRow";
+import { WorkspaceGlyph } from "./WorkspaceBar";
 import { StateWord } from "./StateWord";
 import { selectAgent } from "./selectAgent";
 import { reorderKey, useReorder } from "./useReorder";
@@ -64,9 +68,15 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   const rows = useActiveRows();
   const [folded, setFolded] = useRemembered("observatory.sidebar.activeFolded", (raw) => raw === "1", (on) => (on ? "1" : "0"));
   const reorder = useReorder((id, to, ids) => void moveActive(id, to, ids));
-  const ids = rows.map((r) => r.id);
+  const state = useAppState();
+  const workspaces = useWorkspaces();
+  // In Fluid, what's in a workspace stands under its name.
+  const fluid = useFluid();
+  const groups = fluid ? byWorkspace(rows.map((r) => r.id), (id) => workspaceFor(state, state.agents[id])?.id) : [{ workspace: null, ids: rows.map((r) => r.id) }];
+  const ids = groups.flatMap((g) => g.ids);
   // While one is dragged, the order it was picked up in.
-  const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : rows;
+  const shown = reorder.frozen ? reorder.frozen.flatMap((id) => rows.find((r) => r.id === id) ?? []) : ids.flatMap((id) => rows.find((r) => r.id === id) ?? []);
+  const headed = new Map(groups.length > 1 || groups[0]?.workspace ? groups.map((g) => [g.ids[0], g.workspace]) : []);
   const asking = useLeadsAsking();
   useStandings();
   // Those whose row says Needs you, so folding it away doesn't change the number.
@@ -94,15 +104,33 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
         <PreviewArea className="active-rows">
           <ul ref={reorder.list}>
             {shown.map((r, i) => (
-              <li key={r.id} {...reorder.item(r.id)} onKeyDown={(e) => reorderKey(e, i, shown.length, (to) => void moveActive(r.id, to, ids))}>
+              <Fragment key={r.id}>
+              {headed.has(r.id) && <GroupHead name={workspaces.find((w) => w.id === headed.get(r.id))?.name} open={() => openFluidWorkspace(headed.get(r.id)!)} />}
+              <li {...reorder.item(r.id)} onKeyDown={(e) => reorderKey(e, i, shown.length, (to) => void moveActive(r.id, to, ids))}>
                 {r.lead ? <LeadRow lead={r.lead} agent={r.marked} asking={asking.find((a) => a.lead.agentId === r.id)} /> : <WorkRow item={r.item!} marked={r.marked} onMenu={onMenu} />}
               </li>
+              </Fragment>
             ))}
           </ul>
         </PreviewArea>
       </Fold>}
       <MoreInProject folded={folded || !rows.length} onMenu={onMenu} />
     </section>
+  );
+}
+
+function GroupHead({ name, open }: { name: string | undefined; open: () => void }) {
+  return (
+    <li className="active-ws">
+      {name ? (
+        <button type="button" onClick={open} title={`Go back to ${name} as you left it`}>
+          <WorkspaceGlyph />
+          <span>{name}</span>
+        </button>
+      ) : (
+        <span>Not in a workspace</span>
+      )}
+    </li>
   );
 }
 

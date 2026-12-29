@@ -201,12 +201,12 @@ test("a marked Home gets its own suggestion, then refines that preview in the sa
 });
 
 test("Flow opens from the actual object and lands back on its artwork, respecting reduced motion", { timeout: 90000 }, async (t) => {
-  const code = PAGE.replace("<h1>{a.name}</h1>", '<div className="reader" data-studio="left"><h1>{a.name}</h1></div>');
+  const code = PAGE.replace("<h1>{a.name}</h1>", '<div className="fluid-stage" data-studio="left" style={{position:"static"}}><h1>{a.name}</h1></div>');
   const { page, ready } = await openPage(t, code, { before: [() => {
     const animate = Element.prototype.animate;
     window.flights = [];
     Element.prototype.animate = function (frames, timing) {
-      if (this.matches(".reader, .fluid-art") && frames[0]?.transform?.includes("scale(")) window.flights.push(this.getAttribute("class"));
+      if (this.matches(".fluid-stage, .fluid-art") && frames[0]?.transform?.includes("scale(")) window.flights.push(this.getAttribute("class"));
       return animate.call(this, frames, timing);
     };
   }] });
@@ -216,16 +216,18 @@ test("Flow opens from the actual object and lands back on its artwork, respectin
   await press("Try quieter Home & fluid opening");
   const item = page.locator(".fluid-object").first();
   await item.click();
-  await until(() => page.evaluate(() => window.flights), ["reader"]);
+  await until(() => page.evaluate(() => window.flights), ["fluid-stage"]);
+  await still(page);
+  assert.equal(await page.locator(".fluid-carried").count(), 0);
   await press("‹ Fluid Home");
-  await until(() => page.evaluate(() => window.flights), ["reader", "fluid-art"]);
+  await until(() => page.evaluate(() => window.flights), ["fluid-stage", "fluid-art"]);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await item.click();
   await ready(page.getByRole("heading", { name: "Edit page 1" }));
   await press("‹ Fluid Home");
   await ready(item);
   await still(page);
-  assert.deepEqual(await page.evaluate(() => window.flights), ["reader", "fluid-art"]);
+  assert.deepEqual(await page.evaluate(() => window.flights), ["fluid-stage", "fluid-art"]);
 });
 
 test("Resume opens the project's working conversation and returns to that workspace", { timeout: 90000 }, async (t) => {
