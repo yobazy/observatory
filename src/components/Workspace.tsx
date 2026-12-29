@@ -13,8 +13,6 @@ import { byRecent, left, missing, projectOf, resumesAt, samePlace, usedAt, type 
 import { askWorkspace, changeWorkspaces, goToThread, newThreadIn, openWorkspace, resumeWorkspace, useOpened, useShownWorkspace, useWorkspaces } from "../nebula/workspaceStore";
 import { itemKey, itemLocation, setItem } from "../nebula/workspaceItems";
 import { openItem } from "../nebula/workspaceDock";
-import { LayoutSwitch, useFluid } from "./FluidLayout";
-import { FluidBoard } from "./FluidBoard";
 import { ContextMenu } from "./Menu";
 import { MachineTag } from "./MachineTag";
 import { Empty } from "./Marks";
@@ -60,7 +58,6 @@ function Gone() {
 }
 
 function Page({ ws }: { ws: Workspace }) {
-  const fluid = useFluid();
   const state = useAppState();
   useItemFacts();
   const index = useThreadIndex();
@@ -88,7 +85,6 @@ function Page({ ws }: { ws: Workspace }) {
           </p>
         </div>
         <div className="usage-controls">
-          <LayoutSwitch />
           {threads.length > 0 && (
             <button type="button" className="btn btn-sm btn-primary" onClick={() => resumeWorkspace(ws.id)} title="Back to the thread you had open here last, with the plan beside it">
               Resume
@@ -113,11 +109,10 @@ function Page({ ws }: { ws: Workspace }) {
         </div>
       </header>
       <div className="usage-body ws-page">
-        {fluid && <FluidBoard scope={"workspace-" + ws.id} agents={threads.filter((a) => !a.archived)} ws={ws} />}
         <div className="ws-cols">
           <section aria-labelledby="ws-plan-head">
             <h2 id="ws-plan-head">
-              Plan <small>{planWords(ws, fluid)}</small>
+              Plan <small>{planWords(ws)}</small>
             </h2>
             <WorkspacePlan ws={ws} />
             {!!ws.items?.length && (

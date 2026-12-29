@@ -11,20 +11,16 @@ import { useIsLead } from "../nebula/leadCalls";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { AgentDot } from "./StatusDot";
 import { AgentIcon } from "./AgentIcon";
-import { useFluid } from "./FluidLayout";
-import { WorkspaceProgress } from "./WorkspaceProgress";
 import "./workspaces.css";
 
 /** How far along it is, in words: "2 of 5 done". */
-export const planWords = (w: Workspace, fluid = false) => {
+export const planWords = (w: Workspace) => {
   const { done, all } = progress(w.plan);
-  if (fluid) return all ? `${done} of ${all} personal steps done` : "From chats";
   return all ? `${done} of ${all} done` : "No steps yet";
 };
 
 /** The steps, and a line to add one. `current` is the thread it's beside. */
 export function WorkspacePlan({ ws, current }: { ws: Workspace; current?: string }) {
-  const fluid = useFluid();
   const [text, setText] = useState("");
   const [linked, setLinked] = useState(false);
   const saving = useRef(false);
@@ -40,7 +36,6 @@ export function WorkspacePlan({ ws, current }: { ws: Workspace; current?: string
   };
   return (
     <div className="ws-plan">
-      {fluid && <WorkspaceProgress ws={ws} current={current} />}
       {ws.plan.length > 0 && (
         <ul className="ws-steps" aria-label={`${ws.name}'s plan`}>
           {ws.plan.map((s, i) => (
@@ -55,7 +50,7 @@ export function WorkspacePlan({ ws, current }: { ws: Workspace; current?: string
           void add();
         }}
       >
-        <input className="ws-input" value={text} maxLength={STEP_MAX} placeholder={fluid ? "Add a personal step" : ws.plan.length ? "Add a step" : "What's the first step?"} aria-label="Add a step to the plan" onChange={(e) => setText(e.target.value)} />
+        <input className="ws-input" value={text} maxLength={STEP_MAX} placeholder={ws.plan.length ? "Add a step" : "What's the first step?"} aria-label="Add a step to the plan" onChange={(e) => setText(e.target.value)} />
         <button type="submit" className="btn btn-sm" disabled={!text.trim()}>
           Add
         </button>
@@ -159,7 +154,6 @@ function Step({ ws, step, first, last, current }: { ws: Workspace; step: PlanSte
 /** Over the inspector's own Plan: the workspace's, or the way to make one. */
 export function InspectorWorkspace({ agent }: { agent: Agent }) {
   const state = useAppState();
-  const fluid = useFluid();
   const lead = useIsLead(agent.id);
   const ws = workspaceFor(state, agent);
   if (!ws) {
@@ -177,7 +171,7 @@ export function InspectorWorkspace({ agent }: { agent: Agent }) {
     <section className="insp-card ws-card" aria-label={`${ws.name}'s plan`}>
       <p className="insp-card-head">
         <span className="insp-card-title">{ws.name}</span>
-        <span className="insp-plan-count">{planWords(ws, fluid)}</span>
+        <span className="insp-plan-count">{planWords(ws)}</span>
         <button type="button" className="link-btn insp-quiet" onClick={() => openWorkspace(ws.id)} title="The plan and its threads, on a page of their own">
           Expand
         </button>

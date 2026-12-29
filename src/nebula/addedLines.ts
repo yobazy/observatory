@@ -6,7 +6,6 @@
 // they're left out. Copy still gives the whole text. Pure, so its tests run
 // under Node.
 import { CHAT_LINE, CHAT_LINE_BEFORE } from "./chatLine.ts";
-import { FLUID_PLAN_LINE } from "./fluidPlanLine.ts";
 import { CLOSE_LINE } from "./closeLine.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 import { WORKER_RULES } from "./workerReport.ts";
@@ -14,7 +13,7 @@ import { WORKER_RULES } from "./workerReport.ts";
 /** What askLine() writes (leadAsk.ts), whichever lead it names. */
 const ASK_LINE =
   /^Before asking me a question about facts or past decisions, run `nebula ask "[^"\n]+" "<question>" --timeout \d+`(?:; for another project use `[^`\n]+`)?; if the answer starts with ASK_USER, ask me\.$/;
-const RULES = [NEEDS_YOU_REASONS, WORKER_RULES, FLUID_PLAN_LINE, CLOSE_LINE, CHAT_LINE, CHAT_LINE_BEFORE];
+const RULES = [NEEDS_YOU_REASONS, WORKER_RULES, CLOSE_LINE, CHAT_LINE, CHAT_LINE_BEFORE];
 
 /** A sent message without the paragraphs the app added. One that was
  *  nothing else stays whole, so it never shows as empty. */

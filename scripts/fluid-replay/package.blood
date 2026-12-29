@@ -1,5 +1,0 @@
-Package {
-    name: "fluid_replay"
-    entry: "fluid_replay.main"
-    toolchain: "0.0.26"
-}

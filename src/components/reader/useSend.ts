@@ -12,8 +12,6 @@ import { copyingBlock } from "../../nebula/sendFiles";
 import { draftFor, filesFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
 import type { Along } from "../blocks/useAlong";
-import { workspaceFor } from "../../nebula/workspaceStore";
-import { withFluidPlan } from "../../nebula/fluidPlanLine";
 import { commandOf } from "../../nebula/command";
 import { useWaiting } from "../../nebula/decisions";
 import { readerAnswer } from "../../nebula/resolvedDecisions";
@@ -67,7 +65,6 @@ export function useOutbox(thread: string, entries: Entry[], working: boolean) {
 }
 
 export function useSend(o: {
-  studio?: boolean;
   agent: Agent;
   /** The reply on its way (useOutbox). */
   out: Omit<ReturnType<typeof useOutbox>, "live">;
@@ -118,10 +115,7 @@ export function useSend(o: {
   // `block`: what a block in the reply says (a form's answers), after the rest.
   // Anything else you'd put in its blocks goes too, as your picks do.
   const send = async (thenNext = false, how?: SendHow, block = "") => {
-    const message = block ? [o.typed, block, o.along.beside(block)].filter(Boolean).join("\n\n") : o.outgoing;
-    const task = agent.kind === "claude" || agent.kind === "codex";
-    const text = o.studio && task && !block && (!how || how === "send") && !o.queue?.length && o.d.draft.trim() && workspaceFor(getState(), agent)
-      ? withFluidPlan(message, entries) : message;
+    const text = block ? [o.typed, block, o.along.beside(block)].filter(Boolean).join("\n\n") : o.outgoing;
     if (sending.current) return text ? flash(`Your last message to ${agent.name} is still going. Press ↵ again once it has.`) : undefined;
     const { stale, latest } = dec;
     // A decision changed after you tapped it: its answer doesn't go, and

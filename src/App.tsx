@@ -33,7 +33,6 @@ import { WaitingPanel } from "./components/WaitingPanel";
 import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
 import { Home } from "./components/Home";
-import { useFluid } from "./components/FluidLayout";
 import { clearHome } from "./nebula/homeDesk";
 import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
@@ -136,7 +135,8 @@ export default function App() {
     /** The workspace the thread joins once it's started (workspaceStore.ts). */
     workspace?: string;
   } | null>(null);
-  // A fresh key gives each opening its own dialog.
+  // Each opening is a new dialog (see the key below), never an update to one
+  // that is already mounted.
   const [launchKey, setLaunchKey] = useState(0);
   const launchUp = useRef(false);
   launchUp.current = !!launch;
@@ -153,7 +153,8 @@ export default function App() {
       setLaunch({ worktree: null, handoff });
     }, []),
   );
-  // Moving a thread opens its brief and lets you pick the destination.
+  // A thread moving to another project: the box opens on its brief, the
+  // project for you to pick.
   useMoveRequests(
     useCallback((m) => {
       setState({ view: "sessions" });
@@ -265,9 +266,9 @@ export default function App() {
   const barOn = prefs.statusBar !== false;
   // A card showing the preview has it; otherwise it lies over or beside.
   const previewSlot = usePreviewSlot();
-  // Phones show one column and put the rail below the list (web/phone.tsx).
+  // A phone shows one column at a time (web/phone.tsx), and the rail's pages
+  // as a row under the list.
   const phone = usePhone();
-  const fluid = useFluid() && !phone.on;
   const { river, sidebarW, setSidebarW } = useSidebarWidth();
   const railW = phone.on ? 0 : RAIL_WIDTH;
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
@@ -289,11 +290,11 @@ export default function App() {
       // Settings covers the list, so asking for either page leaves it.
       const at = getState().view;
       // So does Decisions, whose list is always the Inbox.
-      if (at === "settings" || at === "inbox" || (fluid && at === "home") || (getSidebarPrefs().page === page && !hideProjects && at !== "sessions")) setState({ view: "sessions" });
+      if (at === "settings" || at === "inbox" || (getSidebarPrefs().page === page && !hideProjects && at !== "sessions")) setState({ view: "sessions" });
       setSidebarPrefs({ page });
       if (hideProjects || at === "inbox") setHideProjects(false);
     },
-    [fluid, hideProjects, setHideProjects],
+    [hideProjects, setHideProjects],
   );
   useListForAsk(() => showPage("threads"));
   const toggleMore = useCallback(() => toggleMoreInProject(hideProjects, () => setHideProjects(false)), [hideProjects, setHideProjects]);
@@ -476,8 +477,8 @@ export default function App() {
         } as React.CSSProperties
       }
     >
-      {!phone.on && <AppRail listShown={!hideProjects && view !== "settings" && !(fluid && view === "home")} onPage={showPage} mapOn={columnMode === "map"} onMap={openMap} onDispatch={() => openDispatch()} />}
-      <div className="column column-sidebar" hidden={!sidebarShown} inert={(view === "settings" && !phone.on) || (fluid && view === "home")}>
+      {!phone.on && <AppRail listShown={!hideProjects && view !== "settings"} onPage={showPage} mapOn={columnMode === "map"} onMap={openMap} onDispatch={() => openDispatch()} />}
+      <div className="column column-sidebar" hidden={!sidebarShown} inert={view === "settings" && !phone.on}>
         {sidebarShown && (
           <>
             <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onNewTask={openLaunch} />

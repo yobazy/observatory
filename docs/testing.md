@@ -5,33 +5,6 @@ Tests here run on Node's own runner (`npm test`, files in `tests/`) and `cargo t
 everything else by running it: the sandbox (`scripts/sandbox.sh app`) and `scripts/drive` exist for
 that.
 
-## Replaying Fluid progress
-
-Run `npm run test:fluid` when changing how Fluid reads progress across chats.
-It uses [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26)
-on your PATH and the same Chromium setup as the other browser tests. Blood
-is a development tool here. The app, its builds and `npm test` work without it.
-
-In `scripts/fluid-replay`, Blood enumerates all 15 ways three ordered reads
-can start and finish for one chat. The browser replays each order in the
-real Plan component with 50 fictional chats. After each event it checks
-that only the latest read can change the list, and that a draft in another
-chat keeps its text and focus. Failures name the schedule and event.
-No daemon, API keys or model calls are involved.
-
-Each replay checks Blood's output against an in-process JavaScript generator.
-The report compares wall time for generation, including the Blood CLI and
-JSON transfer, with the equivalent JS operation. It shows Blood's own
-tests and the shared browser work separately. The median uses successful
-runs among the last 20 attempts with the same platform, Node and Blood
-versions and slowdown setting. This measures the developer's wait for
-this test. It cannot measure overall development speed or bugs prevented.
-
-Local results append to `$XDG_STATE_HOME/observatory/fluid-replay-v1.jsonl`
-(default `~/.local/state/observatory/fluid-replay-v1.jsonl`). They include
-time, Git revision, tool versions, outcome and timings. No conversation
-content is recorded. There is no background job or upload.
-
 ## What gets a test
 
 - **Parsers.** Anything that reads text it didn't write: transcripts, hook payloads, terminal
