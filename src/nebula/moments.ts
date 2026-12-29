@@ -285,6 +285,8 @@ async function sendMoment(dir: string, machine: string, projectId: string): Prom
 export interface MomentRun {
   machine: string | null;
   projectId: string;
+  /** The workspace there its thread joins. */
+  workspaceId?: string;
 }
 
 /** The agent picked for a moment's task, and its model and effort. Unset,
@@ -323,7 +325,7 @@ export async function taskMoment(projectId: string, note: string, marks?: Moment
     const { kickBatches } = await import("./batchRunner.ts");
     const text = momentPrompt(dir, note, drew(marks), machine, !m.noScreenshot);
     const { kind, ...launch } = on ?? {};
-    const queued = queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE, ...(kind && { kind, launch }) }, allCards());
+    const queued = queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE, workspaceId: run?.workspaceId, ...(kind && { kind, launch }) }, allCards());
     // Its own "Started" notice follows as soon as a slot is free.
     flash(`Queued for ${project.name}${where}: it starts when there's room`, 3000);
     kickBatches();

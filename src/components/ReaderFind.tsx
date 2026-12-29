@@ -1,5 +1,3 @@
-import { hashOf } from "../nebula/map";
-import { flash } from "../nebula/store";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { findAll, type Entry } from "../nebula/transcript";
 import { setMessageOpen } from "../nebula/messageFold";
@@ -30,13 +28,7 @@ export function useLanding(
   const [start, setStart] = useState<FindStart | null>(null);
   useEffect(() => {
     if (!jump || !entries?.length) return;
-    const exact = jump.exact;
-    if (exact && !entries.some(e => e.kind === "claude" && e.n === exact.entry && e.at === exact.sourceAt && hashOf(e.text) === exact.fingerprint)) {
-      takeJump(jump.key);
-      flash("Saved reply changed or unavailable. The saved text is still in Memory.");
-      return;
-    }
-    const n = exact?.entry ?? landingEntry(entries, jump.query, jump.at);
+    const n = landingEntry(entries, jump.query, jump.at);
     // Shown on the next render, and this runs again.
     if (n !== null && foldTo !== null && n < foldTo) return unfold(true);
     takeJump(jump.key);

@@ -29,7 +29,7 @@ type Lookup =
   | { kind: "none" }
   | { kind: "unavailable"; reason: string };
 
-export async function lookup(wt: Worktree): Promise<PrState> {
+async function lookup(wt: Worktree): Promise<PrState> {
   const at = Date.now();
   try {
     const r: Lookup = isPreview()

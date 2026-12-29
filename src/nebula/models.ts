@@ -13,7 +13,6 @@ import type { AgentKind } from "./types";
 const FRESH_MS = 10 * 60_000;
 
 let known: Record<string, ModelOption[]> = {};
-const readAt = new Map<string, number>();
 const askedAt = new Map<string, number>();
 const listeners = new Set<() => void>();
 
@@ -34,7 +33,7 @@ async function read(kind: AgentKind, machine: string | null): Promise<ModelOptio
   return kind === "claude" ? claudeOptions(rows as ClaudeModel[]) : codexOptions(rows as CodexModel[]);
 }
 
-export function askModels(kind: AgentKind, machine: string | null) {
+function ask(kind: AgentKind, machine: string | null) {
   if (kind !== "claude" && kind !== "codex") return;
   const key = keyOf(kind, machine);
   if (Date.now() - (askedAt.get(key) ?? 0) < FRESH_MS) return;
@@ -42,7 +41,6 @@ export function askModels(kind: AgentKind, machine: string | null) {
   void read(kind, machine)
     .then((models) => {
       if (!models.length) return;
-      readAt.set(key, Date.now());
       known = { ...known, [key]: models };
       listeners.forEach((l) => l());
     })
@@ -57,12 +55,6 @@ export function modelsNow(kind: AgentKind, machine: string | null): ModelOption[
 /** The same, asked for when they aren't fresh; `open` asks again as a menu opens. */
 export function useModels(kind: AgentKind, machine: string | null, open: boolean): ModelOption[] {
   useSyncExternalStore(subscribe, () => known);
-  useEffect(() => askModels(kind, machine), [kind, machine, open]);
+  useEffect(() => ask(kind, machine), [kind, machine, open]);
   return modelsNow(kind, machine);
-}
-
-/** Routing uses only a recent, successful local CLI reading. */
-export function localModels(kind: AgentKind) {
-  const key = keyOf(kind, null);
-  return Date.now() - (readAt.get(key) ?? 0) < FRESH_MS ? known[key] ?? [] : [];
 }

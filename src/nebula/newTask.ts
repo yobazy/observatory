@@ -30,4 +30,16 @@ export interface NewTask {
   lane?: string;
   /** The idea it was started from: it's linked to the thread once that starts. */
   ideaId?: string;
+  /** The workspace its thread joins once that starts (workspaceStarts.ts). */
+  workspaceId?: string;
 }
+
+/** What a queued task keeps of these as they are, those that are set. */
+export const kept = (t: NewTask): Pick<NewTask, "kind" | "launch" | "report" | "origin" | "ideaId" | "workspaceId"> => ({
+  ...(t.kind ? { kind: t.kind } : {}),
+  ...(t.launch ? { launch: t.launch } : {}),
+  ...(t.report ? { report: true } : {}),
+  ...(t.origin ? { origin: t.origin } : {}),
+  ...(t.ideaId ? { ideaId: t.ideaId } : {}),
+  ...(t.workspaceId ? { workspaceId: t.workspaceId } : {}),
+});

@@ -12,11 +12,10 @@ import { canSchedule, homeCard, isFolderKey, type Cards } from "./cards.ts";
 import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchItem } from "./dispatch.ts";
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
-import type { Receipt } from "./adaptive";
 import type { Origin } from "./lineage";
 import type { Picked } from "./startModel";
 import type { Agent, AgentKind } from "./types";
-import type { NewTask } from "./newTask.ts";
+import { kept, type NewTask } from "./newTask.ts";
 import { occupies } from "./launchOrder.ts";
 import { ideasOf } from "./ideaDispatch.ts";
 import type { StartsIdeas } from "./ideaList.ts";
@@ -34,7 +33,7 @@ export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPr
  *  - failed: the launch was refused or cut short (`note`); not retried. */
 export type TaskState = "pending" | "launching" | "launched" | "listed" | "cancelled" | "blocked" | "failed";
 
-export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas, Receipt {
+export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas, Pick<NewTask, "workspaceId"> {
   /** The source items' detail lines, as they were when dispatched. */
   context: string[];
   state: TaskState;
@@ -66,11 +65,9 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas, R
   cancelled?: boolean;
   /** Checked off on the board; its source items are checked too. */
   done?: boolean;
-  checkedAt?: number;
   /** Queued from the New task box (queueNewTask) or a marked moment: the
    *  harness, model and branch picked there, used in place of the defaults. */
   kind?: AgentKind;
-  routedKind?: AgentKind;
   launch?: Picked;
   branch?: string;
   /** "Start anyway" on a row a budget held (budgetHold.ts): it launches
@@ -103,6 +100,8 @@ export const HOME_LANE = "home";
 /** A launch still unconfirmed after this, across a restart, is given up on. */
 export const LAUNCH_TIMEOUT_MS = 90_000;
 
+// ---- making a batch ----
+
 /** The confirmed plan as a batch: every task pending, except `you` tasks
  *  with nothing to book them, which stay on the list. */
 export function makeBatch(
@@ -123,9 +122,8 @@ export function makeBatch(
     const scheduled = t.target !== "you" || canSchedule(home?.card);
     return {
       ...t,
-      planId: id,
+      // Plan ids are only unique within the plan.
       id: `${id}-${t.id}`,
-      ...(t.policy?.after ? { policy: { ...t.policy, after: `${id}-${t.policy.after}` } } : {}),
       context: t.sourceItemIds.flatMap((i) => contextOf.get(i) ?? []),
       ...(scheduled && ideasOf(t, items).length ? { ideaIds: ideasOf(t, items) } : {}),
       state: scheduled ? "pending" : "listed",
@@ -264,6 +262,8 @@ export function whereTo(t: BatchTask, w: World): Where {
   }
   return { how: "new_worktree", projectId };
 }
+
+// ---- launching ----
 
 /** What launching needs from the app, passed in so it can be tested alone. */
 export interface LaunchDeps {
@@ -511,7 +511,7 @@ export function startAnyway(batchId: string, taskId: string, what: "budget" | "l
 export function checkOffTask(batchId: string, taskId: string, done: boolean) {
   const t = findTask(batchId, taskId);
   if (!t) return;
-  updateTask(batchId, taskId, { done, checkedAt: done ? Date.now() : undefined });
+  updateTask(batchId, taskId, { done });
   setItemsChecked(t.sourceItemIds, done);
 }
 
@@ -573,11 +573,7 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     mode: task.worktreeId ? "existing_worktree" : "new_worktree",
     ...(task.worktreeId ? { worktreeId: task.worktreeId } : {}),
     ...(task.branch?.trim() ? { branch: task.branch.trim() } : {}),
-    ...(task.kind ? { kind: task.kind } : {}),
-    ...(task.launch ? { launch: task.launch } : {}),
-    ...(task.report ? { report: true } : {}),
-    ...(task.origin ? { origin: task.origin } : {}),
-    ...(task.ideaId ? { ideaId: task.ideaId } : {}),
+    ...kept(task),
     confidence: 1,
     planCheckpoint: false,
     context: [],

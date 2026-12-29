@@ -18,8 +18,7 @@ export const SHARED: ReadonlySet<string> = new Set([
   "observatory.picks.latest",
   "observatory.picks.earlier",
   "observatory.picks.changing",
-  // What you've read, kept, marked, answered and put away.
-  "observatory.kept",
+  // What you've read, marked, answered and put away.
   "observatory.readTo",
   "observatory.leadChat.seen",
   "observatory.marks",

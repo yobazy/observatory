@@ -4,7 +4,6 @@
 // the project's work, live, and a fold of what the lead did. What you say to
 // each other is under the questions, and only that: its replies to events are
 // in the log.
-import { ChatTools } from "./ChatTools";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useLeadActs } from "../nebula/leadActions";
 import { markLeadSeen, noteReply } from "../nebula/leadCalls";
@@ -102,7 +101,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const mineLast = sent.length > 0 || talk[talk.length - 1]?.kind === "me";
   const dots = useDots(answering, mineLast);
 
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState(() => draftFor(agent.id));
   const say = (text: string) => (keepDraft(agent.id, text), setTyped(text));
   const focusInput = () => input.current?.focus({ preventScroll: true });
@@ -255,13 +254,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     Answers <b>{spoken.q.name}</b>: {answerWords(spoken.q, spoken.pick)}
                   </p>
                 )}
-                <ChatTools type={say} source={agent.id} text={typed} box={input} />
-                <textarea ref={input} rows={1} value={typed}
-                  onKeyDown={e => {
-                    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-                    e.preventDefault();
-                    if (!e.repeat) e.currentTarget.form?.requestSubmit();
-                  }} onChange={(e) => say(e.target.value)} placeholder={current ? `Ask ${lead.name}'s lead, give it work, or say "${current.name}${current.q.options.length ? ", A" : ": …"}"` : `Ask ${lead.name}'s lead, or give it work`} aria-label={`Message ${lead.title}`} spellCheck />
+                <input ref={input} value={typed} onChange={(e) => say(e.target.value)} placeholder={current ? `Ask ${lead.name}'s lead, give it work, or say "${current.name}${current.q.options.length ? ", A" : ": …"}"` : `Ask ${lead.name}'s lead, or give it work`} aria-label={`Message ${lead.title}`} spellCheck />
                 <button type="submit" className="btn chat-send" disabled={!typed.trim()}>
                   {spoken ? "Answer" : agent.status === "running" ? "Queue" : "Send"}
                 </button>
