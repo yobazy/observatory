@@ -58,8 +58,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   thread's agent icon and name (bold while unread), what kind it is, its age, what it's asking or what
   it did, and its project and branch. Click one to open it. On hover, **Answer** replies from the
   feed, ✓ clears a flag and **Archive** archives it (with Undo). Right-click one for its thread's
-  menu; one marked active (`⇧`-click, or `A`) has the active edge. The rail's Inbox shows how many
-  are waiting on you.
+  menu; one marked active (`⇧`-click, or `A`) has the active edge. Its icon on the rail shows how many
+  wait on you. Decisions has no icon of its own: it opens from here, the status bar's count or `⌥⌘J`.
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
   on you and finished ones you haven't read. Your last few projects sit above the list under
@@ -80,6 +80,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   ＋'s menu opens each way directly. Every way has a **Permissions** pick (Ask me, Reviewer
   approves, Run free, each with its line), set to the app's default: each project it adds keeps
   that level as its own, on a paired machine too. The new project opens, with "Added <name>".
+- **Asking you**, at the top of the Inbox: every prompt, every question a reply left open (until it's
+  answered, put off or put away, read or not) and every lead with something to ask, from the same list as
+  Decisions. A row opens its thread or desk; **Answer one by one** opens Decisions. What you put off and
+  what you answered in the last day are folded at the Inbox's foot. The number on the Inbox's icon counts
+  prompts, leads and failed pipelines, not questions left open.
 - **Waiting on you**: every session blocked on a permission prompt or a question, across all
   projects. `⌘J` cycles through them, and you get a macOS notification and a dock badge. A
   permission prompt's choices show as buttons above the terminal, so you can answer without
@@ -94,8 +99,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   open on its desk, with its picks marked. Each answer goes to the lead by its question's name, and
   only a letter answers: other words go as your own message and the questions stay. It counts once in
   every number here, on the phone and on its icon, and leaves them all once it's answered or settled.
-- **Decisions has the page to itself**: opening it hides the project list, `⌘B` brings it back there, and
-  leaving puts it back as it was. Options that come with pictures show them side by side; click one to
+- **The Inbox stays beside Decisions**, with the row of the card you're on lit; clicking a row opens its
+  thread. `⌘B` hides it there, and Decisions remembers that apart from the other pages. Leaving puts the list
+  back on the page you had. Keys act on the card only while the list isn't focused. Options that come with pictures show them side by side; click one to
   enlarge it, flip between them and pick from there. **Something else…** (the decision's number, then `n`)
   turns every option down and says what to change, or answers in your own words. **Later** (`l`) puts
   a card off for an hour, till this evening, tomorrow, Monday or a time you pick, also over a restart. It leaves the counts
@@ -108,7 +114,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   A key acts only on the card you're looking at: after an answer the next card takes a fresh press once
   it has been up a second, and typing on after a reply is sent never reaches it.
 - **Sidebar** can show projects and threads in separate columns or fold threads under each
-  project. Filter by Pinned, Recent or Active. Here Active means the threads you marked.
+  project. Filter by Pinned or Recent.
+- **Active**: the threads, chats and leads you marked stand over both the Inbox and Threads, in the
+  order you marked them. A row's state changes, its place doesn't, and switching lists or scrolling one
+  leaves the group where it is. Drag a row to move it (`⌥↑`/`⌥↓`), **Answer** a waiting one there, and click
+  the heading to fold the group away. `⇧`-click clears a mark. The Inbox lists the rest.
 - **While you were away**: turns that finished while you weren't looking, with a line on what
   each did (tests passed, files edited). A finished task stays under Follow up until you reply,
   archive it or tick it off.
@@ -187,11 +197,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
   `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
   marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
-  A chat is marked the same way on the Chats page and Home; Active lists those after the projects.
-  From a search, the Active chip or All threads, **Show in the list** in a thread's right-click
+  A chat is marked the same way on the Chats page and Home, and a lead by its face or its row.
+  From a search, the Active group or All threads, **Show in the list** in a thread's right-click
   menu goes to its row under its project; the open thread's **⋯** has it too, with **Mark active**.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
-  did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
+  did and the end of its screen. The Active group's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
 - A coloured word says what the thread is doing: **Needs you** while a question of its waits in
   Decisions (one put off with Later too), **Limit reached** until its usage limit resets or it goes
@@ -415,7 +425,8 @@ search, ⌘K and the phone.
   above).
 - **It follows the thread's end** as replies come in, and stops only when you scroll up yourself
   (a picture loading or a fold opening never moves you). Past a short way up, **Jump to latest**
-  takes you back. Switch to another thread and back, and it opens where you were reading, unless
+  takes you back. After a jump (that button, the outline, sending a reply, or closing Find with **×**),
+  **Back to my place** at the top returns you to where you were reading. Switch to another thread and back, and it opens where you were reading, unless
   something new came in since (then it opens there). The thread scrolls on behind the reply box,
   so the scrollbar runs to the bottom edge. What came in or kept growing while you were away gets
   a small **New** line above it, until you type a reply. A turn that finishes while you watch
@@ -714,6 +725,41 @@ search, ⌘K and the phone.
 
 ## Organizing
 
+### Workspaces
+
+A **workspace** is a named group of one project's threads with a plan of your own beside them.
+On **Home**, choose **Just chat** to pick an agent and start a conversation without choosing a project.
+You can type or dictate first. Choosing **Just chat** keeps your words in the box. **Start chat** opens the conversation in Chats.
+
+- **Make one** from Home (**New workspace**), a project's right-click menu, ⌘K, or the thread you're in: **Add to
+  a workspace…** in its ⋯ or right-click menu, and in the inspector's Plan tab. Give it a name and tick the threads
+  that go in. It holds threads of one project on one machine, so a copy of the project on pc has its own. A thread is
+  in one workspace at most, and stays where it was in the list and in search.
+- **From a quick chat**, choose **Add to a workspace…** to link the conversation to a project on the
+  same machine. The chat stays in Chats. Linking it doesn't send its contents to other agents.
+- **Open a plan** by clicking the workspace under its project in the sidebar or **Open plan** on Home.
+  Add steps, check them off, edit their wording, reorder them and link them to threads. The plan tops the
+  inspector's **Plan** tab, over the thread's own task list, and stays put as you go from thread to thread. **Plan**
+  on the workspace's bar toggles it beside the chat. **Expand** gives it a page. No agent reads
+  it or acts on it. **Keep in workspace plan** copies a thread’s task list and its current checkmarks.
+  Later replies don’t overwrite your edits.
+- **The bar** under a thread's band shows while it's in a workspace: the others to switch to, **+** for a new thread
+  in it, and how far along the plan is.
+- **Preview** opens a browser beside the conversation on desktop. If the thread has a running server, **Website**
+  opens it. You can also open a file from a reply. **Enlarge** and **Shrink** change how much room it gets.
+  Switch to **Plan** or **Chat** and back to **Preview** to keep the current page open. Closing the preview
+  ends the page. Existing split layouts keep their own preview card.
+- **+ Keep** saves the address or the path to the workspace. Saved items appear beside the conversation and under
+  **Kept here** on the workspace page. Choose one to reopen it. **×** removes the reference, leaving the file
+  and its open tab alone. Only keep shareable URLs, as the whole address is stored with your preferences.
+  A file opens on its original machine. Saved items can be opened by hand and are never sent to the agent.
+- **Home** has the workspaces you were in last, each with its next step, what needs you and what was last said. Click
+  one to go back to the thread you had open there. **Projects**, at the foot, opens each project to its workspaces and
+  the threads in none.
+- **Ungroup…** on its page takes the group and its plan away and leaves the threads. **Undo** puts it back.
+
+They're kept with the app's other settings on that machine (`desktop.json`), and nebula's terminal app doesn't show them.
+
 - Pin projects and set their icons and colours from the project menu. Collapse or expand
   all projects there too.
 - **Folders, names and tags for projects**, from a project's right-click menu. Folders fold away
@@ -914,7 +960,7 @@ that machine (S44):
   its tag where Open in editor would be.
 - A project cloned on both machines (matching folder names or the same GitHub owner and repo) is one project: pc's branches sit
   under the Mac's, each thread tagged.
-- **All · This Mac · pc** chips under Pinned, Recent and Active filter the list to one machine.
+- **All · This Mac · pc** chips under Pinned and Recent filter the list to one machine.
   Opening a thread the filter hides (from Waiting, ⌘K) shows every machine again.
 - Everything you do to a pc thread goes to pc: replies and answers, follow-ups, restart, archive,
   the terminal, the Read view's transcript, its git and pull request state. What only works on this
@@ -1282,9 +1328,10 @@ than it usually does (ten times or more, and three times its usual), or an error
 happens five times, Observatory says so once: a notification (after the quiet hours), and a card on Home, at
 the top of Metrics and at the top of the phone's Tasks. It says how many, what's usual, on which screens and
 in which version. **Start a fix** opens New task with that filled in, when you have Observatory's own project;
-nothing starts by itself. Once a thread is on it, on any device, the card names that thread and where it stands,
-with **Open fix**; **Start another** comes back when it's put away or stops with an error. × puts the card
-away on every device. The same error isn't told again unless it stopped
+nothing starts by itself. Once a thread is on it, on any device, the card says a fix is under way, names that thread and where it
+stands, and has **Open fix**. When it's merged or put away the card leaves Home and the phone's Tasks, and stays
+on Metrics as finished. **Start a new fix** is there when the thread stops with an error, or when the error is still
+happening a day after the fix was merged or put away, which the card then says. × puts the card away on every device. The same error isn't told again unless it stopped
 for a week, or a later version has it three times as much. It needs three days of use to know what's usual.
 
 **Your week**, the other page of Metrics and a page on the phone (from its Home or Settings), is a week in
@@ -1325,10 +1372,10 @@ one, apart from the installed app's.
 **Mark this moment** (`⇧⌘M`): noticed something off? This saves the last minute of those events,
 what's on screen (the view, project, session and its status, the window's text and what the pointer
 was on) and a picture of the window to a folder under `moments/` beside the log, and copies the
-folder's path. A card in the corner takes a line on what you saw, and the app stays yours to use
+folder's path. A card in the corner takes what you saw (`↵` saves it, `⇧↵` is a new line), and the app stays yours to use
 meanwhile. Click its picture to fill the window with it and drag to box what you mean (⌘Z takes a
 box back, and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
-screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or choose a machine, an agent, a model and an effort (Settings' until you pick) and start a task from it. The task asks an agent to fix it in its
+screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or start a task from it (`⌘↵`): the line under the note picks its project, machine, agent, model and effort, as New task's does. The task asks an agent to fix it in its
 own worktree and open a PR for a second agent to review and merge. Those tasks wait in
 Dispatch's queue with the rest and run two at a time, so you can mark as many as you like. The
 minute is kept in memory whether or not the log is on, and only written when you press it. The

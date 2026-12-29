@@ -56,12 +56,37 @@ const wordsIn = (cell: HTMLElement) => {
   return code >= text.trim().length ? "" : text;
 };
 
+/** What a press on each edge does, and the drag under way. */
+const presses = new WeakMap<EventTarget, (e: PointerEvent) => void>();
+let drag: { grip: HTMLElement; move: (e: PointerEvent) => void; end: () => void } | null = null;
+let listening = false;
+
+/** One set of pointer listeners for every table's edges, added once. In
+ *  Linux's WebKit (the sandbox and tests on a PC, not the Mac app) a pointer
+ *  listener put on or taken off any element restyles the whole page: a set on
+ *  each edge did that on every update to a reply with a table. The press goes
+ *  on to what's around the table, so pressing here still focuses its card. */
+function listen() {
+  if (listening) return;
+  listening = true;
+  document.addEventListener("pointerdown", (e) => presses.get(e.target!)?.(e), true);
+  document.addEventListener("pointermove", (e) => drag?.grip === e.target && drag.move(e), true);
+  const end = (e: PointerEvent) => {
+    if (drag?.grip !== e.target) return;
+    drag.end();
+    drag = null;
+  };
+  document.addEventListener("pointerup", end, true);
+  document.addEventListener("pointercancel", end, true);
+}
+
 /** Make the tables under `root` scroll and resize; returns the undo. */
 export function fitTables(root: HTMLElement): () => void {
   const undo: (() => void)[] = [];
   for (const table of root.querySelectorAll("table")) {
     const heads = [...(table.rows[0]?.cells ?? [])] as HTMLElement[];
     if (!heads.length) continue;
+    listen();
     const wrap = document.createElement("div");
     wrap.className = "md-table";
     table.replaceWith(wrap);
@@ -82,10 +107,9 @@ export function fitTables(root: HTMLElement): () => void {
         clearWidths(table, heads, floors);
         kept.delete(key);
       };
-      g.onpointerdown = (e) => {
+      presses.set(g, (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
-        e.stopPropagation();
         // The first drag pins every column at the width it has now, so only
         // the dragged one moves.
         const start = heads.map((h) => h.getBoundingClientRect().width);
@@ -94,16 +118,18 @@ export function fitTables(root: HTMLElement): () => void {
         let now = start;
         g.setPointerCapture(e.pointerId);
         table.classList.add("is-resizing");
-        g.onpointermove = (m) => {
-          now = resized(start, i, m.clientX - x0);
-          setWidths(table, heads, now);
+        drag = {
+          grip: g,
+          move: (m) => {
+            now = resized(start, i, m.clientX - x0);
+            setWidths(table, heads, now);
+          },
+          end: () => {
+            table.classList.remove("is-resizing");
+            kept.set(key, now);
+          },
         };
-        g.onpointerup = g.onpointercancel = () => {
-          g.onpointermove = g.onpointerup = g.onpointercancel = null;
-          table.classList.remove("is-resizing");
-          kept.set(key, now);
-        };
-      };
+      });
       th.append(g);
       return g;
     });

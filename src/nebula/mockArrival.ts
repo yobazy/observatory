@@ -2,9 +2,11 @@
 // thread comes back in steps, the way a real thread's log fills in, so the
 // Read view's Seen, pill and landing can be watched and shot. mock.ts hands
 // it what's typed and asks it for the thread's entries.
-import type { Entry, TStep } from "./transcript";
-import { decisionScene, mockSend } from "./mockDecisions";
-import { mockPasteRead } from "./mockPastes";
+import { isChats } from "./chats.ts";
+import type { State } from "./store";
+import type { Entry, TStep, Transcript } from "./transcript";
+import { decisionScene, mockSend } from "./mockDecisions.ts";
+import { mockPasteRead } from "./mockPastes.ts";
 
 /** When each part shows, in ms after Enter: your message in the log, a file
  *  read, an edit, the tests, a pause to think, then the reply and the turn's
@@ -62,4 +64,32 @@ export function withArrival(id: string, entries: Entry[], now = Date.now()): Ent
     add("claude", read ? `${read}\n\n${REPLY}` : REPLY, [], ARRIVAL_MS.reply);
   }
   return out;
+}
+
+// A projectless chat in the sandbox has its own history. It must never
+// inherit a sample project's code changes or pretend to run a real agent.
+const chats = new Map<string, { entries: Entry[]; last: number }>();
+
+export function demoChat(s: State, id: string): Transcript | null {
+  const agent = s.agents[id];
+  const tree = agent && s.worktrees[agent.worktree_id];
+  if (!tree || !isChats(s.projects[tree.project_id])) return null;
+  const history = chats.get(id) ?? { entries: [], last: 0 };
+  const { entries } = history;
+  const add = (kind: Entry["kind"], text: string, ms: number) =>
+    entries.push({ n: entries.length, kind, text, at: Math.floor(ms / 1000), steps: [] });
+  if (!entries.length) {
+    const first = agent.recent_prompts[0];
+    if (!first) return null;
+    add("you", first.text, first.submitted_at);
+    add("claude", "This is a sample chat. Your messages stay here while you explore. You can link this chat to a workspace from the thread menu.", first.submitted_at);
+    chats.set(id, history);
+  }
+  const reply = sent.get(id);
+  if (reply && reply.at > history.last) {
+    add("you", reply.text, reply.at);
+    add("claude", "Added to the sample conversation. No live agent was contacted.", reply.at);
+    history.last = reply.at;
+  }
+  return { entries: [...entries], dropped: 0 };
 }

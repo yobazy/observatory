@@ -90,11 +90,10 @@ async function stills() {
 
     const asks = await open({ "mock.scene": "story-decisions" });
     await asks.evaluate(() => dispatchEvent(new Event("story:ask")));
-    await rail(asks, "Decisions").click();
+    await asks.keyboard.press("Alt+Meta+j");
     await asks.getByText("Lighthouse Fixes").last().click();
     for (const pick of ["Commit & push", "Load it after the page"]) await asks.getByText(pick, { exact: true }).last().click();
-    // Decisions has the page to itself, with no sidebar to leave out.
-    await still(asks, "decisions");
+    await still(asks, "decisions", { pane: true });
 
     const light = await open({}, { colorScheme: "light" });
     await light.keyboard.press("Meta+,");

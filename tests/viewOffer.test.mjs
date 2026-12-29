@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { doingIn, offerOf, shownOffer } from '../src/nebula/viewOffer.ts';
-import { openPage, src } from './support/page.mjs';
+import { openPage, pause, src } from './support/page.mjs';
 
 const step = (tool, target, ok = true) => ({ tool, target, ok });
 const you = (n) => ({ n, kind: 'you', text: 'go' });
@@ -142,7 +142,8 @@ test('in the band it moves nothing, waits while you type, and opens only on a cl
   // Pointed at: what you read is what a click opens.
   await offer.hover();
   await say('waits');
-  await page.waitForTimeout(1800);
+  // Longer than it waits once you stop (STILL_MS, viewOffer.ts): nothing changes.
+  await pause(page, 1800);
   assert.match(await offer.getAttribute('aria-label'), /^Changes/);
   await offer.click();
   assert.deepEqual(await page.evaluate(() => [window.app.getInspector().open, window.app.getInspector().tab]), [true, 'changes']);
@@ -156,7 +157,8 @@ test('in the band it moves nothing, waits while you type, and opens only on a cl
   await page.mouse.wheel(0, 200);
   await page.waitForFunction(() => document.getElementById('scroll').scrollTop > 0);
   await say('edits');
-  await page.waitForTimeout(300);
+  // Still scrolling, a moment on: nothing changes yet.
+  await pause(page, 300);
   await page.mouse.wheel(0, 200);
   assert.match(await offer.getAttribute('aria-label'), /^PR #42/);
   await reads(/^Changes/);
@@ -171,7 +173,8 @@ test('it goes by the log only while something reads it', { timeout: 90_000 }, as
   assert.match(await offer.getAttribute('title'), /^It's editing files\. Show the changes$/);
   // Two cards read it, and one closes.
   await page.evaluate(() => window.app.leaveOne());
-  await page.waitForTimeout(200);
+  // Long enough for it to go, which it doesn't.
+  await pause(page, 200);
   assert.equal(await offer.count(), 1);
   await page.evaluate(() => window.app.leave());
   await offer.waitFor({ state: 'detached' });

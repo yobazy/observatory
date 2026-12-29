@@ -27,6 +27,7 @@ import { machineOfPath, routeIndex, routeOf, type RouteIndex } from "./remoteRou
 import { routeInvokes } from "./routedCore";
 import { hear, takeAll } from "./healthLoad";
 import { HEALTH_EVENT, type ThreadHealth } from "./sessionHealth.ts";
+import { refusedAway } from "./unsent.ts";
 import { APP_EVENT } from "./appDrive.ts";
 import { hearAsk } from "./appAsks.ts";
 import type { PortReach } from "./serving";
@@ -201,7 +202,7 @@ function toHub(machine: string, cmd: string, args: unknown): Promise<unknown> {
   const hub = hubs.get(machine);
   if (!hub) return Promise.reject(`${machine} isn't in Settings › Machines any more.`);
   const link = getState().hubs[machine];
-  if (link && link.state !== "connected") return Promise.reject(`${machine} is unreachable, so this can't reach it. Retry once it's back.`);
+  if (link && link.state !== "connected") return Promise.reject(refusedAway(machine));
   return hub.socket.invoke(cmd, args as Record<string, unknown>);
 }
 

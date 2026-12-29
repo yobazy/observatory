@@ -5,7 +5,7 @@
 import { useMemo } from "react";
 import { leadAsksOf } from "../nebula/assistant";
 import { useWaiting } from "../nebula/decisions";
-import { openLeadChat, useLeads } from "../nebula/leadCalls";
+import { useLeads } from "../nebula/leadCalls";
 import type { LeadEntry } from "../nebula/leadChat";
 import { useDeskRecords, waitingOnYou } from "../nebula/leadDeskStore";
 import { openAsks } from "../nebula/leadOpenAsks";
@@ -14,6 +14,7 @@ import { relativeTime } from "../nebula/status";
 import { useAppState } from "../nebula/store";
 import { since } from "../nebula/waiting";
 import { LeadAvatar } from "./LeadAvatar";
+import { leadClick } from "./leadClick";
 import { deskItems } from "./DeskQuestions";
 
 export interface LeadAsking {
@@ -50,40 +51,30 @@ export function useLeadsAsking(): LeadAsking[] {
   );
 }
 
-export function LeadAsks({ rows, now }: { rows: LeadAsking[]; now: number }) {
-  if (!rows.length) return null;
+/** Its row in the Inbox. */
+export function LeadAskItem({ row: { lead, names, at }, now, selected }: { row: LeadAsking; now: number; selected: boolean }) {
   return (
-    <section className="feed-group is-waiting" aria-label="Leads asking you">
-      <h3 className="feed-day">
-        Leads asking you
-        <span className="feed-day-count">{rows.length}</span>
-      </h3>
-      <ul className="feed-list">
-        {rows.map(({ lead, names, at }) => (
-          <li key={lead.agentId} className="feed-item has-edge is-waiting">
-            <button type="button" className="feed-row" onClick={() => openLeadChat(lead.agentId)} title={`Open ${lead.title}'s desk`}>
-              <LeadAvatar pet={lead.pet} size={22} />
-              <span className="feed-main">
-                <span className="feed-top">
-                  <span className="feed-name">{lead.title}</span>
-                  <span className="feed-age">{at ? relativeTime(at, now) : ""}</span>
-                </span>
-                <span className="feed-sub">
-                  <span className="feed-text">{names.join(", ")}</span>
-                </span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <li className="feed-item has-edge is-waiting">
+      <button type="button" className={`feed-row${selected ? " is-selected" : ""}`} aria-current={selected ? "true" : undefined} onClick={(e) => leadClick(e, lead.agentId)} title={`Open ${lead.title}'s desk`}>
+        <LeadAvatar pet={lead.pet} size={22} />
+        <span className="feed-main">
+          <span className="feed-top">
+            <span className="feed-name">{lead.title}</span>
+            <span className="feed-age">{at ? relativeTime(at, now) : ""}</span>
+          </span>
+          <span className="feed-sub">
+            <span className="feed-text">{names.join(", ")}</span>
+          </span>
+        </span>
+      </button>
+    </li>
   );
 }
 
 /** The same in a list of threads (Home): the lead, and what it asks by name. */
 export function LeadAskRow({ row: { lead, names, at } }: { row: LeadAsking }) {
   return (
-    <button type="button" className="side-row" onClick={() => openLeadChat(lead.agentId)} title={`Open ${lead.title}'s desk`}>
+    <button type="button" className="side-row" onClick={(e) => leadClick(e, lead.agentId)} title={`Open ${lead.title}'s desk`}>
       <span className="side-row-name">{lead.title}</span>
       <span className="side-row-age">{at ? relativeTime(at) : ""}</span>
       <span className="side-row-sub">

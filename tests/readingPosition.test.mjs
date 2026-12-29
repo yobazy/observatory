@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keepReading, parseReading } from '../src/nebula/readingPosition.ts';
+import { keepReading, parseReading, placeLeft } from '../src/nebula/readingPosition.ts';
 
 test('a bookmark replaces the same thread’s and goes last', () => {
   const all = [['a', { n: 1, offset: 0 }], ['b', { n: 4, offset: 12 }]];
@@ -24,4 +24,15 @@ test('stored bookmarks read back, and broken ones are left out', () => {
   assert.deepEqual(parseReading('{"a":1}'), []);
   assert.deepEqual(parseReading('not json'), []);
   assert.deepEqual(parseReading(null), []);
+});
+
+test('a jump keeps the place it took you from, through more jumps and what came in since', () => {
+  const kept = { n: 20, offset: 40, last: 60 };
+  assert.deepEqual(placeLeft(null, { n: 20, offset: 40 }, 60, true), kept);
+  // On along the outline, without reading: still the first place.
+  assert.deepEqual(placeLeft(kept, { n: 5, offset: 0 }, 61, false), kept);
+  // Scrolled about in a reply that came in after: still the first place.
+  assert.deepEqual(placeLeft(kept, { n: 62, offset: 10 }, 63, true), kept);
+  // Read on somewhere older: that's your place now.
+  assert.deepEqual(placeLeft(kept, { n: 8, offset: 3 }, 63, true), { n: 8, offset: 3, last: 63 });
 });

@@ -40,6 +40,60 @@ async function bundle(PAGE, swap) {
 /** Playwright's own Chromium, or the Chrome already there, as on GitHub's machines. */
 const launch = () => chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
 
+/** Waits until `read` gives `want` (a value, or a pattern for its text), as
+ *  long as a slow machine takes. Past that it fails as the assertion does.
+ *  Something true already passes at once: wait for what the step changes. */
+export async function until(read, want) {
+  const end = Date.now() + 20_000;
+  for (;;) {
+    const got = await read();
+    try {
+      return want instanceof RegExp ? assert.match(got, want) : assert.deepEqual(got, want);
+    } catch (e) {
+      if (Date.now() > end) throw e;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+/** Two frames on: what was just done is drawn, and its scroll has been heard. */
+export const drawn = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+
+/** Once nothing on the page is still gliding or fading. */
+export const still = async (page) => {
+  await drawn(page);
+  await until(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime)).length), 0);
+};
+
+/** `ms` on the page's own clock, for the app's own delays and for showing that
+ *  something does not happen. A page held up gets its time all the same. */
+export const pause = (page, ms) => page.evaluate((ms) => new Promise((r) => setTimeout(r, ms)), ms);
+
+/** `SLOW=100 npm test` runs each page as a busy machine does: in bursts, its CPU
+ *  that many times slower, and nothing drawn. Slowed all the time instead, it
+ *  finds nothing: the test's keys and reads wait for the page just as long.
+ *  Returns what ends it. */
+async function slow(page, rate) {
+  const cdp = await page.context().newCDPSession(page);
+  const all = await page.context().browser().newBrowserCDPSession();
+  const gpu = (await all.send('SystemInfo.getProcessInfo')).processInfo.find((p) => p.type === 'GPU')?.id;
+  const cpu = (rate) => cdp.send('Emulation.setCPUThrottlingRate', { rate });
+  const draws = (on) => gpu && process.kill(gpu, on ? 'SIGCONT' : 'SIGSTOP');
+  let done = false;
+  const bursts = async (start, end) => {
+    const wait = () => new Promise((r) => setTimeout(r, 100 + Math.random() * 500));
+    for (await wait(); !done; await wait()) {
+      await start();
+      await wait();
+      await end();
+    }
+  };
+  // Closing the page ends them.
+  bursts(() => cpu(rate), () => cpu(1)).catch(() => {});
+  bursts(() => draws(false), () => draws(true)).catch(() => {});
+  return () => ((done = true), draws(true));
+}
+
 const built = new Map();
 /** `code` open in a page of its own; `ready` waits for something in it, or
  *  fails with what went wrong. */
@@ -47,7 +101,9 @@ export async function openPage(t, code, { swap = {}, before } = {}) {
   if (!built.has(code)) built.set(code, bundle(code, swap));
   const { code: js, css } = await built.get(code);
   const browser = await launch();
-  t.after(() => browser.close());
+  let quick = () => {};
+  // A browser that can't draw can't close.
+  t.after(() => (quick(), browser.close()));
   const page = await browser.newPage();
   const wrong = [];
   page.on('pageerror', (e) => wrong.push(e.message));
@@ -58,5 +114,7 @@ export async function openPage(t, code, { swap = {}, before } = {}) {
       : r.fulfill({ contentType: 'text/html', body: `<!doctype html><style>${css}</style><div id="root"></div><script type="module" src="/page.js"></script>` }),
   );
   await page.goto('http://localhost/');
+  // Not sooner: Chromium can hang when its CPU is slowed as a page loads.
+  if (process.env.SLOW) quick = await slow(page, Number(process.env.SLOW));
   return { page, ready: (at) => at.waitFor({ timeout: 20_000 }).catch((e) => assert.fail(`${e.message}\n${wrong.join('\n')}`)) };
 }

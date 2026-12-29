@@ -11,6 +11,7 @@ import {
 import type { Project } from "../nebula/types";
 import { LooseRows } from "./LooseSand";
 import { useProjectMenu } from "./ProjectIcon";
+import { ProjectWorkspaces, useProjectWorkspaces } from "./ProjectWorkspaces";
 import { ProjectRow } from "./ProjectRow";
 import { ParkNotice } from "./Park";
 import { InboxFeed } from "./InboxFeed";
@@ -32,6 +33,7 @@ import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec 
 import { reorderKey, useReorder } from "./useReorder";
 import { LinkDot, TopLeadRow } from "./SidebarLead";
 import { Fold } from "./Fold";
+import { ActiveGroup } from "./ActiveGroup";
 import { ListMotion } from "./ListMotion";
 import { ListPlace, useListQuery } from "./ListPlace";
 import { RiverActions } from "./SidebarRiver";
@@ -42,7 +44,7 @@ import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarP
 import { PanelGlyph, RecentPanel, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
-import { ActiveChats, ActiveThreads, CHIP_EMPTY, ListChips, useActiveChats, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
+import { CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
 import { Group } from "./Group";
 import { RECENT_SHOWN } from "../nebula/listChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
@@ -65,7 +67,8 @@ export function Sidebar({
   const side = useSidebarPrefs();
   const river = side.layout === "river";
   const phone = useIsPhone();
-  const { page } = side, inbox = page === "inbox";
+  // Beside Decisions it's the Inbox, whichever page you left it on.
+  const page = state.view === "inbox" && !phone ? "inbox" : side.page, inbox = page === "inbox";
   const [query, setQuery] = useListQuery();
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
   const [chip, setChip] = useListChip();
@@ -80,6 +83,7 @@ export function Sidebar({
   // Hidden projects (S94) wait under Hidden at the foot, out of the rest.
   const list = useMemo(() => sidebarList(sortedProjects(state), state.prefs), [state]);
   const projects = list.shown;
+  const workspaces = useProjectWorkspaces();
   const chips = useChipProjects(projects, chip);
   // Unfiltered, the list is folders first, then the projects in none.
   const grouped = list.grouped;
@@ -114,19 +118,17 @@ export function Sidebar({
   const onScreen = searching ? found.projects : filtered ? shown : list.keyed;
   const keyOf = (p: Project) => (filtered ? null : onScreen.indexOf(p));
 
-  // Active shows each project's active threads in place of its tasks.
-  const active = chip === "active" && !searching;
-  const activeChats = useActiveChats(active, needsOnly);
   // What a search opens and folds is the search's own: clearing it brings yours back.
-  const opened = (p: Project) => river && !active && (searching ? found.isOpen(p) : isOpen(side, p.id, state.selectedProject));
+  const opened = (p: Project) => river && (searching ? found.isOpen(p) : isOpen(side, p.id, state.selectedProject));
 
   const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
     const open = opened(p);
     const fold = (to: boolean) => searching ? found.setOpen([p], to) : setSidebarPrefs((s) => setOpen(s, p.id, state.selectedProject, to));
+    const groupedWork = workspaces.get(p.id);
     const tasksId = `river-tasks-${p.id}`;
     return (
     <div className={river ? `river-item${open ? " is-open" : ""}` : undefined}>
-    {river && !active && (
+    {river && (
       // Its own button, beside the row's: folds or opens it without going
       // there; ⌥-click folds or opens every project (Finder's way).
       <button
@@ -144,7 +146,7 @@ export function Sidebar({
       </button>
     )}
     <ProjectRow
-      open={river && !active ? open : undefined}
+      open={river ? open : undefined}
       onPick={() => {
         if (searching) fold(p.id !== state.selectedProject || !open);
         else if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
@@ -159,11 +161,11 @@ export function Sidebar({
       selected={p.id === state.selectedProject}
       onMenu={projectMenu.openFor}
       hidden={searching && list.hidden.includes(p)}
-      tasksId={river && !active ? tasksId : undefined}
+      tasksId={river ? tasksId : undefined}
       onKeyDown={(e) => {
         // ← folds and → opens, as in a tree; ⌥↑/⌥↓ still move it.
         const bare = !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
-        if (river && !active && bare && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        if (river && bare && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
           e.preventDefault();
           fold(e.key === "ArrowRight");
         } else if (!filtered) reorderKey(e, i, count, move);
@@ -173,11 +175,11 @@ export function Sidebar({
     {river && (
       // A press on a task mustn't start dragging the project.
       <Fold open={open} id={tasksId} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
+        {groupedWork && <ProjectWorkspaces project={p.id} items={groupedWork} />}
         <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => fold(false)} />
         <ShowAllThreads projectId={p.id} />
       </Fold>
     )}
-    {active && <ActiveThreads projectId={p.id} onMenu={rowMenu.openFor} />}
     {searching && <FoundUnder rows={found.under(p, open)} q={found.q} project={p.id} onMenu={rowMenu.openFor} />}
     </div>
     );
@@ -238,8 +240,8 @@ export function Sidebar({
       if (!e.metaKey) return;
       if (e.code === "KeyP" && e.altKey) {
         e.preventDefault();
-        // The filter is on Threads: from the Inbox, or Settings over it, go there first.
-        if (getState().view === "settings") setState({ view: "sessions" });
+        // The filter is on Threads: from the Inbox, or Settings or Decisions, go there first.
+        if (getState().view === "settings" || getState().view === "inbox") setState({ view: "sessions" });
         setSidebarPrefs({ page: "threads" });
         requestAnimationFrame(() => {
           search.current?.focus();
@@ -263,7 +265,12 @@ export function Sidebar({
   }, [onScreen]);
 
   return (
-    <nav className={`sidebar${inbox ? " is-inbox" : ""}`} aria-label={page === "chats" ? "Chats" : inbox ? "Inbox" : "Projects"}>
+    <nav
+      className={`sidebar${inbox ? " is-inbox" : ""}`}
+      aria-label={page === "chats" ? "Chats" : inbox ? "Inbox" : "Projects"}
+      // A row opened from the Inbox beside Decisions leaves you in the Inbox.
+      onClickCapture={(e) => void (page !== side.page && (e.target as Element).closest(".feed-row, .inbox-row") && setSidebarPrefs({ page }))}
+    >
       <div className="sidebar-top" data-tauri-drag-region>
         <span className="wordmark" data-tauri-drag-region>
           {/* A build run from the source, beside the installed app, says so
@@ -293,6 +300,7 @@ export function Sidebar({
           the phone it's in the dock, within thumb's reach. */}
       {!phone && <MachineSwitch />}
 
+      {page !== "chats" && <ActiveGroup onMenu={rowMenu.openFor} />}
       <PreviewArea className="sidebar-scroll">
         <ListMotion attr="agent" scope={page} />
         <ListPlace page={page} />
@@ -388,7 +396,7 @@ export function Sidebar({
           </button>
         </div>
         {inSearch && !query && <LastThreads onOpened={() => search.current?.blur()} onMenu={rowMenu.openFor} />}
-        <ListChips waiting={searching} chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0, active: chips.activeThreads }} />
+        <ListChips waiting={searching} chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0 }} />
 
         {tags.length > 0 && (
           <div className="tag-filter" aria-label="Filter by tag">
@@ -458,7 +466,7 @@ export function Sidebar({
               <LooseRows label="Loading projects…" />
             </li>
           )}
-          {shown.length === 0 && !activeChats.length && state.loaded && !needsOnly && !query && (
+          {shown.length === 0 && state.loaded && !needsOnly && !query && (
             <li className="project-empty">
               {chip ? (
                 CHIP_EMPTY[chip]
@@ -473,7 +481,6 @@ export function Sidebar({
             </li>
           )}
         </ul>
-        <ActiveChats chats={activeChats} onMenu={rowMenu.openFor} />
         {state.loaded && (
           <FoundRest search={found} onMenu={rowMenu.openFor} />
         )}

@@ -7,6 +7,7 @@ globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v)
 const { GB, STALE_MS, diskFolder, gb, healthParts, heavyLine, lowWhenLost, memoryFloor, meters, pressureAt, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
 const { blameMemory } = await import('../src/nebula/offlineThread.ts');
 const { launchPlan, waitingWords } = await import('../src/nebula/launchOrder.ts');
+const { afterThrow, refusedAway } = await import('../src/nebula/unsent.ts');
 const { cancelPendingTask, loadBatches, updateTask, newTaskBatch, startAnyway, queueNewTask, allBatches } = await import('../src/nebula/batch.ts');
 
 const NOW = 10_000_000;
@@ -26,7 +27,7 @@ const PROJECTS = { shop: ['pc', '/data'], blog: ['pc', '/home'], shared: ['pc', 
 let seq = 0;
 const task = (projectId, over = {}) => ({ ...newTaskBatch({ text: 'x', projectId }, cards, `t${++seq}`).tasks[0], id: `${projectId}-${seq}`, ...over });
 /** The plan with each machine's load; agents named pc-… run on pc. */
-const plan = (tasks, agents, loads, pref) => {
+const plan = (tasks, agents, loads, pref, gone = []) => {
   const limits = {
     globalCap: 4,
     laneCap: () => 1,
@@ -36,6 +37,7 @@ const plan = (tasks, agents, loads, pref) => {
       limit: (m) => threadLimit(pref, loads[m ?? 'mac']),
       name: (m) => m ?? 'this Mac',
       laneName: (l) => l,
+      away: (m) => (gone.includes(m) ? `${m} can't be reached` : null),
       short: (m, t, growing, idle) => loads[m ?? 'mac'] && shortage(loads[m ?? 'mac'], PROJECTS[t.projectId][1], growing, m ?? 'this Mac', idle),
     },
   };
@@ -99,6 +101,19 @@ test('Start anyway starts one task whatever is short, and leaves the rest', () =
   const tasks = () => allBatches().flatMap((b) => b.tasks);
   assert.deepEqual(plan(tasks(), busy, low).launch, [first.tasks[0].id]);
   assert.equal(plan(tasks(), busy, low).waits.has(second.tasks[0].id), true);
+});
+
+test('Start anyway waits for a machine out of reach, pass after pass, and starts once it is back', () => {
+  const [a, b] = [task('shop', { loadOverride: true }), task('notes')];
+  const short = { pc: load(mem(31, 2, 7, 0)), mac: load(mem(16, 12)) };
+  // It was let through as the machine dropped, so it's back in line with its override still on.
+  const back = { ...a, ...afterThrow(a, refusedAway('pc')), loadOverride: true };
+  for (let pass = 0; pass < 20; pass++) {
+    const got = plan([back, b], {}, short, undefined, ['pc']);
+    assert.deepEqual(got.launch, [b.id]);
+    assert.deepEqual(got.waits.get(a.id), { why: "pc can't be reached", own: true }, 'and the board offers no Start anyway');
+  }
+  assert.deepEqual(plan([back], running(['pc-1']), short).launch, [a.id]);
 });
 
 test('with no thread running there, low memory never holds the first one: nothing would ever free any', () => {

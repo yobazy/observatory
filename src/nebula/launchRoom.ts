@@ -26,9 +26,9 @@ function roomOf(s: RoomState, cards: Cards): Room {
     limit: (m) => threadLimit(s.prefs.dispatchCap, loadOf(m)),
     name: (m) => machineWords(s, m),
     laneName: (lane) => s.projects[lane]?.name ?? (lane === "home" ? "Home" : lane),
+    away: (m) => (m && s.hubs[m]?.state !== "connected" ? `${machineWords(s, m)} can't be reached` : null),
     short: (m, t, growing, idle) => {
       const name = machineWords(s, m);
-      if (m && s.hubs[m]?.state !== "connected") return `${name} can't be reached`;
       const load = loadOf(m);
       // Not read yet: a moment, then by its numbers, or without them.
       if (load === undefined) return `checking what ${name} has free`;

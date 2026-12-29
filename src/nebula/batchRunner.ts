@@ -47,6 +47,7 @@ import { holds, launchPick } from "./budgetHold";
 import { budgeted, stillAdding } from "./budgetSpend";
 import { waitingWords } from "./launchOrder";
 import { limitsNow, waitsNow } from "./launchRoom";
+import { afterThrow } from "./unsent.ts";
 import { readLoad } from "./machineLoadWatch";
 
 /** Tasks whose launch request is out from this run of the app. A task left
@@ -58,7 +59,6 @@ const reserved = new Set<string>();
 /** How old a machine's reading may be while tasks wait for it. */
 const READ_MS = 10_000;
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
@@ -113,6 +113,7 @@ function settle(batchId: string, t: BatchTask, outcome: Outcome) {
     updateTask(batchId, t.id, { state: "launched", agentId: outcome.agentId, launchedAt: now, note: outcome.note });
   } else if (outcome.state === "pending") {
     updateTask(batchId, t.id, { state: "pending", launchingAt: undefined });
+    if (outcome.note) flash(`“${clip(t.text)}” waits: ${outcome.note}`, 6000);
   } else if (outcome.state === "blocked") {
     updateTask(batchId, t.id, { state: "blocked", note: outcome.note, blockedOnHome: outcome.blockedOnHome, blockedAt: now });
   } else {
@@ -157,7 +158,7 @@ async function launch(batchId: string, t: BatchTask) {
       outcome = await launchTask({ ...t, kind, launch: model ? { model } : undefined }, d);
     } else outcome = await launchTask(t, d);
   } catch (e) {
-    outcome = { state: "failed", note: errText(e) };
+    outcome = afterThrow(t, e);
   } finally {
     inflight.delete(t.id);
   }

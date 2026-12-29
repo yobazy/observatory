@@ -58,7 +58,7 @@ test("away holds scheduled interactive work and releases at the boundary",()=>{
   assert.deepEqual([...schedule(tasks,{...env,awayUntil:now+1},now+1).blocked],[]);
 });
 test("GPU and heavy launches take turns per machine",()=>{
-  const room={ofTask:t=>t.projectId,ofAgent:()=>null,limit:()=>9,short:()=>null};
+  const room={ofTask:t=>t.projectId,ofAgent:()=>null,limit:()=>9,short:()=>null,away:()=>null};
   const tasks=[task("a",{gpuGB:8}),task("b",{heavy:true}),{...task("c",{gpuGB:4}),projectId:"other"},task("d")];
   assert.deepEqual(start(tasks,{room}),["a","c","d"]);
   tasks[0].state="launching";
@@ -122,7 +122,7 @@ test("only recent launches count, and never against the reserve",()=>{
   assert.deepEqual(startsOf([{...task("a"),state:"failed",routedKind:"claude",launchingAt:now},{...task("b"),state:"launched",kind:"claude",launchedAt:now}]),[]);
 });
 test("a heavy task waiting on you gives up its turn, one at work or cut off keeps it and is named",()=>{
-  const room={ofTask:()=>null,ofAgent:()=>null,limit:()=>9,short:()=>null};
+  const room={ofTask:()=>null,ofAgent:()=>null,limit:()=>9,short:()=>null,away:()=>null};
   const tasks=[{...task("build",{heavy:true}),state:"launched",agentId:"x",launchedAt:now},task("next",{gpuGB:8})];
   const plan=(status)=>launchPlan(tasks,{x:{id:"x",status,archived:false}},{...limits,room},now);
   assert.deepEqual(plan("needs_feedback").launch.map(t=>t.id),["next"]);

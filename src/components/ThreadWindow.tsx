@@ -35,10 +35,12 @@ import { InspectorHost, useInspectorBeside } from "./Inspector";
 import { newTask } from "./Marks";
 import { MarkupHost } from "./Markup";
 import { Notice } from "./Notice";
+import { useWorkspaceDock } from "../nebula/workspaceDock";
 import { PreviewHost, usePreviewSlot } from "./PreviewHost";
 import { ProjectChat } from "./ProjectChat";
 import { useWindowWidth } from "./Resizer";
 import { TerminalPane } from "./TerminalPane";
+import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import "./threadTabs.css";
 
 /** Room for the traffic lights, which lie over the band's left end. */
@@ -139,16 +141,17 @@ export function ThreadWindow() {
   useLeadRecord(chatLead?.agentId);
   const width = useWindowWidth();
   const slot = usePreviewSlot();
-  const beside = !slot && besideThread(preview, prefs.previewPlacement);
+  const dock = useWorkspaceDock(!slot && !chatLead);
+  const beside = dock ? dock !== "away" : !slot && besideThread(preview, prefs.previewPlacement);
   const inspector = useInspectorBeside(width, width, !chatLead);
   return (
     <div className="app is-thread-window" style={{ "--reveal-pad": LIGHTS, "--lights-pad": LIGHTS } as React.CSSProperties}>
-      <div className={`column column-terminal${beside ? " has-preview-beside" : ""}${inspector ? " has-inspector" : ""}`}>
+      <div data-workspace-preview={dock ?? undefined} className={`column column-terminal${beside ? " has-preview-beside" : ""}${inspector ? " has-inspector" : ""}`}>
         {agent ? (
           <>
             {chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={newTask} narrow={width < NARROW_BELOW} />}
             {!chatLead && <InspectorHost paneWidth={width} windowWidth={width} phone={false} />}
-            <PreviewHost />
+            <PreviewHost docked={!!dock} />
           </>
         ) : (
           <div className="thread-window-note" data-tauri-drag-region>
@@ -158,6 +161,7 @@ export function ThreadWindow() {
       </div>
       <HoverCard />
       <MarkupHost />
+      <WorkspaceDialogs />
       <Notice />
       <DaemonGate />
     </div>

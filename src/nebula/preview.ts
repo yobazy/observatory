@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB, isPreview, onFilesOpened } from "./client";
+import type { Dock } from "./workspaceItems";
 import type { BrowserPage } from "./browser";
 import { invokeOn, machineAt } from "./hubs";
 import { flash, getState, setState } from "./store";
@@ -37,6 +38,7 @@ export interface PreviewFile {
 }
 
 export interface PreviewState {
+  dock?: Dock;
   files: PreviewFile[];
   active: number;
 }
@@ -91,16 +93,19 @@ function kindOf(path: string): PreviewKind {
   return "text";
 }
 
+/** A pinned file belongs to exactly one machine. Never fall back to a different disk. */
+export async function describeOn(path: string, machine: string | null): Promise<PreviewFile> {
+  const file = isPreview() ? { path, kind: kindOf(path), size: 0, modified: 0 } : await invokeOn<PreviewFile>(machine, "open_preview", { path });
+  return machine ? { ...file, machine } : file;
+}
+
 /** Let `preview://` serve `path`, and say what it is. `from`, the thread
  *  that named it, says whose disk it's on: pc's thread means pc's, in a
  *  checkout there or not. A path that isn't there is looked for where its
  *  checkout is, else here. */
 export async function describe(path: string, from?: string | null): Promise<PreviewFile> {
   if (isPreview()) return { path, kind: kindOf(path), size: 0, modified: 0 };
-  const on = async (machine: string | null) => {
-    const file = await invokeOn<PreviewFile>(machine, "open_preview", { path });
-    return machine ? { ...file, machine } : file;
-  };
+  const on = (machine: string | null) => describeOn(path, machine);
   const threads = from ? (getState().machineOf[from] ?? null) : null;
   const other = machineAt(path);
   if (!threads || threads === other) return on(other);
@@ -329,6 +334,7 @@ main{display:grid;grid-template-columns:1fr 320px;gap:24px;padding:28px}
 .btn{background:#1b2233;color:#fff;border-radius:8px;padding:12px;text-align:center;margin-top:12px}
 .row{display:flex;justify-content:space-between;margin:8px 0}
 input{display:block;width:100%;box-sizing:border-box;margin:8px 0 14px;padding:10px;border:1px solid #d5d9e4;border-radius:8px}
+@media(max-width:740px){main{grid-template-columns:minmax(0,1fr);gap:14px;padding:16px}.card{padding:18px}}
 </style></head><body><header>Storefront · Checkout</header><main>
 <div class="card"><b>Contact</b><input placeholder="Email"><b>Shipping</b><input placeholder="Address"><input placeholder="City"><b>Payment</b><input placeholder="Card number"><div class="btn">Pay $128.00</div></div>
 <div class="card"><b>Order</b><div class="row"><span>Linen shirt</span><span>$88</span></div><div class="row"><span>Canvas tote</span><span>$32</span></div><div class="row"><span>Shipping</span><span>$8</span></div><hr><div class="row"><b>Total</b><b>$128</b></div></div>

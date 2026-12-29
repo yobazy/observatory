@@ -57,6 +57,7 @@ import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
 import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
 import { WeekNote } from "./WeekView";
+import { HomeProjects, RecentWorkspaces } from "./HomeWorkspaces";
 import "./home.css";
 
 /** Rows under the box: what needs you, and the threads you had open last. */
@@ -111,7 +112,7 @@ export function Home<C>({
   const later = route.to === "away" && !!route.keep && waiting < MOST_HELD;
   const cant = cantSend(route) && !later;
 
-  const chat = route.to === "chat";
+  const chat = route.to === "chat" || (chatting && route.to === "nothing");
   // The project it goes to, or the one picked before there are words.
   const at = route.to === "project" ? route.id : route.to === "nothing" && !chatting && byHand.where?.to === "project" ? byHand.where.id : null;
   const project = at ? state.projects[at] : undefined;
@@ -378,6 +379,11 @@ export function Home<C>({
                   </span>
                 )}
               </div>
+              {!chat && route.to !== "pick" && (route.to !== "nobody" || route.quiet) && (
+                <button type="button" className="link-btn home-just-chat" onClick={justChat} disabled={busy} title="Talk to an agent without choosing a project">
+                  Just chat
+                </button>
+              )}
               <button type="submit" className="btn btn-primary" disabled={busy || cant || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
                 {label}
               </button>
@@ -539,6 +545,7 @@ function Below() {
   const row = (agent: Agent, item: (typeof recent)[number]["item"], to = agent) => <SideThreadRow key={item.key} agent={agent} item={item} onOpen={() => openThread(to.id)} />;
   return (
     <div className="home-below">
+      <RecentWorkspaces />
       {needs.length + leads.length > 0 && (
         <section aria-labelledby="home-needs" ref={needsList}>
           <h3 id="home-needs">
@@ -569,6 +576,7 @@ function Below() {
           {recent.map(({ item, found }) => row(item.lead, item, found[0]))}
         </section>
       )}
+      <HomeProjects />
     </div>
   );
 }

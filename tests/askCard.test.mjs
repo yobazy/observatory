@@ -2,7 +2,7 @@
 // a real browser: which question a key answers, and what it leaves alone.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openPage, src } from './support/page.mjs';
+import { openPage, pause, src, until } from './support/page.mjs';
 
 const PAGE = `
 import { createRoot } from "react-dom/client";
@@ -39,103 +39,122 @@ function Page() {
 createRoot(document.getElementById("root")).render(createElement(Page));
 `;
 
+// A question takes as long to draw as `window.drawing` says, in ms.
+const SLOW_STAGE = { 'components/AskStage.tsx': (code) => code.replace(/export function AskStage\([^{]*\{[^}]*\}[^{]*\{/, (m) => `${m}\n  for (const end = performance.now() + ((window as any).drawing ?? 0); performance.now() < end; );`) };
+
 const open = async (t) => {
-  const { page, ready } = await openPage(t, PAGE);
+  const { page, ready } = await openPage(t, PAGE, { swap: SLOW_STAGE });
   const at = page.locator('.stage-q');
   await ready(at);
-  const k = async (...keys) => {
-    for (const key of keys) await page.keyboard.press(key);
-    // Past the look at a pick and the guard on a key pressed twice.
-    await page.waitForTimeout(750);
+  const on = () => at.textContent();
+  // A question just up takes no key for a moment (AGAIN_MS, InboxItem.tsx).
+  const guard = () => pause(page, 500);
+  const k = async (key, next) => {
+    await page.keyboard.press(key);
+    if (next) await until(on, next);
+    await guard();
   };
-  return { page, k, on: () => at.textContent(), picks: () => page.evaluate(() => Object.fromEntries(Object.entries(window.answers).filter(([, v]) => v))), sent: () => page.evaluate(() => window.sent) };
+  // Two keys with no time between them, however far apart a slow machine puts them.
+  const atOnce = async (...keys) => {
+    await page.evaluate(() => { const now = Date.now(); window.clock = Date.now; Date.now = () => now; });
+    for (const key of keys) await page.keyboard.press(key);
+    await page.evaluate(() => (Date.now = window.clock));
+  };
+  return { page, k, on, guard, atOnce, picks: () => page.evaluate(() => Object.fromEntries(Object.entries(window.answers).filter(([, v]) => v))), sent: () => page.evaluate(() => window.sent) };
 };
 const T = { timeout: 90_000 };
 
 test('a letter answers the question on screen, not the one whose number was pressed before', T, async (t) => {
-  const { page, k, on, picks } = await open(t);
-  await k('2');
+  const { page, k, on, guard, picks } = await open(t);
+  await k('2', 'Second?');
   await page.getByRole('radio', { name: /Red/ }).click();
-  await page.waitForTimeout(750);
-  assert.equal(await on(), 'Third?');
-  await k('b');
+  await until(on, 'Third?');
+  await guard();
+  await k('b', 'Fourth?');
   assert.deepEqual(await picks(), { 2: 'A', 3: 'B' });
 });
 
 test('a number, then an arrow, then a letter answers where the arrow went', T, async (t) => {
-  const { k, picks } = await open(t);
-  await k('1', 'ArrowRight');
-  await k('b');
+  const { page, k, picks } = await open(t);
+  await page.keyboard.press('1');
+  await k('ArrowRight', 'Second?');
+  await k('b', 'Third?');
   assert.deepEqual(await picks(), { 2: 'B' });
 });
 
 test('r fills in what is open, and leaves your own words and picks', T, async (t) => {
   const { page, k, picks } = await open(t);
-  await k('2');
+  await k('2', 'Second?');
   await k('n');
   await page.keyboard.type('green');
   await page.getByRole('button', { name: 'Go ahead with this' }).click();
-  await k('1');
-  await k('b');
-  await k('3');
-  await k('r');
+  await k('1', 'First?');
+  await k('b', 'Third?');
+  await k('3', 'Third?');
+  await k('r', 'Fourth?');
   assert.deepEqual(await picks(), { 1: 'B', 2: 'green', 3: 'A' });
 });
 
 test('the same letter twice at once is one pick', T, async (t) => {
-  const { k, picks } = await open(t);
-  await k('a', 'a');
+  const { on, guard, atOnce, picks } = await open(t);
+  await atOnce('a', 'a');
+  await until(on, 'Second?');
+  await guard();
   assert.deepEqual(await picks(), { 1: 'A' });
 });
 
 test('a question with no options takes n, your words and Enter', T, async (t) => {
   const { page, k, on, picks } = await open(t);
-  await k('4');
+  await k('4', 'Fourth?');
   await k('n');
   await page.keyboard.type('Tax summary');
-  await k('Enter');
+  await k('Enter', 'First?');
   assert.deepEqual([await picks(), await on()], [{ 4: 'Tax summary' }, 'First?']);
 });
 
 test('Enter twice on Next stops at your answers, and one more sends them', T, async (t) => {
-  const { page, k, sent } = await open(t);
-  await k('a');
-  await k('a');
-  await k('a');
+  const { page, k, on, guard, atOnce, sent } = await open(t);
+  await k('a', 'Second?');
+  await k('a', 'Third?');
+  await k('a', 'Fourth?');
   await k('n');
   await page.keyboard.type('Tax');
   await page.getByRole('button', { name: 'Next' }).focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
-  await page.waitForTimeout(750);
+  await atOnce('Enter', 'Enter');
+  await until(on, 'Ready to send');
+  await guard();
   assert.deepEqual(await sent(), []);
   await k('Enter');
-  assert.deepEqual(await sent(), ['1 A, 2 A, 3 A\n4: Tax']);
+  await until(sent, ['1 A, 2 A, 3 A\n4: Tax']);
 });
 
 test('a click that lands on Send just after Next does not send', T, async (t) => {
-  const { page, k, sent } = await open(t);
-  await k('a');
-  await k('a');
-  await k('a');
+  const { page, k, guard, sent } = await open(t);
+  await k('a', 'Second?');
+  await k('a', 'Third?');
+  await k('a', 'Fourth?');
   await k('n');
   await page.keyboard.type('Tax');
-  await page.evaluate(async () => {
+  await page.evaluate(() => {
     const press = () => document.querySelector('.inbox-compose .btn-primary').click();
+    // Longer than the guard on a second click: it counts from when the next one is up.
+    window.drawing = 500;
     press();
     press();
   });
+  await page.evaluate(() => (window.drawing = 0));
+  await guard();
   assert.deepEqual(await sent(), []);
-  await page.waitForTimeout(600);
   await page.getByRole('button', { name: 'Send 4 answers' }).click();
-  assert.equal((await sent()).length, 1);
+  await until(async () => (await sent()).length, 1);
 });
 
 test('a number waits only a moment for its letter', T, async (t) => {
   const { page, k, picks } = await open(t);
   await k('1');
-  await page.waitForTimeout(1500);
-  await k('Enter');
+  // How long it waits (CHORD_MS, InboxItem.tsx).
+  await pause(page, 1500);
+  await k('Enter', 'Fourth?');
   // On its own, Enter takes every recommendation; just after a number, that question's.
   assert.deepEqual(await picks(), { 1: 'A', 2: 'A', 3: 'A' });
 });

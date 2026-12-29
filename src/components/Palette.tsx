@@ -26,6 +26,8 @@ import { Marked } from "./QuickOpen";
 import { shipKind } from "../nebula/git";
 import { runOnWorktree, SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
+import { projectOf, workspacesIn } from "../nebula/workspaces";
+import { askWorkspace, resumeWorkspace } from "../nebula/workspaceStore";
 import { runTerminal, startRun, stopRun } from "../nebula/runs";
 import { enqueue, isIdle } from "../nebula/queue";
 import { openCompare } from "../nebula/fanout";
@@ -174,6 +176,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("mini-board", "Mini board: a small window on top with what needs you, what's working and what's done", () => void openMiniBoard());
   act("map", "Map: every agent, who started whom, and who's talking", ctx.toggleMap, "⇧⌘G");
   act("home", "Home: say what needs doing, and it finds the project", () => setState({ view: "home" }), "⇧⌘H");
+  if (sortedProjects(s).length) act("new-workspace", "New workspace: a project's threads that go together, with a plan", () => askWorkspace({ kind: "new" }));
   act("new-chat", "New chat: think out loud, in no project", newChat);
   act("chats", "Chats: every chat that belongs to no project", () => (setSidebarPrefs({ page: "chats" }), setState({ view: "sessions" })));
   act("usage", "Agent usage", () => setState({ view: "usage" }), "⌘U");
@@ -249,6 +252,18 @@ function build(s: State, ctx: PaletteContext): Item[] {
   for (const item of itemsIn(s, tasks)) items.push(taskItem(s, asOne(item), item.reviewers.filter((r) => r !== item.lead).map((r) => r.name)));
   // What the threads made: found once you type.
   items.push(...madeItems(s));
+
+  for (const w of workspacesIn(s.prefs)) {
+    const project = projectOf(s, w);
+    items.push({
+      id: `workspace:${w.id}`,
+      group: "Workspaces",
+      label: w.name,
+      detail: [project?.name ?? w.repo, w.machine, `${w.threads.length} ${w.threads.length === 1 ? "thread" : "threads"}`].filter(Boolean).join(" · "),
+      meta: "Workspace",
+      run: () => resumeWorkspace(w.id),
+    });
+  }
 
   // ⌘1–9 as the sidebar counts them: no hidden project, nor one in a folded folder.
   const keyed = sidebarList(sortedProjects(s), s.prefs).keyed;

@@ -323,10 +323,15 @@ export async function taskMoment(projectId: string, note: string, marks?: Moment
     const { kickBatches } = await import("./batchRunner.ts");
     const text = momentPrompt(dir, note, drew(marks), machine, !m.noScreenshot);
     const { kind, ...launch } = on ?? {};
-    queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE, ...(kind && { kind, launch }) }, allCards());
+    const queued = queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE, ...(kind && { kind, launch }) }, allCards());
     // Its own "Started" notice follows as soon as a slot is free.
     flash(`Queued for ${project.name}${where}: it starts when there's room`, 3000);
     kickBatches();
+    // What it waits for, once that machine's memory and disk are read.
+    const [{ readLoad }, { waitsNow }] = await Promise.all([import("./machineLoadWatch.ts"), import("./launchRoom.ts")]);
+    await readLoad(machine, 10_000);
+    const why = waitsNow().get(queued.tasks[0].id)?.why;
+    if (why) flash(`Queued for ${project.name}${where}: ${why}. It starts by itself after that`, 6000);
   } catch (e) {
     flash(`Couldn't start a task: ${e instanceof Error ? e.message : String(e)}`, 6000);
   }

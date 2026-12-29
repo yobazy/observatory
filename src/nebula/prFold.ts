@@ -34,6 +34,8 @@ export interface PullRequest extends PrReviewState {
   /** Lines it adds and removes, when gh said. */
   added?: number;
   removed?: number;
+  /** When it was merged, ms; unset when it isn't, or the machine asked doesn't say. */
+  mergedAt?: number;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -65,6 +67,7 @@ export function foldPr(v: Record<string, unknown>): PullRequest {
   if (failing.length) checks = "failing";
   const state = str(v.state);
   const decision = str(v.reviewDecision);
+  const merged = Date.parse(str(v.mergedAt));
   return {
     ...(rollup.some(c => checkWord(c) === "SUCCESS") ? { successfulCheck: true } : {}),
     number: Number(v.number) || 0,
@@ -84,5 +87,6 @@ export function foldPr(v: Record<string, unknown>): PullRequest {
       decision === "APPROVED" ? "approved" : decision === "CHANGES_REQUESTED" ? "changes" : decision === "REVIEW_REQUIRED" ? "required" : null,
     ...foldReview(v),
     ...(typeof v.additions === "number" ? { added: v.additions, removed: Number(v.deletions) || 0 } : {}),
+    ...(Number.isFinite(merged) ? { mergedAt: merged } : {}),
   };
 }

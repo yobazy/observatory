@@ -41,6 +41,8 @@ export interface Room {
   limit(machine: string | null): number;
   /** What to call it: "pc", "this Mac". */
   name(machine: string | null): string;
+  /** Why nothing can start there at all: it's out of reach. */
+  away(machine: string | null): string | null;
   /** What's short there for one more thread, with `growing` others started
    *  too lately for its reading to show; `idle` when none runs there. */
   short(machine: string | null, t: BatchTask, growing: number, idle: boolean): string | null;
@@ -62,7 +64,8 @@ export interface Limits {
 export interface Wait {
   /** "memory is low on pc (2 GB of 31 GB free)". */
   why: string;
-  /** Its project's own limit, which Start anyway doesn't lift. */
+  /** One Start anyway doesn't lift: its project's own limit, or its machine
+   *  out of reach. */
   own: boolean;
   /** The thread holding the machine for heavy work, once it has one. */
   by?: string;
@@ -82,6 +85,7 @@ const oneMachine = (cap: number): Room => ({
   ofAgent: () => null,
   limit: () => cap,
   name: () => "this machine",
+  away: () => null,
   short: () => null,
   laneName: (lane) => lane,
 });
@@ -144,6 +148,11 @@ export function launchPlan(
     const limit = room.limit(machine);
     if (t.lane && lane >= cap) {
       waits.set(t.id, { why: `${are(lane, "task")} running in ${room.laneName(t.lane)}, and its limit is ${cap}`, own: true });
+      continue;
+    }
+    const away = room.away(machine);
+    if (away) {
+      waits.set(t.id, { why: away, own: true });
       continue;
     }
     if (!t.loadOverride) {

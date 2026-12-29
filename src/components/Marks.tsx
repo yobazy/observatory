@@ -12,24 +12,28 @@ import type { AgentKind } from "../nebula/types";
 import { EmptyIcon, type EmptyIconName } from "./EmptyIcons";
 
 /** What App's New task box opens on: a worktree that's there, a task begun. */
-type Open = (worktree?: string, seed?: { task: string; kind: AgentKind }) => void;
+type Seed = { task: string; kind: AgentKind };
+type Open = (worktree?: string, seed?: Seed, workspace?: string) => void;
+type At = { worktree: string; seed?: Seed; workspace?: string };
 
 /** New task from anywhere, for an empty state's next step: App opens the
  *  box, as ⌘N does. */
 const NEW_TASK = "observatory:new-task";
-const askNewTask = mainOnly("new task", (at: { worktree: string; seed: { task: string; kind: AgentKind } } | null) =>
+const askNewTask = mainOnly("new task", (at: At | null) =>
   window.dispatchEvent(new CustomEvent(NEW_TASK, { detail: at })),
 );
 export const newTask = () => askNewTask(null);
 /** The same box on a worktree that's there already, with the task begun. */
-export const newTaskIn = (worktree: string, seed: { task: string; kind: AgentKind }) => askNewTask({ worktree, seed });
+export const newTaskIn = (worktree: string, seed: Seed) => askNewTask({ worktree, seed });
+/** The same box for a thread that joins a workspace (workspaceStore.ts). */
+export const newTaskFor = (worktree: string, workspace: string) => askNewTask({ worktree, workspace });
 
 /** App opens the box when it's asked for elsewhere. */
 export function useNewTaskAsked(open: Open) {
   useEffect(() => {
     const on = (e: Event) => {
-      const at = (e as CustomEvent<{ worktree: string; seed: { task: string; kind: AgentKind } } | null>).detail;
-      open(at?.worktree, at?.seed);
+      const at = (e as CustomEvent<At | null>).detail;
+      open(at?.worktree, at?.seed, at?.workspace);
     };
     window.addEventListener(NEW_TASK, on);
     return () => window.removeEventListener(NEW_TASK, on);
