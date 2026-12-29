@@ -2,6 +2,9 @@
 // prose or cards, and the work between them folded to a line each. Replies
 // go in from the box at the bottom. This file puts the parts together; each
 // part is a file of its own in this folder.
+import { FluidPins } from "../FluidPins";
+import { FluidDesk } from "../FluidDesk";
+import { useLook } from "../FluidTrial";
 import { archiveItem } from "../../nebula/itemActions";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flash, sameFields, useStore } from "../../nebula/store";
@@ -80,15 +83,17 @@ export function Reader({
   agent,
   root,
   onTerminal,
-  question,
+  question, studio,
   onPick,
 }: {
   agent: Agent;
   root: string;
   onTerminal: () => void;
   question: Question | null;
+  studio?: boolean;
   onPick: (c: Choice) => void;
 }) {
+  const look = useLook();
   const read = useTranscriptRead(agent);
   const t = read.t;
   const entries = t?.entries ?? NO_ENTRIES;
@@ -415,11 +420,13 @@ export function Reader({
   return (
     <Where.Provider value={where}>
       <Actions.Provider value={actions}>
+        <FluidPins enabled={studio}>
         <div
-          ref={readerEl}
+          ref={readerEl} data-studio={studio ? look.side : undefined}
           className={`reader${prefs.readerText ? ` is-text-${prefs.readerText}` : ""}${prefs.readerWidth === "wide" ? " is-wide" : ""}${bubbles ? " is-bubbles" : ""}`}
-          style={bubbles ? ({ "--rd-hue": hue, ...arrivalMotion(still) } as CSSProperties) : undefined}
+          style={{ ...(bubbles && { "--rd-hue": hue, ...arrivalMotion(still) }), ...(studio && { "--fs-work": look.work + "%" }) } as CSSProperties}
         >
+          {studio && <FluidDesk agent={agent} root={rootPath} entries={entries} plans={plans} changes={turnFiles} draft={draft} inert={sheets.shown !== null} />}
           {/* Out of reach under a subagent's sheet, still in view. */}
           <div className="rd-under" inert={sheets.shown !== null}>
             {finding && <ReaderFind find={find} scroll={scroll} version={t?.entries} />}
@@ -586,6 +593,7 @@ export function Reader({
             />
           )}
         </div>
+      </FluidPins>
       </Actions.Provider>
     </Where.Provider>
   );

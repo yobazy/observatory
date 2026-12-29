@@ -9,6 +9,8 @@ import { useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { useThreadIndex } from "../nebula/threadIndex";
 import { resumesAt, type Workspace } from "../nebula/workspaces";
+import { showIn, arrangementOf } from "../nebula/splitsStore";
+import { cardsOf } from "../nebula/splits";
 import { goToThread, useOpened } from "../nebula/workspaceStore";
 import { openItem } from "../nebula/workspaceDock";
 import { itemLabel, itemLocation, type WorkspaceItem } from "../nebula/workspaceItems";
@@ -44,7 +46,11 @@ export function FluidBoard({ scope, agents, ws }: { scope: string; agents: Agent
     return {
       id: "thread-" + item.lead.id, name: item.lead.name, agent, waiting,
       hint: [a.name !== item.lead.name ? a.name : "", hint].filter(Boolean).join(" · "),
-      open: () => goToThread(a.id),
+      open: () => {
+        goToThread(a.id);
+        const cards = cardsOf(arrangementOf(a.worktree_id).root);
+        if (cards.length === 1 && cards[0].view === "terminal" && !cards[0].thread) showIn(cards[0].id,"read");
+      },
     };
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || firstUp(a.agent, b.agent));
   // Don't store file paths or URLs in placement preferences. A removed
