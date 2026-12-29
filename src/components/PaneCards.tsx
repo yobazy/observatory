@@ -23,6 +23,9 @@ import type { Agent, TerminalTab } from "../nebula/types";
 import type { Choice, Question } from "../nebula/screen";
 import type { MenuItem } from "./Menu";
 import { Canvas, CardPicker } from "./Canvas";
+import { useIsPhone } from "../web/phone";
+import { useFluid } from "./FluidLayout";
+import { OWN_THREAD } from "../nebula/ownThread";
 import { Reader } from "./reader/Reader";
 import { ThreadTerm } from "./ThreadTerm";
 import { FileTree } from "./FileTree";
@@ -70,6 +73,8 @@ export function PaneCanvas({
   root: string;
 }) {
   const state = useAppState();
+  const phone = useIsPhone();
+  const fluid = useFluid() && !OWN_THREAD && !phone;
   const { wt, arr } = useArrangement();
   const self = agent?.id ?? null;
   useEffect(() => setNarrow(narrow), [narrow]);
@@ -106,7 +111,7 @@ export function PaneCanvas({
       case "terminal":
       case "read":
         if (card.id === where.term) return null;
-        if (card.id === where.read && agent) return <Reader key={`${agent.id}:${agent.session_id}`} agent={agent} root={root} onTerminal={toTerminal} question={question} onPick={onPick} />;
+        if (card.id === where.read && agent) return <Reader studio={fluid && all.length === 1} key={`${agent.id}:${agent.session_id}`} agent={agent} root={root} onTerminal={toTerminal} question={question} onPick={onPick} />;
         if (card.view === "read" && !canRead) return <CardNote text="This thread has no conversation to read." action="Terminal" run={() => pick(card.id, "terminal")} />;
         return <p className="card-note">{card.view === "read" ? "Read" : "The terminal"} is in another card.</p>;
       case "browser":
