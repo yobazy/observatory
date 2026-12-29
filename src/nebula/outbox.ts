@@ -4,6 +4,7 @@
 // the Read view, which goes when you look at the terminal or another thread:
 // the message was still there, but it looked lost. Free of the app, so its
 // tests run under Node.
+import type { AgentStatus } from "./types";
 
 export interface Outbox {
   text: string;
@@ -19,6 +20,12 @@ export interface Outbox {
  *  isn't working, isn't coming (the turn was stopped, or it was taken back
  *  in the terminal): it isn't shown again when you come back. */
 const GRACE_MS = 30_000;
+
+/** Whether `o` went and its thread, not at work, still hasn't started on it:
+ *  it may be sitting in its terminal's input, so it isn't said to be on its way. */
+export function notTaken(o: Outbox, status: AgentStatus, now: number): boolean {
+  return o.sent && !o.working && status !== "running" && status !== "needs_feedback" && now - o.at > GRACE_MS;
+}
 
 const out = new Map<string, Outbox>();
 const listeners = new Set<() => void>();
