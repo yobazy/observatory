@@ -1,6 +1,7 @@
 /* Active, over the Inbox and Threads (ActiveGroup.tsx): outside their
    scroller, and never more than part of the column. */
 .active-group {
+  position: relative;
   flex: none;
   margin: 0 10px 6px;
   padding-bottom: 6px;
@@ -35,6 +36,30 @@
 .active-rows {
   max-height: min(42vh, 380px);
   overflow-y: auto;
+}
+/* Dragged to a height of your own, as far as leaves the list below some room,
+   and never held under what it gets undragged. */
+.active-group.is-sized .active-rows:not(.more-rows) {
+  max-height: min(var(--active-h), max(min(42vh, 380px), 100vh - 320px - var(--more-h, 0px)));
+}
+.active-group:has(.more-rows) {
+  --more-h: min(28vh, 300px);
+}
+/* The bar to drag shows as a grip on the group's bottom line. */
+.active-group > .resizer::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.5;
+}
+.active-group > .resizer:is(:hover, :focus-visible, .is-dragging)::before {
+  background: var(--accent);
+  opacity: 1;
 }
 .active-rows ul {
   margin: 0;

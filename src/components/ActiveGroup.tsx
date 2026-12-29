@@ -3,7 +3,7 @@
 // switching between the two or scrolling one leaves it where it is, and a row
 // keeps its place while its state changes. The Inbox lists the rest, and at
 // its foot are the other threads of the project you're in (MoreInProject.tsx).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { activeOrder } from "../nebula/activeGroup";
 import { isChats } from "../nebula/chats";
 import { itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
@@ -15,6 +15,7 @@ import { isFollowUp, moveActive, threadRowKey } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
 import { reducedMotion } from "../nebula/reducedMotion";
 import { standingNow, useStandings } from "../nebula/standingNow";
+import { useIsPhone } from "../web/phone";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
 import { machineFilterOf, projectOfWorktree, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
@@ -27,6 +28,7 @@ import { useLeadsAsking, type LeadAsking } from "./LeadAsksRow";
 import { moreShown, useMoreShown } from "../nebula/moreActive";
 import { FlagGlyph } from "./Organize";
 import { QuickAnswer } from "./QuickAnswer";
+import { ACTIVE_ROWS, Resizer, usePanelHeight } from "./Resizer";
 import { useRemembered } from "./SidebarChips";
 import { SideThreadRow } from "./SideThreadRow";
 import type { OpenMenu } from "./SessionRow";
@@ -72,17 +74,21 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   // Those whose row says Needs you, so folding it away doesn't change the number.
   const needs = rows.filter((r) => asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked]).some((t) => standingNow(t) === "needs")).length;
   const more = useMoreShown();
+  const phone = useIsPhone();
+  const [height, setHeight] = usePanelHeight(ACTIVE_ROWS);
+  const sized = height !== null && !phone;
   // One marked from the list below joins at the end: bring it into sight.
   const box = useRef<HTMLElement>(null);
+  const marked = () => box.current?.querySelector<HTMLElement>(".active-rows:not(.more-rows)");
   const had = useRef(rows.length);
   useEffect(() => {
-    const list = box.current?.querySelector(".active-rows:not(.more-rows)");
+    const list = marked();
     if (rows.length > had.current && moreShown() && list) list.scrollTo({ top: list.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
     had.current = rows.length;
   }, [rows.length]);
   if (!rows.length && !more) return null;
   return (
-    <section ref={box} className="active-group" aria-label="Active">
+    <section ref={box} className={`active-group${sized ? " is-sized" : ""}`} style={sized ? ({ "--active-h": `${height}px` } as CSSProperties) : undefined} aria-label="Active">
       {/* In one place whether or not anything is marked, so the first mark leaves the list below as it was. */}
       {rows.length > 0 && <h2>
         <button type="button" className="active-head" aria-expanded={!folded} onClick={() => setFolded(!folded)} title={`${folded ? "Show" : "Fold away"} what you marked active. ⇧-click a thread, a chat or a lead, or press ⇧⌘A with it open, to mark it or clear it. Drag to reorder.`}>
@@ -102,6 +108,8 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
         </PreviewArea>
       </Fold>}
       <MoreInProject folded={folded || !rows.length} onMenu={onMenu} />
+      {/* Two rows are as short as it gets, so it takes a third to have anything to drag. */}
+      {rows.length > 2 && !folded && !phone && <Resizer spec={ACTIVE_ROWS} width={height ?? ACTIVE_ROWS.initial} onWidth={setHeight} rows measure={() => marked()?.offsetHeight} onReset={() => setHeight(null)} />}
     </section>
   );
 }
