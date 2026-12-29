@@ -243,7 +243,7 @@ export function QuickAnswer({
       <div className="qa" role="group" aria-label={`Answer ${agent.name}`}>
         {q.steps && <AskSteps steps={q.steps} />}
         {/* What it asks about: the command, the file. */}
-        {q.detail && <AskDetail q={q} agent={agent} />}
+        {q.detail && <AskDetail detail={q.detail} />}
         {q.prompt && <p className="qa-prompt">{q.prompt}</p>}
         <div className="qa-choices">
           {q.choices.map((c) => (

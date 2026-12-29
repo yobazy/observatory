@@ -18,7 +18,6 @@ import { createRoot } from "react-dom/client";
 import { setState, getState } from "${src}nebula/store.ts";
 import { FluidDesk } from "${src}components/FluidDesk.tsx";
 import { draftFor, keepDraft } from "${src}nebula/drafts.ts";
-import { readBeside } from "${src}components/FluidRoom.tsx";
 import { readCard } from "${src}nebula/replycard.ts";
 const make=(id,name,status,summary)=>({id,name,kind:"claude",role:"worker",worktree_id:"w",archived:false,
  session_id:id,alive:true,unseen:true,status,status_changed_at:100,recent_prompts:[{text:summary}]});
@@ -32,16 +31,15 @@ setState({agents,view:"sessions",worktrees:{w:{id:"w",project_id:"p",path:"/shop
 window.sends=[];
 window.question={agent:guest,n:12,earlier:[],card:{...readCard(""),asks:[{n:1,text:"Where should the delivery estimate appear?",options:[{letter:"A",label:"Below the price"},{letter:"B",label:"Beside the buy button"}]}]}};
 window.arrive=()=>setState({agents:{...agents,c:{...agents.c,status:"finished",status_changed_at:200},d:{...agents.d,status:"finished",status_changed_at:201}}});
-window.beside=()=>readBeside("a","b");
 window.preview=()=>setState({preview:{files:[{from:"a",kind:"web",path:"observatory:tab1",page:{url:"https://example.org/shop",title:"Summer collection",nav:1}}],active:0}});
 window.draft=()=>draftFor("a");
 keepDraft("a","Keep the first line.");
 const root=createRoot(document.getElementById("root"));
 const plan="~~~obs-checklist\\nProduct page · Before launch\\n[x] Select the gallery photographs\\n[x] Check the type scale on mobile\\n[ ] Try two openings for the hero\\n[ ] Bring the buy button closer to the price\\n[ ] Confirm delivery timing with checkout\\n[ ] Review the final page at phone width\\n~~~";
 const entries=[plan,"The gallery is ready. Which opening should we try first?"].map((text,n)=>({n,kind:"claude",text,steps:[]}));
-root.render(<div className="reader" data-studio="left" style={{"--fs-work":"56%"}}>
- <FluidDesk agent={agent} entries={entries} root="/shop" plans={{after:new Map()}} changes={new Map()} draft={window.draft()} inert={false}/>
- <div className="rd-under"><div className="rd-scroll"><div style={{height:2400}}>Chat</div></div><textarea aria-label="Owner" defaultValue={window.draft()}/></div>
+root.render(<div className="fluid-stage" data-studio="left" style={{"--fs-work":"56%"}}>
+ <FluidDesk where={{from:agent.id,root:"/shop",prUrl:null,turnEndedAt:null}} agent={agent} entries={entries} root="/shop" plans={{after:new Map()}} changes={new Map()} draft={window.draft()}/>
+ <div className="fs-chat"><div className="rd-scroll"><div style={{height:2400}}>Chat</div></div><textarea aria-label="Owner" defaultValue={window.draft()}/></div>
 </div>);`;
 
 const swap = {
@@ -126,7 +124,8 @@ test("guest drafts stay separate, with a keyboard way back on a narrow screen", 
   assert.match(await draft.inputValue(),/Before launch/);
   await draft.press("Escape");
   await still(page);
-  assert.equal(await page.evaluate(()=>window.beside()),true);
+  await press("+ Bring in");
+  await page.locator(".fs-room").filter({hasText:"Checkout"}).click();
   await draft.waitFor();
   assert.match(await draft.inputValue(),/Before launch/);
   assert.equal(await page.evaluate(()=>window.draft()),"Keep the first line.");

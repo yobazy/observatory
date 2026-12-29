@@ -101,6 +101,35 @@
 .active-rows .side-row-agent + .row-detail-separator {
   display: none;
 }
+/* Which workspace, in Fluid: over its rows, and the way back into it. */
+.active-ws {
+  padding: 8px 10px 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.active-ws:first-child {
+  padding-top: 2px;
+}
+.active-ws button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.active-ws button:hover {
+  color: var(--text);
+}
+.active-ws button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The project's other threads, under them (MoreInProject.tsx). */
 .more-head {
   margin-top: 3px;

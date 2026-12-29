@@ -7,6 +7,7 @@ import { progress, byRecent, resumesAt, type Workspace } from "../nebula/workspa
 import { MachineSwitch } from "../web/machines";
 import { useLook } from "./fluidDesign";
 import { FluidArt } from "./FluidArt";
+import { openFrom } from "./fluidMotion";
 import { FluidBoard, openFluidThread } from "./FluidBoard";
 import { ProjectIcon } from "./ProjectIcon";
 import { useProjectWorkspaces } from "./ProjectWorkspaces";
@@ -86,9 +87,9 @@ function Resume({ list, choose }: { list: Workspace[]; choose: (id: string) => v
       const a = resumesAt(s, w, opened[w.id]?.thread);
       const { done, all, next } = progress(w.plan);
       const resume = a && !a.archived ? a : undefined;
-      return <button key={w.id} type="button" title={next?.text || resume?.name || w.name} onClick={() => {
+      return <button key={w.id} type="button" title={next?.text || resume?.name || w.name} onClick={(e) => {
         choose(w.id);
-        if (resume) openFluidThread(resume);
+        if (resume) openFrom(e.currentTarget, "workspace-" + w.id, resume.id, () => openFluidThread(resume));
         else openWorkspace(w.id);
       }}>
         <FluidArt name={w.name} item={w.items?.[0]} />

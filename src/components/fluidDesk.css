@@ -1,13 +1,21 @@
+/* Without work beside it, the conversation lies as if this weren't here. */
+.fluid-stage:not([data-studio]),
+.fluid-stage:not([data-studio]) > .fs-chat {
+  display: contents;
+}
 /* The original scroll, composer and terminal stay mounted. At small sizes
    keep the work above the conversation instead of shrinking both to slivers. */
-.reader[data-studio] {
+.fluid-stage[data-studio] {
+  position: absolute;
+  inset: 0;
+  display: flex;
   flex-direction: row;
   container: studio / inline-size;
 }
-.reader[data-studio="right"] {
+.fluid-stage[data-studio="right"] {
   flex-direction: row-reverse;
 }
-.reader[data-studio] > .rd-under {
+.fluid-stage[data-studio] > .fs-chat {
   position: relative;
   flex: 1;
   min-width: 0;
@@ -15,7 +23,7 @@
   display: flex;
   flex-direction: column;
 }
-.reader[data-studio] .rd-col {
+.fluid-stage[data-studio] .rd-col {
   padding-inline: 16px;
 }
 .fs-desk {
@@ -87,6 +95,15 @@
 }
 .fs-label button {
   flex: none;
+}
+/* Whose work it is, when that isn't the conversation beside it. */
+.fs-label .fs-owner {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .fs-surface,
 .fs-native {
@@ -426,7 +443,7 @@
   color: var(--muted);
 }
 @container studio (max-width:729px) {
-  .reader[data-studio] > .rd-under {
+  .fluid-stage[data-studio] > .fs-chat {
     position: absolute;
     inset: 48% 0 0;
   }
@@ -463,7 +480,7 @@
     max-width: none;
     flex-direction: row;
   }
-  .fs-desk[data-fold="true"] + .rd-under {
+  .fs-desk[data-fold="true"] + .fs-chat {
     top: 44px;
   }
 }

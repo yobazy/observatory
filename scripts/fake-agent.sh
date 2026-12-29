@@ -159,26 +159,6 @@ reply() { # $1 = a prompt, typed or given at start
       read -rs -n1 key
       printf '\nOK\n'
       hook Stop ;;
-    # A connector's tool, as Claude Code asks to use one.
-    connector*)
-      hook UserPromptSubmit "$line"
-      dash='╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌'
-      printf '────────────────────────────────\n Tool use\n claude.ai Gmail — Send Message Tool: (MCP)\n%s\n to: ["sam@example.com", "lee@example.com"]\n subject: "Friday plan"\n body:\n   │ Hi both,\n   │\n   │ Can we meet on Friday at 6 pm by the north door?\n   │ to: nobody else\n%s\n About the claude.ai Gmail — Send Message Tool:\n │ Send an email from your mailbox. Use it only when asked.\n\n │ This tool: claude.ai Gmail — Send Message\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don'"'"'t ask again for this tool in this project\n   3. No\n' "$dash" "$dash"
-      hook PermissionRequest
-      read -rs -n1 key
-      printf '\nOK\n'
-      hook Stop ;;
-    # A long script whose top a full-screen CLI didn't keep, and which doesn't
-    # say what it's for.
-    script*)
-      hook UserPromptSubmit "$line"
-      printf '\e[2J\e[3J\e[H │ Prisma ORM, RabbitMQ"),("Frontend","React.js, Next.js, TanStack Query"),("Databases",DB)])\n'
-      for n in $(seq 1 14); do printf " │ make(%s,'sample','Full-Stack Engineer','resume-%s.pdf')\n" "$n" "$n"; done
-      printf ' │ EOF\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n ↑ 60 more lines\n'
-      hook PermissionRequest
-      read -rs -n1 key
-      printf '\nOK\n'
-      hook Stop ;;
     # A plan to approve, as Claude Code asks at the end of plan mode. 3 keeps
     # planning: what you type next is what to change.
     plan*)
