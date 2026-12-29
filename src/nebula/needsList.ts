@@ -50,10 +50,23 @@ const keyOf = (text: string) => askKey(withoutAside(text));
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 const DID = /\b(?:done|did|submitted|sent|signed|finished|completed|approved|ticked|merged|installed|updated|paid|created|added|sorted|handled)\b/;
-/** Said of something not done yet, or not for sure. */
-const NOT_YET = /\b(?:not|never|no|cannot|haven t|hasn t|didn t|don t|can t|couldn t|isn t|won t|wasn t|havent|hasnt|didnt|dont|cant|couldnt|isnt|wont|wasnt|if|once|when|after|until|before|will|ll|going to|need|needs|should|let|lets|you|yet|almost|nearly|half|partly|later|soon|tonight|tomorrow|next|gets?|getting|be|being|wrong|wrongly|badly|failed|broken|fix|redo|again)\b/;
-/** Words that say it's done, and none that say it isn't quite. */
-const sure = (said: string) => DID.test(said) && !NOT_YET.test(said.replace(/\bthank you\b/g, ""));
+/** All that may stand beside it, with the step's own words: anything else
+ *  ("but it says error", "tomorrow", "why was …") leaves it unsure. */
+const PLAIN = new Set("i ve have has is are was were am m s we it that this these those the a an my to in on up off out of for with and all both everything them now just already also too today here there ok okay yes yep yeah cool alright great thanks thank you".split(" "));
+/** Never plain, though the step may say them itself. */
+const UNSURE = new Set("not no never t if when once until before after unless but will ll need needs should must get be error errors fail fails failed wrong again".split(" "));
+/** "Was Payments added", a question whose mark was left off. */
+const ASKING = /^(?:(?:ok|okay|and|so|yes) )*(?:is|are|was|were|did|do|does|has|have|am) /;
+/** Whether these words only say it's done; `step` lends its own. */
+function sure(said: string, step: string): boolean {
+  if (!DID.test(said) || ASKING.test(said)) return false;
+  const its = new Set(plain(step).split(" "));
+  return said.split(" ").every((w) => !UNSURE.has(w) && (PLAIN.has(w) || DID.test(w) || its.has(w)));
+}
+/** What follows taking it back: "done, but it says error". */
+const BUT = /^(?:and |then )?(?:but|except|though|although|however|only|still|it|says|got|gives|shows|not)\b/;
+/** A question put off, not answered. */
+const PUT_OFF = /^(?:i m |im )?(?:later|skip|pass|not (?:sure|yet|now)|unsure|undecided|tbd|idk|dunno|no idea|(?:i )?don t know|ask me later|remind me later)(?: (?:yet|now|for now|this|this one|it|about this|about it))*$/;
 const OKAY = /^(?:(?:ok|okay|yes|yep|yeah|cool|alright|and|i|i ve|ive|just|also) )+/;
 const BARE = /^(?:(?:its|it s|that s|thats|i m) )?(?:all )?(?:done|did it|did that|finished)(?: (?:it|that|now|all|them|both|everything))?$/;
 
@@ -65,13 +78,14 @@ export function saysDone(step: string, message: string, only = false): boolean {
   const cues = [...step.matchAll(/\b(?:say|tell me|reply|type)\s+(?:me\s+)?["“]([^"”\n]+)["”]/gi)].map((m) => plain(m[1]));
   const lead = /^\s*(?:\*\*|__)(.+?)(?:\*\*|__)/.exec(withoutAside(step));
   const name = lead ? plain(lead[1]) : "";
-  return message.split(/(?<=\?)|[.!,;\n]+/).some((part) => {
-    if (part.includes("?")) return false;
+  const parts = message.split(/(?<=\?)|[.!,;\n]+/).filter((p) => plain(p));
+  return parts.some((part, i) => {
+    if (part.includes("?") || BUT.test(plain(parts[i + 1] ?? ""))) return false;
     const said = plain(part).replace(OKAY, "");
     if (!said) return false;
     if (cues.includes(said)) return true;
     if (only && BARE.test(said)) return true;
-    return !!name && name.split(" ").length <= 4 && ` ${said} `.includes(` ${name} `) && sure(plain(part));
+    return !!name && name.split(" ").length <= 4 && ` ${said} `.includes(` ${name} `) && sure(plain(part), step);
   });
 }
 
@@ -109,8 +123,9 @@ export function needsList(entries: Lines): Need[] {
   }
   open = open.filter((x) => {
     const said = given[x.entry]?.[Number(x.id.slice(x.id.indexOf(":") + 1))];
-    // A step's number with words after it ("2: not done yet") closes it only when they say so.
-    return !said || (!x.ask && (said.includes("?") || !sure(plain(said))));
+    // A step's number with words after it ("2: not done yet") closes it only when they say so,
+    // and a question put off ("1: later") is still yours to answer.
+    return !said || (x.ask ? PUT_OFF.test(plain(said)) : said.includes("?") || !sure(plain(said), x.text));
   });
   return open.map((x, i) => ({ x, i })).sort((a, b) => b.x.entry - a.x.entry || a.i - b.i).map(({ x }) => x);
 }

@@ -47,6 +47,22 @@ test('a step answered by its number closes only when the words say it is done', 
   assert.ok(saysDone('**Payments:** sign in', 'Payments done'));
 });
 
+test('only a short plain statement closes a step, by name or by number', () => {
+  const step = '**Payments:** sign in to the payments page';
+  const no = ['I signed in to Payments but it says access denied', 'why was Payments added', 'was Payments added', 'Payments done, but it says error', 'Payments done. It says error', 'I want Payments done', 'who signed in to Payments', 'Payments signed in with the wrong account', 'Payments half done', 'have Payments done by Friday'];
+  for (const x of no) assert.ok(!saysDone(step, x), x);
+  const yes = ['I signed in to Payments', "I've signed in to the Payments page", 'Payments is done now', 'okay done with Payments. next?', 'Payments: done', 'signed in to payments, thanks'];
+  for (const x of yes) assert.ok(saysDone(step, x), x);
+  const asked = reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in');
+  for (const x of ['I signed in but it says error', 'done but the card was refused', 'signed in, says denied']) assert.deepEqual(left(asked, `you: 1 A\n2: ${x}`), ['**Payments:** sign in'], x);
+});
+
+test('a question you put off is still on the list', () => {
+  const asked = reply('1. Ship it?  A today · B Monday\n2. Name?  A Nova · B Atlas');
+  for (const x of ['later', 'not sure yet', "I don't know", 'skip for now']) assert.deepEqual(left(asked, `you: 1: ${x}\n2: B`), ['Ship it?'], x);
+  assert.deepEqual(left(asked, 'you: 1: later this week, on Friday\n2: B'), []);
+});
+
 test('safe to close leaves no steps before it but keeps questions, and catching up starts over', () => {
   const asked = reply('1. Ship it?  A today · B Monday\n2. Sign in on pc');
   assert.deepEqual(left(asked, 'you: carry on', '**All done.**\n\n✅ Safe to close'), ['Ship it?']);
