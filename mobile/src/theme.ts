@@ -9,6 +9,7 @@ import { contrast, lookOf, mixHex, paletteOf, type Shade } from "@shared/nebula/
 import type { AgentStatus } from "@shared/nebula/types";
 import type { Level } from "@shared/nebula/planLimits";
 import { lookStore } from "@/lib/lookStore";
+import { systemStyle } from "@/lib/nativePhone";
 
 export type AppearanceChoice = "system" | Shade;
 export const APPEARANCES: { id: AppearanceChoice; label: string }[] = [
@@ -98,12 +99,16 @@ export const APPEARANCE = appearanceOf(lookStore.get(APPEARANCE_KEY));
 /** The app's own windows (keyboards, alerts, the status bar's default) take
  *  the shade picked; System lifts that, so iOS says what it is. */
 function launchShade(): Shade {
+  // What iOS is set to, where the build can say; then the windows keep the
+  // shade the screens were drawn in, until the app starts again (followSystem.ts).
+  const os = systemStyle();
+  const shade = os ? shadeOf(APPEARANCE, os) : null;
   try {
-    Appearance.setColorScheme?.(APPEARANCE === "system" ? "auto" : APPEARANCE === "light" ? "light" : "dark");
+    Appearance.setColorScheme?.(!shade && APPEARANCE === "system" ? "auto" : (shade ?? APPEARANCE) === "light" ? "light" : "dark");
   } catch {
     // No native Appearance (the tests): the stored choice still counts.
   }
-  return shadeOf(APPEARANCE, Appearance.getColorScheme?.());
+  return shade ?? shadeOf(APPEARANCE, Appearance.getColorScheme?.());
 }
 export const SHADE: Shade = launchShade();
 export const isLight = SHADE === "light";

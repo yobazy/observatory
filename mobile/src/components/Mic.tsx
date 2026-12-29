@@ -10,6 +10,7 @@ import { errText } from "@/nebula/client";
 import { getApp, hostOf, useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { audioType, recClock } from "@/lib/dictation";
+import { keepAwake } from "@/lib/nativePhone";
 import { haptic } from "@/lib/haptics";
 import { TAP, C, R, T } from "@/theme";
 import { Glyph } from "@/components/icons";
@@ -43,6 +44,12 @@ export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onT
   );
 
   useEffect(() => onBusy?.(state !== "idle"), [state]);
+  // The phone locking itself would end the recording.
+  useEffect(() => {
+    if (state !== "rec") return;
+    keepAwake(true);
+    return () => keepAwake(false);
+  }, [state]);
   // Gone mid-way, nothing is held up for it.
   const busy = useRef(onBusy);
   busy.current = onBusy;
