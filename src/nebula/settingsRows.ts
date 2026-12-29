@@ -118,6 +118,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "chat-bubbles", label: "Chat bubbles", hint: "Your messages in the project's colour and replies in soft bubbles, with the time only where time has passed.", keywords: ["messages", "colour", "color", "time"] },
     { id: "read-detail", label: "Detail", hint: "How much of the work a thread shows as Read: Normal, Thinking or Verbose. A thread's ⋯ can set its own.", keywords: ["normal", "thinking", "verbose", "steps", "tool calls", "output"] },
     { id: "preselect-recommended", label: "Preselect the recommended option", hint: "A decision starts with the reply's own pick picked, so Confirm sends it at once. Off, Confirm waits for you to pick.", keywords: ["decision", "confirm", "default", "pick"] },
+    { id: "waiting-panel", label: "Answer other threads from here", hint: "While you're in a thread, a prompt another one stops at shows in the corner, to answer without leaving. Off, it waits in the Inbox.", keywords: ["prompt", "permission", "yes", "panel", "corner"] },
     { id: "notes-folder", label: "Notes folder", hint: "Where Save as note on a reply writes it, as Markdown: an Obsidian vault, or any folder.", keywords: ["obsidian", "vault"] },
   ]),
   ...rows("Reading & previews", "Previews", [
