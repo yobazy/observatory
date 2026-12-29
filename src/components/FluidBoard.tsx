@@ -1,6 +1,6 @@
 // The things on the desk are handles on real conversations and saved
 // previews. Moving one never edits a workspace or starts an agent.
-import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { arrange, clamp, firstUp, geometry, readPositions, type Point, type Positions } from "../nebula/fluid";
 import { itemsHolding, itemsIn, useItemFacts } from "../nebula/itemsNow";
 import { harnessLabel } from "../nebula/status";
@@ -17,6 +17,7 @@ import { itemLabel, itemLocation, type WorkspaceItem } from "../nebula/workspace
 import { StateWord, UnreadDot } from "./StateWord";
 import { openFrom } from "./fluidMotion";
 import { useLook } from "./fluidDesign";
+import { ContextMenu, type MenuItem } from "./Menu";
 import { FluidArt } from "./FluidArt";
 
 type Thing = {
@@ -38,7 +39,14 @@ export function openFluidThread(a: Agent) {
   if (cards.length === 1 && cards[0].view === "terminal" && !cards[0].thread) showIn(cards[0].id, "read");
 }
 
-export function FluidBoard({ scope, agents, ws }: { scope: string; agents: Agent[]; ws?: Workspace }) {
+interface BoardHeader {
+  trail?: ReactNode;
+  primary?: ReactNode;
+  actions?: MenuItem[];
+  next?: ReactNode;
+}
+
+export function FluidBoard({ scope, agents, ws, ...header }: BoardHeader & { scope: string; agents: Agent[]; ws?: Workspace }) {
   const state = useAppState();
   const index = useThreadIndex();
   const opened = useOpened();
@@ -64,10 +72,10 @@ export function FluidBoard({ scope, agents, ws }: { scope: string; agents: Agent
     open() { openFluidThread(last); void openItem(ws.id, last.id, item); },
   })) : [];
   const things = [...threads.slice(0, 1), ...kept.slice(0, 2), ...threads.slice(1), ...kept.slice(2)];
-  return <Desk key={scope} scope={scope} things={things} />;
+  return <Desk key={scope} scope={scope} things={things} {...header} />;
 }
 
-function Desk({ scope, things }: { scope: string; things: Thing[] }) {
+function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader & { scope: string; things: Thing[] }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ width: 0, height: 0 });
   const [saved, setSaved] = useState(() => load(scope));
@@ -75,6 +83,8 @@ function Desk({ scope, things }: { scope: string; things: Thing[] }) {
   const [page, turn] = useState(pages.get(scope) ?? 0);
   const [hover, look] = useState<string>();
   const [list, setList] = useState(false);
+  const [filtered, filter] = useState(false);
+  const [filteredPage, turnFiltered] = useState(0);
   const skip = useRef(false);
   useLayoutEffect(() => {
     const el = box.current!;
@@ -88,17 +98,27 @@ function Desk({ scope, things }: { scope: string; things: Thing[] }) {
   const one = design.focus === "one";
   const g = geometry(size.width, size.height);
   if (one) g.count = 1;
-  const total = Math.ceil(things.length / g.count);
-  const at = Math.max(0, Math.min(total - 1, page));
+  const waiting = things.filter((o) => o.waiting);
+  const visible = filtered ? waiting : things;
+  const total = Math.ceil(visible.length / g.count);
+  const at = Math.max(0, Math.min(total - 1, filtered ? filteredPage : page));
   const start = at * g.count;
-  const slice = things.slice(start, start + g.count);
+  const slice = visible.slice(start, start + g.count);
   const keys = slice.map((o) => o.id);
   const points = arrange(g, keys, saved);
   const picked = slice.find((o) => o.id === hover);
-  const waiting = things.filter((o) => o.waiting).length;
+  const menu = [...actions];
+  if (Object.keys(saved).length) menu.push({ label: "Reset positions", separated: !!menu.length, run: () => save({}) });
+  function toggleFilter() {
+    if (box.current) box.current.scrollTop = 0;
+    turnFiltered(0);
+    filter(!filtered);
+    look(undefined);
+  }
   function changePage(next: number) {
     setGrab(undefined);
     look(undefined);
+    if (filtered) return turnFiltered(next);
     turn(next);
     pages.set(scope, next);
   }
@@ -184,21 +204,59 @@ function Desk({ scope, things }: { scope: string; things: Thing[] }) {
   }
   return (
     <section className="fluid-board" data-scope={scope} style={{ "--fluid-art": design.art + "%" } as React.CSSProperties} aria-label="Work in focus">
-      <div className="fluid-pager">
-        <button type="button" className="link-btn" aria-pressed={list} onClick={() => setList(!list)}>{list ? "Show objects" : "List all"} ({things.length})</button>
-        {!list && total > 1 && <>
-          <button type="button" className="icon-btn" aria-label="Previous objects" disabled={!at} onClick={() => changePage(at - 1)}>‹</button>
-          <span aria-live="polite">{start + 1}–{start + slice.length}</span>
-          <button type="button" className="icon-btn" aria-label="Next objects" disabled={at + 1 === total} onClick={() => changePage(at + 1)}>›</button>
-        </>}
-        {!!waiting && <span className="fluid-waiting">{waiting} {design.header === "quiet" ? "awaiting reply" : waiting === 1 ? "needs you" : "need you"}</span>}
-        {!list && !!Object.keys(saved).length && <button type="button" className="link-btn" onClick={() => save({})}>Reset positions</button>}
+      <div className="fluid-scope">
+        {trail ?? <strong>Work in focus</strong>}
+        <div className="fluid-controls">
+          {primary}
+          {(!!waiting.length || filtered) && (
+            <button type="button" className="fluid-waiting" aria-pressed={filtered} onClick={toggleFilter}
+              title={filtered ? "Show all work" : "Only threads that need you"}>
+              {waiting.length} {waiting.length === 1 ? "needs you" : "need you"}
+              {filtered && <span aria-hidden="true"> ×</span>}
+            </button>
+          )}
+          <button type="button" className="fluid-view" aria-pressed={list} aria-label="List view"
+            title={list ? "Show objects" : "Show list"} onClick={() => setList(!list)}>
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              {list ? <><circle cx="5" cy="5" r="3" /><circle cx="11" cy="11" r="3" /></>
+                : <path d="M2 3h.5M6 3h8M2 8h.5M6 8h8M2 13h.5M6 13h8" />}
+            </svg>
+            <span>{list ? "Objects" : "List"}</span>
+          </button>
+          {!!menu.length && <More items={menu} />}
+        </div>
       </div>
       <div className={list ? "fluid-field is-list" : "fluid-field"} ref={box}>
-        {!things.length ? <p>No active threads here yet.</p> : list ? things.map(object) : g.width > 0 && slice.map(object)}
+        {!visible.length ? <p>{filtered ? "Nothing needs you right now." : "No active threads here yet."}</p>
+          : list ? visible.map(object) : g.width > 0 && slice.map(object)}
         {grab?.over && <span className="fluid-drop">Release to open</span>}
       </div>
-      <div className="fluid-tip">{list ? "Choose a thread or preview" : picked?.hint || "Click to open · Drag to move or pull to the center to open · Shift + arrows to move"}</div>
+      <div className="fluid-footer">
+        {next && !picked?.hint ? next : <div className="fluid-tip">
+          {list ? "Choose a thread or preview" : picked?.hint || "Click or pull to the center to open · Drag or Shift + arrows to move"}
+        </div>}
+        {!list && total > 1 && <div className="fluid-pager">
+          <button type="button" className="icon-btn" aria-label="Previous objects" disabled={!at} onClick={() => changePage(at - 1)}>‹</button>
+          <span aria-live="polite">{start + 1}–{start + slice.length} of {visible.length}</span>
+          <button type="button" className="icon-btn" aria-label="Next objects" disabled={at + 1 === total} onClick={() => changePage(at + 1)}>›</button>
+        </div>}
+      </div>
     </section>
   );
+}
+
+function More({ items }: { items: MenuItem[] }) {
+  const [at, show] = useState<DOMRect>();
+  const wasOpen = useRef(false);
+  return <>
+    <button type="button" className="fluid-more" aria-label="More board actions" title="More board actions"
+      aria-haspopup="menu" aria-expanded={!!at}
+      onPointerDown={() => { wasOpen.current = !!at; }}
+      onClick={(e) => {
+        show(e.detail && wasOpen.current ? undefined : e.currentTarget.getBoundingClientRect());
+        wasOpen.current = false;
+      }}>⋯</button>
+    {at && <ContextMenu label="Board actions" items={items} x={at.right - 200} y={at.bottom + 4}
+      above={at.top - 4} onClose={() => show(undefined)} />}
+  </>;
 }

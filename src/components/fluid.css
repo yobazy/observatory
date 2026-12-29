@@ -112,34 +112,92 @@
   position: relative;
 }
 .fluid-empty { margin: auto; }
-.fluid-scope, .fluid-pager {
+.fluid-board { container: board / inline-size; }
+.fluid-scope, .fluid-controls, .fluid-trail, .fluid-trail label, .fluid-footer, .fluid-pager {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 18px;
+  gap: 8px;
 }
-.fluid-scope { padding: 4px 0 9px; }
-.fluid-scope > div, .fluid-scope label {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  max-width: 29%;
+.fluid-scope, .fluid-footer {
+  justify-content: space-between;
+  min-height: 36px;
+  flex: none;
+}
+.fluid-scope { padding-block: 2px 6px; }
+.fluid-trail {
   min-width: 0;
-}
-.fluid-scope b, .fluid-scope select {
   font-size: 16px;
-  font-weight: 600;
   color: var(--text);
-  max-width: 100%;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
+  line-height: 1.4;
 }
-.fluid-scope select { cursor: pointer; }
-.fluid-scope option { background: var(--panel); }
-.fluid-scope small, .fluid-pager, .fluid-tip, .fluid-caption small {
+.fluid-trail b { font-weight: 600; }
+.fluid-trail > span { color: var(--faint); }
+.fluid-trail label {
+  position: relative;
+  min-width: 0;
+  padding-block: 4px;
+  font-weight: 500;
+  border-radius: 4px;
+}
+.fluid-trail label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fluid-trail label::after {
+  content: "";
+  flex: none;
+  margin: -3px 4px 0 0;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.fluid-trail label:hover { color: var(--accent); }
+.fluid-trail label:focus-within { outline: 2px solid var(--accent); }
+.fluid-trail select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.fluid-controls {
+  flex: none;
+  gap: 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.fluid-controls > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--muted);
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  transition: color var(--t-micro), background-color var(--t-micro);
+}
+.fluid-controls > button:hover, .fluid-controls > button[aria-expanded=true] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.fluid-controls .fluid-waiting {
+  color: var(--st-waiting);
+  background: color-mix(in srgb, var(--st-waiting) 9%, transparent);
+  border-radius: 18px;
+  padding-inline: 12px;
+}
+.fluid-controls .fluid-waiting:is(:hover, [aria-pressed=true]) {
+  color: var(--st-waiting);
+  background: color-mix(in srgb, var(--st-waiting) 18%, transparent);
+}
+.fluid-controls .fluid-waiting[aria-pressed=true] { box-shadow: inset 0 0 0 1px currentColor; }
+.fluid-controls .fluid-more { font-size: 21px; padding-inline: 6px; }
+.fluid-pager, .fluid-tip, .fluid-caption small {
   font-size: 12px;
   color: var(--muted);
 }
@@ -154,10 +212,9 @@
   text-align: left;
 }
 .fluid-next:hover { text-decoration: underline; }
-.fluid-pager { gap: 7px; min-height: 30px; }
-.fluid-pager .icon-btn { font-size: 19px; }
-.fluid-waiting { margin-left: 8px; color: var(--st-waiting); }
-.fluid-pager .link-btn:last-child:not(:first-child) { margin-left: auto; }
+.fluid-pager { flex: none; font-variant-numeric: tabular-nums; }
+.fluid-pager .icon-btn { font-size: 19px; color: var(--text); }
+.fluid-pager .icon-btn:disabled { opacity: .4; }
 .fluid-field {
   flex: 1;
   min-height: 0;
@@ -208,7 +265,7 @@
 }
 .fluid-caption small { display: block; margin-top: 3px; }
 .fluid-caption .unread-dot { display: inline-block; margin-right: 4px; }
-.fluid-tip { text-align: center; margin: 6px 0; line-height: 18px; min-height: 18px; }
+.fluid-tip { line-height: 18px; }
 .fluid-drop {
   position: absolute;
   z-index: 3;
@@ -240,10 +297,22 @@
   .fluid-home { height: clamp(390px, calc(100vh - 300px), 690px); flex-direction: column; gap: 6px; padding: 4px 12px; }
   .fluid-projects { flex: none; flex-direction: row; }
   .fluid-project { flex: none; max-width: 160px; font-size: 13px; }
-  .fluid-scope { gap: 6px 12px; }
-  .fluid-scope b, .fluid-scope select { font-size: 14px; }
-  .fluid-scope > div, .fluid-scope label { max-width: 42%; }
+}
+@container board (max-width: 760px) {
+  .fluid-trail { font-size: 14px; gap: 6px; }
+  .fluid-controls { gap: 2px; }
+  .fluid-controls > button { padding-inline: 6px; }
   .fluid-tip { font-size: 11px; }
+}
+@container board (max-width: 640px) {
+  .fluid-view span { display: none; }
+  .fluid-controls { font-size: 12px; }
+}
+@container board (max-width: 470px) {
+  .fluid-scope { flex-wrap: wrap; gap: 2px; }
+  .fluid-trail { flex: 1 1 140px; }
+  .fluid-controls { margin-left: auto; flex-wrap: wrap; max-width: 100%; }
+  .fluid-pager { gap: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .fluid-field:not(.is-list) .fluid-object:first-child .fluid-art { scale: 1.12; }
