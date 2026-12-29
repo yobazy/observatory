@@ -6426,6 +6426,8 @@ button.pr-chip:focus-visible {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* What you're reading stays put by the app's hand (useReaderScroll.ts). */
+  overflow-anchor: none;
   /* The scrollbar's room is kept on both sides, so the column stays centred
      over the reply box below it. */
   scrollbar-gutter: stable both-edges;

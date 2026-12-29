@@ -7,7 +7,7 @@
 // picture loading), not on every render: a 600-row thread is a lot to measure.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MORPH_MS, SPRING, SWEEP_MS, WIDEN_MS, springAt, springCss, springSettle } from "../nebula/motion";
-import { glidePlan, growPlan, type Place, type Snapshot } from "../nebula/glide";
+import { changedAbove, glidePlan, growPlan, type Place, type Snapshot } from "../nebula/glide";
 
 type Key = string | Element;
 const EASE = springCss(SPRING.omega);
@@ -54,6 +54,10 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, pin: () => voi
     const now: Snapshot<Key> = { rows, scroll: el.scrollTop };
     // A finished turn's work folding away moves the rows under it itself.
     if (col.querySelector(":scope > .rd-leave")) {
+      was.current = now;
+      return;
+    }
+    if (changedAbove(was.current, now)) {
       was.current = now;
       return;
     }
