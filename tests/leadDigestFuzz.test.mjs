@@ -5,6 +5,7 @@
 // line is put on another thread. Seeds are fixed, so a failure repeats.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readsEvenly } from './support/speed.mjs';
 
 const { digest, digestText, overtaken, ownWords, unfold } = await import('../src/nebula/leadDigest.ts');
 const { eventLine } = await import('../src/nebula/lead.ts');
@@ -194,24 +195,22 @@ test('more held than is kept: the newest stay, the lead is told once that some w
 
 test('a long line of anything is read in linear time by the digest and the reader', () => {
   const long = [
-    `${P}archived ${'a1, '.repeat(40_000)}`,
-    `${P}refused ARCHIVE ${'a1, '.repeat(40_000)}x`,
-    `${P}removed the worktrees on ${'b, '.repeat(40_000)}`,
-    `${P}finished: ${' on b (agent '.repeat(20_000)}`,
-    `${P}PR merged #1: ${'x on '.repeat(20_000)}: and finished`,
-    `${P}merged ${'#1, '.repeat(40_000)}`,
-    `${P}DONE done: ${'(agent '.repeat(30_000)}`,
+    (n) => `${P}archived ${'a1, '.repeat(n)}`,
+    (n) => `${P}refused ARCHIVE ${'a1, '.repeat(n)}x`,
+    (n) => `${P}removed the worktrees on ${'b, '.repeat(n)}`,
+    (n) => `${P}finished: ${' on b (agent '.repeat(n)}`,
+    (n) => `${P}PR merged #1: ${'x on '.repeat(n)}: and finished`,
+    (n) => `${P}merged ${'#1, '.repeat(n)}`,
+    (n) => `${P}DONE done: ${'(agent '.repeat(n)}`,
   ];
-  const t = performance.now();
-  for (const l of long) {
+  const read = (l) => {
     unfold(l);
     digest([l, l]);
     overtaken([l, `${P}archived a1`, l]);
     hold([l], [l]);
     splitHeld(l);
-  }
-  const took = performance.now() - t;
-  assert.ok(took < 2_000, `took ${Math.round(took)} ms`);
+  };
+  for (const make of long) readsEvenly(read, make, 40_000, `${make}`);
 });
 
 test("a PR's line whose own words open like a turn said with it isn't read as that turn", () => {

@@ -7,6 +7,7 @@ import { barAt, ticksOf } from '../src/nebula/blockChart.ts';
 import { askingIn, heldText } from '../src/nebula/blockHeld.ts';
 import { wordsOf } from '../src/nebula/blockText.ts';
 import { answersTo, asksYou, isCard, readCard } from '../src/nebula/replycard.ts';
+import { readsEvenly } from './support/speed.mjs';
 
 const F = '```';
 const fence = (name, body) => `${F}obs-${name}\n${body}\n${F}`;
@@ -287,18 +288,34 @@ test('fences under Needs you that are not blocks leave its decisions alone', () 
 });
 
 test('a hostile line takes no time', () => {
-  const n = 100_000;
-  const pad = ' '.repeat(n);
-  const lines = [`${F}${pad}\``, `${F}obs-form${pad}x\``, `~~~${pad}~`, '`'.repeat(n), `${'`'.repeat(n)}\u2028`, `x${pad}y`, `[ ] a${pad}b`, `A x${pad}★ y`, `a: 1${pad}2`, `Trait:${pad}`, `${'\n'.repeat(n)}x`, '['.repeat(n), '**'.repeat(n / 2), `${'- '.repeat(n / 2)}`];
-  const at = Date.now();
-  for (const l of lines) {
+  const pad = (n) => ' '.repeat(n);
+  const lines = [
+    (n) => `${F}${pad(n)}\``,
+    (n) => `${F}obs-form${pad(n)}x\``,
+    (n) => `~~~${pad(n)}~`,
+    (n) => '`'.repeat(n),
+    (n) => `${'`'.repeat(n)}\u2028`,
+    (n) => `x${pad(n)}y`,
+    (n) => `[ ] a${pad(n)}b`,
+    (n) => `A x${pad(n)}★ y`,
+    (n) => `a: 1${pad(n)}2`,
+    (n) => `Trait:${pad(n)}`,
+    (n) => '['.repeat(n),
+    (n) => '**'.repeat(n / 2),
+    (n) => '- '.repeat(n / 2),
+  ];
+  // What was read before is kept: another line each time.
+  let k = 0;
+  const read = (line) => {
+    const l = line + k++;
     partsOf(`obs-\n${l}`);
     wordsOf(l, true);
     for (const kind of ['compare', 'checklist', 'chart', 'shots', 'form']) partsOf(fence(kind, `T\n${l}\n  ${l}`));
-  }
-  readCard(`**X**\n\n**Needs you**\n${`${F}obs-form\nA: [ ]\n`.repeat(8000)}`);
-  const spent = Date.now() - at;
-  assert.ok(spent < 3000, `${spent} ms`);
+  };
+  for (const make of lines) readsEvenly(read, make, 100_000, `${make}`);
+  // Each a line of its own, so fewer do.
+  readsEvenly(read, (n) => `${'\n'.repeat(n)}x`, 8000, 'blank lines');
+  readsEvenly((text) => readCard(text + k++), (n) => `**X**\n\n**Needs you**\n${`${F}obs-form\nA: [ ]\n`.repeat(n)}`, 8000, 'forms never closed');
 });
 
 test('options written after a form set in under their question are still its options', () => {

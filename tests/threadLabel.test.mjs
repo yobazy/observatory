@@ -2,7 +2,7 @@
 // own list of decisions, its limits and its queue (standingNow.ts), bundled
 // with Tauri and React stubbed. What each test does is what the app hears:
 // the thread's log, its status, its machine's word on a limit.
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,9 +22,9 @@ const el = () => ({ style: { setProperty: none }, dataset: {}, classList: { add:
 const kept = new Map();
 let logs = {};
 // Nor does the run wait for the app's long timers.
-const later = globalThis.setTimeout;
+const real = globalThis.setTimeout;
 globalThis.setTimeout = (f, ms, ...a) => {
-  const t = later(f, ms, ...a);
+  const t = real(f, ms, ...a);
   if (ms > 5_000) t.unref();
   return t;
 };
@@ -85,6 +85,16 @@ writeFileSync(join(dir, 'app.mjs'), output[0].code);
 // limits' own clock (a string).
 globalThis.drawn = [];
 const mac = await import(pathToFileURL(join(dir, 'app.mjs')).href);
+// From here the app's waits run on a clock the tests move, so none hangs on how
+// busy the machine is.
+mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
+/** `ms` on, a little at a time: what's read on the way has come back before the next bit. */
+const later = async (ms) => {
+  for (let gone = 0; gone < ms; gone += 10) {
+    mock.timers.tick(10);
+    await new Promise((r) => setImmediate(r));
+  }
+};
 
 const CARD = '**Done.**\n\n**Needs you**\n1. Ship it?  A today · B Monday\n\n🟠 Keep open: waiting on you';
 const said = (...pairs) => pairs.map(([kind, text], i) => ({ n: i, kind, text, at: (T0 - (pairs.length - i) * MIN) / 1000 }));
@@ -98,7 +108,7 @@ const label = (id) => {
 };
 const put = (id, over) => mac.setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents[id], ...over } } }));
 async function until(ok, what) {
-  for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 400 && !ok(); i++) await later(10);
   assert.ok(ok(), what);
 }
 const listed = (id) => !!mac.useWaiting()?.some((w) => w.agent.id === id);
@@ -157,7 +167,7 @@ const LIMIT = "You've hit your session limit";
 const health = (id, limit, cont) => ({ agent: id, context: null, compactions: [], continue: cont ?? null, limit, noCompact: false, noContinue: false });
 const hear = async (h) => {
   mac.hear(h);
-  await new Promise((r) => setTimeout(r, 150));
+  await later(150);
 };
 const cont = (over) => ({ stopAt: T0 - MIN, text: LIMIT, resetAt: Date.now() + 300, at: Date.now() + MIN, state: 'scheduled', fullAt: T0, ...over });
 const atLimit = { at: T0 - MIN, text: LIMIT, full: true, until: null, menu: false, odd: null };
@@ -166,7 +176,7 @@ test('a limit that continues by itself: Limit reached until it is working again,
   await open('a5', said(['you', 'go'], ['claude', LIMIT]));
   await hear(health('a5', atLimit, cont()));
   assert.equal(label('a5'), 'Limit reached');
-  await new Promise((r) => setTimeout(r, 400));
+  await later(400);
   assert.equal(label('a5'), 'Limit reached', 'reset, its continue still to go');
   await hear(health('a5', atLimit, cont({ state: 'sent', sentAt: Date.now() })));
   assert.equal(label('a5'), 'Limit reached', 'sent, not taken up yet');

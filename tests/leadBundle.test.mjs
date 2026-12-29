@@ -78,7 +78,7 @@ async function rules(t, more = {}) {
     seen.cmds.push(cmd);
     put(answers[cmd] ? { id, ok: answers[cmd](args) } : { id, err: `${cmd} is not available on the web yet.` });
   });
-  const until = async (what, f, ms = 25_000) => {
+  const until = async (what, f, ms = 60_000) => {
     for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) if (f()) return;
     assert.fail(`${what}: ${JSON.stringify([...records.values()].map((x) => x.record)).slice(0, 600)}; asked ${[...new Set(seen.cmds)].join(' ')}\n${seen.err}`);
   };
@@ -144,16 +144,22 @@ test("the bundled rules check a finished thread in a lead's project themselves, 
     r.event({ StatusChanged: { agent: B, status: 'running', changed_at: at - 1000, unseen: false } });
     r.event({ StatusChanged: { agent: B, status: 'finished', changed_at: at, unseen: true } });
   };
+  // Asked twice more, it has acted on the first answer.
+  const heard = async () => {
+    const asked = () => r.seen.cmds.filter((c) => c === 'lead_hand_notes').length;
+    const was = asked();
+    await r.until('it never asked if the rules are on', () => asked() >= was + 2);
+  };
   // Switched off: the turn's end is seen, and nothing is started for it.
   on = false;
-  await new Promise((f) => setTimeout(f, 3_000));
+  await heard();
   ends(Date.now());
   await new Promise((f) => setTimeout(f, 33_000));
   assert.deepEqual([ran, disk.size], [[], 0]);
   on = true;
-  await new Promise((f) => setTimeout(f, 3_000));
+  await heard();
   ends(Date.now());
-  await r.until('the thread was never checked', () => disk.get(B)?.record.settled, 60_000);
+  await r.until('the thread was never checked', () => disk.get(B)?.record.settled, 120_000);
   assert.deepEqual(ran, [
     ['run_checks', B, ['npm test'], true, true],
     ['review_task', B, 'stand-in review', true, true],
