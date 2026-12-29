@@ -118,7 +118,7 @@ export function DeskWork({ projectId, work, lead }: { projectId: string; work: W
         </Group>
       )}
       {work.quiet > 0 && (
-        <button type="button" className="link-btn desk-quiet" data-lane="quiet" onClick={() => setState({ view: "stages", stagePage: "branches" })} title="Branches with nobody working on them. Opens the stages board.">
+        <button type="button" className="link-btn desk-quiet" data-lane="quiet" onClick={() => setState({ view: "stages" })} title="Branches with nobody working on them. Opens the stages board.">
           {work.quiet} quiet {work.quiet === 1 ? "branch" : "branches"}
         </button>
       )}

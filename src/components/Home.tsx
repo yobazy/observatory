@@ -49,6 +49,7 @@ import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { HomeHeld } from "./PetHeld";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
+import { HomeOldTasks } from "./HomeOldTasks";
 import { HomeSent } from "./HomeSent";
 import { LayoutSwitch, useFluid } from "./FluidLayout";
 import { DesignButton, Trial } from "./FluidTrial";
@@ -431,6 +432,7 @@ export function Home<C>({
           <HomeHeld onTakeBack={(words) => (type([text.trim(), words].filter(Boolean).join("\n")), box.current?.focus())} />
           <HomeSent onUndo={(id) => (undoHome(id), box.current?.focus())} />
           <ErrorAlerts onFix={onMore} />
+          <HomeOldTasks />
           <WeekNote />
           <Below />
         </div>
