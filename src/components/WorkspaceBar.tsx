@@ -1,11 +1,10 @@
 // Under a thread's band while it's in a workspace: the workspace, its other
 // threads to switch to, and its plan, opened beside the conversation (the
-// inspector) or shut to leave it alone. Fluid also offers a way home.
+// inspector) or shut to leave it alone. A thread in none has no bar.
 import { goToThread, heldAs, newThreadIn, openWorkspace, workspaceFor } from "../nebula/workspaceStore";
 import { WorkspaceTools } from "./WorkspaceTools";
 import { OWN_THREAD } from "../nebula/ownThread";
-import { useFluid } from "./FluidLayout";
-import { setState, useAppState } from "../nebula/store";
+import { useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { AgentDot } from "./StatusDot";
 import { AgentIcon } from "./AgentIcon";
@@ -14,15 +13,12 @@ import "./workspaces.css";
 export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolean }) {
   const state = useAppState();
   const ws = workspaceFor(state, agent);
-  const fluid = useFluid() && !OWN_THREAD;
-  const back = fluid && <button type="button" className="ws-bar-name" onClick={() => setState({ view: "home" })}>‹ Fluid Home</button>;
-  if (!ws) return back ? <nav className="ws-bar" aria-label="Thread navigation">{back}</nav> : null;
+  if (!ws) return null;
   const here = heldAs(state, agent).id;
   // A thread's own window is for that one.
   const threads = OWN_THREAD ? [] : ws.threads.map((t) => state.agents[t]).filter((a): a is Agent => !!a && (!a.archived || a.id === here));
   return (
     <nav className="ws-bar" aria-label={`Workspace: ${ws.name}`}>
-      {back}
       <button type="button" className="ws-bar-name" onClick={() => openWorkspace(ws.id)} title={`${ws.name}: its whole plan and every thread`}>
         <WorkspaceGlyph />
         <span>{ws.name}</span>
