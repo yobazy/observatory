@@ -93,6 +93,34 @@ test('going to the start of the thread stays there as the rest comes in', { time
   assert.equal(await at(page, 0), 0);
 });
 
+test('a turn of the wheel before the whole thread is drawn leaves none of it folded', { timeout: 90_000 }, async (t) => {
+  const page = await openThread(t);
+  await page.evaluate(() => {
+    window.open();
+    document.getElementById('box').dispatchEvent(new WheelEvent('wheel', { deltaY: -50, bubbles: true }));
+  });
+  await until(() => first(page), 0);
+  await loaded(page);
+  await drawn(page);
+  assert.equal(await at(page, 0), 0);
+});
+
+test('a frame before the whole thread is drawn does not hold the start in the wrong place', { timeout: 90_000 }, async (t) => {
+  const page = await openThread(t);
+  await page.mouse.wheel(0, -100);
+  await until(() => at(page, 59), 100);
+  await drawn(page);
+  await page.evaluate(() => {
+    // The scroll has the view note its place in the same frame, right after.
+    requestAnimationFrame(() => window.open());
+    document.getElementById('box').dispatchEvent(new Event('scroll'));
+  });
+  await until(() => first(page), 0);
+  await loaded(page);
+  await drawn(page);
+  assert.equal(await at(page, 0), 0);
+});
+
 test('picking a folded turn keeps the place you were reading to go back to', { timeout: 90_000 }, async (t) => {
   const page = await openThread(t);
   await page.mouse.wheel(0, -350);
