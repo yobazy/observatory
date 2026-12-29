@@ -9,7 +9,7 @@ import { useWeek, weekDo, readWeekAgain } from "../nebula/weekLoad";
 import { keep } from "./useKept";
 import "./week.css";
 
-/** Which of Metrics' two pages shows (useKept). */
+/** Which of Metrics' pages shows (useKept). */
 export const PAGE = "metrics.page";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));

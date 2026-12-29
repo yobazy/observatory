@@ -3374,3 +3374,24 @@ Acceptance criteria:
 - Given four or more updates in a row in a lead's chat, then the earlier ones fold into one line and the latest stays; a long note shows three lines (tests, phone web build).
 
 Status: in review
+
+## Getting more done, or not (S207)
+
+Asked 2026-12-29: "we need a way to track my productivity using observatory, we're doing a lot of changes and i want to see if we're increasing. maybe in a graph or something."
+
+### S207: Metrics says whether you're getting more done
+Type: feature · Risk: low (reads GitHub, writes nothing) · Blocked by: S179
+As a user, I want my merged work week by week in a graph, so that I can see whether it's going up.
+
+Notes:
+- A third page of Metrics, "Over time"; there's no second dashboard. What's counted is merged pull requests by you, in every project, from GitHub: it knows the months from before the metrics began.
+- Beside each week: start to merge, waited on you, failed a review (S179's rows), so that more merged with more failing shows as both.
+- Project names come from GitHub each time and are never written to the metrics.
+
+Acceptance criteria:
+- Given a week with more than 100 merges, then all are counted; given a part GitHub didn't answer, then it's an error and not a slow week (unit tests).
+- Given four full weeks against the four before, then it says up, down, about the same (within a tenth) or too early to say, and this week is in neither (unit tests).
+- Given a week from before the tasks were watched, then its times are a dash, not zero (unit test).
+- Given the page, wide and narrow, light and dark, then it can be read (screenshots).
+
+Status: in review

@@ -107,6 +107,16 @@ pub fn week(dir: &Path, body: Option<&Value>) -> Result<Value, String> {
     }
 }
 
+/// Your merges by week (metrics/trend.rs). It asks GitHub, which takes seconds.
+pub async fn trend(dir: &Path) -> Result<Value, String> {
+    let dir = dir.to_path_buf();
+    let read = move || crate::metrics::trend::here(&dir, crate::metrics::now_ms());
+    let trend = tokio::task::spawn_blocking(read)
+        .await
+        .map_err(|e| e.to_string())??;
+    serde_json::to_value(trend).map_err(|e| e.to_string())
+}
+
 fn query(req: &Request, key: &str) -> Option<String> {
     req.uri().query()?.split('&').find_map(|pair| {
         let (k, v) = pair.split_once('=')?;
@@ -149,6 +159,10 @@ pub async fn route(req: Request, dir: &Path) -> Response {
             Ok(a) => json(StatusCode::OK, a),
             Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
         },
+        (Method::GET, "/metrics/trend") => match trend(dir).await {
+            Ok(t) => json(StatusCode::OK, t),
+            Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
+        },
         (Method::GET, "/metrics/week") => match week(dir, None) {
             Ok(w) => json(StatusCode::OK, w),
             Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
@@ -156,10 +170,10 @@ pub async fn route(req: Request, dir: &Path) -> Response {
         (
             _,
             "/metrics" | "/metrics/tasks" | "/metrics/summary" | "/metrics/alerts"
-            | "/metrics/alerts/away" | "/metrics/week",
+            | "/metrics/alerts/away" | "/metrics/week" | "/metrics/trend",
         ) => refuse(
             StatusCode::METHOD_NOT_ALLOWED,
-            "POST /metrics, /metrics/tasks, /metrics/alerts/away, /metrics/week; GET /metrics/summary, /metrics/alerts, /metrics/week",
+            "POST /metrics, /metrics/tasks, /metrics/alerts/away, /metrics/week; GET /metrics/summary, /metrics/alerts, /metrics/week, /metrics/trend",
         ),
         _ => Response::builder()
             .status(StatusCode::NOT_FOUND)

@@ -1,0 +1,52 @@
+/* Metrics › Over time (TrendView.tsx); the bars are the Usage page's. */
+.trend-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.trend-head > div:first-child {
+  flex: 1 1 260px;
+}
+.trend-head h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.trend-head p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.trend-week {
+  min-width: 118px;
+}
+.trend-week,
+.trend-week + .dbars-val,
+.metrics .task-table .trend-when:not(.num) {
+  white-space: nowrap;
+}
+/* Not over yet, so not to be read against the full ones. */
+.dbar.is-now .dbar-fill {
+  border: 1px dashed var(--accent);
+  border-bottom: 0;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.trend-note {
+  margin: 0;
+}
+.trend-foot {
+  max-width: 78ch;
+  margin: 12px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+/* One line whatever the week holds, so a hover moves nothing. */
+.trend-week ~ .dbars-tok {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
