@@ -76,3 +76,55 @@
 .active-rows .side-row-agent + .row-detail-separator {
   display: none;
 }
+/* The project's other threads, under them (MoreInProject.tsx). */
+.more-head {
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.more-head:hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.more-head[aria-expanded="true"] > .chev {
+  transform: rotate(90deg);
+}
+.more-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.more-rows {
+  max-height: min(28vh, 300px);
+}
+.more-rows ul:focus {
+  outline: none;
+}
+.active-row.is-more:is(:hover, :focus-within) .side-row-age {
+  visibility: hidden;
+}
+.more-none {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* No pointer to bring the button out: it has the age's place. */
+@media (hover: none) {
+  .active-row.is-more > .active-answer {
+    visibility: visible;
+  }
+  .active-row.is-more .side-row-age {
+    visibility: hidden;
+  }
+}

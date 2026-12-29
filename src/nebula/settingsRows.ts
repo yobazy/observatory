@@ -332,6 +332,8 @@ export const SHORTCUTS: [string, string][] = [
   ["⌥⌘I", "Show or hide the inspector: changes, files, PR and servers"],
   ["⌥⌘P", "Filter projects"],
   ["⌘1 – ⌘9", "Jump to a project"],
+  ["⇧⌘A", "Mark the open thread active, or clear the mark"],
+  ["⌥⌘A", "The project's threads you haven't marked active, to pick up more"],
   ["⌘J", "Next in the triage queue, or the next session waiting on you"],
   ["⌘I", "Write an idea down for later"],
   ["⇧⌘I", "Ideas: everything written down to start later"],
