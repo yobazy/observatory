@@ -7,6 +7,7 @@ import { askKey } from "./askVersions.ts";
 import { answersGiven, quotesOf } from "./openDecisions.ts";
 import { emptyNote, onlyWait } from "./needsNote.ts";
 import { CATCH_UP, DECLINE, offersPick, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
+import { TAKEN_BACK } from "./replyWords.ts";
 
 export interface Need {
   /** The same thing while the thread's log is: its reply and place there. */
@@ -85,7 +86,7 @@ const THINKING = /^(?:i m |im |still )*thinking\b|^(?:i |i ll |ill |i m |im )?(?
 const SPLIT = /(?<=\?)|[!,;\n]+|\.(?=\s|$)/;
 const ASKS = /^(?:(?:but|and|so) )?(?:which|what|why|how|who|where|when)\b/;
 /** Any of it does, or asks something back: "sure, let me look first". */
-const putOff = (said: string) => said.includes("?") || said.split(SPLIT).map(plain).some((p) => PUT_OFF.test(p) || THINKING.test(p) || ASKS.test(p));
+const putOff = (said: string) => said.includes("?") || said.split(SPLIT).map((p) => plain(p).replace(/^(?:(?:h+m+|um+|uh|well|ok|okay|so) )+/, "")).some((p) => PUT_OFF.test(p) || THINKING.test(p) || ASKS.test(p));
 
 /** Words that are only about whatever was just asked. */
 const JUST = (said: string) => BARE.test(said) || /^(?:ok|okay|yes|yep|ready|go|next|continue)$/.test(said);
@@ -143,28 +144,41 @@ function answersDone(step: string, answer: string): boolean {
 }
 
 /** Answers by number, each to the end of its line or the next one: "1: Nova",
- *  "1 A, 2 done". `colon`: written as an answer; "2. add a logo" may be a
- *  list of your own. One the next line takes back isn't there. */
-const NUMBERED = /(?:^|(?<=[,;])|(?<=\band)|(?<=^\d{1,3}\s?[A-Za-z]))[ \t]*(\d{1,3})(:(?=\s)|[.)](?=\s)|(?=\s))[ \t]*(?=\S)/gm;
-function byNumber(message: string): { n: number; said: string; colon: boolean }[] {
-  if (message.split("\n").filter((l) => l.trim()).length > PASTE) return [];
+ *  "1 A. 2 done". `colon`: written as an answer; "2. add a logo" may be a
+ *  list of your own. `lent`: "1 and 2 done" says it once for both. One the
+ *  next line takes back isn't there. */
+interface Numbered {
+  n: number;
+  said: string;
+  colon: boolean;
+  lent: boolean;
+}
+const NUMBERED = /(?:^|(?<=[,;])|(?<=[.!](?=\s))|(?<=\band)|(?<=^\d{1,3}\s?[A-Za-z]))[ \t]*(\d{1,3})(:(?=\s|[A-Za-z])|[.)](?=\s)|(?=[\s,]|[A-Za-z]\b))[ \t]*(?=\S)/gm;
+function byNumber(message: string): Numbered[] {
   const lines = message.split("\n").filter((l) => l.trim());
+  if (lines.length > PASTE) return [];
   return lines.flatMap((line, i) => {
     if (BUT.test(plain(lines[i + 1] ?? ""))) return [];
     const at = [...line.matchAll(NUMBERED)];
-    return at.map((m, k) => ({ n: Number(m[1]), said: line.slice(m.index + m[0].length, at[k + 1]?.index).replace(/[\s,;]+(?:and)?\s*$/, ""), colon: m[2] === ":" }));
+    const all = at.map((m, k) => ({ n: Number(m[1]), said: line.slice(m.index + m[0].length, at[k + 1]?.index).replace(/(?:^|[\s,;.!]+)(?:and)?\s*$/, ""), colon: m[2] === ":", lent: false }));
+    for (let k = all.length - 2; k >= 0; k--) if (!all[k].said) all[k] = { ...all[k], said: all[k + 1].said, lent: true };
+    return all;
   });
 }
 
 /** Whether an answer to its number closes it: a letter it offers, words that
  *  don't put a question off, and for a step only that it's done. */
-function closes(x: Need, said: string, colon: boolean): boolean {
+function closes(x: Need, { said, colon, lent }: Omit<Numbered, "n">): boolean {
+  if (lent && (x.ask || asksIt(x.text))) return false;
   if (x.ask && /^[A-Za-z]$/.test(said)) return offersPick(x.ask, said.toUpperCase());
   if (!x.ask && !asksIt(x.text)) return answersDone(x.text, said);
   return (colon || (!x.ask && YES_NO.test(plain(said)))) && !/^[A-Za-z]$/.test(said) && !putOff(said);
 }
 /** A list a reply without anything for you gives, which a number may mean instead. */
 const OWN_LIST = /^\s*(?:\*\*)?\d+[.)]\s/m;
+
+/** "Scratch that", and not "never mind the header, look at the footer". */
+const takesBack = (own: string) => TAKEN_BACK.test(own.trim()) && !/^\s*\w/.test(own.trim().replace(TAKEN_BACK, ""));
 
 /** What's still open, newest reply's first, in the order each reply asks.
  *  Asked again, only its newest asking counts. A reply that says it's safe to
@@ -181,10 +195,17 @@ export function needsList(entries: Lines): Need[] {
   const known = new Map<string, Known & { key: string; n: number | null; shared: boolean }>();
   // The reply a number means: the newest that asked something, until one gives a list of its own.
   let numbered = -1;
+  // What your last message closed, for "wait, scratch that"; whether a reply
+  // has asked anything since; and each letter given, and taken back.
+  let closed: Need[] = [];
+  let asksSince = false;
+  const letters = new Map<string, string>();
+  const takenBack = new Map<string, string>();
   const of = (x: Need) => known.get(x.id)!;
   for (const e of entries) {
     if (e.kind === "claude") {
       last = e.n;
+      asksSince ||= e.text.includes("?");
       const card = readCard(e.text);
       if (card.verdict?.tone === "done") open = open.filter((x) => x.ask);
       const from = { entry: e.n, quote: names.get(e.n) ?? replyQuote(e.text), at: e.at ?? 0 };
@@ -203,7 +224,7 @@ export function needsList(entries: Lines): Need[] {
       open = [...open.filter((x) => !again.has(of(x).key)), ...now];
     } else if (e.kind === "you" && !wroteBefore(e.text)) {
       if (e.text.trim() === CATCH_UP) {
-        open = [];
+        open = closed = [];
         continue;
       }
       // Quoted or pasted words aren't you saying it's done, and a message about
@@ -213,18 +234,33 @@ export function needsList(entries: Lines): Need[] {
       const steps = open.filter((x) => !x.ask);
       const here = steps.filter((y) => y.entry === last).length;
       const asked = open.filter((y) => y.entry === last).length;
-      // Pointed at one reply ("Point at this"), a number means that one's.
+      const before = open;
+      const back = !asksSince && takesBack(own) && !byNumber(own).length;
+      asksSince = false;
+      if (back) {
+        for (const x of closed) if (letters.has(x.id)) takenBack.set(x.id, letters.get(x.id)!);
+        // Not one asked again since.
+        open = [...open, ...closed.filter((x) => !open.some((y) => of(y).key && of(y).key === of(x).key))];
+        closed = [];
+        continue;
+      }
+      // Pointed at one reply ("Point at this"), a number means that one's: the
+      // newest that starts that way.
       const at = /^About your reply that starts "(.+)"(?: \(.*\))?$/m.exec(e.text);
-      const to = at ? ([...names].find(([, quote]) => quote === at[1])?.[0] ?? -1) : numbered;
+      const to = at ? ([...entries].reverse().find((y) => y.kind === "claude" && y.n < e.n && replyQuote(y.text) === at[1])?.n ?? -1) : numbered;
       const answered = new Set<string>();
       for (const a of to < 0 ? [] : byNumber(own)) {
         const its = open.filter((x) => of(x).n === a.n);
         // A number that reply never had is for the one still open that has it.
         const x = [...known].some(([id, k]) => id.startsWith(`${to}:`) && k.n === a.n) ? its.find((x) => x.entry === to) : its.length === 1 ? its[0] : undefined;
-        if (x && (!of(x).shared || (x.ask && /^[A-Za-z]$/.test(a.said))) && closes(x, a.said, a.colon)) answered.add(x.id);
+        if (x && (!of(x).shared || (x.ask && /^[A-Za-z]$/.test(a.said))) && closes(x, a)) {
+          answered.add(x.id);
+          if (x.ask) letters.set(x.id, a.said.toUpperCase());
+        }
       }
       open = open.filter((x) => !answered.has(x.id));
       const parts = statements(own);
+      closed = before.filter((x) => !open.includes(x));
       if (!parts.length) continue;
       // Words two steps ask for are for the later reply's, and in one reply nobody's.
       const whose = new Map<string, { entry: number; id: string }>();
@@ -237,6 +273,7 @@ export function needsList(entries: Lines): Need[] {
         return saysDone(x.text, parts, { just, only, by: { name: of(x).name, cues: of(x).cues.filter((c) => whose.get(c)!.id === x.id) } });
       };
       open = open.filter((x) => x.ask || !said(x));
+      closed = before.filter((x) => !open.includes(x));
     }
   }
   open = open.filter((x) => {
@@ -244,10 +281,12 @@ export function needsList(entries: Lines): Need[] {
     const said = n === null ? undefined : given[x.entry]?.[n];
     // Letters, and answers said against an earlier reply. A question put off
     // ("1: later", "1: what does B do?") is still yours to answer.
-    if (!said) return true;
-    return x.ask && (/^[A-Za-z]$/.test(said) || said === DECLINE) ? false : shared || !closes(x, said, true);
+    if (!said || takenBack.get(x.id) === said.toUpperCase()) return true;
+    return x.ask && (/^[A-Za-z]$/.test(said) || said === DECLINE) ? false : shared || !closes(x, { said, colon: true, lent: false });
   });
-  return open.map((x, i) => ({ x, i })).sort((a, b) => b.x.entry - a.x.entry || a.i - b.i).map(({ x }) => x);
+  // One taken back is in its own place again, not last.
+  const order = new Map([...known.keys()].map((id, i) => [id, i]));
+  return open.sort((a, b) => b.entry - a.entry || order.get(a.id)! - order.get(b.id)!);
 }
 
 const backLine = (quote: string, n: number) => `About your reply that starts "${quote}": ${n}`;
