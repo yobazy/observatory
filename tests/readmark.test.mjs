@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { entrySize, leftAt, missedFrom, readPlan } from '../src/nebula/readmark.ts';
+import { earlierPage, entrySize, leftAt, missedFrom, readPlan } from '../src/nebula/readmark.ts';
 
 const kinds = ['you', 'claude', 'steps', 'claude', 'you', 'claude', 'you', 'claude', 'you', 'claude'];
 const thread = kinds.map((kind, n) => ({ n, kind }));
@@ -20,6 +20,19 @@ test('what came in since you last read starts a line, and its turn stays open', 
 test('a short thread folds nothing', () => {
   assert.deepEqual(readPlan(thread.slice(0, 6), null), { unread: null, foldTo: null, turns: 0 });
   assert.deepEqual(readPlan(thread.slice(0, 6), 1).foldTo, null);
+});
+
+test('earlier turns come in a page at a time, until none are left', () => {
+  assert.deepEqual(earlierPage(thread, 8, 1), { foldTo: 6, turns: 2 });
+  assert.deepEqual(earlierPage(thread, 6, 1), { foldTo: 4, turns: 1 });
+  assert.deepEqual(earlierPage(thread, 4, 1), { foldTo: null, turns: 0 });
+  assert.deepEqual(earlierPage(thread, 8, 8), { foldTo: null, turns: 0 });
+});
+
+test('what was said before your first message is the last page', () => {
+  const later = thread.slice(1);
+  assert.deepEqual(earlierPage(later, 8, 2), { foldTo: 4, turns: 1 });
+  assert.deepEqual(earlierPage(later, 4, 1), { foldTo: null, turns: 0 });
 });
 
 // Entries with what they said, for growth.

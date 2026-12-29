@@ -59,6 +59,22 @@ function placeOf(el: HTMLElement): ReadingAt | null {
   return row ? { n: Number(row.dataset.n), offset: el.scrollTop - contentTop(el, row) } : null;
 }
 
+/** What's at the view's top, and how far down the thread: the row, or the
+ *  part of it reaching there, so a picture further up a long reply counts as
+ *  above. */
+function topOf(el: HTMLElement): { part: HTMLElement; at: number } | null {
+  const top = el.getBoundingClientRect().top;
+  const at = placeOf(el);
+  let part = at && el.querySelector<HTMLElement>(`.rd-col > [data-n="${at.n}"]`);
+  if (!part) return null;
+  while (part.getBoundingClientRect().top < top) {
+    const next: Element | undefined = [...part.children].find((c) => c.getBoundingClientRect().bottom > top);
+    if (!(next instanceof HTMLElement)) break;
+    part = next;
+  }
+  return { part, at: contentTop(el, part) };
+}
+
 /** Whether the view is within half a screen of `at`. */
 const near = (el: HTMLElement, at: ReadingAt) => {
   const row = el.querySelector<HTMLElement>(`.rd-col > [data-n="${at.n}"]`);
@@ -106,6 +122,15 @@ export function useReaderScroll(o: {
   const hold = useRef<{ at: ReadingAt; until: number } | null>(null);
   // Where you're reading, kept as you scroll, for when the thread closes.
   const place = useRef<ReadingAt | null>(null);
+  // What you were reading at the view's top.
+  const reading = useRef<ReturnType<typeof topOf>>(null);
+  // A jump took you here, or is on its way, and you haven't scrolled since.
+  const jumped = useRef(false);
+  const setJumped = (on: boolean) => {
+    jumped.current = on;
+    // The browser's own way of staying put, which doesn't stop a glide.
+    if (scroller.current) scroller.current.style.overflowAnchor = on ? "auto" : "";
+  };
   const [behind, setBehind] = useState(false);
   // The place a jump took you from, and whether you've scrolled by hand since.
   const [left, setLeft] = useState<Left | null>(null);
@@ -119,13 +144,32 @@ export function useReaderScroll(o: {
   };
   const sync = (g = scroller.current && geometryOf(scroller.current)) => g && setBehind(showsJump(stick.current, g));
 
-  /** The app's scroll: marked, so its event isn't read as yours. */
+  const keepReading = () => {
+    reading.current = scroller.current && !stick.current ? topOf(scroller.current) : null;
+  };
+  /** The app's scroll: marked, so its event isn't read as yours. What's there
+   *  now is what you're reading. */
   const setTop = (top: number) => {
     const el = scroller.current;
     if (!el) return;
     const was = el.scrollTop;
     el.scrollTop = top;
     if (el.scrollTop !== was) marks.mark(el.scrollTop);
+    keepReading();
+  };
+  /** Something above what you're reading changed size (a picture loaded):
+   *  scroll by as much, so it stays put. The browser's own way of doing this
+   *  is off (.rd-scroll): the Mac's misses a change in the middle of a flick,
+   *  and with both on they'd each do it. After a jump it's the browser's, as
+   *  this would cut the glide there short. */
+  const stayPut = () => {
+    const el = scroller.current;
+    const was = reading.current;
+    if (el && was && !stick.current && !jumped.current && was.part.getClientRects().length) {
+      const off = contentTop(el, was.part) - was.at;
+      if (Math.abs(off) >= 1) setTop(el.scrollTop + off);
+    }
+    keepReading();
   };
   /** Keep to the end while following. */
   const pin = () => {
@@ -149,6 +193,7 @@ export function useReaderScroll(o: {
    *  for "Back to my place", unless you were at the end or are still there. */
   const leavePlace = (at?: ReadingAt | null) => {
     const el = scroller.current;
+    setJumped(true);
     const last = latest.current?.[latest.current.length - 1]?.n;
     if (!el || last === undefined || (at && near(el, at))) return;
     // From the end there's nothing to keep, and moving about there wasn't
@@ -205,7 +250,6 @@ export function useReaderScroll(o: {
   const letGo = () => {
     const el = scroller.current;
     if (!el) return;
-    el.style.overflowAnchor = "";
     if (!hold.current) return;
     // Rows that grew since the last frame haven't been heard yet.
     restore(hold.current.at);
@@ -225,11 +269,9 @@ export function useReaderScroll(o: {
     const el = scroller.current;
     if (!el || !restore(at)) return false;
     if (stick.current) return true;
+    setJumped(false);
     const held = { at, until: Number.POSITIVE_INFINITY };
     hold.current = held;
-    // The browser keeping its own place as rows grow (Chromium, Linux's
-    // WebKit) would read as your scroll and end the hold.
-    el.style.overflowAnchor = "none";
     stopHolding();
     // From when it's drawn: on a busy machine that alone can take the whole
     // hold, and the rows would settle with nothing holding the place.
@@ -292,7 +334,10 @@ export function useReaderScroll(o: {
     const watch = new ResizeObserver(() => {
       const h = hold.current;
       if (h && performance.now() < h.until && !stick.current) restore(h.at);
-      else hold.current = null;
+      else {
+        hold.current = null;
+        stayPut();
+      }
       // A fold you opened at the end and closed again leaves you back at
       // the end with no scroll to say so: following takes up again.
       const g = geometryOf(el);
@@ -323,6 +368,8 @@ export function useReaderScroll(o: {
     keeping.current = requestAnimationFrame(() => {
       keeping.current = 0;
       const el = scroller.current;
+      if (hold.current) keepReading();
+      else stayPut();
       if (el) place.current = stick.current ? null : placeOf(el);
       // Scrolled back there yourself: there's nowhere to go back to.
       if (el && left && moved.current && near(el, left)) setLeft(null);
@@ -349,6 +396,7 @@ export function useReaderScroll(o: {
   const gesture = (g: Gesture, e: UIEvent<HTMLDivElement>) => {
     hold.current = null;
     moved.current = true;
+    setJumped(false);
     const el = e.currentTarget;
     if (!reachesThread(e.target, el, gestureDirection(g))) return;
     if (stick.current && gestureLeavesEnd(g, geometryOf(el))) leaveEnd();
@@ -447,5 +495,5 @@ export function useReaderScroll(o: {
     lightTurn();
   };
 
-  return { scroller, stick, behind, toBottom, onScroll, inputs, setTop, pin, leaveEnd, follow, leaveForEnd, leavePlace, left, goBack, forgetPlace: () => setLeft(null), spot, goTo, activeTurn, findActiveTurn };
+  return { scroller, stick, moved, behind, toBottom, onScroll, inputs, setTop, reading, pin, leaveEnd, follow, leaveForEnd, leavePlace, left, goBack, forgetPlace: () => setLeft(null), spot, goTo, activeTurn, findActiveTurn };
 }

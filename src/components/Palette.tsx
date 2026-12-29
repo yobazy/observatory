@@ -72,6 +72,7 @@ export interface PaletteContext {
   toggleTasks: () => void;
   toggleGrid: () => void;
   toggleMap: () => void;
+  toggleMore: () => void;
   /** Open the map, whatever is showing (a "Do:" row's "open the map"). */
   showMap: () => void;
   prompt: (d: TextDialogSpec) => void;
@@ -174,6 +175,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   }
   act("grid", "Watch tasks in a grid", ctx.toggleGrid, "⌘G");
   act("mini-board", "Mini board: a small window on top with what needs you, what's working and what's done", () => void openMiniBoard());
+  act("more-active", "More in this project: threads you haven't marked active", ctx.toggleMore, "⌥⌘A");
   act("map", "Map: every agent, who started whom, and who's talking", ctx.toggleMap, "⇧⌘G");
   act("home", "Home: say what needs doing, and it finds the project", () => setState({ view: "home" }), "⇧⌘H");
   if (sortedProjects(s).length) act("new-workspace", "New workspace: a project's threads that go together, with a plan", () => askWorkspace({ kind: "new" }));

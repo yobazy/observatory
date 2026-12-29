@@ -198,6 +198,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
   marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
   A chat is marked the same way on the Chats page and Home, and a lead by its face or its row.
+  At the foot of the Active group, **More in <project>** (`⌥⌘A`) lists the threads of the project you're in that
+  aren't marked: **Mark active** on a row, or `A`, moves it up into the group, and the thread you have
+  open stays open. `↑`/`↓` move through them and `Esc` goes back to where you were.
   From a search, the Active group or All threads, **Show in the list** in a thread's right-click
   menu goes to its row under its project; the open thread's **⋯** has it too, with **Mark active**.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
@@ -382,7 +385,8 @@ search, ⌘K and the phone.
 
 - **Read**, the first of a thread's tabs in the top band, shows a Claude Code, Codex or OpenCode thread as a
   conversation, starting right under the band, with a reply box below it. A small line at the top
-  says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
+  says where it runs. It opens at what's new since you last looked, with earlier turns
+  folded away; scroll up and they come in above you, a few at a time, without moving what you're reading.
   `⌘F` finds in the thread, starting from where you are: `↵` and `⇧↵` step through the matches, `Esc`
   goes back to where you were and **×** stays at the match. While Find is open, typing goes to it until
   you click the reply box. An outline down the side has one dot per turn. A long thread stays
