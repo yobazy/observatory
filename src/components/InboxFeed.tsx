@@ -15,6 +15,7 @@ import { itemOf, reviewsIn, useItemFacts, type Item } from "../nebula/itemsNow";
 import { ItemLine, ReviewOpen, speaksUp } from "./StageLine";
 import { awayAgents, feedGroups, feedItems, feedTime, inboxFeed, type FeedGroupKey, type FeedKind } from "../nebula/inboxFeed";
 import { activeClick, isActive, isAutoFollowUp, isFollowUp, followUpAgents, threadRowKey, toggleFlag } from "../nebula/organize";
+import { useLitThread } from "../nebula/litThread";
 import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
 import { threadLabel, useStandings } from "../nebula/standingNow";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
@@ -23,7 +24,7 @@ import { replyAsks } from "../nebula/inboxAnswers";
 import type { Waiting } from "../nebula/waiting";
 import { turnMarks } from "../nebula/turnMarks";
 import type { Priority } from "../nebula/priority";
-import { sameSession, type Agent, type Project } from "../nebula/types";
+import type { Agent, Project } from "../nebula/types";
 import { CheckGlyph, FlagGlyph, PriorityMark } from "./Organize";
 import { useActiveRows } from "./ActiveGroup";
 import { AgentIcon } from "./AgentIcon";
@@ -143,6 +144,7 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
   const total = rows.length + pipes.rows.length + asking.length;
   const elsewhere = all.length + askingAll.length > rows.length + asking.length;
   const state = useAppState();
+  const lit = useLitThread();
   const uid = useId();
   useSyncExternalStore(onReminders, remindersVersion);
   // The clock the rows' ages count from, a minute at a time, so a memoized
@@ -177,7 +179,7 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
       project: projectOfWorktree(state, agent.worktree_id),
       branch: wt && wt.branch !== mainBranch[wt.project_id] ? treeName(wt) : null,
       root: wt?.path ?? "",
-      selected: item.threads.some((t) => sameSession(state.selectedSession, { Agent: t.id })),
+      selected: item.threads.some((t) => t.id === lit),
       item,
       staged: speaksUp(state, item),
       asks: agent.status === "needs_feedback" ? null : asksOf(you.asks.get(agent.id)),
@@ -207,8 +209,14 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
   const waiting = groups.find((g) => g.key === "waiting")?.rows ?? [];
   const away = all.some((r) => r.kind === "finished");
   const load = useLoadPhase(!state.loaded);
+  // Beside Decisions, the row of the card you're on stays in sight.
+  const feed = useRef<HTMLElement>(null);
+  const cards = state.view === "inbox";
+  useEffect(() => {
+    if (cards && lit) feed.current?.querySelector(".feed-row.is-selected")?.scrollIntoView({ block: "nearest" });
+  }, [cards, lit]);
   return (
-    <section className={`feed${load.fresh ? " is-loaded" : ""}`} aria-label="Inbox" aria-busy={load.phase !== "content" || undefined}>
+    <section ref={feed} className={`feed${load.fresh ? " is-loaded" : ""}`} aria-label="Inbox" aria-busy={load.phase !== "content" || undefined}>
       <header className="feed-head">
         <h2 title="Everything asking you something, finished while you were away, or flagged to follow up, in every project, and pipelines that failed. What asks comes first, then the newest.">
           Inbox <span className="projects-count">{total} {total === 1 ? "item" : "items"}</span>
@@ -235,7 +243,7 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
               <h3 className="feed-day">
                 <span id={`${uid}-asking`}>{GROUP.waiting}</span>
                 <span className="feed-day-count">{asking.length + waiting.length}</span>
-                {you.cards > 0 && (
+                {you.cards > 0 && !cards && (
                   <button type="button" className="link-btn feed-one-by-one" onClick={() => setState({ view: "inbox" })} title="Answer them one card at a time, with their options (⌥⌘J). Those marked active are among them.">
                     {you.cards === asking.length + waiting.length ? "Answer one by one" : `Answer all ${you.cards} one by one`}
                   </button>
@@ -243,9 +251,9 @@ export function InboxFeed({ onMenu }: { onMenu: OpenMenu }) {
               </h3>
               <ul className="feed-list">
                 {asking.map((row) => (
-                  <LeadAskItem key={row.lead.agentId} row={row} now={now} />
+                  <LeadAskItem key={row.lead.agentId} row={row} now={now} selected={lit === row.lead.agentId} />
                 ))}
-                <Group id="inbox.asking" items={waiting} limit={ASKING} inList>
+                <Group id="inbox.asking" items={waiting} limit={ASKING} reveal={state.view === "inbox" ? waiting.findIndex((r) => itemOf(state, r.agent).threads.some((t) => t.id === lit)) : undefined} inList>
                   {(rows) => rows.map((r) => item(r, "waiting"))}
                 </Group>
               </ul>

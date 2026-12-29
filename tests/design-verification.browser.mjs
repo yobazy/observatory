@@ -69,6 +69,7 @@ try {
     state.agents.one={...state.agents.one,status_changed_at:10,recent_prompts:[{text:"Design review",submitted_at:5}]};
     window.render(true);
   });
+  // Long enough for it to take a picture, which it doesn't while the page loads.
   await page.waitForTimeout(1300);
   assert.equal(await page.evaluate(()=>window.calls),1);
   await page.evaluate(()=>window.render());

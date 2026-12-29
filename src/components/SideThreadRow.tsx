@@ -7,8 +7,9 @@ import { projectOfWorktree, useAppState } from "../nebula/store";
 import { harnessLabel, relativeTime } from "../nebula/status";
 import { activeClick, isActive, threadRowKey } from "../nebula/organize";
 import type { Item } from "../nebula/itemsNow";
+import { useLitThread } from "../nebula/litThread";
 import { ItemLine, ItemUnread } from "./StageLine";
-import { sameSession, type Agent, type Project } from "../nebula/types";
+import type { Agent, Project } from "../nebula/types";
 import { AskWord, StateWord, UnreadDot } from "./StateWord";
 import { ProjectIcon } from "./ProjectIcon";
 import { RowMeter } from "./HealthParts";
@@ -56,8 +57,9 @@ export function SideThreadRow({
   children?: ReactNode;
 }) {
   const state = useAppState();
+  const lit = useLitThread();
   const project = inProject ? undefined : projectOfWorktree(state, agent.worktree_id);
-  const selected = (item?.threads ?? [agent]).some((t) => sameSession(state.selectedSession, { Agent: t.id }));
+  const selected = (item?.threads ?? [agent]).some((t) => t.id === lit);
   const active = !agent.archived && isActive(state, agent);
   const plain = (
     <>

@@ -52,10 +52,10 @@ export function useLeadsAsking(): LeadAsking[] {
 }
 
 /** Its row in the Inbox. */
-export function LeadAskItem({ row: { lead, names, at }, now }: { row: LeadAsking; now: number }) {
+export function LeadAskItem({ row: { lead, names, at }, now, selected }: { row: LeadAsking; now: number; selected: boolean }) {
   return (
     <li className="feed-item has-edge is-waiting">
-      <button type="button" className="feed-row" onClick={(e) => leadClick(e, lead.agentId)} title={`Open ${lead.title}'s desk`}>
+      <button type="button" className={`feed-row${selected ? " is-selected" : ""}`} aria-current={selected ? "true" : undefined} onClick={(e) => leadClick(e, lead.agentId)} title={`Open ${lead.title}'s desk`}>
         <LeadAvatar pet={lead.pet} size={22} />
         <span className="feed-main">
           <span className="feed-top">
