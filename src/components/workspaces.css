@@ -340,6 +340,10 @@ textarea.ws-input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ws-bar-room { flex: none; max-width: 100%; }
+.ws-bar.is-fluid:not(:has(.ws-bar-threads)) .ws-bar-room { margin-left: auto; }
+/* The work beside a Fluid conversation has its own Plan and pages. */
+.pane:has(.fluid-stage[data-studio]) .ws-bar.is-fluid > .ws-tools { display: none; }
 .ws-bar > .band-tab {
   flex: none;
 }

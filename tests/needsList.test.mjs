@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { backIn, needsList, saysDone, withBack } from '../src/nebula/needsList.ts';
+import { backIn, needsList, withBack } from '../src/nebula/needsList.ts';
 import { answerText, CATCH_UP, pointerText } from '../src/nebula/replycard.ts';
 import { openDecisions } from '../src/nebula/openDecisions.ts';
 import { openPage, src, until } from './support/page.mjs';
@@ -28,15 +28,11 @@ test('steps written outside the numbered questions count; the reply\'s own bulle
   assert.deepEqual(left(reply('Nothing.')), []);
 });
 
-test('saying a step is done takes it off; anything less sure does not', () => {
-  const step = '**Photos:** submit it, then say "Photos sent"';
-  for (const yes of ['okay submitted photos. the other two', 'Photos sent', "I've signed Photos"]) assert.ok(saysDone(step, yes), yes);
-  for (const no of ["I haven't submitted Photos", 'once Photos is sent, tell me', 'did you get Photos done?', "let's open Photos", 'done']) assert.ok(!saysDone(step, no), no);
-  assert.ok(saysDone('Sign in, then say "signed in"', 'ok signed in'));
-  assert.ok(!saysDone('Sign in, then say "signed in"', "I'm not signed in"));
-  // A bare "done" is about the one step just asked.
-  assert.deepEqual(left(reply('1. Sign in on pc'), 'you: done'), []);
-  assert.deepEqual(left(reply('1. Sign in on pc\n2. Pick a file'), 'you: done').length, 2);
+test('words without a number close nothing: a tick or a number does', () => {
+  const step = '**Payments:** sign in, then say "signed in"';
+  for (const x of ['done', 'signed in', 'signed in to Payments', 'Payments is done', 'yes']) assert.deepEqual(left(reply(`1. ${step}`), `you: ${x}`, '**Right.**'), [step], x);
+  for (const x of ['yes', 'no', 'go ahead']) assert.deepEqual(left(reply('1. Can I merge it?'), `you: ${x}`), ['Can I merge it?'], x);
+  assert.deepEqual(left(reply(`1. ${step}`), 'you: 1 done'), []);
 });
 
 test('a step answered by its number closes only when the words say it is done', () => {
@@ -44,44 +40,11 @@ test('a step answered by its number closes only when the words say it is done', 
   for (const no of ['not done yet', "I haven't signed in", 'will be done tomorrow', 'done?', 'havent signed in']) assert.deepEqual(left(asked, `you: 1 A\n2: ${no}`), ['**Payments:** sign in'], no);
   for (const yes of ['done', 'signed in, thank you']) assert.deepEqual(left(asked, `you: 1 A\n2: ${yes}`), [], yes);
   assert.equal(left(reply('1. Sign in on pc\n2. Pick a file'), 'you: 1: not done').length, 2);
-  for (const no of ['Payments gets done tomorrow', 'Payments done wrong, fix it']) assert.ok(!saysDone('**Payments:** sign in', no), no);
-  assert.ok(saysDone('**Payments:** sign in', 'Payments done'));
-});
-
-test('only a short plain statement closes a step, by name or by number', () => {
-  const step = '**Payments:** sign in to the payments page';
-  const no = ['I signed in to Payments but it says access denied', 'why was Payments added', 'was Payments added', 'Payments done, but it says error', 'Payments done. It says error', 'Payments done, no wait', 'I want Payments done', 'who signed in to Payments', 'Payments signed in with the wrong account', 'Payments half done', 'have Payments done by Friday'];
-  for (const x of no) assert.ok(!saysDone(step, x), x);
-  const yes = ['I signed in to Payments', "I've signed in to Payments", 'Payments is done now', 'okay done with Payments. next?', 'Payments: done', 'signed in to payments, thanks', 'signed in for Payments'];
-  for (const x of yes) assert.ok(saysDone(step, x), x);
-  const asked = reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in');
-  for (const x of ['I signed in but it says error', 'done but the card was refused', 'signed in, says denied']) assert.deepEqual(left(asked, `you: 1 A\n2: ${x}`), ['**Payments:** sign in'], x);
-});
-
-test('a bare "done" is only about the one step of the reply you are answering', () => {
-  const pay = '**Payments:** sign in';
-  const asked = reply(`1. ${pay}`);
-  assert.deepEqual(left(asked, 'you: fix the header first', '**Restart the dev server, then tell me.**', 'you: done'), [pay]);
-  assert.deepEqual(left(asked, 'you: carry on', '**Did the pages load?**', 'you: yes, all done'), [pay]);
-  assert.deepEqual(left(asked, 'you: the log says\nbuild ok\ndone'), [pay]);
-  assert.deepEqual(left(asked, 'you: ```\ndone\n```\nwhat is this?'), [pay]);
-  assert.deepEqual(left(asked, 'you: About your reply that starts "Something else"\n\ndone'), [pay]);
-  assert.deepEqual(left(asked, `you: ${'line\n'.repeat(9)}Payments done`), [pay]);
-  for (const yes of ['done', "done, what's next?", 'ok all done']) assert.deepEqual(left(asked, `you: ${yes}`), [], yes);
-});
-
-test('the words a step asks for close that step, not every one that asks for them', () => {
-  const bare = 'Restart it, then say "done"';
-  assert.deepEqual(left(reply(`1. ${bare}`), 'you: later', '**Is the page up?**', 'you: done'), [bare]);
-  assert.deepEqual(left(reply(`1. ${bare}`), 'you: done'), []);
-  const [one, two] = ['Open the shop and say "signed in"', 'Open the bank and say "signed in"'];
-  assert.deepEqual(left(reply(`1. ${one}`), 'you: hm', reply(`1. ${two}`), 'you: signed in'), [one]);
-  assert.equal(left(reply(`1. ${one}\n2. ${two}`), 'you: signed in').length, 2);
 });
 
 test('a question without letters goes once answered, and stays when put off', () => {
   const merge = reply('1. Can I merge it?');
-  for (const x of ['1: yes', 'yes', 'yes please, go ahead', 'yes. also fix the header', 'no', 'no thanks', '1: not without tests']) assert.deepEqual(left(merge, `you: ${x}`, '**Right.**'), [], x);
+  for (const x of ['1: yes', '1 yes', '1: yes please, go ahead', '1: no', '1: not without tests']) assert.deepEqual(left(merge, `you: ${x}`, '**Right.**'), [], x);
   for (const x of ['1: later', '1: is it safe', '1: are you sure', '1: does it pass', 'no idea', '1: which branch?', 'what is in it?', 'the header is off', 'yes? what for', 'no errors in the log now', 'no rush, look at the header first', 'no wait', 'yes, later', 'ok, which branch?', 'no, what does it do?', 'sure, let me look first', 'ok, which branch', '1: maybe', '1: hold on', "1: haven't decided"]) assert.deepEqual(left(merge, `you: ${x}`), ['Can I merge it?'], x);
   // Yes to something asked since isn't yes to this.
   assert.deepEqual(left(merge, 'you: fix the header', '**Fixed. Shall I look at the footer?**', 'you: yes'), ['Can I merge it?']);
@@ -99,7 +62,7 @@ test('a step worded as a question is a step: only saying it is done closes it', 
   const step = '**Payments:** can you sign in?';
   const asked = reply(`1. ${step}`);
   for (const x of ["1: I haven't signed in", '1: it says access denied', "1: I'll do it tonight", '1: signed in, but it says error', '1: yes', 'yes, will do tonight', 'no, not yet', 'yes']) assert.deepEqual(left(asked, `you: ${x}`), [step], x);
-  for (const x of ['1: signed in', '1: done, thanks', 'done', 'signed in to Payments']) assert.deepEqual(left(asked, `you: ${x}`), [], x);
+  for (const x of ['1: signed in', '1: done, thanks']) assert.deepEqual(left(asked, `you: ${x}`), [], x);
   assert.deepEqual(left(reply(`1. Ship it?  A today · B Monday\n2. ${step}`), "you: 1 A\n2: I haven't signed in"), [step]);
 });
 
@@ -116,7 +79,7 @@ test('an answer by number reaches the reply that asked, whatever was asked befor
   assert.deepEqual(left(...before, reply(`1. **Name:** what should it be called?\n2. ${logo}`), 'you: 1: Nova'), [logo]);
   assert.deepEqual(left(...before, reply(`1. Can I merge it?\n2. ${logo}`), 'you: 1: yes'), [logo]);
   assert.deepEqual(left(...before, reply(`1. Can I merge it?\n2. ${logo}`), 'you: 1 yes'), [logo]);
-  assert.deepEqual(left(reply('1. Sign in'), 'you: done', steps, 'you: 1: signed in'), [logo]);
+  assert.deepEqual(left(reply('1. Sign in'), 'you: 1 done', steps, 'you: 1: signed in'), [logo]);
   // A list of your own is not an answer to theirs.
   assert.equal(left(...before, reply(`1. **Name:** what should it be called?\n2. ${logo}`), 'you: 1. fix the header\n2. add a footer').length, 2);
 });
@@ -143,7 +106,7 @@ test('an answer taken back opens it again', () => {
     assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}`), ['Ship it?'], x);
     assert.deepEqual(left(ship, 'you: 1 A', '**On it.**', `you: ${x}`), ['Ship it?'], x);
     // One question of a reply's, with letters, is read as Decisions reads it: only a reply's sole one reopens.
-    assert.deepEqual(left(both, 'you: 1 A, 2 done', `you: ${x}`), ['**Payments:** sign in'], x);
+    assert.deepEqual(left(both, 'you: 1 A, 2 done', `you: ${x}`), [], x);
     assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}`, 'you: 1 B'), [], x);
     const [asked] = needsList(talk(ship));
     for (const again of [withBack('', asked, '1 A'), answerText({ 1: 'A' }, 'also fix the header'), '1 A please']) assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}`, `you: ${again}`), [], again);
@@ -180,26 +143,6 @@ test('answers joined by a full stop, as the app joins a tapped one and a typed o
   for (const x of ['1: signed in. 2: done', '1 and 2 done', '1, 2 done', '1:done, 2:done']) assert.deepEqual(left(steps, `you: ${x}`), [], x);
   for (const x of ['1 and 2 not done', 'on version 3.2 done with it', 'see 1, 2 later']) assert.deepEqual(left(steps, `you: ${x}`).length, 2, x);
   assert.deepEqual(left(both, 'you: 1: hmm let me think'), ['Ship it?', '**Payments:** sign in']);
-});
-
-test('the words and names a step gives close it as they are written', () => {
-  for (const x of ["I've signed in", 'yes, delete it', 'signed in, continue']) assert.ok(saysDone(`Do it, then say "${x}"`, x, { just: true }), x);
-  assert.ok(!saysDone('Do it, then say "signed in"', 'signed in?'));
-  assert.ok(saysDone('**Node.js:** update it', 'updated Node.js. what next?'));
-  assert.ok(saysDone('**example.com:** renew it', 'example.com is done'));
-  assert.ok(saysDone('**Sign in to the bank:** use the app', 'Sign in to the bank is done'));
-});
-
-test('asking for a step, or thanking for it, does not say it is done', () => {
-  for (const [step, x] of [
-    ['**Signed forms:** send them to Sam', 'send the signed forms to Sam'],
-    ['**Try the updated app:** open it on the Mac', 'try the updated app'],
-    ['**Payments:** sign in', 'thanks for the updated Payments'],
-    ['**Payments:** sign in', 'thanks for updated Payments'],
-    ['**Logo:** send the updated file', 'send updated Logo file'],
-  ]) assert.ok(!saysDone(step, x), x);
-  assert.ok(saysDone('**Signed forms:** send them to Sam', 'sent the signed forms'));
-  assert.ok(saysDone('**Signed forms:** send them to Sam', 'signed forms sent'));
 });
 
 test('a question you put off is still on the list', () => {

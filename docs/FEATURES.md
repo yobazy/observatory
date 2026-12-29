@@ -466,7 +466,7 @@ search, ⌘K and the phone.
   is sent: the card flashes with the new version so you can pick again. What a thread still
   needs from you stays in one list above the box, **Needs you · 4**, whatever later replies say: the
   questions you skipped and the steps you haven't done, newest first, each with when it was asked. Answer one
-  there, tick it off, or say so ("signed in to Payments", or the words a step asks you to say). **Clear all** empties
+  there, tick it off, or answer it by number (`2: B`, `3: done`); other words leave it on the list. **Clear all** empties
   it and **Undo** brings the last back; **Catch me up** starts it over from the thread's own fresh list. **Send & next** (`⌘↵`) sends and opens the next thread waiting on you,
   so a round of answers is Tab, `⌘↵`, Tab, `⌘↵`.
 - **Pictures and videos appear in replies**, from this Mac's threads and from another machine's. A
