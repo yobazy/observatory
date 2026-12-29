@@ -47,7 +47,7 @@ import { StepSource } from "./StepOutput";
 import { useTurnFiles } from "./Diffs";
 import { TurnRail, previewOf } from "./TurnRail";
 import { saveNote, useShip } from "./replyActions";
-import { NeedsList } from "./NeedsList";
+import { OpenDecisions } from "./OpenDecisions";
 import { TeamRoster } from "./TeamRoster";
 import { SubagentSheet, useSheets } from "./Subagents";
 import { Actions, useActions, type RowProps } from "./ReaderRows";
@@ -506,9 +506,17 @@ export function Reader({
               {ready && entries.length > 0 && <CatchUp hidden={waiting} agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
               {!waiting && docked && <DockedTodos todos={docked} />}
               {!waiting && <TeamRoster agent={agent} />}
-              {!waiting && (
-                <NeedsList key={thread} entries={entries} thread={thread} latest={latest} picks={dec.shown} onPick={dec.pick} draft={draft} onShow={showReply}
-                  onDraft={(text) => (setDraft(text), box.current?.focus())} />
+              {!waiting && dec.undecided.length > 0 && (
+                <OpenDecisions
+                  open={dec.undecided}
+                  onShow={showReply}
+                  onAnswer={(u, n, letter) => {
+                    const line = `About your reply that starts "${u.quote}": ${answerText({ [n]: letter }, "")}`;
+                    setDraft(draft.trim() ? `${draft.trimEnd()}\n${line}` : line);
+                    box.current?.focus();
+                  }}
+                  onDismiss={dec.dismiss}
+                />
               )}
               {ready && !waiting && !gate.lost && (
                 <ContinueOffers
