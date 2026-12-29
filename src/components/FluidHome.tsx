@@ -6,7 +6,6 @@ import { askWorkspace, newThreadIn, openWorkspace, useOpened } from "../nebula/w
 import { progress, byRecent, resumesAt, type Workspace } from "../nebula/workspaces";
 import { MachineSwitch } from "../web/machines";
 import { useLook } from "./fluidDesign";
-import { Part } from "./launch/RunLine";
 import { FluidArt } from "./FluidArt";
 import { openFrom } from "./fluidMotion";
 import { FluidBoard, openFluidThread } from "./FluidBoard";
@@ -14,7 +13,7 @@ import { ProjectIcon } from "./ProjectIcon";
 import { useProjectWorkspaces } from "./ProjectWorkspaces";
 
 // Browsing must never quietly redirect a draft. Only the explicit task
-// button below changes the destination in Home's existing composer.
+// action in the menu changes the destination in Home's existing composer.
 let last = { project: "", workspace: "" };
 
 export function FluidHome({ add, task }: { add: () => void; task: (id: string) => void }) {
@@ -33,13 +32,10 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
   const ws = workspaces?.find((w) => w.id === where.workspace);
   const agents = project ? projectAgents(s, project.id) : [];
   const next = ws && progress(ws.plan).next;
-  const actions = !project ? [] : ws ? [
-    { label: "Open plan", run: () => openWorkspace(ws.id) },
-    { label: "New thread", run: () => newThreadIn(ws) },
-  ] : [
+  const actions = !project ? [] : [
     { label: "New workspace", run: () => askWorkspace({ kind: "new", project: project.id }) },
-    { label: "Task here", run: () => task(project.id), note: "Set the project for the message below" },
-    { label: "Threads", run: () => openThreads({ project: project.id, tab: "active" }) },
+    { label: "New task in this project", hint: "Use this project for the composer below", run: () => task(project.id) },
+    { label: "Open in Threads", hint: "All active threads in " + project.name, run: () => openThreads({ project: project.id, tab: "active" }) },
   ];
   return (
     <div className="fluid-home" data-quiet={quiet}>
@@ -58,22 +54,26 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
         ))}
       </nav>
       {project ? <div className="fluid-center">
-        <div className="fluid-scope">
-          <div><small>Project</small><b title={project.name}>{project.name}</b></div>
-          <label><small>Workspace</small>
-            <select aria-label="Workspace" value={ws?.id ?? ""} onChange={(e) => browse(project.id, e.target.value)}>
-              <option value="">All threads</option>
-              {workspaces?.map((w) => <option value={w.id} key={w.id}>{w.name}{w.machine ? " · " + w.machine : ""}</option>)}
-            </select>
-          </label>
-          {quiet ? <Part name="Project actions" words="More" items={actions.map((a) => ({
-            label: a.note ?? (a.label === "Threads" ? "Browse project threads" : a.label), run: a.run,
-          }))} /> : actions.map((a) =>
-            <button key={a.label} type="button" className="link-btn" title={a.note} onClick={a.run}>{a.label}</button>)}
-        </div>
-        {ws && next && <button type="button" className="fluid-next" title={next.text} onClick={() => openWorkspace(ws.id)}>Next · {next.text}</button>}
         <FluidBoard scope={ws ? "workspace-" + ws.id : "project-" + project.id} ws={ws}
-          agents={ws ? agents.filter((a) => ws.threads.includes(a.id)) : agents} />
+          agents={ws ? agents.filter((a) => ws.threads.includes(a.id)) : agents}
+          actions={actions}
+          trail={<div className="fluid-trail">
+            <b title={project.name}><span className="sr-only">Project </span>{project.name}</b>
+            <span aria-hidden="true">/</span>
+            <label>
+              <span>{ws?.name ?? "All threads"}</span>
+              <select aria-label="Workspace" title={ws?.name ?? "All threads"} value={ws?.id ?? ""} onChange={(e) => browse(project.id, e.target.value)}>
+                <option value="">All threads</option>
+                {workspaces?.map((w) => <option value={w.id} key={w.id}>{w.name}{w.machine ? " · " + w.machine : ""}</option>)}
+              </select>
+            </label>
+          </div>}
+          primary={ws && <>
+            <button type="button" onClick={() => openWorkspace(ws.id)}>Open plan</button>
+            <button type="button" onClick={() => newThreadIn(ws)}>New thread</button>
+          </>}
+          next={ws && next && <button type="button" className="fluid-next" title={next.text} onClick={() => openWorkspace(ws.id)}>Next · {next.text}</button>}
+        />
       </div> : <div className="fluid-empty">Chat below or <button type="button" className="link-btn" onClick={add}>add a project</button></div>}
     </div>
   );

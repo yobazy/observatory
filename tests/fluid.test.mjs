@@ -54,8 +54,11 @@ function Demo() {
 }
 createRoot(document.getElementById("root")).render(<div style={{height: "850px", display: "grid"}}><Demo /></div>);`;
 
+// Shared styles keep the context menu pinned to the viewport.
+const STYLED = `import "${src}styles.css";\n` + PAGE;
+
 test("Fluid is optional, keeps the composer and opens the right thread, workspace and plan", { timeout: 90000 }, async (t) => {
-  const { page, ready } = await openPage(t, PAGE);
+  const { page, ready } = await openPage(t, STYLED);
   const press = (name) => page.getByRole("button", { name, exact: true }).click();
   const box = page.locator(".home-box");
   const objects = page.locator(".fluid-object");
@@ -78,7 +81,7 @@ test("Fluid is optional, keeps the composer and opens the right thread, workspac
   await page.mouse.down();
   await page.mouse.move(x + 70, y + 12, { steps: 6 });
   await page.mouse.up();
-  await ready(page.getByText("Reset positions"));
+  await until(() => page.evaluate(() => !!localStorage.getItem("observatory.fluid.place.project-shop")), true);
   await still(page);
   assert.ok((await obj.boundingBox()).x > before.x + 55);
   await press("Classic");
@@ -87,7 +90,9 @@ test("Fluid is optional, keeps the composer and opens the right thread, workspac
   await press("Fluid");
   await still(page);
   assert.ok((await obj.boundingBox()).x > before.x + 55);
-  await press("Reset positions");
+  await press("More board actions");
+  await page.getByRole("menuitem", { name: "Reset positions" }).click();
+  await until(() => page.evaluate(() => localStorage.getItem("observatory.fluid.place.project-shop")), null);
   await press("tools");
   await ready(page.getByText("No active threads here yet."));
   await press("shop");
@@ -114,9 +119,7 @@ test("Fluid is optional, keeps the composer and opens the right thread, workspac
 });
 
 test("Live design previews the open project, across a round trip, without committing until Keep", { timeout: 90000 }, async (t) => {
-  // The shared stylesheet pins the menu to the viewport. Without it, a
-  // focused menu item scrolls the whole page and closes its own menu.
-  const { page, ready } = await openPage(t, `import "${src}styles.css";\n` + PAGE);
+  const { page, ready } = await openPage(t, STYLED);
   await page.setViewportSize({ width: 1360, height: 900 });
   const press = (name) => page.getByRole("button", { name, exact: true }).click();
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("observatory.fluidLook")));
@@ -130,12 +133,12 @@ test("Live design previews the open project, across a round trip, without commit
   await ready(quiet);
   assert.equal(await saved(), null);
   await press("Compare");
-  await ready(page.getByText("Task here"));
+  await ready(page.locator('.fluid-home[data-quiet=false] .fluid-view span'));
   assert.equal(await box.inputValue(), "Draft before preview");
   await press("Show preview");
   await still(page);
-  await press("Project actions: More");
-  await page.getByRole("menuitem", { name: "Set the project for the message below" }).click();
+  await press("More board actions");
+  await page.getByRole("menuitem", { name: /New task in this project/ }).click();
   assert.equal(await box.inputValue(), "Draft before preview");
   await objects.first().click();
   await press("‹ Fluid Home");
@@ -154,7 +157,7 @@ test("Live design previews the open project, across a round trip, without commit
   await press("Live design");
   await press("Undo layout");
   await until(() => objects.count(), 5);
-  await ready(page.getByText("Task here"));
+  await ready(page.locator('.fluid-home[data-quiet=false] .fluid-view span'));
 });
 
 test("a marked Home gets its own suggestion, then refines that preview in the same conversation", { timeout: 90000 }, async (t) => {
@@ -241,4 +244,69 @@ test("Resume opens the project's working conversation and returns to that worksp
   await ready(page.getByRole("heading", { name: "Edit page 1" }));
   await page.getByRole("button", { name: "‹ Fluid Home" }).click();
   await until(() => page.locator(".fluid-scope select").inputValue(), "launch");
+});
+
+test("the board filters across pages and layouts without redirecting the draft", {timeout: 90000}, async (t) => {
+  const code = STYLED.replace("i === 1 ?", "i < 7 ?").replace("function Demo()", `
+    window.clearAsks = () => setState({ agents: Object.fromEntries(Object.entries(agents)
+      .map(([id, a]) => [id, {...a, status:"running"}])) });
+    function Demo()`);
+  const { page, ready } = await openPage(t, code);
+  await page.setViewportSize({ width: 730, height: 850 });
+  const press = name => page.getByRole("button", { name, exact: true }).click();
+  await press("Fluid");
+  const objects = page.locator(".fluid-object");
+  const pager = page.locator(".fluid-pager span");
+  const draft = page.locator(".home-box");
+  const filter = page.locator(".fluid-waiting");
+  const header = page.locator(".fluid-scope");
+  const oneRow = async () => {
+    await still(page);
+    const result = await header.evaluate(el => {
+      const controls = [...el.querySelectorAll(".fluid-trail label, button")].map(b => b.getBoundingClientRect());
+      const mid = controls.map(r => r.top + r.height / 2);
+      return Math.max(...mid) - Math.min(...mid) < 2 && el.scrollWidth <= el.clientWidth;
+    });
+    assert.ok(result);
+  };
+  await ready(objects.first());
+  await draft.fill("Keep this draft");
+  await oneRow();
+  await press("Next objects");
+  await until(() => pager.innerText(), "6–9 of 9");
+  await press("7 need you");
+  await until(() => pager.innerText(), "1–5 of 7");
+  await press("Next objects");
+  await until(() => objects.count(), 2);
+  await press("List view");
+  await until(() => objects.count(), 7);
+  assert.equal(await pager.count(), 0);
+  assert.ok((await objects.allInnerTexts()).every(s => s.includes("Needs you")));
+  await press("List view");
+  await filter.click();
+  await until(() => pager.innerText(), "6–9 of 9");
+  await page.getByLabel("Workspace", {exact:true}).selectOption("launch");
+  await oneRow();
+  await ready(header.getByText("New thread"));
+  await filter.click();
+  await until(() => objects.count(), 1);
+  await filter.click();
+  await until(() => objects.count(), 2);
+  const browse = name => page.locator(".fluid-projects").getByRole("button", {name, exact:true}).click();
+  await browse("tools");
+  await ready(page.getByText("No active threads here yet."));
+  await browse("shop");
+  await ready(page.getByRole("button", {name:"Where it goes: Any project"}));
+  assert.equal(await draft.inputValue(), "Keep this draft");
+  await filter.click();
+  await page.evaluate(() => window.clearAsks());
+  await ready(page.getByText("Nothing needs you right now."));
+  await filter.click();
+  await until(() => objects.count(), 4);
+  await page.getByLabel("Workspace", {exact:true}).selectOption("launch");
+  await header.getByRole("button", {name:"Open plan"}).click();
+  await ready(page.locator(".ws-page .fluid-board"));
+  await oneRow();
+  await press("List view");
+  await until(() => objects.count(), 2);
 });
