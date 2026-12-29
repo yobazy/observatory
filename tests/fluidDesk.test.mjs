@@ -77,3 +77,12 @@ test("put work away, edit the note, draft from it and revert a proposed layout",
   await press("Undo layout");
   assert.deepEqual(await page.evaluate(() => window.look()), standard);
 });
+
+test("the original four preferences migrate and Home settings only accept known, bounded values", () => {
+  assert.deepEqual(readLook('{"work":56,"text":16,"side":"left","shelf":"roomy"}'), standard);
+  for (const patch of [{ motion: "fast" }, { header: "hide" }, { focus: "none" }, { art: 110 }, { art: -1 }, { art: "60" }]) {
+    assert.equal(readLook(JSON.stringify({ ...standard, ...patch })), null);
+  }
+  const home = { ...standard, header: "quiet", motion: "flow", focus: "one", art: 85 };
+  assert.deepEqual(proposedLook("Fluid trial abcd-1234\r\n" + JSON.stringify(home), "abcd-1234"), home);
+});

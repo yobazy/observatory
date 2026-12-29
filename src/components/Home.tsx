@@ -52,6 +52,7 @@ import { HomeHeld } from "./PetHeld";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
 import { HomeSent } from "./HomeSent";
 import { LayoutSwitch, useFluid } from "./FluidLayout";
+import { DesignButton, Trial } from "./FluidTrial";
 import { FluidHome } from "./FluidHome";
 import { HomeSky, useHour } from "./HomeSky";
 import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
@@ -325,9 +326,11 @@ export function Home<C>({
             Home
           </h1>
         </div>
+        {fluid && <DesignButton />}
         <LayoutSwitch />
       </header>
       <div className="usage-body home-body">
+        {fluid && <Trial />}
         {fluid ? <FluidHome add={onAddProject} task={(id) => { goTo({ to: "project", id }); box.current?.focus(); }} /> : <HomeSky />}
         <div className="home-in">
           <h2 key={chatting ? "chat" : "task"} className="home-ask" id="home-ask">
