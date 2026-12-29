@@ -12,16 +12,16 @@
   flex-direction: column;
   gap: 10px;
   box-sizing: border-box;
-  width: min(768px, 100%);
-  padding: 4px 24px 32px;
+  width: min(1120px, 100%);
+  padding: 0 clamp(16px, 3cqi, 36px) 32px;
 }
 .home-ask {
-  margin: 0 0 12px;
+  margin: 0 0 4px;
   color: var(--text);
-  font-size: clamp(20px, 5.4cqi, 28px);
+  font-size: clamp(18px, 3cqi, 22px);
   font-weight: 600;
   letter-spacing: -0.02em;
-  text-align: center;
+  text-align: left;
   text-wrap: balance;
 }
 /* The page settles in from the top down. */
@@ -56,8 +56,8 @@
   display: block;
   box-sizing: border-box;
   width: 100%;
-  min-height: 84px;
-  max-height: 40vh;
+  min-height: 52px;
+  max-height: 26vh;
   padding: 16px 16px 8px;
   border: 0;
   outline: none;
@@ -163,21 +163,6 @@
 .home-out.is-waiting small {
   white-space: normal;
 }
-.home-below {
-  display: grid;
-  gap: 16px;
-  margin-top: 18px;
-}
-.home-below h3 {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 0 2px;
-  padding: 0 8px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 .home-more {
   margin: 4px 8px 6px;
 }
