@@ -1,7 +1,7 @@
 import { usePins } from "./FluidPins";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { addToDraft } from "../nebula/drafts";
-import { collectWork, initialWork, workTitle, type Work } from "../nebula/fluidWork";
+import { collectWork, initialWork, matchesWork, workTitle, type Work } from "../nebula/fluidWork";
 import type { Entry } from "../nebula/transcript";
 import type { Plans } from "../nebula/readerTodos";
 import type { ChangedFile } from "../nebula/readerFiles";
@@ -92,7 +92,8 @@ export function FluidDesk(p: Props) {
   const items = [...shelf, ...works, notes];
   const preferred = ws?.plan.length && !works.some((w) => w.kind !== "reply") ? shelf[0] : undefined;
   const [savedSource, setSource] = useState<Work>();
-  const item = savedSource ?? items.find((w) => w.id === (choice || anchored) && w.kind !== "guest") ?? preferred ?? initialWork(works) ?? initialWork(items) ?? notes;
+  const item = savedSource ?? items.find((w) => matchesWork(w, choice || anchored) && w.kind !== "guest") ?? preferred ?? initialWork(works) ?? initialWork(items) ?? notes;
+  const pinned = savedSource || matchesWork(item, choice || anchored);
   const file = s.preview?.files[s.preview.active];
   const preview = file?.from === agent.id && (!s.preview?.dock || (s.preview.dock.workspace === ws?.id && s.preview.dock.size !== "away"));
   const [parked, park] = useState<string>();
@@ -150,7 +151,7 @@ export function FluidDesk(p: Props) {
         return;
       }
       const from = collectWork([e], plans, changes);
-      const target = from.find((w) => w.kind === "reply") ?? initialWork(from);
+      const target = from.find((w) => w.part?.block.kind === "checklist") ?? from.find((w) => w.kind === "reply") ?? initialWork(from);
       if (target) show(target);
     };
     return () => {
@@ -363,8 +364,8 @@ export function FluidDesk(p: Props) {
           ) : (
             <>
               {preview && <button onClick={() => park(undefined)}>Preview</button>}
-              <button onClick={() => set(savedSource || choice === item.id || anchored === item.id ? "" : item.id)} title="Keep this work in front as replies arrive">
-                {savedSource || choice === item.id || anchored === item.id ? "Follow latest" : "Pin"}
+              <button onClick={() => set(pinned ? "" : item.id)} title="Keep this work in front as replies arrive">
+                {pinned ? "Follow latest" : "Pin"}
               </button>
             </>
           ))}
@@ -386,7 +387,7 @@ export function FluidDesk(p: Props) {
           </div>
         )}
         {!fold && (
-          <div key={covering ? panel : item.id} className="fs-material">
+          <div key={covering ? panel : pinned && !savedSource ? choice || anchored : item.id} className="fs-material">
             {body()}
           </div>
         )}
@@ -394,6 +395,9 @@ export function FluidDesk(p: Props) {
       {!fold && !covering && !showing && item.source && (
         <div className="fs-actions">
           {excerpt.trim() && <button onClick={() => room.hold(excerpt, item.kind === "reply" ? item.source!.n : undefined)}>Hold as idea</button>}
+          {item.part?.block.kind === "checklist" && <small title="A newer list with the same title and tasks updates this one. Your own ticks go into your draft.">
+            {item.replaces?.length ? "Updated from a later reply" : "Tracks checklist updates"} · Tick to draft a reply
+          </small>}
           <button onClick={() => put("About “" + item.title + "”, ")}>Discuss</button>
           {item.kind === "reply" && (
             <button

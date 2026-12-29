@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectWork, initialWork } from "../src/nebula/fluidWork.ts";
+import { collectWork, initialWork, matchesWork } from "../src/nebula/fluidWork.ts";
 import { readLook, proposedLook, standard, trialPrompt } from "../src/nebula/fluidLook.ts";
 import { openPage, src, until } from "./support/page.mjs";
 
@@ -55,6 +55,7 @@ const root=createRoot(document.getElementById("root"));
 const lines=["~~~obs-checklist\\nPlan for today\\n[ ] Write tests\\n~~~","Later reply"];
 window.draw=()=>root.render(<div className="reader" data-studio="left" style={{display:"flex",height:700,width:1100,"--fs-work":"56%"}}><FluidDesk agent={agent} entries={lines.map((text,n)=>({n,kind:"claude",text,steps:[]}))} root="/r" plans={{after:new Map()}} changes={new Map()} draft="" inert={false}/></div>);
 window.tryIt=()=>{requestTrial("t1","ticket-123");lines.push('Fluid trial ticket-123\\n{"work":50,"text":17,"side":"right","shelf":"compact"}');window.draw()};
+window.progress=()=>{lines.push(lines[0].replace("[ ]","[x]"),"Another reply");window.draw()};
 window.draft=()=>draftFor("t1");window.look=currentLook;window.draw();`;
 
 test("put work away, edit the note, draft from it and revert a proposed layout", { timeout: 90000 }, async (t) => {
@@ -85,4 +86,55 @@ test("the original four preferences migrate and Home settings only accept known,
   }
   const home = { ...standard, header: "quiet", motion: "flow", focus: "one", art: 85 };
   assert.deepEqual(proposedLook("Fluid trial abcd-1234\r\n" + JSON.stringify(home), "abcd-1234"), home);
+});
+
+test("an old pin follows explicit progress past the recent shelf, without changing the original conversation", () => {
+  const original = "~~~obs-checklist\nRelease\n[ ] Build\n[ ] Ship\n~~~";
+  const before = entry(1, "claude", original);
+  const after = entry(2, "claude", "~~~obs-checklist\nRelease\n[ ] Ship\n[x] Build\n~~~");
+  const old = collectWork([before], plans, new Map())[0];
+  const later = Array.from({ length: 36 }, (_, i) => entry(i + 3, "claude", "All done!"));
+  const works = collectWork([before, after, ...later], plans, new Map(), 1);
+  const list = works.find((w) => matchesWork(w, old.id));
+  assert.equal(list.source, after);
+  assert.equal(works.filter((w) => w.part).length, 1);
+  assert.deepEqual(list.part.block.items.map((i) => i.state), ["open", "done"]);
+  assert.equal(old.part.block.items[0].state, "open");
+  assert.equal(before.text, original);
+  const different = entry(3, "claude", original.replace("Build", "Test"));
+  const unrelated = collectWork([before, different], plans, new Map());
+  assert.equal(unrelated.filter((w) => w.part).length, 2);
+  assert.equal(unrelated.find((w) => matchesWork(w, old.id)).source, before);
+  const reopened = collectWork([before, after, entry(4, "claude", original)], plans, new Map());
+  assert.equal(reopened.find((w) => matchesWork(w, old.id)).part.block.items[0].state, "open");
+});
+
+test("only a later matching plan or explicitly sent ticks mark work done", () => {
+  const list = entry(0, "claude", "~~~obs-checklist\nRelease\n[ ] Build\n[ ] Ship\n[-] Tag\n~~~");
+  const statuses = (entries, tasks = []) => {
+    const plans = { after: new Map([["1:0", tasks]]), named: new Map() };
+    return collectWork(entries, plans, new Map()).find((w) => w.part).part.block.items.map((i) => i.state);
+  };
+  const steps = entry(1,"steps","");
+  const all = ["Build", "Ship", "Tag"].map((content) => ({content, status: "completed"}));
+  const said = entry(2,"you","I've done these from “Release”:\n- Ship");
+  assert.deepEqual(statuses([list, steps], all), ["done","done","skipped"]);
+  assert.deepEqual(statuses([list, steps], all.slice(0,1)), ["open","open","skipped"]);
+  assert.deepEqual(statuses([list, entry(1,"you","Build done"), said]), ["open","done","skipped"]);
+  assert.deepEqual(statuses([said,list]), ["open","open","skipped"]);
+  assert.deepEqual(statuses([steps,list], all), ["open","open","skipped"]);
+});
+
+test("an already pinned checklist updates in place and stays updated on return", {timeout:90000}, async(t) => {
+  const {page,ready}=await openPage(t,PAGE);
+  await ready(page.locator(".rb-count"));
+  await page.getByRole("button",{name:"Pin",exact:true}).click();
+  assert.equal(await page.locator(".rb-count").innerText(),"0 of 1 done");
+  await page.evaluate(()=>window.progress());
+  await until(()=>page.locator(".rb-count").innerText(),"1 of 1 done");
+  await ready(page.getByText(/Updated from a later reply/));
+  await page.getByRole("button",{name:"Show Draft · Working notes"}).click();
+  await page.getByRole("button",{name:"Plan",exact:true}).click();
+  assert.equal(await page.locator(".rb-count").innerText(),"1 of 1 done");
+  assert.equal(await page.evaluate(()=>window.draft()),"");
 });
