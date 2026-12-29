@@ -99,6 +99,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   open on its desk, with its picks marked. Each answer goes to the lead by its question's name, and
   only a letter answers: other words go as your own message and the questions stay. It counts once in
   every number here, on the phone and on its icon, and leaves them all once it's answered or settled.
+- **Another thread's prompt shows over the one you're in**, in the corner above its reply box: what it asks in
+  full, its choices, and who's next. Answer it and the next comes up; its name opens the thread. **Not now** puts
+  that prompt away there, and it still waits in the Inbox and Decisions. It takes no keys, its choices wait a moment
+  after a new question comes up, and the open thread's own prompt goes first. **Answer other threads from here**
+  in Settings turns it off.
 - **The Inbox stays beside Decisions**, with the row of the card you're on lit; clicking a row opens its
   thread. `⌘B` hides it there, and Decisions remembers that apart from the other pages. Leaving puts the list
   back on the page you had. Keys act on the card only while the list isn't focused. Options that come with pictures show them side by side; click one to

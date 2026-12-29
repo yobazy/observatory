@@ -1,0 +1,102 @@
+/* Another thread's prompt, over the thread you're in (WaitingPanel.tsx). */
+.waiting-panel {
+  position: absolute;
+  right: 18px;
+  bottom: var(--foot, 104px);
+  z-index: 6;
+  width: min(460px, calc(100% - 36px));
+  max-height: calc(100% - var(--foot, 104px) - 64px);
+  display: flex;
+  flex-direction: column;
+  background: var(--raised);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  animation: waiting-in var(--t-ui) var(--ease-snappy);
+}
+:root[data-mode="light"] .waiting-panel {
+  box-shadow: var(--shadow-float);
+}
+@keyframes waiting-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise-panel));
+  }
+}
+.waiting-head,
+.waiting-next {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px 8px;
+  white-space: nowrap;
+}
+.waiting-dot {
+  align-self: center;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-waiting);
+}
+.waiting-name {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 650;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+.waiting-name:hover {
+  text-decoration: underline;
+}
+.waiting-where,
+.waiting-next {
+  color: var(--muted);
+}
+.waiting-where {
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.waiting-ask {
+  min-height: 0;
+  overflow: auto;
+}
+.waiting-ask .qa {
+  margin: 0 14px 12px;
+  gap: 8px;
+  font-size: 12.5px;
+}
+/* The whole command is there to read before a Yes. */
+.waiting-ask .rd-ask-detail {
+  max-height: 14em;
+}
+/* Side by side where they fit: it covers less of the thread under it. */
+.waiting-ask .qa-choices {
+  flex-flow: row wrap;
+  gap: 5px;
+}
+.waiting-ask .qa-choice {
+  max-width: 100%;
+  padding: 5px 9px;
+}
+.waiting-next {
+  padding: 7px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  overflow: hidden;
+}
+.waiting-next b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--text);
+}
+.waiting-next span {
+  margin-left: auto;
+}
