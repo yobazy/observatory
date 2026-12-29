@@ -1,6 +1,3 @@
-import { reviewer } from "./fluidDesign";
-import { useFluid } from "./FluidLayout";
-import { FluidFeedback } from "./FluidFeedback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { byName } from "../nebula/byName";
 import { useGrow } from "./launch/useGrow";
@@ -40,14 +37,11 @@ type Saved = Extract<MarkState, { kind: "saved" }>;
 /** After ⇧⌘M (moments.ts): a card in the corner, with the app still yours to
  *  use behind it, says the moment's saved and its path copied, and takes
  *  what you noticed, with New task's run line for where a task on it runs. Its picture opens to fill the window and box
- *  what you mean on (MomentMarks.tsx). ↵ saves both (⇧↵ is a new line), ⌘↵ sends to the chosen thread or queues a task,
+ *  what you mean on (MomentMarks.tsx). ↵ saves both (⇧↵ is a new line), ⌘↵ queues a task on it,
  *  on this Mac or another machine (the moment copied there), with the agent
  *  and model picked for it, Esc goes without either. Focus goes back to where it was. */
 export function MomentCard() {
   const mark = useMark();
-  const fluid = useFluid();
-  const [target, setTarget] = useState<string | null>("");
-  const feedback = fluid && target !== "";
   const state = useAppState();
   const projects = useMemo(() => sortedProjects(state), [state.projects]);
   const [note, setNote] = useState("");
@@ -103,7 +97,6 @@ export function MomentCard() {
   useEffect(() => {
     if (mark.kind === "saved") {
       setNote("");
-      setTarget(reviewer() || (mark.design ? null : ""));
       setShot(null);
       setBoxes([]);
       setTop(false);
@@ -215,11 +208,9 @@ export function MomentCard() {
         }}
         // From the pickers too, not only the note.
         onKeyDown={(e) => {
-          if (e.key === "Enter" && e.metaKey && !e.nativeEvent.isComposing) {
+          if (e.key === "Enter" && e.metaKey && canStart) {
             e.preventDefault();
-            e.stopPropagation();
-            if (feedback) card.current?.querySelector<HTMLButtonElement>("[data-send-feedback]")?.click();
-            else if (canStart) start();
+            start();
           }
         }}
       >
@@ -288,9 +279,8 @@ export function MomentCard() {
             save();
           }}
         />
-        {fluid && mark.kind === "saved" && <FluidFeedback target={target} setTarget={setTarget} key={mark.dir} mark={mark} note={note} marks={marks} />}
         {/* A press on a picker leaves the focus in the note, for its menu to give back. */}
-        {!feedback && <div className="task-run" role="group" aria-label="Where and how a task on it runs" onMouseDown={(e) => e.preventDefault()}>
+        <div className="task-run" role="group" aria-label="Where and how a task on it runs" onMouseDown={(e) => e.preventDefault()}>
           <span className="task-run-pair">
             <span className="task-run-word">In</span>
             <Part
@@ -323,11 +313,11 @@ export function MomentCard() {
             )}
           </span>
           <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} over apart />
-        </div>}
+        </div>
         <div className="moment-foot">
-          {feedback ? <button type="button" className="link-btn" onClick={() => setTarget("")}>Separate task…</button> : <span className="moment-foot-note" role="status">
+          <span className="moment-foot-note" role="status">
             {project ? runOn.cantRun : ""}
-          </span>}
+          </span>
           {drawing ? (
             <button type="button" className="btn" onClick={() => setDrawing(false)} title="Back to the app, keeping the boxes (Esc)">
               Back
@@ -340,7 +330,7 @@ export function MomentCard() {
           <button type="submit" className="btn" title="Keep the note and boxes with the moment, and start nothing (↵)">
             Save
           </button>
-          {!feedback && <button
+          <button
             type="button"
             className="btn btn-primary"
             disabled={!canStart}
@@ -350,9 +340,9 @@ export function MomentCard() {
               `Start an agent${runOn.machine ? ` on ${runOn.machine}` : ""} that fixes this in its own worktree and opens a PR for a second agent to review and merge. Two run at once and the rest wait their turn. You stay where you are (⌘↵)`
             }
           >
-            {fluid ? "Start separate task" : "Start task"}
+            Start task
             <kbd aria-hidden>⌘↵</kbd>
-          </button>}
+          </button>
         </div>
       </form>
     </>

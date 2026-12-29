@@ -51,9 +51,6 @@ import type { MenuItem } from "./Menu";
 import { HomeHeld } from "./PetHeld";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
 import { HomeSent } from "./HomeSent";
-import { LayoutSwitch, useFluid } from "./FluidLayout";
-import { DesignButton, Trial } from "./FluidTrial";
-import { FluidHome } from "./FluidHome";
 import { HomeSky, useHour } from "./HomeSky";
 import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
 import { SideThreadRow } from "./SideThreadRow";
@@ -87,7 +84,6 @@ export function Home<C>({
   onAddProject: () => void;
 }) {
   const state = useAppState();
-  const fluid = useFluid();
   const text = useHomeDraft();
   const cards = useCards();
   const index = useThreadIndex();
@@ -319,19 +315,16 @@ export function Home<C>({
   const label = chat ? "Start chat" : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
-    <section className={fluid ? "usage home is-fluid" : "usage home"} aria-labelledby="home-title">
+    <section className="usage home" aria-labelledby="home-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="home-title" title="Say what needs doing, whichever project it's for. ⇧⌘H opens and closes it.">
             Home
           </h1>
         </div>
-        {fluid && <DesignButton />}
-        <LayoutSwitch />
       </header>
       <div className="usage-body home-body">
-        {fluid && <Trial />}
-        {fluid ? <FluidHome add={onAddProject} task={(id) => { goTo({ to: "project", id }); box.current?.focus(); }} /> : <HomeSky />}
+        <HomeSky />
         <div className="home-in">
           <h2 key={chatting ? "chat" : "task"} className="home-ask" id="home-ask">
             {chatting ? "What's on your mind?" : ask}
