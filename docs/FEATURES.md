@@ -58,8 +58,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   thread's agent icon and name (bold while unread), what kind it is, its age, what it's asking or what
   it did, and its project and branch. Click one to open it. On hover, **Answer** replies from the
   feed, ✓ clears a flag and **Archive** archives it (with Undo). Right-click one for its thread's
-  menu; one marked active (`⇧`-click, or `A`) has the active edge. The rail's Inbox shows how many
-  are waiting on you.
+  menu; one marked active (`⇧`-click, or `A`) has the active edge. Its icon on the rail shows how many
+  wait on you. Decisions has no icon of its own: it opens from here, the status bar's count or `⌥⌘J`.
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
   on you and finished ones you haven't read. Your last few projects sit above the list under
@@ -99,8 +99,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   open on its desk, with its picks marked. Each answer goes to the lead by its question's name, and
   only a letter answers: other words go as your own message and the questions stay. It counts once in
   every number here, on the phone and on its icon, and leaves them all once it's answered or settled.
-- **Decisions has the page to itself**: opening it hides the project list, `⌘B` brings it back there, and
-  leaving puts it back as it was. Options that come with pictures show them side by side; click one to
+- **The Inbox stays beside Decisions**, with the row of the card you're on lit; clicking a row opens its
+  thread. `⌘B` hides it there, and Decisions remembers that apart from the other pages. Leaving puts the list
+  back on the page you had. Keys act on the card only while the list isn't focused. Options that come with pictures show them side by side; click one to
   enlarge it, flip between them and pick from there. **Something else…** (the decision's number, then `n`)
   turns every option down and says what to change, or answers in your own words. **Later** (`l`) puts
   a card off for an hour, till this evening, tomorrow, Monday or a time you pick, also over a restart. It leaves the counts

@@ -67,7 +67,8 @@ export function Sidebar({
   const side = useSidebarPrefs();
   const river = side.layout === "river";
   const phone = useIsPhone();
-  const { page } = side, inbox = page === "inbox";
+  // Beside Decisions it's the Inbox, whichever page you left it on.
+  const page = state.view === "inbox" && !phone ? "inbox" : side.page, inbox = page === "inbox";
   const [query, setQuery] = useListQuery();
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
   const [chip, setChip] = useListChip();
@@ -239,8 +240,8 @@ export function Sidebar({
       if (!e.metaKey) return;
       if (e.code === "KeyP" && e.altKey) {
         e.preventDefault();
-        // The filter is on Threads: from the Inbox, or Settings over it, go there first.
-        if (getState().view === "settings") setState({ view: "sessions" });
+        // The filter is on Threads: from the Inbox, or Settings or Decisions, go there first.
+        if (getState().view === "settings" || getState().view === "inbox") setState({ view: "sessions" });
         setSidebarPrefs({ page: "threads" });
         requestAnimationFrame(() => {
           search.current?.focus();
@@ -264,7 +265,12 @@ export function Sidebar({
   }, [onScreen]);
 
   return (
-    <nav className={`sidebar${inbox ? " is-inbox" : ""}`} aria-label={page === "chats" ? "Chats" : inbox ? "Inbox" : "Projects"}>
+    <nav
+      className={`sidebar${inbox ? " is-inbox" : ""}`}
+      aria-label={page === "chats" ? "Chats" : inbox ? "Inbox" : "Projects"}
+      // A row opened from the Inbox beside Decisions leaves you in the Inbox.
+      onClickCapture={(e) => void (page !== side.page && (e.target as Element).closest(".feed-row, .inbox-row") && setSidebarPrefs({ page }))}
+    >
       <div className="sidebar-top" data-tauri-drag-region>
         <span className="wordmark" data-tauri-drag-region>
           {/* A build run from the source, beside the installed app, says so
