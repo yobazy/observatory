@@ -73,6 +73,20 @@ export function glidePlan<K>(was: Snapshot<K> | null, now: Snapshot<K>, view: nu
   return moves;
 }
 
+/** Whether something above what you're reading came or changed size (earlier
+ *  turns coming in, a picture in one loading): the first row in view isn't
+ *  where it was down the thread. The view scrolls by as much, so nothing you
+ *  see moves, and there's nothing to glide. */
+export function changedAbove<K>(was: Snapshot<K> | null, now: Snapshot<K>): boolean {
+  if (!was) return false;
+  for (const [key, old] of was.rows) {
+    if (old.top + old.height <= was.scroll) continue;
+    const at = now.rows.get(key);
+    return !!at && Math.abs(at.top - old.top) >= 0.5;
+  }
+  return false;
+}
+
 /** The reply that took the waiting bubble's place, if one just did: a
  *  reply is new, and the bubble (`dots`: where it last stood on screen and
  *  its size, while it's there or just gone) was waiting for it. The bubble
