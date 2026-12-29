@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { backIn, needsList, saysDone, withBack } from '../src/nebula/needsList.ts';
-import { CATCH_UP } from '../src/nebula/replycard.ts';
+import { answerText, CATCH_UP, pointerText } from '../src/nebula/replycard.ts';
 import { openPage, src, until } from './support/page.mjs';
 
 const reply = (needs, end = '🟠 Keep open: waiting on you') => `**Moved along.**\n\n**Needs you**\n${needs}\n\n${end}`;
@@ -133,6 +133,42 @@ test('it does in a later message, on one line, and to steps under a heading', ()
   assert.equal(left(forms(1), 'you: 1: done').length, 3);
   assert.deepEqual(left(forms(1), 'you: 1 A'), ['**Photos:** tick the box', '**Domain:** approve it']);
   assert.deepEqual(left(asked, 'you: hm', '**Tests pass.**', 'you: About your reply that starts "Moved along.": 2: done'), ['Ship it?']);
+});
+
+test('an answer taken back opens it again', () => {
+  const ship = reply('1. Ship it?  A today · B Monday');
+  const both = reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in');
+  for (const x of ['I changed my mind', 'wait, scratch that', 'actually never mind']) {
+    assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}`), ['Ship it?'], x);
+    assert.deepEqual(left(ship, 'you: 1 A', '**On it.**', `you: ${x}`), ['Ship it?'], x);
+    assert.deepEqual(left(both, 'you: 1 A, 2 done', `you: ${x}`), ['Ship it?', '**Payments:** sign in'], x);
+    assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}`, 'you: 1 B'), [], x);
+    assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}, 1 B`), [], x);
+    assert.deepEqual(left(both, 'you: 1 A', `you: ${x}`), ['Ship it?', '**Payments:** sign in'], x);
+    // About what was asked since, not this.
+    assert.deepEqual(left(ship, 'you: 1 A', '**On it.** Want a changelog too?', `you: ${x}`), [], x);
+  }
+});
+
+test('never minding something else takes nothing back', () => {
+  assert.deepEqual(left(reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in'), 'you: 1A 2 done', 'you: never mind the header, fix the footer'), []);
+});
+
+test('pointing at a reply answers that one, though another starts the same', () => {
+  const at = (said) => `you: ${pointerText('Moved along.', null, said)}`;
+  assert.deepEqual(left(reply('1. **Payments:** sign in'), 'you: hm', reply('1. **Logo:** pick'), at('1: done')), ['**Payments:** sign in']);
+  assert.deepEqual(left(reply('**Forms**\n1. **Photos:** tick the box\n2. **Domain:** approve it'), 'you: hm', at('1: done')), ['**Domain:** approve it']);
+  assert.deepEqual(left(reply('1. **Payments:** sign in'), 'you: hm', 'you: About your reply that starts "Gone"\n\n1: done'), ['**Payments:** sign in']);
+});
+
+test('answers joined by a full stop, as the app joins a tapped one and a typed one, all count', () => {
+  const both = reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in');
+  for (const x of ['2: done', '2 done', '2: signed in']) assert.deepEqual(left(both, `you: ${answerText({ 1: 'A' }, x)}`), [], x);
+  assert.deepEqual(left(reply('1. Ship it?  A today · B Monday\n2. Can I merge it?'), `you: ${answerText({ 1: 'A' }, '2: yes')}`), []);
+  const steps = reply('1. **Payments:** sign in\n2. **Logo:** pick');
+  for (const x of ['1: signed in. 2: done', '1 and 2 done', '1, 2 done', '1:done, 2:done']) assert.deepEqual(left(steps, `you: ${x}`), [], x);
+  for (const x of ['1 and 2 not done', 'on version 3.2 done with it', 'see 1, 2 later']) assert.deepEqual(left(steps, `you: ${x}`).length, 2, x);
+  assert.deepEqual(left(both, 'you: 1: hmm let me think'), ['Ship it?', '**Payments:** sign in']);
 });
 
 test('the words and names a step gives close it as they are written', () => {
