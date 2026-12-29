@@ -10,6 +10,7 @@
     "build:web": "tsc && vite build --mode web",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:usage": "node --experimental-strip-types --test tests/usage.test.mjs",
+    "test:fluid": "node --test scripts/fluid-replay/replay.mjs",
     "check:lines": "node scripts/max-lines.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
