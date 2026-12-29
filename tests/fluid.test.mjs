@@ -114,7 +114,10 @@ test("Fluid is optional, keeps the composer and opens the right thread, workspac
 });
 
 test("Live design previews the open project, across a round trip, without committing until Keep", { timeout: 90000 }, async (t) => {
-  const { page, ready } = await openPage(t, PAGE);
+  // The shared stylesheet pins the menu to the viewport. Without it, a
+  // focused menu item scrolls the whole page and closes its own menu.
+  const { page, ready } = await openPage(t, `import "${src}styles.css";\n` + PAGE);
+  await page.setViewportSize({ width: 1360, height: 900 });
   const press = (name) => page.getByRole("button", { name, exact: true }).click();
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("observatory.fluidLook")));
   const objects = page.locator(".fluid-object");
@@ -130,9 +133,10 @@ test("Live design previews the open project, across a round trip, without commit
   await ready(page.getByText("Task here"));
   assert.equal(await box.inputValue(), "Draft before preview");
   await press("Show preview");
+  await still(page);
   await press("Project actions: More");
-  await ready(page.getByText("Browse project threads"));
-  await page.keyboard.press("Escape");
+  await page.getByRole("menuitem", { name: "Set the project for the message below" }).click();
+  assert.equal(await box.inputValue(), "Draft before preview");
   await objects.first().click();
   await press("‹ Fluid Home");
   await ready(quiet);
