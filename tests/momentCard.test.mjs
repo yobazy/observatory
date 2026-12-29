@@ -12,7 +12,8 @@ import { MomentCard } from "${src}components/Moments.tsx";
 import { markMoment } from "${src}nebula/moments.ts";
 import { setState } from "${src}nebula/store.ts";
 const project = (id) => ({ id, name: id, repo_path: "/repos/" + id, sort_order: 0 });
-setState({ projects: { alpha: project("alpha"), beta: project("beta") }, selectedProject: "alpha" });
+setState({ projects: { alpha: project("alpha"), beta: project("beta") }, selectedProject: "alpha",
+  prefs: { workspaces: [{ id: "w", name: "Redo", machine: null, repo: "/repos/beta", threads: [], plan: [], at: 1 }] } });
 createRoot(document.getElementById("root")).render(createElement(MomentCard));
 void markMoment();
 `;
@@ -36,12 +37,19 @@ test("a moment's note keeps the keys through its pickers", { timeout: 90_000 }, 
   assert.equal(await card.getAttribute('data-state'), 'open');
   assert.ok(await inNote(), 'the note lost the focus to a menu that closed');
 
+  assert.equal(await page.getByRole('button', { name: /^Workspace: / }).count(), 0);
   // A press this soon after a menu closed is taken as the one that closed it.
   await pause(page, 120);
   await page.getByRole('button', { name: 'Project: alpha' }).click();
   await page.getByRole('menuitemradio', { name: 'beta' }).click();
   await page.getByRole('button', { name: 'Project: beta' }).waitFor();
   assert.ok(await inNote(), 'the note lost the focus to a pick');
+
+  // Only a project with workspaces has one to pick; alpha had none.
+  await page.getByRole('button', { name: 'Workspace: None' }).click();
+  await page.getByRole('menuitemradio', { name: 'Redo' }).click();
+  await page.getByRole('button', { name: 'Workspace: Redo' }).waitFor();
+  assert.ok(await inNote(), 'the note lost the focus to a workspace');
 
   await page.getByRole('button', { name: /^Model: / }).click();
   await page.locator('.strip-menu').waitFor();

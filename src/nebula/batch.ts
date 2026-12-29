@@ -15,7 +15,7 @@ import { freeName, suggestBranch } from "./branches.ts";
 import type { Origin } from "./lineage";
 import type { Picked } from "./startModel";
 import type { Agent, AgentKind } from "./types";
-import type { NewTask } from "./newTask.ts";
+import { kept, type NewTask } from "./newTask.ts";
 import { occupies } from "./launchOrder.ts";
 import { ideasOf } from "./ideaDispatch.ts";
 import type { StartsIdeas } from "./ideaList.ts";
@@ -33,7 +33,7 @@ export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPr
  *  - failed: the launch was refused or cut short (`note`); not retried. */
 export type TaskState = "pending" | "launching" | "launched" | "listed" | "cancelled" | "blocked" | "failed";
 
-export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas {
+export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas, Pick<NewTask, "workspaceId"> {
   /** The source items' detail lines, as they were when dispatched. */
   context: string[];
   state: TaskState;
@@ -573,11 +573,7 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     mode: task.worktreeId ? "existing_worktree" : "new_worktree",
     ...(task.worktreeId ? { worktreeId: task.worktreeId } : {}),
     ...(task.branch?.trim() ? { branch: task.branch.trim() } : {}),
-    ...(task.kind ? { kind: task.kind } : {}),
-    ...(task.launch ? { launch: task.launch } : {}),
-    ...(task.report ? { report: true } : {}),
-    ...(task.origin ? { origin: task.origin } : {}),
-    ...(task.ideaId ? { ideaId: task.ideaId } : {}),
+    ...kept(task),
     confidence: 1,
     planCheckpoint: false,
     context: [],

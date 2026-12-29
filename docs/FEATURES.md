@@ -1330,7 +1330,7 @@ was on) and a picture of the window to a folder under `moments/` beside the log,
 folder's path. A card in the corner takes what you saw (`↵` saves it, `⇧↵` is a new line), and the app stays yours to use
 meanwhile. Click its picture to fill the window with it and drag to box what you mean (⌘Z takes a
 box back, and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
-screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or start a task from it (`⌘↵`): the line under the note picks its project, machine, agent, model and effort, as New task's does. The task asks an agent to fix it in its
+screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or start a task from it (`⌘↵`): the line under the note picks its project, machine, agent, model and effort, as New task's does. When the project has workspaces, it also picks the one the task's thread joins once it starts. One on another machine moves the task there. The task asks an agent to fix it in its
 own worktree and open a PR for a second agent to review and merge. Those tasks wait in
 Dispatch's queue with the rest and run two at a time, so you can mark as many as you like. The
 minute is kept in memory whether or not the log is on, and only written when you press it. The
