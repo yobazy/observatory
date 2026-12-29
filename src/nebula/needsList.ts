@@ -6,7 +6,7 @@ import { wroteBefore } from "./heldAsks.ts";
 import { askKey } from "./askVersions.ts";
 import { answersGiven, quotesOf } from "./openDecisions.ts";
 import { emptyNote, onlyWait } from "./needsNote.ts";
-import { CATCH_UP, DECLINE, offersPick, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
+import { CATCH_UP, DECLINE, readCard, replyQuote, type Ask, type Card } from "./replycard.ts";
 import { TAKEN_BACK } from "./replyWords.ts";
 
 export interface Need {
@@ -84,7 +84,7 @@ const PUT_OFF = /^(?:i m |im |i )?(?:later|skip|pass|maybe|wait|hold on|soon|ton
 /** Still thinking, however it goes on. */
 const THINKING = /^(?:i m |im |still )*thinking\b|^(?:i |i ll |ill |i m |im )?(?:let me|need to|have to|want to|going to|will|ll)? ?(?<=(?:let me|need to|have to|want to|going to|will|ll) )(?:think|ask|check|look|see|decide|get back)\b/;
 const SPLIT = /(?<=\?)|[!,;\n]+|\.(?=\s|$)/;
-const ASKS = /^(?:(?:but|and|so) )?(?:which|what|why|how|who|where|when)\b/;
+const ASKS = /^(?:(?:but|and|so) )?(?:which|what|why|how|who|where|when|is|are|does|did|has|have|can|could|should|would|do (?:you|we|i|they))\b/;
 /** Any of it does, or asks something back: "sure, let me look first". */
 const putOff = (said: string) => said.includes("?") || said.split(SPLIT).map((p) => plain(p).replace(/^(?:(?:h+m+|um+|uh|well|ok|okay|so) )+/, "")).some((p) => PUT_OFF.test(p) || THINKING.test(p) || ASKS.test(p));
 
@@ -166,11 +166,11 @@ function byNumber(message: string): Numbered[] {
   });
 }
 
-/** Whether an answer to its number closes it: a letter it offers, words that
- *  don't put a question off, and for a step only that it's done. */
+/** Whether an answer to its number closes it: words that don't put a question
+ *  off, and for a step only that it's done. Letters are read by `answersGiven`,
+ *  as Decisions reads them, and by nothing here: two readers would disagree. */
 function closes(x: Need, { said, colon, lent }: Omit<Numbered, "n">): boolean {
   if (lent && (x.ask || asksIt(x.text))) return false;
-  if (x.ask && /^[A-Za-z]$/.test(said)) return offersPick(x.ask, said.toUpperCase());
   if (!x.ask && !asksIt(x.text)) return answersDone(x.text, said);
   return (colon || (!x.ask && YES_NO.test(plain(said)))) && !/^[A-Za-z]$/.test(said) && !putOff(said);
 }
@@ -195,12 +195,10 @@ export function needsList(entries: Lines): Need[] {
   const known = new Map<string, Known & { key: string; n: number | null; shared: boolean }>();
   // The reply a number means: the newest that asked something, until one gives a list of its own.
   let numbered = -1;
-  // What your last message closed, for "wait, scratch that"; whether a reply
-  // has asked anything since; and each letter given, and taken back.
+  // What your last message closed, for "wait, scratch that", and whether a
+  // reply has asked anything since.
   let closed: Need[] = [];
   let asksSince = false;
-  const letters = new Map<string, string>();
-  const takenBack = new Map<string, string>();
   const of = (x: Need) => known.get(x.id)!;
   for (const e of entries) {
     if (e.kind === "claude") {
@@ -238,7 +236,6 @@ export function needsList(entries: Lines): Need[] {
       const back = !asksSince && takesBack(own) && !byNumber(own).length;
       asksSince = false;
       if (back) {
-        for (const x of closed) if (letters.has(x.id)) takenBack.set(x.id, letters.get(x.id)!);
         // Not one asked again since.
         open = [...open, ...closed.filter((x) => !open.some((y) => of(y).key && of(y).key === of(x).key))];
         closed = [];
@@ -250,13 +247,10 @@ export function needsList(entries: Lines): Need[] {
       const to = at ? ([...entries].reverse().find((y) => y.kind === "claude" && y.n < e.n && replyQuote(y.text) === at[1])?.n ?? -1) : numbered;
       const answered = new Set<string>();
       for (const a of to < 0 ? [] : byNumber(own)) {
-        const its = open.filter((x) => of(x).n === a.n);
+        const its = steps.filter((x) => of(x).n === a.n);
         // A number that reply never had is for the one still open that has it.
         const x = [...known].some(([id, k]) => id.startsWith(`${to}:`) && k.n === a.n) ? its.find((x) => x.entry === to) : its.length === 1 ? its[0] : undefined;
-        if (x && (!of(x).shared || (x.ask && /^[A-Za-z]$/.test(a.said))) && closes(x, a)) {
-          answered.add(x.id);
-          if (x.ask) letters.set(x.id, a.said.toUpperCase());
-        }
+        if (x && !of(x).shared && closes(x, a)) answered.add(x.id);
       }
       open = open.filter((x) => !answered.has(x.id));
       const parts = statements(own);
@@ -279,9 +273,9 @@ export function needsList(entries: Lines): Need[] {
   open = open.filter((x) => {
     const { n, shared } = of(x);
     const said = n === null ? undefined : given[x.entry]?.[n];
-    // Letters, and answers said against an earlier reply. A question put off
+    // Questions with letters, and answers said against an earlier reply. A question put off
     // ("1: later", "1: what does B do?") is still yours to answer.
-    if (!said || takenBack.get(x.id) === said.toUpperCase()) return true;
+    if (!said) return true;
     return x.ask && (/^[A-Za-z]$/.test(said) || said === DECLINE) ? false : shared || !closes(x, { said, colon: true, lent: false });
   });
   // One taken back is in its own place again, not last.

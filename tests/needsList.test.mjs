@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { backIn, needsList, saysDone, withBack } from '../src/nebula/needsList.ts';
 import { answerText, CATCH_UP, pointerText } from '../src/nebula/replycard.ts';
+import { openDecisions } from '../src/nebula/openDecisions.ts';
 import { openPage, src, until } from './support/page.mjs';
 
 const reply = (needs, end = '🟠 Keep open: waiting on you') => `**Moved along.**\n\n**Needs you**\n${needs}\n\n${end}`;
@@ -81,7 +82,7 @@ test('the words a step asks for close that step, not every one that asks for the
 test('a question without letters goes once answered, and stays when put off', () => {
   const merge = reply('1. Can I merge it?');
   for (const x of ['1: yes', 'yes', 'yes please, go ahead', 'yes. also fix the header', 'no', 'no thanks', '1: not without tests']) assert.deepEqual(left(merge, `you: ${x}`, '**Right.**'), [], x);
-  for (const x of ['1: later', 'no idea', '1: which branch?', 'what is in it?', 'the header is off', 'yes? what for', 'no errors in the log now', 'no rush, look at the header first', 'no wait', 'yes, later', 'ok, which branch?', 'no, what does it do?', 'sure, let me look first', 'ok, which branch', '1: maybe', '1: hold on', "1: haven't decided"]) assert.deepEqual(left(merge, `you: ${x}`), ['Can I merge it?'], x);
+  for (const x of ['1: later', '1: is it safe', '1: are you sure', '1: does it pass', 'no idea', '1: which branch?', 'what is in it?', 'the header is off', 'yes? what for', 'no errors in the log now', 'no rush, look at the header first', 'no wait', 'yes, later', 'ok, which branch?', 'no, what does it do?', 'sure, let me look first', 'ok, which branch', '1: maybe', '1: hold on', "1: haven't decided"]) assert.deepEqual(left(merge, `you: ${x}`), ['Can I merge it?'], x);
   // Yes to something asked since isn't yes to this.
   assert.deepEqual(left(merge, 'you: fix the header', '**Fixed. Shall I look at the footer?**', 'you: yes'), ['Can I merge it?']);
   assert.deepEqual(left(reply('1. **Name:** what should it be called?\n2. Ship it?  A today · B Monday'), 'you: 1: Nova\n2: A'), []);
@@ -124,7 +125,7 @@ test('it does in a later message, on one line, and to steps under a heading', ()
   const asked = reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in');
   assert.deepEqual(left(asked, 'you: 1 A', 'you: 2: signed in'), []);
   assert.deepEqual(left(asked, 'you: 1 A', '**Shipped.**', 'you: 2: signed in'), []);
-  for (const x of ['1 A, 2: done', '1 A, 2 done', '1 A and 2 done', '1 A 2 done']) assert.deepEqual(left(asked, `you: ${x}`), [], x);
+  for (const x of ['1 A, 2: done', '1 A, 2 done', '1 A and 2 done']) assert.deepEqual(left(asked, `you: ${x}`), [], x);
   // The number may be from a list given since.
   assert.deepEqual(left(asked, 'you: 1 A', '**Two ways:**\n1. Fast\n2. Slow', 'you: 2: done'), ['**Payments:** sign in']);
   const forms = (n) => reply(`${n}. Ship it?  A today · B Monday\n\n**Forms**\n1. **Photos:** tick the box\n2. **Domain:** approve it`);
@@ -141,17 +142,27 @@ test('an answer taken back opens it again', () => {
   for (const x of ['I changed my mind', 'wait, scratch that', 'actually never mind']) {
     assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}`), ['Ship it?'], x);
     assert.deepEqual(left(ship, 'you: 1 A', '**On it.**', `you: ${x}`), ['Ship it?'], x);
-    assert.deepEqual(left(both, 'you: 1 A, 2 done', `you: ${x}`), ['Ship it?', '**Payments:** sign in'], x);
+    // One question of a reply's, with letters, is read as Decisions reads it: only a reply's sole one reopens.
+    assert.deepEqual(left(both, 'you: 1 A, 2 done', `you: ${x}`), ['**Payments:** sign in'], x);
     assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}`, 'you: 1 B'), [], x);
-    assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}, 1 B`), [], x);
-    assert.deepEqual(left(both, 'you: 1 A', `you: ${x}`), ['Ship it?', '**Payments:** sign in'], x);
+    const [asked] = needsList(talk(ship));
+    for (const again of [withBack('', asked, '1 A'), answerText({ 1: 'A' }, 'also fix the header'), '1 A please']) assert.deepEqual(left(ship, 'you: 1 A', `you: ${x}`, `you: ${again}`), [], again);
     // About what was asked since, not this.
     assert.deepEqual(left(ship, 'you: 1 A', '**On it.** Want a changelog too?', `you: ${x}`), [], x);
   }
 });
 
+test('questions with letters are open here exactly when Decisions has them open', () => {
+  const two = reply('1. Ship it?  A today · B Monday\n2. Name?  A Nova · B Atlas');
+  const [x] = needsList(talk(two));
+  for (const said of [['1 A'], ['1 A, 2 B'], [answerText({ 1: 'A' }, 'also fix the header')], ['1 A', 'scratch that'], ['hm', withBack('', x, '1 A'), 'scratch that'], ['1 A please', 'I changed my mind'], ['2 D']]) {
+    const all = talk(two, ...said.map((m) => `you: ${m}`));
+    assert.deepEqual(needsList(all).map((n) => n.ask.n), openDecisions(all, -1).flatMap((d) => d.asks.map((a) => a.n)), said.join(' / '));
+  }
+});
+
 test('never minding something else takes nothing back', () => {
-  assert.deepEqual(left(reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in'), 'you: 1A 2 done', 'you: never mind the header, fix the footer'), []);
+  assert.deepEqual(left(reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in'), 'you: 1 A, 2 done', 'you: never mind the header, fix the footer'), []);
 });
 
 test('pointing at a reply answers that one, though another starts the same', () => {
