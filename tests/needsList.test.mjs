@@ -49,7 +49,7 @@ test('a step answered by its number closes only when the words say it is done', 
 
 test('only a short plain statement closes a step, by name or by number', () => {
   const step = '**Payments:** sign in to the payments page';
-  const no = ['I signed in to Payments but it says access denied', 'why was Payments added', 'was Payments added', 'Payments done, but it says error', 'Payments done. It says error', 'I want Payments done', 'who signed in to Payments', 'Payments signed in with the wrong account', 'Payments half done', 'have Payments done by Friday'];
+  const no = ['I signed in to Payments but it says access denied', 'why was Payments added', 'was Payments added', 'Payments done, but it says error', 'Payments done. It says error', 'Payments done, no wait', 'I want Payments done', 'who signed in to Payments', 'Payments signed in with the wrong account', 'Payments half done', 'have Payments done by Friday'];
   for (const x of no) assert.ok(!saysDone(step, x), x);
   const yes = ['I signed in to Payments', "I've signed in to the Payments page", 'Payments is done now', 'okay done with Payments. next?', 'Payments: done', 'signed in to payments, thanks'];
   for (const x of yes) assert.ok(saysDone(step, x), x);
@@ -57,9 +57,31 @@ test('only a short plain statement closes a step, by name or by number', () => {
   for (const x of ['I signed in but it says error', 'done but the card was refused', 'signed in, says denied']) assert.deepEqual(left(asked, `you: 1 A\n2: ${x}`), ['**Payments:** sign in'], x);
 });
 
+test('a bare "done" is only about the one step of the reply you are answering', () => {
+  const pay = '**Payments:** sign in';
+  const asked = reply(`1. ${pay}`);
+  assert.deepEqual(left(asked, 'you: fix the header first', '**Restart the dev server, then tell me.**', 'you: done'), [pay]);
+  assert.deepEqual(left(asked, 'you: carry on', '**Did the pages load?**', 'you: yes, all done'), [pay]);
+  assert.deepEqual(left(asked, 'you: the log says\nbuild ok\ndone'), [pay]);
+  assert.deepEqual(left(asked, 'you: ```\ndone\n```\nwhat is this?'), [pay]);
+  assert.deepEqual(left(asked, 'you: About your reply that starts "Something else"\n\ndone'), [pay]);
+  assert.deepEqual(left(asked, `you: ${'line\n'.repeat(9)}Payments done`), [pay]);
+  for (const yes of ['done', "done, what's next?", 'ok all done']) assert.deepEqual(left(asked, `you: ${yes}`), [], yes);
+});
+
+test('the words a step asks for close that step, not every one that asks for them', () => {
+  const bare = 'Restart it, then say "done"';
+  assert.deepEqual(left(reply(`1. ${bare}`), 'you: later', '**Is the page up?**', 'you: done'), [bare]);
+  assert.deepEqual(left(reply(`1. ${bare}`), 'you: done'), []);
+  const [one, two] = ['Open the shop and say "signed in"', 'Open the bank and say "signed in"'];
+  assert.deepEqual(left(reply(`1. ${one}`), 'you: hm', reply(`1. ${two}`), 'you: signed in'), [one]);
+  assert.equal(left(reply(`1. ${one}\n2. ${two}`), 'you: signed in').length, 2);
+});
+
 test('a question you put off is still on the list', () => {
   const asked = reply('1. Ship it?  A today · B Monday\n2. Name?  A Nova · B Atlas');
-  for (const x of ['later', 'not sure yet', "I don't know", 'skip for now']) assert.deepEqual(left(asked, `you: 1: ${x}\n2: B`), ['Ship it?'], x);
+  for (const x of ['later', 'not sure yet', "I don't know", 'skip for now', 'what does B do?', 'let me think', 'need to ask Sam first', "I'll check"]) assert.deepEqual(left(asked, `you: 1: ${x}\n2: B`), ['Ship it?'], x);
+  assert.deepEqual(left(asked, 'you: 1: check both first\n2: B'), []);
   assert.deepEqual(left(asked, 'you: 1: later this week, on Friday\n2: B'), []);
 });
 
