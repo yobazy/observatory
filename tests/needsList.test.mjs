@@ -38,6 +38,15 @@ test('saying a step is done takes it off; anything less sure does not', () => {
   assert.deepEqual(left(reply('1. Sign in on pc\n2. Pick a file'), 'you: done').length, 2);
 });
 
+test('a step answered by its number closes only when the words say it is done', () => {
+  const asked = reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in');
+  for (const no of ['not done yet', "I haven't signed in", 'will be done tomorrow', 'done?', 'havent signed in']) assert.deepEqual(left(asked, `you: 1 A\n2: ${no}`), ['**Payments:** sign in'], no);
+  for (const yes of ['done', 'signed in, thank you']) assert.deepEqual(left(asked, `you: 1 A\n2: ${yes}`), [], yes);
+  assert.equal(left(reply('1. Sign in on pc\n2. Pick a file'), 'you: 1: not done').length, 2);
+  for (const no of ['Payments gets done tomorrow', 'Payments done wrong, fix it']) assert.ok(!saysDone('**Payments:** sign in', no), no);
+  assert.ok(saysDone('**Payments:** sign in', 'Payments done'));
+});
+
 test('safe to close leaves no steps before it but keeps questions, and catching up starts over', () => {
   const asked = reply('1. Ship it?  A today · B Monday\n2. Sign in on pc');
   assert.deepEqual(left(asked, 'you: carry on', '**All done.**\n\n✅ Safe to close'), ['Ship it?']);
@@ -83,4 +92,50 @@ test('the list answers, ticks off and undoes', { timeout: 90_000 }, async (t) =>
   await ready(page.getByText('Needs you · 1'));
   await page.locator('.rd-need:not([data-ghost]) .rd-need-at').click();
   await until(() => page.evaluate(() => window.showed), 0);
+});
+
+// The page's thread as it goes on: window.go shows the first k entries, with the latest reply given.
+const GOING = `
+import { createRoot } from "react-dom/client";
+import { createElement as h } from "react";
+import { flushSync } from "react-dom";
+import { NeedsList } from "${src}components/reader/NeedsList.tsx";
+const none = () => {};
+const root = createRoot(document.getElementById("root"));
+window.go = (entries, latest) => flushSync(() => root.render(h("div", null, "Page", h(NeedsList, { entries, thread: "a:s", latest, picks: {}, onPick: none, draft: "", onDraft: none, onShow: none }))));
+window.away = () => JSON.parse(localStorage.getItem("observatory.decisions.putAway") ?? "{}")["a:s"] ?? [];
+window.go([], -1);
+`;
+
+test('after a tick it stays for Undo, then hides again as the thread goes on', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, GOING);
+  await ready(page.getByText('Page'));
+  const said = talk(reply('1. Sign in on pc'), 'you: hm', '**Tests pass.**', 'you: and?', reply('1. Ship it?  A today · B Monday'));
+  const go = (k, latest) => page.evaluate(([e, l]) => window.go(e, l), [said.slice(0, k), latest]);
+  await go(3, 2);
+  await page.locator('.rd-open > summary').click();
+  await page.getByRole('button', { name: 'Mark it done' }).click();
+  await ready(page.getByText('nothing left'));
+  await go(4, -1);
+  assert.equal(await page.locator('.rd-open').count(), 0);
+  // The new question is on its own card, right above.
+  await go(5, 4);
+  assert.equal(await page.locator('.rd-open').count(), 0);
+});
+
+test('a question ticked while its reply is the latest is put away once you speak, and Undo takes it out', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, GOING);
+  await ready(page.getByText('Page'));
+  const said = talk(reply('1. Sign in on pc'), 'you: hm', reply('1. Ship it?  A today · B Monday'), 'you: next', '**Tests pass.**');
+  const go = (k, latest) => page.evaluate(([e, l]) => window.go(e, l), [said.slice(0, k), latest]);
+  await go(3, 2);
+  await page.locator('.rd-open > summary').click();
+  await page.getByRole('button', { name: 'Take it off the list' }).click();
+  await ready(page.getByText('Needs you · 1'));
+  assert.deepEqual(await page.evaluate(() => window.away()), []);
+  await go(5, 4);
+  await until(() => page.evaluate(() => window.away()), [2]);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await ready(page.getByText('Needs you · 2'));
+  assert.deepEqual(await page.evaluate(() => window.away()), []);
 });
