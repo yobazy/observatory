@@ -118,7 +118,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Active**: the threads, chats and leads you marked stand over both the Inbox and Threads, in the
   order you marked them. A row's state changes, its place doesn't, and switching lists or scrolling one
   leaves the group where it is. Drag a row to move it (`⌥↑`/`⌥↓`), **Answer** a waiting one there, and click
-  the heading to fold the group away. `⇧`-click clears a mark. The Inbox lists the rest.
+  the heading to fold the group away. Drag the bar at its foot to make it taller or shorter; a
+  double-click puts it back. `⇧`-click clears a mark. The Inbox lists the rest.
 - **While you were away**: turns that finished while you weren't looking, with a line on what
   each did (tests passed, files edited). A finished task stays under Follow up until you reply,
   archive it or tick it off.
