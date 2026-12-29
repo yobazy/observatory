@@ -1,10 +1,7 @@
 // What a reply shows besides its words: its pictures and videos, and a card
 // for the link under the pointer.
-import type { Entry } from "../../nebula/transcript";
-import { readCard } from "../../nebula/replycard";
-import { picturesIn } from "../../nebula/drafts";
 import { PreviewImage } from "../PreviewImage";
-import { useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useContext, useEffect, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../../nebula/client";
 import { openInApp } from "../../nebula/openInApp";
@@ -14,19 +11,6 @@ import { baseName, openPreview, previewUrl } from "../../nebula/preview";
 import { useShowable, type Showable } from "../ReaderAttach";
 import { useEnlarged } from "./Enlarged";
 import { Where } from "./Md";
-
-export function useGallery(entries: Entry[]) {
-  // Every picture the thread shows, in order, for the preview to step
-  // through; the same list while the same pictures, so replies don't redraw.
-  const pictures = useMemo(
-    () => [...new Set(entries.flatMap((e) => {
-      const named = e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [];
-      return e.images ? [...named, ...e.images] : named;
-    }))],
-    [entries],
-  );
-  return useMemo(() => pictures, [pictures.join("\n")]);
-}
 
 /** The images a reply names, shown in it; a click enlarges one where
  *  it is (Enlarged.tsx), for ← and → to step through the thread's.
