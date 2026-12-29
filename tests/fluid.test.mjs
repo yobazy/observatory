@@ -227,3 +227,16 @@ test("Flow opens from the actual object and lands back on its artwork, respectin
   await still(page);
   assert.deepEqual(await page.evaluate(() => window.flights), ["reader", "fluid-art"]);
 });
+
+test("Resume opens the project's working conversation and returns to that workspace", { timeout: 90000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE);
+  await ready(page.locator(".home-box"));
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  const resume = page.getByRole("button", { name: /Resume · Launch/ });
+  await ready(resume);
+  assert.match(await resume.innerText(), /Edit page 1/);
+  await resume.click();
+  await ready(page.getByRole("heading", { name: "Edit page 1" }));
+  await page.getByRole("button", { name: "‹ Fluid Home" }).click();
+  await until(() => page.locator(".fluid-scope select").inputValue(), "launch");
+});

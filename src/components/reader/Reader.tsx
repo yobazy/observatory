@@ -416,7 +416,7 @@ export function Reader({
           className={`reader${prefs.readerText ? ` is-text-${prefs.readerText}` : ""}${prefs.readerWidth === "wide" ? " is-wide" : ""}${bubbles ? " is-bubbles" : ""}`}
           style={{ ...(bubbles && { "--rd-hue": hue, ...arrivalMotion(still) }), ...(studio && { "--fs-work": look.work + "%" }) } as CSSProperties}
         >
-          {studio && <FluidDesk agent={agent} root={rootPath} entries={entries} plans={plans} changes={turnFiles} draft={draft} inert={sheets.shown !== null} />}
+          {studio && <FluidDesk key={agent.id + ":" + agent.session_id} agent={agent} root={rootPath} entries={entries} plans={plans} changes={turnFiles} draft={draft} inert={sheets.shown !== null} />}
           {/* Out of reach under a subagent's sheet, still in view. */}
           <div className="rd-under" inert={sheets.shown !== null}>
             {finding && <ReaderFind find={find} scroll={scroll} version={t?.entries} />}

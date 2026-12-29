@@ -208,7 +208,7 @@
 }
 .fluid-caption small { display: block; margin-top: 3px; }
 .fluid-caption .unread-dot { display: inline-block; margin-right: 4px; }
-.fluid-tip { text-align: center; margin: 10px 0; line-height: 18px; min-height: 18px; }
+.fluid-tip { text-align: center; margin: 6px 0; line-height: 18px; min-height: 18px; }
 .fluid-drop {
   position: absolute;
   z-index: 3;
@@ -251,4 +251,40 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .fluid-object { transition: none; }
+}
+.fluid-resume {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding-left: 12px;
+  flex: none;
+  scrollbar-width: thin;
+}
+.fluid-resume button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  text-align: left;
+  color: var(--text);
+  flex: none;
+  padding: 6px 2px;
+  cursor: pointer;
+  font-size: 13px;
+  max-width: 100%;
+}
+.fluid-resume button:hover { color: var(--accent); }
+.fluid-resume .fluid-art { width: 38px; height: 30px; flex: none; }
+.fluid-resume span, .fluid-resume small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fluid-resume small { color: var(--muted); font-size: 12px; }
+@container (max-width: 730px) {
+  .fluid-resume { flex-direction: row; padding: 0; }
+  .fluid-resume button { max-width: 164px; }
 }

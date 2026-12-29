@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { listedProject, projectAgents, sortedProjects, useAppState } from "../nebula/store";
 import { openThreads } from "../nebula/threadsNav";
-import { askWorkspace, newThreadIn, openWorkspace } from "../nebula/workspaceStore";
-import { progress } from "../nebula/workspaces";
+import { askWorkspace, newThreadIn, openWorkspace, useOpened } from "../nebula/workspaceStore";
+import { progress, byRecent, resumesAt, type Workspace } from "../nebula/workspaces";
 import { MachineSwitch } from "../web/machines";
 import { useLook } from "./fluidDesign";
 import { Part } from "./launch/RunLine";
-import { FluidBoard } from "./FluidBoard";
+import { FluidArt } from "./FluidArt";
+import { FluidBoard, openFluidThread } from "./FluidBoard";
 import { ProjectIcon } from "./ProjectIcon";
 import { useProjectWorkspaces } from "./ProjectWorkspaces";
 
@@ -46,10 +47,13 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
         <div className="fluid-project-head">Projects<button type="button" className="icon-btn" aria-label="Add project" onClick={add}>+</button></div>
         <MachineSwitch />
         {projects.map((p) => (
-          <button type="button" className="fluid-project" key={p.id} aria-current={p.id === project.id} title={p.name} onClick={() => browse(p.id)}>
-            <ProjectIcon project={p} size={26} />
-            <span>{p.name}</span>
-          </button>
+          <Fragment key={p.id}>
+            <button type="button" className="fluid-project" aria-current={p.id === project.id} title={p.name} onClick={() => browse(p.id)}>
+              <ProjectIcon project={p} size={26} />
+              <span>{p.name}</span>
+            </button>
+            {p.id === project?.id && !!workspaces?.length && <Resume list={workspaces} choose={(id) => browse(p.id, id)} />}
+          </Fragment>
         ))}
       </nav>
       {project ? <div className="fluid-center">
@@ -72,4 +76,26 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
       </div> : <div className="fluid-empty">Chat below or <button type="button" className="link-btn" onClick={add}>add a project</button></div>}
     </div>
   );
+}
+
+function Resume({ list, choose }: { list: Workspace[]; choose: (id: string) => void }) {
+  const opened = useOpened();
+  const s = useAppState();
+  return <div role="group" className="fluid-resume" aria-label="Resume a workspace">
+    {byRecent(list, opened).slice(0, 6).map((w) => {
+      const a = resumesAt(s, w, opened[w.id]?.thread);
+      const { done, all, next } = progress(w.plan);
+      const resume = a && !a.archived ? a : undefined;
+      return <button key={w.id} type="button" title={next?.text || resume?.name || w.name} onClick={() => {
+        choose(w.id);
+        if (resume) openFluidThread(resume);
+        else openWorkspace(w.id);
+      }}>
+        <FluidArt name={w.name} item={w.items?.[0]} />
+        <span>{resume ? "Resume" : "Plan"} · {w.name}
+          <small>{!!all && done + "/" + all + " · "}{resume?.name ?? next?.text ?? "Workspace"}</small>
+        </span>
+      </button>;
+    })}
+  </div>;
 }

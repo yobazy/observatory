@@ -1,24 +1,32 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { Work } from "../nebula/fluidWork";
 import { baseName, openPreview, previewUrl, useRev } from "../nebula/preview";
 import { useShown, type Showable } from "./ReaderAttach";
 import { PreviewImage } from "./PreviewImage";
 import { Videos } from "./reader/Media";
 
-type Props = { item: Work; from: string; root: string; put: (text: string) => void };
+const selections = new Map<string, { chosen: number; other: number | null; split: number; sequence: string[] }>();
+type Props = { scope: string; item: Work; from: string; root: string; put: (text: string) => void };
 
 function Picture({ p, alt, still }: { p: Showable; alt: string; still?: boolean }) {
   const [rev] = useRev(still ? undefined : p.file);
   return <PreviewImage src={previewUrl(p.file.path, rev, false, p.file.machine)} alt={alt} />;
 }
 
-export function FluidMedia({ item, from, root, put }: Props) {
+export function FluidMedia({ item, from, root, put, scope }: Props) {
   const paths = item.paths!;
   const { ready, settled } = useShown(paths, from, root);
-  const [chosen, choose] = useState(0);
-  const [other, compare] = useState<number | null>(null);
-  const [split, move] = useState(50);
-  const [sequence, order] = useState(paths);
+  const key = JSON.stringify([scope, item.id, paths]);
+  const saved = selections.get(key);
+  const [chosen, choose] = useState(saved?.chosen ?? 0);
+  const [other, compare] = useState<number | null>(saved?.other ?? null);
+  const [split, move] = useState(saved?.split ?? 50);
+  const [sequence, order] = useState(saved?.sequence ?? paths);
+  useEffect(() => {
+    selections.delete(key);
+    selections.set(key, { chosen, other, split, sequence });
+    if (selections.size > 60) selections.delete(selections.keys().next().value!);
+  }, [key, chosen, other, split, sequence]);
   const loaded = sequence.flatMap((path) => ready.filter((p) => p.path === path));
   const active = loaded[chosen] ?? loaded[0];
   const second = other !== null && loaded[other] !== active ? loaded[other] : null;

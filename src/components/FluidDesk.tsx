@@ -1,20 +1,21 @@
 import { usePins } from "./FluidPins";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { addToDraft } from "../nebula/drafts";
 import { collectWork, initialWork, workTitle, type Work } from "../nebula/fluidWork";
 import type { Entry } from "../nebula/transcript";
 import type { Plans } from "../nebula/readerTodos";
 import type { ChangedFile } from "../nebula/readerFiles";
-import { heldAs, workspaceFor, askWorkspace, goToThread } from "../nebula/workspaceStore";
+import { heldAs, workspaceFor, askWorkspace } from "../nebula/workspaceStore";
 import { itemKey, itemLabel, itemLocation, siteItem } from "../nebula/workspaceItems";
 import { openItem } from "../nebula/workspaceDock";
-import { openHere, openExternal } from "../nebula/browser";
-import { useAppState, type State } from "../nebula/store";
+import { openHere, openExternal, labelOf } from "../nebula/browser";
+import { flash, useAppState, type State } from "../nebula/store";
 import { markMoment } from "../nebula/moments";
 import type { Agent } from "../nebula/types";
 import { LayoutSwitch } from "./FluidLayout";
 import { FluidMedia } from "./FluidMedia";
-import { FluidGuest, FluidGuests } from "./FluidGuest";
+import { FluidRoom, useRoom } from "./FluidRoom";
+import type { Thought } from "../nebula/fluidIdeas";
 import { Trial, Tune, useLook } from "./FluidTrial";
 import { FluidShelf, useLift } from "./FluidShelf";
 import { WorkspacePlan } from "./WorkspacePlan";
@@ -67,14 +68,17 @@ export function FluidDesk(p: Props) {
   const key = "observatory.fluidDesk." + uid;
   const [choice, pick] = useState(() => get(key));
   const [visitors, setVisitors] = useState(() => guests(s, key + ".guests", agent.id));
-  const [fold, shrink] = useState(false);
-  const [panel, setPanel] = useState<"invite" | "list" | "tune" | null>(null);
+  const [fold, shrink] = useState(() => get(key + ".fold") === "yes");
+  const [panel, setPanel] = useState<"list" | "tune" | null>(null);
   const [query, find] = useState("");
   const [note, edit] = useState(() => get(key + ".note"));
-  const [phone, portrait] = useState(false);
+  const [phone, portrait] = useState(() => get(key + ".phone") === "yes");
+  useEffect(() => keep(key + ".phone", phone ? "yes" : ""), [phone, key]);
+  useEffect(() => keep(key + ".fold", fold ? "yes" : ""), [fold, key]);
   const pins = usePins();
   const look = useLook();
-  const held = Number(choice.split("-")[1]);
+  const [anchored, anchor] = useState<string>();
+  const held = Number((choice || anchored || "").split("-")[1]);
   const works = useMemo(() => collectWork(entries, plans, changes, held), [entries, plans, changes, held]);
   const shelf: Work[] = [];
   if (ws) shelf.push({ id: "workspace", title: ws.name, kind: "workspace" });
@@ -87,20 +91,52 @@ export function FluidDesk(p: Props) {
   // Keep pinned objects in reach even as old turns fall off the recent shelf.
   const items = [...shelf, ...works, notes];
   const preferred = ws?.plan.length && !works.some((w) => w.kind !== "reply") ? shelf[0] : undefined;
-  const item = items.find((w) => w.id === choice) ?? preferred ?? initialWork(works) ?? initialWork(items) ?? notes;
-  const guest = item.kind === "guest" ? s.agents[item.id.slice(6)] : null;
+  const [savedSource, setSource] = useState<Work>();
+  const item = savedSource ?? items.find((w) => w.id === (choice || anchored) && w.kind !== "guest") ?? preferred ?? initialWork(works) ?? initialWork(items) ?? notes;
   const file = s.preview?.files[s.preview.active];
   const preview = file?.from === agent.id && (!s.preview?.dock || (s.preview.dock.workspace === ws?.id && s.preview.dock.size !== "away"));
   const [parked, park] = useState<string>();
   const showing = preview && parked !== file.path;
+  const context = showing ? file.page?.title || file.path.split("/").pop() || "Preview" : item.title;
+  const room = useRoom(agent, context, showing ? "preview" : item.id);
+  const panelWasOpen = useRef(false);
+  useEffect(() => {
+    if (room.panel && !panelWasOpen.current && !choice && !savedSource && !anchored && !showing && item !== notes) anchor(item.id);
+    panelWasOpen.current = !!room.panel;
+  }, [room.panel, choice, savedSource, anchored, showing, item.id]);
+  const excerpt = showing ? file.page?.url || file.path : item.kind === "notes" ? note :
+    item.url || item.tasks?.map((t) => t.content).join("\n") || item.source?.text || "";
+  function resume(idea: Thought) {
+    if (idea.work === "preview") {
+      if (!preview || idea.context !== (file.page?.title || file.path.split("/").pop() || "Preview"))
+        return flash("That preview has changed. The original idea is still here.");
+      park(undefined);
+      setPanel(null);
+      shrink(false);
+    } else {
+      const found = items.find((w) => w.id === idea.work);
+      if (found && (idea.entry === undefined || found.source?.text.trim() === idea.text)) show(found);
+      else {
+        const text = idea.text;
+        setSource({ id: "held-" + idea.id, kind: "reply", title: idea.title,
+          source: { kind: "claude", text, n: -1, at: idea.at / 1000, steps: [] } });
+        setPanel(null);
+        shrink(false);
+        park(file?.path);
+      }
+    }
+  }
   useEffect(() => {
     if (!preview) park(undefined);
   }, [preview]);
   const set = (id: string) => {
+    setSource(undefined);
+    anchor(undefined);
     pick(id);
     keep(key, id);
   };
   function show(w: Work) {
+    if (w.kind === "guest") return bring(w.id.slice(6));
     set(w.id);
     setPanel(null);
     shrink(false);
@@ -108,7 +144,11 @@ export function FluidDesk(p: Props) {
   }
   useEffect(() => {
     if (!pins) return;
-    pins.current = (e) => {
+    pins.current = (e, idea) => {
+      if (idea) {
+        room.hold(e.text, e.n);
+        return;
+      }
       const from = collectWork([e], plans, changes);
       const target = from.find((w) => w.kind === "reply") ?? initialWork(from);
       if (target) show(target);
@@ -123,14 +163,20 @@ export function FluidDesk(p: Props) {
   }
   function bring(id: string) {
     update([id, ...visitors.filter((i) => i !== id)]);
-    show({ id: "guest-" + id, title: s.agents[id].name, kind: "guest" });
+    shrink(false);
+    room.visit(id);
+    room.open("guest");
+    setPanel(null);
   }
   function toggle(mode: typeof panel) {
     shrink(false);
     setPanel(panel === mode ? null : mode);
     find("");
   }
-  const put = (text: string) => addToDraft(agent.id, text);
+  const put = (text: string) => {
+    room.open(null);
+    addToDraft(agent.id, text);
+  };
   const lift = useLift(() => {
     shrink(!fold);
     setPanel(null);
@@ -141,7 +187,6 @@ export function FluidDesk(p: Props) {
   const other = items.filter((w) => w.id !== item.id && (w.kind !== "reply" || w === latest));
   const section = (w: Work) => w.title.toLowerCase().includes(query.toLowerCase()) || workTitle(w).toLowerCase().includes(query.toLowerCase());
   function body() {
-    if (panel === "invite") return <FluidGuests self={agent} bring={bring} />;
     if (panel === "list")
       return (
         <div className="fs-page fs-guests">
@@ -161,20 +206,7 @@ export function FluidDesk(p: Props) {
         </div>
       );
     if (showing) return null;
-    if (guest)
-      return (
-        <FluidGuest
-          key={guest.id}
-          self={uid}
-          guest={guest}
-          put={put}
-          remove={() => {
-            update(visitors.filter((i) => i !== guest.id));
-            show(notes);
-          }}
-        />
-      );
-    if (item.kind === "picture" || item.kind === "movie") return <FluidMedia item={item} from={agent.id} root={root} put={put} />;
+    if (item.kind === "picture" || item.kind === "movie") return <FluidMedia key={JSON.stringify(item.paths)} scope={uid} item={item} from={agent.id} root={root} put={put} />;
     if (item.kind === "site")
       return (
         <div className="fs-site">
@@ -210,6 +242,7 @@ export function FluidDesk(p: Props) {
           />
           <div className="fs-actions">
             <small>On this device</small>
+            <button disabled={!note.trim()} onClick={() => room.hold(note)}>Hold as idea</button>
             <button disabled={!note.trim()} onClick={() => put(note)}>
               Add to reply
             </button>
@@ -240,8 +273,8 @@ export function FluidDesk(p: Props) {
               (id) =>
                 s.agents[id] &&
                 id !== agent.id && (
-                  <button className="fs-room" key={id} onClick={() => goToThread(id)}>
-                    {s.agents[id].name} ↗
+                  <button className="fs-room" key={id} onClick={() => bring(id)}>
+                    {s.agents[id].name} · Read alongside
                   </button>
                 ),
             )}
@@ -287,8 +320,14 @@ export function FluidDesk(p: Props) {
       </div>
     );
   }
-  const covering = panel === "list" || panel === "invite";
+  const covering = panel === "list";
+  const step = item.tasks?.find((t) => t.status === "in_progress") ?? item.tasks?.find((t) => t.status !== "completed");
   return (
+    <>
+    <FluidRoom agent={agent} ownerDraft={p.draft} room={room} visitors={visitors} bring={bring} put={put} inert={p.inert}
+      tab={showing && file.page?.url && !file.page.loading && !fold && !covering ? labelOf(file) : undefined}
+      reference={"From “" + agent.name + "” · " + context + "\n> " + excerpt.slice(0, 4000).replaceAll("\n", "\n> ")}
+      forget={(id) => update(visitors.filter((v) => v !== id))} resume={resume} />
     <section className="fs-desk" data-small={look.shelf === "compact"} data-fold={fold} style={style} inert={p.inert} aria-label="Thread workspace">
       <div className="fs-top">
         <button {...lift} className="fs-handle" title="Click or drag to put work aside" aria-label={fold ? "Expand work" : "Put work aside"}>
@@ -300,9 +339,6 @@ export function FluidDesk(p: Props) {
               Work · {items.length}
             </button>
             <button onClick={() => (plan ? show(plan) : askWorkspace({ kind: "new", thread: agent.id }))}>{plan ? "Plan" : "+ Plan"}</button>
-            <button onClick={() => toggle("invite")} aria-pressed={panel === "invite"}>
-              + Bring in
-            </button>
             <button onClick={() => toggle("tune")} aria-pressed={panel === "tune"}>
               Layout
             </button>
@@ -316,23 +352,34 @@ export function FluidDesk(p: Props) {
       {panel === "tune" && <Tune />}
       <div className="fs-label">
         <span>{covering ? "Find" : showing ? "Preview" : workTitle(item)}</span>
-        <strong>{covering ? (panel === "list" ? "All work" : "Other agents") : showing ? file.page?.title || file.path : item.title}</strong>
+        <strong>{covering ? "All work" : showing ? file.page?.title || file.path : item.title}</strong>
         {!covering &&
           (showing ? (
             <>
               {file.kind === "web" && <button onClick={() => portrait(!phone)}>{phone ? "Desktop" : "Phone"}</button>}
+              <button onClick={() => put("On " + excerpt + (phone && file.kind === "web" ? " at phone width" : "") + ", ")}>Discuss</button>
               <button onClick={() => park(file.path)}>Set aside</button>
             </>
           ) : (
             <>
               {preview && <button onClick={() => park(undefined)}>Preview</button>}
-              <button onClick={() => set(choice === item.id ? "" : item.id)} title="Keep this work in front as replies arrive">
-                {choice === item.id ? "Follow latest" : "Pin"}
+              <button onClick={() => set(savedSource || choice === item.id || anchored === item.id ? "" : item.id)} title="Keep this work in front as replies arrive">
+                {savedSource || choice === item.id || anchored === item.id ? "Follow latest" : "Pin"}
               </button>
             </>
           ))}
       </div>
-      <div className="fs-surface">
+      {!fold && !covering && !showing && step && item.tasks!.length > 6 && (
+        <button className="flow-next" title={step.content} onClick={(e) => {
+          const row = e.currentTarget.parentElement?.querySelector<HTMLElement>(".fs-task[data-status=in_progress]") ??
+            e.currentTarget.parentElement?.querySelector<HTMLElement>(".fs-task[data-status=pending]");
+          row?.scrollIntoView({ block: "center" });
+          row?.focus({ preventScroll: true });
+        }}>Current step · {step.content}</button>
+      )}
+      <div className="fs-surface" onPointerDownCapture={() => {
+        if (!covering && !showing && !choice && !savedSource) set(item.id);
+      }}>
         {preview && (
           <div hidden={fold || !showing || covering} className={"fs-native" + (phone && file.kind === "web" ? " is-phone-width" : "")}>
             <PreviewCard agent={agent} browser={file.kind === "web"} />
@@ -346,6 +393,7 @@ export function FluidDesk(p: Props) {
       </div>
       {!fold && !covering && !showing && item.source && (
         <div className="fs-actions">
+          {excerpt.trim() && <button onClick={() => room.hold(excerpt, item.kind === "reply" ? item.source!.n : undefined)}>Hold as idea</button>}
           <button onClick={() => put("About “" + item.title + "”, ")}>Discuss</button>
           {item.kind === "reply" && (
             <button
@@ -373,5 +421,6 @@ export function FluidDesk(p: Props) {
         <LayoutSwitch />
       </div>
     </section>
+    </>
   );
 }

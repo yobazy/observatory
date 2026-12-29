@@ -4,6 +4,7 @@
 import { goToThread, heldAs, newThreadIn, openWorkspace, workspaceFor } from "../nebula/workspaceStore";
 import { WorkspaceTools } from "./WorkspaceTools";
 import { OWN_THREAD } from "../nebula/ownThread";
+import { readBeside } from "./FluidRoom";
 import { returnHome } from "./fluidMotion";
 import { useFluid } from "./FluidLayout";
 import { setState, useAppState } from "../nebula/store";
@@ -30,7 +31,7 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
       </button>
       <div className="ws-bar-threads">
         {threads.map((a) => (
-          <button key={a.id} type="button" className={`ws-bar-thread${a.id === here ? " is-on" : ""}`} aria-current={a.id === here ? "true" : undefined} title={a.name} onClick={() => goToThread(a.id)}>
+          <button key={a.id} type="button" className={`ws-bar-thread${a.id === here ? " is-on" : ""}`} aria-current={a.id === here ? "true" : undefined} title={a.name} onClick={() => { if (!fluid || !readBeside(agent.id, a.id)) goToThread(a.id); }}>
             <AgentDot agent={a} plate={<AgentIcon agent={a} size={14} />} />
             <span>{a.name}</span>
           </button>

@@ -32,6 +32,12 @@ function load(scope: string) {
   } catch { return {}; }
 }
 
+export function openFluidThread(a: Agent) {
+  goToThread(a.id);
+  const cards = cardsOf(arrangementOf(a.worktree_id).root);
+  if (cards.length === 1 && cards[0].view === "terminal" && !cards[0].thread) showIn(cards[0].id, "read");
+}
+
 export function FluidBoard({ scope, agents, ws }: { scope: string; agents: Agent[]; ws?: Workspace }) {
   const state = useAppState();
   const index = useThreadIndex();
@@ -48,18 +54,14 @@ export function FluidBoard({ scope, agents, ws }: { scope: string; agents: Agent
     return {
       id: "thread-" + item.lead.id, name: item.lead.name, agent, waiting, thread: a.id,
       hint: [a.name !== item.lead.name ? a.name : "", hint].filter(Boolean).join(" · "),
-      open: () => {
-        goToThread(a.id);
-        const cards = cardsOf(arrangementOf(a.worktree_id).root);
-        if (cards.length === 1 && cards[0].view === "terminal" && !cards[0].thread) showIn(cards[0].id,"read");
-      },
+      open: () => openFluidThread(a),
     };
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || firstUp(a.agent, b.agent));
   // Don't store file paths or URLs in placement preferences. A removed
   // preview simply gives its spot to the next preview in the workspace.
   const kept: Thing[] = ws && last ? (ws.items ?? []).map((item, i) => ({
     id: "kept-" + i, thread: last.id, name: itemLabel(item), hint: itemLocation(item), item,
-    open() { goToThread(last.id); void openItem(ws.id, last.id, item); },
+    open() { openFluidThread(last); void openItem(ws.id, last.id, item); },
   })) : [];
   const things = [...threads.slice(0, 1), ...kept.slice(0, 2), ...threads.slice(1), ...kept.slice(2)];
   return <Desk key={scope} scope={scope} things={things} />;

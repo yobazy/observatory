@@ -1,12 +1,13 @@
 // Another working thread beside yours. Opening it reads the conversation.
 // Only an explicit send addresses the guest, never a keystroke in your own box.
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Agent } from "../nebula/types";
 import { flash, getState, projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { goToThread } from "../nebula/workspaceStore";
 import { useTranscriptRead } from "./reader/useTranscript";
 import { AgentIcon } from "./AgentIcon";
+import { useKept, kept } from "./useKept";
 import { newTask } from "./Marks";
 
 export function FluidGuests({ self, bring }: { self: Agent; bring: (id: string) => void }) {
@@ -47,37 +48,37 @@ export function FluidGuests({ self, bring }: { self: Agent; bring: (id: string) 
   );
 }
 
-const drafts = new Map<string, string>();
-export function FluidGuest({ guest, put, remove, self }: { guest: Agent; put: (s: string) => void; remove: () => void; self: string }) {
+interface GuestProps {
+  reference: string;
+  hold: (text: string) => void;
+  guest: Agent;
+  put: (s: string) => void;
+  remove: () => void;
+  self: string;
+}
+
+export function FluidGuest({ guest, put, remove, self, reference, hold }: GuestProps) {
   const read = useTranscriptRead(guest);
-  const id = self + ":" + guest.id;
-  const [text, setText] = useState(() => drafts.get(id) ?? "");
-  const busy = useRef(false);
-  const [waiting, wait] = useState(false);
+  const id = "fluid-guest:" + self + ":" + guest.id + ":" + guest.session_id;
+  const [text, change] = useKept(id, "");
+  const [waiting, wait] = useKept(id + ":sending", false);
   const entries = read.t?.entries
     .filter((e) => (e.kind === "claude" || e.kind === "you") && e.text.trim())
     .slice(-8)
     .reverse();
-  const change = (v: string) => {
-    if (v) drafts.set(id, v);
-    else drafts.delete(id);
-    setText(v);
-  };
   async function ask() {
-    if (busy.current || !text.trim()) return;
+    if (kept(id + ":sending") || !text.trim()) return;
     const now = getState().agents[guest.id];
     if (!now || now.archived || now.session_id !== guest.session_id) return flash("Reopen this thread to check who receives your message.");
-    busy.current = true;
     wait(true);
     try {
       const how = await enqueue(now, text.trim(), { stay: true });
-      if (drafts.get(id) === text) change("");
+      if (kept(id) === text) change("");
       flash((how === "queued" ? "Queued for " : "Sent to ") + now.name);
       read.retry();
     } catch (e) {
       flash("Couldn’t send to " + now.name + " · " + String(e));
     } finally {
-      busy.current = false;
       wait(false);
     }
   }
@@ -85,6 +86,7 @@ export function FluidGuest({ guest, put, remove, self }: { guest: Agent; put: (s
     <div className="fs-guest">
       <div className="fs-actions">
         <button onClick={() => goToThread(guest.id)}>Open thread ↗</button>
+        <button disabled={waiting} onClick={() => change([text, reference].filter(Boolean).join("\n\n"))}>Add work to draft</button>
         <button onClick={remove}>Put away</button>
       </div>
       <div className="fs-log">
@@ -96,6 +98,7 @@ export function FluidGuest({ guest, put, remove, self }: { guest: Agent; put: (s
             <button onClick={() => put("From " + guest.name + " (quoted for context):\n> " + e.text.slice(0, 4000).replaceAll("\n", "\n> ") + "\n")}>
               Quote in my reply
             </button>
+            <button onClick={() => hold(guest.name + " · " + e.text)}>Hold as idea</button>
           </div>
         ))}
       </div>

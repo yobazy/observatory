@@ -61,6 +61,7 @@ export function MessageTools(p: {
   const more: MenuItem[] = [
     // Picked, the menu closes and Remind me's opens in its place.
     { label: "Remind me ›", run: () => menu && setMenu({ ...menu, remind: true }) },
+    ...(pins && e.text.trim() ? [{ label: "Hold as idea", run: () => pins.current?.(e, true) }] : []),
     ...(pins && !p.mine ? [{ label: "Keep beside chat", run: () => pins.current?.(e) }] : []),
     { label: "Save as note", run: p.onSaveNote, separated: true },
     ...(p.onPoint && !p.pointBusy ? [{ label: "Point at this", run: p.onPoint }] : []),
