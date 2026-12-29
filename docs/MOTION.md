@@ -54,7 +54,7 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Menu, popover | 0.95→1 from the click (`transform-origin`), ui; picked item blinks 80ms; fades out | `Menu.tsx`, `@keyframes pop` |
 | Palette | opacity only, `--t-key` both ways | `.palette` |
 | Page switch | the page is there at once; its content fades in with a 6px slide on ui; back to the threads, a copy slides out | `ViewStage.tsx` |
-| Fluid, into a thread | what you clicked grows into the workspace and fades by 60%, its name goes to the thread's, and the workspace grows from the same place, on view; back shrinks onto it; another thread of the workspace changes the conversation at once | `fluidMotion.ts` |
+| Fluid, into a thread | what you clicked grows into the workspace and fades by 60%, its name goes to the thread's, and the workspace grows from the same place, on view; going back, Home fades in and the picture settles onto its place; another thread of the workspace changes the conversation at once | `fluidMotion.ts` |
 | Toasts | rise from the edge; older step back (0.95, −8px a step, 3 max); hover holds | `Notice.tsx`, `toasts.ts` |
 | Overlay panel | transitions + `@starting-style`, `data-state="closing"` | `usePresence.ts` |
 | Unmounted outright | an inert copy plays the exit; a reopen comes back from it | `useExit.ts` |
