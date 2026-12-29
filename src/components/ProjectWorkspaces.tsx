@@ -1,10 +1,12 @@
 // The same project may appear on several machines. Nest all of its workspaces
 // under the one row the user sees, respecting the machine switch.
-import { useMemo } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { onMachine } from "../nebula/remote";
-import { listedProject, machineFilterOf, useAppState } from "../nebula/store";
+import { itemsIn } from "../nebula/itemsNow";
+import { listedProject, projectAgents, machineFilterOf, useAppState } from "../nebula/store";
 import { progress, projectOf, type Workspace } from "../nebula/workspaces";
 import { openWorkspace, useShownWorkspace, useWorkspaces } from "../nebula/workspaceStore";
+import { Fold } from "./Fold";
 import { Group } from "./Group";
 import { WorkspaceGlyph } from "./WorkspaceBar";
 
@@ -50,4 +52,21 @@ export function ProjectWorkspaces({ project, items }: { project: string; items: 
       </Group>
     </nav>
   );
+}
+
+// On Home the project tree is for navigation. Looking for a thread,
+// filtering the list or entering a conversation restores the full tree.
+export function HomeThreads({ project, compact, children }: { project: string; compact: boolean; children: ReactNode }) {
+  const s = useAppState();
+  const [open, setOpen] = useState(false);
+  if (!compact) return children;
+  const count = itemsIn(s, projectAgents(s, project)).length;
+  if (!count) return children;
+  return <>
+    <button className="ws-thread-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span aria-hidden className="group-chev">▸</span>
+      {count} {count === 1 ? "thread" : "threads"}
+    </button>
+    <Fold open={open}>{children}</Fold>
+  </>;
 }

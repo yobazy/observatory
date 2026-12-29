@@ -203,8 +203,7 @@ textarea.ws-input {
 .ws-bar-thread > span:last-child,
 .ws-ref > span:last-child,
 .ws-pick-name,
-.ws-tile-name,
-.ws-tile-says {
+.ws-tile-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -390,67 +389,6 @@ textarea.ws-input {
 }
 
 /* ---------- on Home ---------- */
-.ws-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
-  gap: 8px;
-}
-.ws-cards > .group-more {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-.ws-tile {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-}
-.ws-tile-open {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: start;
-  gap: 3px 8px;
-  padding: 9px 12px 5px;
-  border: 0;
-  border-radius: var(--r-md) var(--r-md) 0 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-}
-.ws-tile-open:hover {
-  background: var(--shade-hover);
-}
-.ws-tile-name {
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-}
-.ws-tile-age {
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
-}
-.ws-tile-line {
-  display: flex;
-  flex-wrap: wrap;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: 2px 8px;
-  min-width: 0;
-}
-.ws-tile-line .machine-tag {
-  margin-left: 0;
-}
-.ws-tile-says {
-  grid-column: 1 / -1;
-}
-.ws-tile-says > b {
-  color: var(--text);
-  font-weight: 500;
-}
 .ws-is.is-waiting {
   color: var(--st-waiting);
 }
@@ -459,18 +397,6 @@ textarea.ws-input {
 }
 .ws-is.is-running {
   color: var(--st-running);
-}
-.ws-tile-more {
-  padding: 4px 12px 8px;
-  border: 0;
-  background: none;
-  color: var(--faint);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-}
-.ws-tile-more:hover {
-  color: var(--accent);
 }
 .ws-project-row {
   display: flex;
@@ -532,25 +458,6 @@ textarea.ws-input {
 .ws-side button[aria-current] .ws-glyph {
   color: var(--accent);
 }
-.ws-tile-more {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-  flex-wrap: wrap;
-  color: var(--muted);
-}
-.ws-tile-more progress {
-  width: 42px;
-  height: 4px;
-  border-radius: 2px;
-  overflow: hidden;
-  accent-color: var(--accent);
-}
-.ws-open-label {
-  margin-left: auto;
-  color: var(--accent);
-}
-
 /* The conversation and the work are the same mounted views at every size. */
 .ws-tools {
   display: flex;

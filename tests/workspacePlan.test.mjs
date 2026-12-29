@@ -136,3 +136,36 @@ test('a quick chat can start a project plan without moving or sharing the chat',
   assert.equal(workspace.machine, null);
   assert.deepEqual(workspace.threads, ['a1', 'a2']);
 });
+
+test('Home updates plan steps without leaving the conversation and only loads the chosen site', { timeout: 90_000 }, async (t) => {
+  const fixture = PAGE.replace('loaded: true,', `loaded: true,
+    prefs: { workspaces: [
+      {id: 'one', repo: '/r/shop', machine: null, name: 'Cart', threads: ['a1'], at: 2,
+        plan: [{id: 'first', text: 'Check totals'}], items: [{kind: 'site', url: 'http://localhost:5173/'}]},
+      {id: 'two', repo: '/r/shop', machine: null, name: 'Shipping', threads: ['a2'], at: 1,
+        plan: [], items: [{kind: 'site', url: 'http://localhost:5174/'}]}
+    ] },`);
+  const { page, ready } = await openPage(t, fixture);
+  const home = page.getByRole('complementary', { name: 'Home' });
+  const cart = home.getByRole('article', { name: 'Cart' });
+  const steps = cart.getByRole('button', { name: 'Show steps and threads in Cart' });
+  await ready(steps);
+  await steps.click();
+  await cart.getByRole('checkbox', { name: 'Check totals' }).check();
+  await cart.getByText('Plan complete').waitFor();
+  assert.equal(await cart.getByRole('progressbar').getAttribute('aria-valuenow'), '1');
+  assert.equal(await page.getByRole('heading', { name: 'Cart sync' }).count(), 1);
+  assert.equal(await home.locator('iframe').count(), 0);
+  await cart.getByRole('button', { name: /Preview site/ }).click();
+  const preview = home.locator('iframe');
+  await preview.waitFor({ state: 'attached' });
+  assert.equal(await preview.getAttribute('sandbox'), 'allow-scripts');
+  assert.equal(await preview.getAttribute('referrerpolicy'), 'no-referrer');
+  await cart.getByRole('button', { name: 'Enlarge' }).click();
+  await cart.getByRole('button', { name: 'Shrink' }).click();
+  await home.getByRole('article', { name: 'Shipping' }).getByRole('button', { name: /Preview site/ }).click();
+  assert.equal(await preview.count(), 1);
+  assert.match(await preview.getAttribute('title'), /5174/);
+  await home.getByRole('button', { name: 'Close', exact: true }).click();
+  assert.equal(await preview.count(), 0);
+});

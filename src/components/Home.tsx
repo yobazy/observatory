@@ -28,7 +28,7 @@ import { itemsHolding, oneEach, useItemFacts } from "../nebula/itemsNow";
 import { retryHub } from "../nebula/hubs";
 import { openThread } from "../nebula/miniBoardBridge";
 import { assistantAgent, openAssistant, quickTargets, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
-import { recentThreads } from "../nebula/recentThreads";
+import { HomeHistory, useHomeActivity } from "./HomeActivity";
 import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import { modelsNow, useModels } from "../nebula/models";
@@ -40,7 +40,6 @@ import { useWaitingNow } from "../nebula/laterStore";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { useThreadIndex } from "../nebula/threadIndex";
-import type { Agent } from "../nebula/types";
 import { ErrorAlerts } from "./ErrorAlerts";
 import { AgentMissing } from "./AgentMissing";
 import { AttachMenu } from "./AttachMenu";
@@ -61,12 +60,12 @@ import { StartModel } from "./StartModel";
 import { WeekNote } from "./WeekView";
 import { HomeProjects, RecentWorkspaces } from "./HomeWorkspaces";
 import "./home.css";
+import "./homeOverview.css";
 
 /** Rows under the box: what needs you, and the threads you had open last. */
 const NEEDS = 5;
 /** Of those, leads asking you: they come first, and leave room for threads. */
 const LEADS = 2;
-const RECENT = 5;
 
 /** What's been picked by hand for the words in the box. */
 interface ByHand extends Hand {
@@ -346,7 +345,7 @@ export function Home<C>({
             <textarea
               ref={box}
               className="home-box"
-              rows={3}
+              rows={1}
               value={text}
               readOnly={busy}
               placeholder={chatting ? "Think out loud" : "A task, a question, a list, or a thought"}
@@ -433,7 +432,6 @@ export function Home<C>({
           <HomeSent onUndo={(id) => (undoHome(id), box.current?.focus())} />
           <ErrorAlerts onFix={onMore} />
           <WeekNote />
-          <Continuity />
           <Below />
         </div>
       </div>
@@ -541,47 +539,46 @@ function Below() {
   const leads = allLeads ? asking : asking.slice(0, LEADS);
   const more = asking.length - leads.length;
   const room = NEEDS - Math.min(asking.length, LEADS);
-  const sel = state.selectedSession;
-  const open = sel && "Agent" in sel ? state.agents[sel.Agent] : undefined;
-  const shown = new Set(needs.slice(0, room).map((a) => a.id));
-  const recent = itemsHolding(state, [...(open && !open.archived ? [open] : []), ...recentThreads(state)])
-    .filter(({ item }) => !item.threads.some((t) => shown.has(t.id)))
-    .slice(0, RECENT);
-  const row = (agent: Agent, item: (typeof recent)[number]["item"], to = agent) => <SideThreadRow key={item.key} agent={agent} item={item} onOpen={() => openThread(to.id)} />;
+  const activity = useHomeActivity(new Set([...needs.map((a) => a.id), ...asks.keys(), ...off.map((w) => w.agent.id), ...asking.map((l) => l.lead.agentId)]));
   return (
     <div className="home-below">
-      <RecentWorkspaces />
-      {needs.length + leads.length > 0 && (
-        <section aria-labelledby="home-needs" ref={needsList}>
-          <h3 id="home-needs">
-            Needs you
-            {(waiting?.length ?? needs.length) > Math.min(room, needs.length) + leads.filter((l) => l.listed).length && (
-              <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
-                All {waiting?.length ?? needs.length}
+      <div className="home-decisions">
+        {needs.length + leads.length > 0 ? (
+          <section aria-labelledby="home-needs" ref={needsList}>
+            <h3 id="home-needs">
+              <span>Needs you</span>
+              {(waiting?.length ?? needs.length) > Math.min(room, needs.length) + leads.filter((l) => l.listed).length && (
+                <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
+                  All {waiting?.length ?? needs.length}
+                </button>
+              )}
+            </h3>
+            {leads.map((l) => (
+              <LeadAskRow key={l.lead.agentId} row={l} />
+            ))}
+            {more > 0 && (
+              <button type="button" className="link-btn home-more" onClick={showLeads}>
+                {more} more {more === 1 ? "lead asks" : "leads ask"} you
               </button>
             )}
-          </h3>
-          {leads.map((l) => (
-            <LeadAskRow key={l.lead.agentId} row={l} />
-          ))}
-          {more > 0 && (
-            <button type="button" className="link-btn home-more" onClick={showLeads}>
-              {more} more {more === 1 ? "lead asks" : "leads ask"} you
-            </button>
-          )}
-          {itemsHolding(state, needs.slice(0, room)).map(({ item, found }) => {
-            const w = asks.get(found[0].id);
-            return w ? <AskRow key={item.key} waiting={w} item={item} /> : <SideThreadRow key={item.key} agent={found[0]} item={item} asks="" onOpen={() => openThread(found[0].id)} />;
-          })}
-        </section>
-      )}
-      {recent.length > 0 && (
-        <section aria-labelledby="home-recent">
-          <h3 id="home-recent">Last open</h3>
-          {recent.map(({ item, found }) => row(item.lead, item, found[0]))}
-        </section>
-      )}
-      <HomeProjects />
+            {itemsHolding(state, needs.slice(0, room)).map(({ item, found }) => {
+              const w = asks.get(found[0].id);
+              return w ? <AskRow key={item.key} waiting={w} item={item} /> : <SideThreadRow key={item.key} agent={found[0]} item={item} asks="" onOpen={() => openThread(found[0].id)} />;
+            })}
+          </section>
+        ) : (
+          <section aria-labelledby="home-needs">
+            <h3 id="home-needs">Needs you</h3>
+            <p className="home-clear">{waiting ? "No decisions waiting." : "Checking for decisions…"}</p>
+          </section>
+        )}
+      </div>
+      <RecentWorkspaces running={activity.running} />
+      <div className="home-history">
+        <HomeHistory activity={activity} />
+        <HomeProjects />
+      </div>
+      <Continuity />
     </div>
   );
 }
