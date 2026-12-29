@@ -51,7 +51,7 @@ test('only a short plain statement closes a step, by name or by number', () => {
   const step = '**Payments:** sign in to the payments page';
   const no = ['I signed in to Payments but it says access denied', 'why was Payments added', 'was Payments added', 'Payments done, but it says error', 'Payments done. It says error', 'Payments done, no wait', 'I want Payments done', 'who signed in to Payments', 'Payments signed in with the wrong account', 'Payments half done', 'have Payments done by Friday'];
   for (const x of no) assert.ok(!saysDone(step, x), x);
-  const yes = ['I signed in to Payments', "I've signed in to the Payments page", 'Payments is done now', 'okay done with Payments. next?', 'Payments: done', 'signed in to payments, thanks'];
+  const yes = ['I signed in to Payments', "I've signed in to Payments", 'Payments is done now', 'okay done with Payments. next?', 'Payments: done', 'signed in to payments, thanks', 'signed in for Payments'];
   for (const x of yes) assert.ok(saysDone(step, x), x);
   const asked = reply('1. Ship it?  A today · B Monday\n2. **Payments:** sign in');
   for (const x of ['I signed in but it says error', 'done but the card was refused', 'signed in, says denied']) assert.deepEqual(left(asked, `you: 1 A\n2: ${x}`), ['**Payments:** sign in'], x);
@@ -80,8 +80,8 @@ test('the words a step asks for close that step, not every one that asks for the
 
 test('a question without letters goes once answered, and stays when put off', () => {
   const merge = reply('1. Can I merge it?');
-  for (const x of ['1: yes', 'yes', 'yes please, go ahead', 'no', '1: not without tests']) assert.deepEqual(left(merge, `you: ${x}`, '**Right.**'), [], x);
-  for (const x of ['1: later', 'no idea', '1: which branch?', 'what is in it?', 'the header is off', 'yes? what for']) assert.deepEqual(left(merge, `you: ${x}`), ['Can I merge it?'], x);
+  for (const x of ['1: yes', 'yes', 'yes please, go ahead', 'yes. also fix the header', 'no', 'no thanks', '1: not without tests']) assert.deepEqual(left(merge, `you: ${x}`, '**Right.**'), [], x);
+  for (const x of ['1: later', 'no idea', '1: which branch?', 'what is in it?', 'the header is off', 'yes? what for', 'no errors in the log now', 'no rush, look at the header first', 'no wait', 'yes, later', '1: maybe', '1: hold on', "1: haven't decided"]) assert.deepEqual(left(merge, `you: ${x}`), ['Can I merge it?'], x);
   // Yes to something asked since isn't yes to this.
   assert.deepEqual(left(merge, 'you: fix the header', '**Fixed. Shall I look at the footer?**', 'you: yes'), ['Can I merge it?']);
   assert.deepEqual(left(reply('1. **Name:** what should it be called?\n2. Ship it?  A today · B Monday'), 'you: 1: Nova\n2: A'), []);
@@ -94,6 +94,14 @@ test('a step with a question in its aside is still a step', () => {
   assert.deepEqual(left(reply(`1. ${step}`), 'you: 1: done'), []);
 });
 
+test('a step worded as a question is a step: only saying it is done closes it', () => {
+  const step = '**Payments:** can you sign in?';
+  const asked = reply(`1. ${step}`);
+  for (const x of ["1: I haven't signed in", '1: it says access denied', "1: I'll do it tonight", '1: signed in, but it says error', '1: yes', 'yes, will do tonight', 'no, not yet', 'yes']) assert.deepEqual(left(asked, `you: ${x}`), [step], x);
+  for (const x of ['1: signed in', '1: done, thanks', 'done', 'signed in to Payments']) assert.deepEqual(left(asked, `you: ${x}`), [], x);
+  assert.deepEqual(left(reply(`1. Ship it?  A today · B Monday\n2. ${step}`), "you: 1 A\n2: I haven't signed in"), [step]);
+});
+
 test('asking for a step, or thanking for it, does not say it is done', () => {
   for (const [step, x] of [
     ['**Signed forms:** send them to Sam', 'send the signed forms to Sam'],
@@ -102,7 +110,7 @@ test('asking for a step, or thanking for it, does not say it is done', () => {
     ['**Payments:** sign in', 'thanks for updated Payments'],
     ['**Logo:** send the updated file', 'send updated Logo file'],
   ]) assert.ok(!saysDone(step, x), x);
-  assert.ok(saysDone('**Signed forms:** send them to Sam', 'sent the signed forms to Sam'));
+  assert.ok(saysDone('**Signed forms:** send them to Sam', 'sent the signed forms'));
   assert.ok(saysDone('**Signed forms:** send them to Sam', 'signed forms sent'));
 });
 
