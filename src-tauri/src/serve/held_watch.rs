@@ -109,12 +109,16 @@ pub fn moment(status: &str, for_ms: i64, turn: bool) -> Moment {
 }
 
 /// `text` as the keys that put it in an input box (typed.ts promptKeys):
-/// Codex, and more than one line, get a bracketed paste.
+/// Codex, and more than one line, get a bracketed paste, and a last line with
+/// an `@` in it ends in a space, or Enter would pick from the CLI's file list.
 pub fn keys(kind: &str, text: &str) -> String {
+    let last = text.rsplit('\n').next().unwrap_or_default();
+    let space = last.contains('@') && !last.ends_with(char::is_whitespace);
+    let text = &format!("{text}{}", if space { " " } else { "" });
     if kind == "codex" || text.contains('\n') {
         format!("\x1b[200~{text}\x1b[201~")
     } else {
-        text.to_string()
+        text.clone()
     }
 }
 
