@@ -346,6 +346,7 @@ pub fn run() {
             metrics::metrics_append,
             metrics::metrics_summary,
             metrics::metrics_off,
+            metrics::trend::metrics_trend,
             metrics::metrics_alerts,
             metrics::metrics_alert_away,
             week::metrics_week,

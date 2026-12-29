@@ -27,6 +27,7 @@ mod tasks_tests;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+pub mod trend;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
