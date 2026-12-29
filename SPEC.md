@@ -3395,3 +3395,92 @@ Acceptance criteria:
 - Given the page, wide and narrow, light and dark, then it can be read (screenshots).
 
 Status: in review
+
+## The app shapes itself to you (S208 to S212)
+
+Asked 2026-12-29: the app should keep suggesting changes to itself as you use it, until it fits how you work; it asks first, and may stop asking once that works well. Tried by hand first: three changes were drawn from a real usage log, to go on only if two were kept. Two were (reset times in the status bar, which was a setting already, and S208).
+
+What holds for all of it:
+- What you say, mark or undo counts for more than what you click. Fewer clicks isn't always better.
+- Never touched: permissions, merges, anything that asks "are you sure", and alerts.
+- The usage log stays on the Mac. What a model is handed is counts and the names of controls, never a thread's title or words, and only with its switch on.
+- With nothing worth changing, it says nothing.
+
+### S208: Another thread's prompt is answered over the one you're in
+Type: feature · Risk: medium (a press answers a prompt) · Blocked by: none
+As a user, I want to answer what another thread stopped at without leaving mine, so that a Yes doesn't cost me my place.
+
+Notes:
+- `WaitingPanel.tsx`, on `QuickAnswer`, so a choice is checked against the thread's screen before it's pressed. `waitingPanel.ts` picks which prompt is up.
+- Prompts only. Questions in a reply stay in Decisions.
+
+Acceptance criteria:
+- Given a prompt being read, when a more urgent one comes in, then the first stays up (unit test).
+- Given a new question taking its place, then a click already on its way answers nothing (browser test).
+- Given the open thread has a prompt of its own, then only that one shows (browser test).
+- Given Not now, then it's gone there until its thread asks something else, and still in the Inbox (unit and browser tests).
+- Given a reply box that grows, then the panel stays clear of it (demo app).
+
+Status: in review
+
+### S209: The app's layout is a list of changes you can undo
+Type: feature · Risk: medium (saved with the prefs) · Blocked by: none
+As a user, I want each change to how my app is laid out kept as one thing I can see and undo, so that trying one costs nothing.
+
+Notes:
+- A change is data, never code: which control or panel, what it was, what it is, who made it (you or a suggestion), when. The first kinds: a setting's value, what starts folded, what's on the rail and its order.
+- Settings › Your layout lists them, newest first, each with Undo, and Back to standard for all.
+
+Acceptance criteria:
+- Given an app update that no longer has a control a change names, then that change is skipped and says so, and the rest hold (unit test).
+- Given Undo on an old change, then later ones stay (unit test).
+- Given a change to something on the never-touched list, then it's refused, whoever made it (unit test for each).
+
+Status: proposed
+
+### S210: It suggests one change at a time, and you try it before you keep it
+Type: feature · Risk: medium (reads the usage log) · Blocked by: S209
+As a user, I want the app to notice what I do over and over and offer something better, so that it fits my work without me designing it.
+
+Notes:
+- Off until turned on, beside the usage log. Counting is code: paths repeated within seconds, pages left at once, popovers opened to read one number. A model only words what was counted and picks from the changes S209 knows.
+- The card says what it saw ("You opened usage 71 times in 9 days"), then **Try it**, which changes the app at once, then **Keep** or **Undo**. At most one a week, and never while you're typing.
+- Before suggesting something new, look for a setting that already does it.
+
+Acceptance criteria:
+- Given a No, then it isn't suggested again unless its count has doubled (unit test).
+- Given a pattern last seen before an update that changed that part of the app, then it isn't used (unit test).
+- Given Try it and then a restart, then it still asks Keep or Undo (unit test).
+
+Status: proposed
+
+### S211: A kind of change it keeps getting right stops asking
+Type: feature · Risk: medium · Blocked by: S210
+As a user, I want small changes I always say yes to made for me, so that I'm only asked about real ones.
+
+Notes:
+- By kind, not one switch: a setting's value and what starts folded can earn it, after five kept in a row. It offers, you agree once. One Undo and that kind asks again.
+- Moving or hiding something always asks: you find controls by habit.
+- What it did is said once, with Undo, and is in Your layout.
+- A week later each kept change is checked against its own count, as Your week does (S181). One that didn't help is offered back.
+
+Acceptance criteria:
+- Given four kept and one undone, then that kind still asks (unit test).
+- Given a move or a hide, then it asks however many were kept (unit test).
+
+Status: proposed
+
+### S212: It can build you a panel the app doesn't have
+Type: feature · Risk: high (runs code an agent wrote) · Blocked by: S210
+As a user, I want a panel made for how I work, so that the app isn't limited to what it shipped with.
+
+Notes:
+- An agent writes it, in a sealed frame: no network, no files, no keys. It's handed only the lists it names (threads, their states, usage), and can ask the app for a few actions, such as opening a thread. It can't answer a prompt, send words or merge.
+- You see it working before it's kept, and what it's allowed to read. It's a change like any other in S209.
+- S208 couldn't have been one of these, since it answers prompts. A panel like that is built in the app, by a pull request.
+
+Acceptance criteria:
+- Given a panel that tries the network, a file or an action it wasn't given, then it's refused and named (tests for each).
+- Given a panel that breaks or hangs, then the app goes on and the panel says so with Undo (browser test).
+
+Status: proposed
