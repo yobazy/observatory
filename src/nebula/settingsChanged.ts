@@ -116,6 +116,7 @@ const HAND: Record<string, Default> = {
   "chat-bubbles": pref("chatBubbles", true),
   "read-detail": pref("readDetail", "normal"),
   "preselect-recommended": pref("preselectRecommended", false),
+  "waiting-panel": pref("waitingPanel", true),
   "notes-folder": pref("notesFolder", ""),
   "preview-placement": pref("previewPlacement", undefined),
   "preview-hover": pref("previewOnHover", true),
