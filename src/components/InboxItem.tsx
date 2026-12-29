@@ -245,8 +245,9 @@ export function InboxItem({
     // would press again: they're on the question that comes.
     const on = document.activeElement;
     const had = !!heading.current?.parentElement?.contains(on) || (on instanceof HTMLButtonElement && !!on.closest(".inbox-compose") && !!self.current?.contains(on));
-    came.current = Date.now();
     flushSync(() => setSpot(spotOn(at, order(at) > order(here.at) ? "fwd" : "back")));
+    // From when it's up: a second click made while it was being drawn is for the one before.
+    came.current = Date.now();
     if (had) heading.current?.focus({ preventScroll: true });
   };
   /** On from a question once it has an answer, after a moment to see it. */
