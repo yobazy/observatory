@@ -25,9 +25,20 @@ function Row({ n }) {
 }
 function Reader() {
   const scroll = useReaderScroll({ agentId: "a", thread: "a", entries, bubbles: true, away: useRef(false), place: null });
-  const { foldTo, turns, unfold, setUnfolded, reach } = useUnfold({ ...scroll, entries, plan });
+  const { foldTo, turns, unfold, unfoldHere, setUnfolded, reach } = useUnfold({ ...scroll, entries, plan });
   useGlide(scroll.scroller, scroll.pin, true, "a", [foldTo]);
   window.open = () => { setUnfolded(true); scroll.leaveEnd(); scroll.scroller.current.scrollTop = 0; };
+  // Reader.tsx's showReply, for a turn still folded away.
+  window.pick = (n) => {
+    unfoldHere();
+    requestAnimationFrame(() => {
+      scroll.leavePlace();
+      scroll.leaveEnd();
+      document.querySelector('[data-n="' + n + '"]').scrollIntoView({ block: "start" });
+    });
+  };
+  window.back = scroll.goBack;
+  window.left = scroll.left;
   return h("div", { className: "reader", style: block },
     h("div", { id: "box", className: "rd-scroll", ref: scroll.scroller, onScroll: (e) => { scroll.onScroll(e); reach(); }, ...scroll.inputs, onWheel: (e) => { scroll.inputs.onWheel(e); if (e.deltaY < 0) reach(true); }, style: { height: 300, overflowY: "auto", position: "relative" } },
       h("div", { className: "rd-col", style: block },
@@ -80,4 +91,18 @@ test('going to the start of the thread stays there as the rest comes in', { time
   await loaded(page);
   await drawn(page);
   assert.equal(await at(page, 0), 0);
+});
+
+test('picking a folded turn keeps the place you were reading to go back to', { timeout: 90_000 }, async (t) => {
+  const page = await openThread(t);
+  await page.mouse.wheel(0, -350);
+  await until(() => first(page), 40);
+  await loaded(page);
+  await until(() => at(page, 57), -250);
+  await page.evaluate(() => window.pick(10));
+  await until(() => at(page, 10), 0);
+  await until(() => page.evaluate(() => window.left && { n: window.left.n, offset: Math.round(window.left.offset) }), { n: 57, offset: 250 });
+  await loaded(page);
+  await page.evaluate(() => window.back());
+  await until(() => at(page, 57), -250);
 });

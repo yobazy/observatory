@@ -134,7 +134,7 @@ export function Reader({
     plan.current = p.unread === null && place && p.foldTo !== null && place.n < p.foldTo ? { ...p, foldTo: null } : p;
   }
   // They come in as you scroll up to them.
-  const { foldTo, turns: foldedTurns, unfold, setUnfolded, reach } = useUnfold({ ...scroll, entries, plan: plan.current });
+  const { foldTo, turns: foldedTurns, unfold, unfoldHere, setUnfolded, reach } = useUnfold({ ...scroll, entries, plan: plan.current });
   const box = useRef<HTMLTextAreaElement>(null);
   const d = useDraft(agent, box);
   const { draft, setDraft } = d;
@@ -236,7 +236,7 @@ export function Reader({
   const next = useSuggestions(agent, rootPath, thread, dec.latestEntry, entries, prefs);
   const ship = useShip(s.git, s.wt, agent, turnEndedAt);
   const showReply = (n: number, which = ".rd-reply") => {
-    if (foldTo !== null && n < foldTo) setUnfolded(true);
+    if (foldTo !== null && n < foldTo) unfoldHere();
     // After the fold opens, if it had to.
     requestAnimationFrame(() => {
       const el = scroller.current?.querySelector<HTMLElement>(`${which}[data-n="${n}"]`);

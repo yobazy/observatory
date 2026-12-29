@@ -14,9 +14,10 @@ const PAGE_TURNS = 8;
  *  there's no stopping at the fold. This keeps where you were as they do.
  *  `setTop` is the Read view's own scroll, so keeping your place isn't read
  *  as you scrolling, and `moved` says you've scrolled by hand: a jump gliding
- *  past isn't stopped by a page coming in. `setUnfolded` opens the whole
- *  thread without keeping your place (`reading`), for callers that scroll
- *  themselves.
+ *  past isn't stopped by a page coming in. `unfoldHere` opens the whole
+ *  thread the same way, for a jump that sets off from where you are; `setUnfolded`
+ *  opens it without keeping your place (`reading`), for callers that scroll
+ *  themselves at once.
  *  The idea, and the distance, are Orca's (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/viewport/history/use-native-chat-older-history-autoload.ts */
 export function useUnfold(o: {
@@ -33,12 +34,12 @@ export function useUnfold(o: {
   const fold = opened ?? o.plan;
   const foldTo = fold?.foldTo ?? null;
   const from = useRef<number | null>(null);
-  const unfold = () => {
+  const open = (turns: number) => {
     const el = scroller.current;
     if (foldTo === null) return;
     from.current = el ? el.scrollHeight - el.scrollTop : null;
     // At once: you may be mid-flick, and a frame later you'd be somewhere else.
-    flushSync(() => setOpened(earlierPage(o.entries, foldTo, PAGE_TURNS)));
+    flushSync(() => setOpened(earlierPage(o.entries, foldTo, turns)));
     // Not drawn after all: where you were is no use by the time it is.
     from.current = null;
   };
@@ -51,14 +52,14 @@ export function useUnfold(o: {
   /** You scrolled, or pushed up (`up`) with nowhere left to go. */
   const reach = (up = false) => {
     const el = scroller.current;
-    if (el && (up || moved.current) && el.scrollTop < Math.max(NEAR_TOP_PX, el.clientHeight)) unfold();
+    if (el && (up || moved.current) && el.scrollTop < Math.max(NEAR_TOP_PX, el.clientHeight)) open(PAGE_TURNS);
   };
   const setUnfolded = (on: boolean) => {
     // The caller says where to be: nothing to keep in place.
     o.reading.current = null;
     setOpened(on ? { foldTo: null, turns: 0 } : null);
   };
-  return { foldTo, turns: fold?.turns ?? 0, unfold, setUnfolded, reach };
+  return { foldTo, turns: fold?.turns ?? 0, unfold: () => open(PAGE_TURNS), unfoldHere: () => open(Infinity), setUnfolded, reach };
 }
 
 /** The button the fold reads as, for when nothing's been scrolled. */
