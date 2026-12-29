@@ -3,6 +3,7 @@
 // that stands in for Send while the turn runs. arrival.ts says which phase.
 import { useEffect, useRef, useState } from "react";
 import { pillTime, type Arrival } from "../nebula/arrival";
+import { notTaken, type Outbox } from "../nebula/outbox";
 import { flash } from "../nebula/store";
 import { stopTurn } from "../nebula/actions";
 import { clock } from "../nebula/transcript";
@@ -63,13 +64,21 @@ export function Seen({ show, since }: { show: boolean; since: number | null }) {
 }
 
 /** Your message on its way, until the thread's own copy of it shows up. */
-export function Sending(props: { glide: string; text: string; sent: boolean; agent: Agent }) {
-  const { agent } = props;
+export function Sending({ out, agent }: { out: Outbox; agent: Agent }) {
+  const glide = `sent-${out.at}`;
+  const stuck = notTaken(out, agent.status, useNow(out.sent));
+  const line = stuck
+    ? `${agent.name} hasn't started on this. It may still be in its terminal's input: press Enter there.`
+    : out.sent
+      ? `Sent. ${agent.name} is picking it up`
+      : agent.alive
+        ? "Sending…"
+        : `Waking ${agent.name} to send it…`;
   return (
-    <div className="rd-you is-sending" data-glide={props.glide}>
-      <SentBody text={props.text} from={agent.id} fold={props.glide} />
+    <div className="rd-you is-sending" data-glide={glide}>
+      <SentBody text={out.text} from={agent.id} fold={glide} />
       <span className="rd-queued-bar" role="status">
-        <span>{!props.sent ? (agent.alive ? "Sending…" : `Waking ${agent.name} to send it…`) : `Sent. ${agent.name} is picking it up`}</span>
+        <span>{line}</span>
       </span>
     </div>
   );

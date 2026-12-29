@@ -224,6 +224,16 @@ fn codex_and_several_lines_get_a_paste() {
     assert_eq!(keys("claude", "one line"), "one line");
     assert_eq!(keys("claude", "two\nlines"), "\x1b[200~two\nlines\x1b[201~");
     assert_eq!(keys("codex", "one line"), "\x1b[200~one line\x1b[201~");
+    // At the end of a file's name, Enter would pick from the CLI's file list.
+    assert_eq!(keys("claude", "@\"/a b/p.txt\""), "@\"/a b/p.txt\" ");
+    assert_eq!(
+        keys("claude", "look\n\n@/p.txt"),
+        "\x1b[200~look\n\n@/p.txt \x1b[201~"
+    );
+    assert_eq!(
+        keys("claude", "@/p.txt\nthat one"),
+        "\x1b[200~@/p.txt\nthat one\x1b[201~"
+    );
 }
 
 #[test]

@@ -461,9 +461,7 @@ export function Reader({
                       <RowList shown={shown} leaving={going} rowOf={rowOf} fold={earlier.fold} opens={opens} />
                     </StepSource.Provider>
                     <Compacting agent={agent} known={t.compactions?.length ?? 0} />
-                    {outbox && !landed && (
-                      <Sending glide={`sent-${outbox.at}`} text={outbox.text} sent={outbox.sent} agent={agent} />
-                    )}
+                    {outbox && !landed && <Sending out={outbox} agent={agent} />}
                     <QueueList
                       agent={agent}
                       queue={queue ?? []}
