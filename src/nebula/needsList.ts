@@ -64,18 +64,30 @@ function sure(said: string, step: string): boolean {
   return said.split(" ").every((w) => !UNSURE.has(w) && (PLAIN.has(w) || DID.test(w) || its.has(w)));
 }
 /** What follows taking it back: "done, but it says error". */
-const BUT = /^(?:and |then )?(?:but|except|though|although|however|only|still|it|says|got|gives|shows|not)\b/;
+const BUT = /^(?:and |then )?(?:but|except|though|although|however|only|still|it|says|got|gives|shows|not|no|nope|wait|oops|sorry|almost|hold on)\b/;
 /** A question put off, not answered. */
 const PUT_OFF = /^(?:i m |im )?(?:later|skip|pass|not (?:sure|yet|now)|unsure|undecided|tbd|idk|dunno|no idea|(?:i )?don t know|ask me later|remind me later)(?: (?:yet|now|for now|this|this one|it|about this|about it))*$/;
+/** Still thinking, however it goes on. */
+const THINKING = /^(?:i m |im |still )*thinking\b|^(?:i |i ll |ill |i m |im )?(?:let me|need to|have to|want to|going to|will|ll)? ?(?<=(?:let me|need to|have to|want to|going to|will|ll) )(?:think|ask|check|look|see|decide|get back)\b/;
+const putOff = (said: string) => said.includes("?") || PUT_OFF.test(plain(said)) || THINKING.test(plain(said));
 const OKAY = /^(?:(?:ok|okay|yes|yep|yeah|cool|alright|and|i|i ve|ive|just|also) )+/;
 const BARE = /^(?:(?:its|it s|that s|thats|i m) )?(?:all )?(?:done|did it|did that|finished)(?: (?:it|that|now|all|them|both|everything))?$/;
+
+/** Words that are only about whatever was just asked. */
+const JUST = (said: string) => BARE.test(said) || /^(?:ok|okay|yes|yep|ready|go|next|continue)$/.test(said);
+/** The words a step asks you to say once it's done. */
+const cuesOf = (step: string) => [...step.matchAll(/\b(?:say|tell me|reply|type)\s+(?:me\s+)?["“]([^"”\n]+)["”]/gi)].map((m) => plain(m[1]));
+/** More lines than this is something pasted, not you saying it. */
+const PASTE = 8;
 
 /** Whether your message says a step is done: the words it asked you to say
  *  ("then say "signed in""), or its name with what you did ("submitted
  *  Photos"). Anything less sure leaves it open: ticking it is one click, and
- *  one closed by mistake is lost. `only`: a bare "done" can only mean this. */
-export function saysDone(step: string, message: string, only = false): boolean {
-  const cues = [...step.matchAll(/\b(?:say|tell me|reply|type)\s+(?:me\s+)?["“]([^"”\n]+)["”]/gi)].map((m) => plain(m[1]));
+ *  one closed by mistake is lost. `just`: it's in the reply you're answering,
+ *  so its cue may be as bare as "done". `only`: and is the one step there, so
+ *  a message that opens "done" means it. `cues`: the words that are its alone. */
+export function saysDone(step: string, message: string, { just = false, only = false, cues = cuesOf(step) }: { just?: boolean; only?: boolean; cues?: string[] } = {}): boolean {
+  if (message.split("\n").filter((l) => l.trim()).length > PASTE) return false;
   const lead = /^\s*(?:\*\*|__)(.+?)(?:\*\*|__)/.exec(withoutAside(step));
   const name = lead ? plain(lead[1]) : "";
   const parts = message.split(/(?<=\?)|[.!,;\n]+/).filter((p) => plain(p));
@@ -83,8 +95,8 @@ export function saysDone(step: string, message: string, only = false): boolean {
     if (part.includes("?") || BUT.test(plain(parts[i + 1] ?? ""))) return false;
     const said = plain(part).replace(OKAY, "");
     if (!said) return false;
-    if (cues.includes(said)) return true;
-    if (only && BARE.test(said)) return true;
+    if (cues.includes(said) && (just || !JUST(said))) return true;
+    if (only && i === 0 && BARE.test(said)) return true;
     return !!name && name.split(" ").length <= 4 && ` ${said} `.includes(` ${name} `) && sure(plain(part), step);
   });
 }
@@ -97,8 +109,11 @@ export function needsList(entries: Lines): Need[] {
   const given = answersGiven(entries as Parameters<typeof answersGiven>[0]);
   const names = new Map([...quotesOf(entries as Parameters<typeof quotesOf>[0])].map(([quote, n]) => [n, quote]));
   let open: Need[] = [];
+  // The reply you're answering.
+  let last = -1;
   for (const e of entries) {
     if (e.kind === "claude") {
+      last = e.n;
       const card = readCard(e.text);
       if (card.verdict?.tone === "done") open = open.filter((x) => x.ask);
       const of = { entry: e.n, quote: names.get(e.n) ?? replyQuote(e.text), at: e.at ?? 0 };
@@ -114,18 +129,25 @@ export function needsList(entries: Lines): Need[] {
         open = [];
         continue;
       }
-      // Quoted words aren't you saying it's done.
-      const own = e.text.replace(/^(?:>|About your reply that starts ").*$/gm, "");
-      const last = open.at(-1)?.entry;
-      const steps = open.filter((x) => !x.ask && x.entry === last);
-      open = open.filter((x) => x.ask || !saysDone(x.text, own, steps.length === 1 && x === steps[0]));
+      // Quoted or pasted words aren't you saying it's done, and a message about
+      // one reply isn't a bare "done" to the last.
+      const own = e.text.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").replace(/^(?:>|About your reply that starts ").*$/gm, "");
+      const about = own !== e.text;
+      const steps = open.filter((x) => !x.ask);
+      const said = (x: Need) => {
+        const just = x.entry === last && !about;
+        // Words two steps ask for are for the later reply's, and in one reply nobody's.
+        const cues = cuesOf(x.text).filter((c) => !steps.some((y) => y !== x && y.entry >= x.entry && cuesOf(y.text).includes(c)));
+        return saysDone(x.text, own, { just, only: just && steps.filter((y) => y.entry === last).length === 1, cues });
+      };
+      open = open.filter((x) => x.ask || !said(x));
     }
   }
   open = open.filter((x) => {
     const said = given[x.entry]?.[Number(x.id.slice(x.id.indexOf(":") + 1))];
     // A step's number with words after it ("2: not done yet") closes it only when they say so,
-    // and a question put off ("1: later") is still yours to answer.
-    return !said || (x.ask ? PUT_OFF.test(plain(said)) : said.includes("?") || !sure(plain(said), x.text));
+    // and a question put off ("1: later", "1: what does B do?") is still yours to answer.
+    return !said || (x.ask ? putOff(said) : said.includes("?") || !sure(plain(said), x.text));
   });
   return open.map((x, i) => ({ x, i })).sort((a, b) => b.x.entry - a.x.entry || a.i - b.i).map(({ x }) => x);
 }
