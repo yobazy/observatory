@@ -79,7 +79,7 @@ const toneOf = (s: string): Tone | null => TONES.find(([re]) => re.test(s))?.[1]
 
 /** "✅ done · 🟠 waiting on you" as chips, or null when any part has no dot. */
 export function readChips(line: string): Chip[] | null {
-  const parts = line.split(/\s+·\s+/).map((p) => p.trim()).filter(Boolean);
+  const parts = line.split(/(?<!\s)\s+·\s+/).map((p) => p.trim()).filter(Boolean);
   if (!parts.length) return null;
   const chips: Chip[] = [];
   for (const p of parts) {
@@ -115,7 +115,7 @@ export function readAsk(n: number, line: string): Ask {
   };
   // Every "A" that could start the options; the convention puts two spaces
   // before them, so those win over an "A" inside the question.
-  const starts = [...line.matchAll(/(\s+)(?=(?:\*\*|__)?A(?:\s*\([^)]*\))?(?:\s*[:.)·–—-])?(?:\*\*|__)?(?:\s*[:.)·–—-])?\s)/g)].map((m) => ({
+  const starts = [...line.matchAll(/(?<!\s)(\s+)(?=(?:\*\*|__)?A(?:\s*\([^)]*\))?(?:\s*[:.)·–—-])?(?:\*\*|__)?(?:\s*[:.)·–—-])?\s)/g)].map((m) => ({
     at: m.index! + m[1].length,
     wide: m[1].length > 1,
   }));
@@ -142,7 +142,7 @@ export function readAsk(n: number, line: string): Ask {
  *  options were spelled out above. Their labels come from those lines; what
  *  follows the last letter stays with the question. */
 function lettersOnly(n: number, line: string): Ask | null {
-  const [first, ...rest] = line.trim().split(/\s+·\s+/);
+  const [first, ...rest] = line.trim().split(/(?<!\s)\s+·\s+/);
   const lead = /\sA$/.test(first) ? first.slice(0, -1).trimEnd() : "";
   const letters = ["A"];
   while (rest.length && rest[0] === String.fromCharCode(65 + letters.length)) letters.push(rest.shift()!);

@@ -1,6 +1,6 @@
 // The Mac app's own part of whose news a thread's is (given.ts, S194): the
 // unread mark goes and comes back, and a banner waits until it's yours.
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
@@ -25,7 +25,13 @@ const row = (id, over = {}) => {
   setState((s) => ({ agents: { ...s.agents, [id]: a } }));
 };
 const kid = () => getState().agents.kid;
-const settle = () => new Promise((r) => setTimeout(r, 700));
+// The app's waits run on a clock the tests move, so none hangs on how busy the machine is.
+mock.timers.enable({ apis: ['setTimeout', 'Date'], now: NOW });
+/** `ms` on: what was due by then has run, and what it asked for has come back. */
+const later = async (ms) => {
+  mock.timers.tick(ms);
+  await new Promise((r) => setImmediate(r));
+};
 
 test("what a thread did for another shows as read, and as it was once it's yours", async () => {
   setState({ loaded: true, worktrees: { W: { id: 'W', project_id: 'P', is_main: false } } });
@@ -34,7 +40,7 @@ test("what a thread did for another shows as read, and as it was once it's yours
   assert.equal(answersAgent(getState(), kid()), false);
   w.origins = { kid: { by: 'lead', app: false, wrote: false } };
   const stop = startGiven();
-  await settle();
+  await later(700);
   assert.deepEqual(w.asked[0], [null, 'thread_origins', ['lead', 'kid']]);
   assert.deepEqual([...givenNow(getState())], [['kid', 'work']]);
   assert.equal(kid().unseen, false);
@@ -77,7 +83,10 @@ test('a failure whose time is over is on the lists at once, though nothing in it
   assert.equal(answersAgent(getState(), kid()), true);
   tellIfYours(kid(), 'running', (a) => told.push(a.id));
   const was = getState().agents;
-  await new Promise((r) => setTimeout(r, 2_000));
+  await later(1_499);
+  assert.equal(answersAgent(getState(), kid()), true);
+  assert.deepEqual(told, []);
+  await later(1);
   assert.equal(answersAgent(getState(), kid()), false);
   assert.notEqual(getState().agents, was);
   assert.deepEqual(told, ['kid']);

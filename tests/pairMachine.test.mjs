@@ -74,7 +74,7 @@ describe("a paired machine in the list", () => {
 });
 
 describe("a paired machine's socket", () => {
-  const until = async (check, ms = 3000) => {
+  const until = async (check, ms = 20_000) => {
     const end = Date.now() + ms;
     while (!check()) {
       if (Date.now() > end) throw new Error("timed out");

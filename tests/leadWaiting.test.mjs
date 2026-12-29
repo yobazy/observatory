@@ -2,7 +2,7 @@
 // the phone's list and the icon's count, from one made-up world. The Mac's
 // list is its real one (decisions.ts), bundled with Tauri stubbed; the icon's
 // is the bundle a serve runs.
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -77,6 +77,16 @@ const { output } = await (
 ).generate({ format: 'esm', codeSplitting: false });
 writeFileSync(join(dir, 'app.mjs'), output[0].code);
 const mac = await import(pathToFileURL(join(dir, 'app.mjs')).href);
+// From here the app's waits run on a clock the tests move, so none hangs on how
+// busy the machine is.
+mock.timers.enable({ apis: ['setTimeout', 'Date'], now: NOW });
+/** `ms` on, a little at a time: what's read on the way has come back before the next bit. */
+const later = async (ms) => {
+  for (let gone = 0; gone < ms; gone += 10) {
+    mock.timers.tick(10);
+    await new Promise((r) => setImmediate(r));
+  }
+};
 
 test('a lead is one entry: its open questions numbered with their letters, and its pick recommended', () => {
   const w = leadFrom(lead('l', 'w', 'shop'), log(['claude', `${RETRIES}\n${REFUNDS}`]));
@@ -146,7 +156,7 @@ async function everywhere(world, on = {}) {
   for (const [p, id] of [['p1', 'l1'], ['p2', 'l2']]) mac.saveCard(p, { lead: on[id] ? null : { agentId: id, model: 'x', notes: '', level: 3, startedAt: 1 } });
   mac.useWaiting();
   for (const a of world.agents) if (a.name.startsWith('Lead ')) mac.noteDesk(a.id, logs[a.id]);
-  await new Promise((r) => setTimeout(r, 500));
+  await later(500);
   const desktop = mac.useWaiting().map((w) => w.agent.id).sort();
   // The phone's, from the shared rule it lists by.
   const leads = new Set(['h/l1', 'h/l2']);
@@ -201,12 +211,12 @@ test('a lead whose prompt is answered while other threads are still being read i
   slow = 150;
   const agents = byId([...world.agents, ...more]);
   mac.setState({ agents });
-  await new Promise((r) => setTimeout(r, 380));
+  await later(380);
   mac.setState({ agents: { ...agents, l1: { ...agents.l1, status: 'finished', status_changed_at: NOW } } });
   const seen = [];
   for (let i = 0; i < 30; i++) {
     seen.push(mac.useWaiting().filter((w) => w.agent.id === 'l1').length);
-    await new Promise((r) => setTimeout(r, 40));
+    await later(40);
   }
   slow = 0;
   assert.equal(Math.max(...seen), 1);
