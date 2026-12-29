@@ -15,7 +15,7 @@ import { byRecent, progress, projectOf, resumesAt, usedAt, workspaceOf, type Wor
 import { askWorkspace, goToThread, heldAs, openWorkspace, resumeWorkspace, useOpened, useWorkspaces } from "../nebula/workspaceStore";
 import { Fold } from "./Fold";
 import { Group } from "./Group";
-import { useProjectWorkspaces } from "./ProjectWorkspaces";
+import { NextStep, useProjectWorkspaces } from "./ProjectWorkspaces";
 import { ProjectIcon } from "./ProjectIcon";
 import { RowProject, SideThreadRow } from "./SideThreadRow";
 import { showInList } from "./showInList";
@@ -74,7 +74,7 @@ function Card({ ws, at, last }: { ws: Workspace; at: number; last?: string }) {
   const state = useAppState();
   const index = useThreadIndex();
   const project = projectOf(state, ws);
-  const { done, all, next } = progress(ws.plan);
+  const { done, all } = progress(ws.plan);
   const agent = resumesAt(state, ws, last);
   const says = agent ? saysNow(index, agent) : "";
   return (
@@ -91,7 +91,7 @@ function Card({ ws, at, last }: { ws: Workspace; at: number; last?: string }) {
             </span>
           ))}
         </span>
-        {next && <span className="ws-tile-says">Next: {next.text}</span>}
+        <NextStep ws={ws} />
         {agent && (
           <span className="ws-tile-says">
             <b>{agent.name}</b>

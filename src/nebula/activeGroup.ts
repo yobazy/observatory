@@ -3,7 +3,18 @@
 // newest last, so nothing you know the place of moves. Dragging one swaps
 // the marks' times around, so the order needs nothing else saved.
 
-type Marks = Record<string, number>;
+import type { Workspace } from "./workspaces.ts";
+
+export type Marks = Record<string, number>;
+
+/** What's in the group: marked threads, and the workspaces that are going.
+ *  A thread in one of those has no row of its own there; its mark is kept for
+ *  when the workspace leaves. */
+export function allMarks(threads: Marks = {}, list: readonly Workspace[], inside: (thread: string) => string | undefined): Marks {
+  const going = list.filter((w) => w.active !== undefined);
+  const ids = new Set(going.map((w) => w.id));
+  return { ...Object.fromEntries(Object.entries(threads).filter(([t]) => !ids.has(inside(t) ?? ""))), ...Object.fromEntries(going.map((w) => [w.id, w.active!])) };
+}
 
 /** `ids` that are marked, in the group's order. */
 export function activeOrder(ids: Iterable<string>, marks: Marks = {}): string[] {

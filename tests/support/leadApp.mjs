@@ -46,6 +46,8 @@ writeFileSync(
     ['agentsOutWatch', 'useAgentsOutWatch'],
     ['healthLoad', 'hear'],
     ['actions', 'followUp'],
+    ['leadPlanRunner', 'answerPlan'],
+    ['leadOpenAsks', 'openAsks'],
   ]
     .map(([file, names]) => `export { ${names} } from ${JSON.stringify(join(src, `${file}.ts`))};`)
     .join('\n'),
