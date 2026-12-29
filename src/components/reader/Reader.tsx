@@ -133,8 +133,8 @@ export function Reader({
     const p = readPlan(entries, seen?.n ?? null, 2, seen?.size ?? null);
     plan.current = p.unread === null && place && p.foldTo !== null && place.n < p.foldTo ? { ...p, foldTo: null } : p;
   }
-  const [unfolded, unfold, setUnfolded] = useUnfold(scroller, scroll.setTop);
-  const foldTo = unfolded ? null : (plan.current?.foldTo ?? null);
+  // They come in as you scroll up to them.
+  const { foldTo, turns: foldedTurns, unfold, unfoldHere, setUnfolded, reach } = useUnfold({ ...scroll, entries, plan: plan.current });
   const box = useRef<HTMLTextAreaElement>(null);
   const d = useDraft(agent, box);
   const { draft, setDraft } = d;
@@ -236,7 +236,7 @@ export function Reader({
   const next = useSuggestions(agent, rootPath, thread, dec.latestEntry, entries, prefs);
   const ship = useShip(s.git, s.wt, agent, turnEndedAt);
   const showReply = (n: number, which = ".rd-reply") => {
-    if (foldTo !== null && n < foldTo) setUnfolded(true);
+    if (foldTo !== null && n < foldTo) unfoldHere();
     // After the fold opens, if it had to.
     requestAnimationFrame(() => {
       const el = scroller.current?.querySelector<HTMLElement>(`${which}[data-n="${n}"]`);
@@ -438,6 +438,11 @@ export function Reader({
               onScroll={(e) => {
                 if (selected) setSelected(null);
                 scroll.onScroll(e);
+                reach();
+              }}
+              onWheel={(e) => {
+                scroll.inputs.onWheel(e);
+                if (e.deltaY < 0 && !e.ctrlKey) reach(true);
               }}
             >
               <div className="rd-col">
@@ -451,7 +456,7 @@ export function Reader({
                 ) : (
                   <>
                     {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
-                    {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
+                    {foldTo !== null && <EarlierTurns turns={foldedTurns} onOpen={unfold} />}
                     <StepSource.Provider value={agent.session_id ? stepSource : null}>
                       <RowList shown={shown} leaving={going} rowOf={rowOf} fold={earlier.fold} opens={opens} />
                     </StepSource.Provider>
