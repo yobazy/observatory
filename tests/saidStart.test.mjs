@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saidStart } from '../src/nebula/saidStart.ts';
 import { homeRoute } from '../src/nebula/homeRoute.ts';
+import { readsEvenly } from './support/speed.mjs';
 
 const CODEX = [{ slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high'] }];
 const CLAUDE = [
@@ -75,7 +76,7 @@ test('a task about chats or brainstorming is a task', () => {
 });
 
 test('a paste full of blank lines is read at once', () => {
-  const t = performance.now();
-  assert.deepEqual(said(`use opus${'\n'.repeat(20_000)}${' '.repeat(20_000)}`), { kind: 'claude', model: 'opus' });
-  assert.ok(performance.now() - t < 500);
+  const paste = (n) => `use opus${'\n'.repeat(n)}${' '.repeat(n)}`;
+  assert.deepEqual(said(paste(20_000)), { kind: 'claude', model: 'opus' });
+  readsEvenly(said, paste, 20_000);
 });

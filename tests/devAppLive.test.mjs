@@ -65,7 +65,11 @@ function setup() {
   };
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 400));
+/** Waits for the app to have been started `n` times: it's left running, so nothing says when. */
+async function started(s, n) {
+  for (const end = Date.now() + 20_000; s.ran().length < n && Date.now() < end; ) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(s.ran().length, n);
+}
 
 test("live runs the live branch in a worktree of its own, with your checkout's build, and your checkout stays put", mac, async () => {
   const s = setup();
@@ -75,7 +79,7 @@ test("live runs the live branch in a worktree of its own, with your checkout's b
     const before = s.git(s.work, ["rev-parse", "HEAD"]);
     const said = s.live();
     assert.match(said, /^Pulled main \+ #7 \(no change\)\. Left out: #8 \(draft\)\.$/m);
-    await settle();
+    await started(s, 1);
     assert.equal(s.git(s.src, ["rev-parse", "HEAD"]), held);
     assert.deepEqual(s.ran(), [`${s.src}|${s.work}/src-tauri/target`]);
     assert.deepEqual([s.git(s.work, ["rev-parse", "HEAD"]), s.git(s.work, ["branch", "--show-current"])], [before, "main"]);
@@ -87,7 +91,7 @@ test("live runs the live branch in a worktree of its own, with your checkout's b
     assert.equal(s.git(s.src, ["rev-parse", "HEAD"]), next);
     // `live here`: over to the checkout.
     assert.match(s.live("here"), /Stopped live/);
-    await settle();
+    await started(s, 2);
     assert.deepEqual(s.ran()[1], `${s.work}|`);
   } finally {
     s.done();
