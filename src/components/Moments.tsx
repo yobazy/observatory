@@ -1,3 +1,4 @@
+import { FluidFeedback } from "./FluidFeedback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { byName } from "../nebula/byName";
 import { useGrow } from "./launch/useGrow";
@@ -279,6 +280,7 @@ export function MomentCard() {
             save();
           }}
         />
+        {mark.kind === "saved" && <FluidFeedback key={mark.dir} mark={mark} note={note} marks={marks} />}
         {/* A press on a picker leaves the focus in the note, for its menu to give back. */}
         <div className="task-run" role="group" aria-label="Where and how a task on it runs" onMouseDown={(e) => e.preventDefault()}>
           <span className="task-run-pair">

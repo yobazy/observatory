@@ -365,3 +365,22 @@ export function startMoments(): () => void {
     window.removeEventListener("pointermove", onMove, true);
   };
 }
+
+/** Feedback goes to the specific existing thread the user chose. The ordinary
+ *  new-task and save-only actions never set up a layout trial. */
+export async function feedbackMoment(saved: Extract<MarkState, {kind:"saved"}>, id: string, note: string, marks: MomentMarks | undefined, prompt: (dir: string) => string) {
+  if (mark !== saved || !note.trim()) throw new Error("Mark this view and describe the change first.");
+  const s = getState(), a = s.agents[id];
+  const project = a && s.worktrees[a.worktree_id]?.project_id;
+  if (!project || !a || a.archived) throw new Error("Choose an available thread.");
+  const machine = s.machineOf[project] ?? s.machineOf[id];
+  await annotate(saved.dir, note, marks);
+  const dir = machine && inApp() ? await sendMoment(saved.dir, machine, project) : saved.dir;
+  const { enqueue } = await import("./queue.ts");
+  const now = getState().agents[id];
+  if (mark !== saved || !now || now.archived || now.session_id !== a.session_id || now.worktree_id !== a.worktree_id)
+    throw new Error("The moment or thread changed. Check the destination before sending.");
+  const how = await enqueue(now, prompt(dir), {stay:true});
+  if (mark === saved) dismissMoment();
+  flash((how === "sent" ? "Sent feedback to " : "Queued feedback for ")+now.name);
+}

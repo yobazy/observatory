@@ -2,6 +2,9 @@
 // prose or cards, and the work between them folded to a line each. Replies
 // go in from the box at the bottom. This file puts the parts together; each
 // part is a file of its own in this folder.
+import { FluidPins } from "../FluidPins";
+import { FluidDesk } from "../FluidDesk";
+import { useLook } from "../FluidTrial";
 import { archiveItem } from "../../nebula/itemActions";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flash, sameFields, useStore } from "../../nebula/store";
@@ -14,7 +17,7 @@ import { entryPlan, openTodos, replayPlans } from "../../nebula/readerTodos";
 import { subagentsRunning, turnStart } from "../../nebula/subagents";
 import { setCheckIn, useCheckIn } from "../../nebula/checkinRunner";
 import { useLanded } from "../../nebula/prwatch";
-import { answerText, pointerText, readCard, replyQuote } from "../../nebula/replycard";
+import { answerText, pointerText, replyQuote } from "../../nebula/replycard";
 import { useAlong } from "../blocks/useAlong";
 import { messageAfter, turnsOf } from "../../nebula/replyPassage";
 import { withoutAdded } from "../../nebula/addedLines";
@@ -24,7 +27,6 @@ import { readingAt } from "../../nebula/readingPosition";
 import { saveMoment } from "../../nebula/moments";
 import { stepOf } from "../../nebula/command";
 import { endRun } from "../../nebula/shellruns";
-import { picturesIn } from "../../nebula/drafts";
 import { withPastes } from "../../nebula/pastes";
 import { leavingProject } from "../../nebula/question";
 import { arrivalMotion, arrivalPhase } from "../../nebula/arrival";
@@ -41,7 +43,7 @@ import { useGlide } from "../useGlide";
 import { EarlierTurns, useUnfold } from "../useUnfold";
 import "../chatBubbles.css";
 import { Where } from "./Md";
-import { LinkPeek } from "./Media";
+import { LinkPeek, useGallery } from "./Media";
 import { DockedTodos } from "./Steps";
 import { StepSource } from "./StepOutput";
 import { useTurnFiles } from "./Diffs";
@@ -81,15 +83,17 @@ export function Reader({
   agent,
   root,
   onTerminal,
-  question,
+  question, studio,
   onPick,
 }: {
   agent: Agent;
   root: string;
   onTerminal: () => void;
   question: Question | null;
+  studio?: boolean;
   onPick: (c: Choice) => void;
 }) {
+  const look = useLook();
   const read = useTranscriptRead(agent);
   const t = read.t;
   const entries = t?.entries ?? NO_ENTRIES;
@@ -103,16 +107,7 @@ export function Reader({
   // as its terminal would, though the daemon still says running.
   const turnEndedAt = t?.turnEndedAt ?? null;
   const atPrompt = heldAtPrompt(agent, turnEndedAt);
-  // Every picture the thread shows, in order, for the preview to step
-  // through; the same list while the same pictures, so replies don't redraw.
-  const pictures = useMemo(
-    () => [...new Set(entries.flatMap((e) => {
-      const named = e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [];
-      return e.images ? [...named, ...e.images] : named;
-    }))],
-    [entries],
-  );
-  const gallery = useMemo(() => pictures, [pictures.join("\n")]);
+  const gallery = useGallery(entries);
   const thread = `${agent.id}:${agent.session_id}`;
   const where = useMemo(() => ({ from: agent.id, thread, root, prUrl: s.prUrl, turnEndedAt, gallery }), [agent.id, thread, root, s.prUrl, turnEndedAt, gallery]);
   const bubbles = prefs.chatBubbles !== false;
@@ -415,11 +410,13 @@ export function Reader({
   return (
     <Where.Provider value={where}>
       <Actions.Provider value={actions}>
+        <FluidPins enabled={studio}>
         <div
-          ref={readerEl}
+          ref={readerEl} data-studio={studio ? look.side : undefined}
           className={`reader${prefs.readerText ? ` is-text-${prefs.readerText}` : ""}${prefs.readerWidth === "wide" ? " is-wide" : ""}${bubbles ? " is-bubbles" : ""}`}
-          style={bubbles ? ({ "--rd-hue": hue, ...arrivalMotion(still) } as CSSProperties) : undefined}
+          style={{ ...(bubbles && { "--rd-hue": hue, ...arrivalMotion(still) }), ...(studio && { "--fs-work": look.work + "%" }) } as CSSProperties}
         >
+          {studio && <FluidDesk agent={agent} root={rootPath} entries={entries} plans={plans} changes={turnFiles} draft={draft} inert={sheets.shown !== null} />}
           {/* Out of reach under a subagent's sheet, still in view. */}
           <div className="rd-under" inert={sheets.shown !== null}>
             {finding && <ReaderFind find={find} scroll={scroll} version={t?.entries} />}
@@ -587,6 +584,7 @@ export function Reader({
             />
           )}
         </div>
+      </FluidPins>
       </Actions.Provider>
     </Where.Provider>
   );
