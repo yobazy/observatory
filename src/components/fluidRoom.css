@@ -304,3 +304,9 @@
   text-overflow: ellipsis;
   flex: none;
 }
+/* A separate terminal prompt can appear over Read. Give it the one
+   notification spot, then yield to the conversation the user brings in. */
+.column-terminal:has(> .waiting-panel) .flow-arrival,
+.column-terminal:has(.reader[data-studio] > .flow-panel:not([data-ghost])) > .waiting-panel {
+  display: none;
+}

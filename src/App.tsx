@@ -1,6 +1,6 @@
 import { useCopiesPolling } from "./nebula/copies";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PanelGlyph, Sidebar, selectAgent } from "./components/Sidebar";
+import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
 import { AppRail } from "./components/AppRail";
 import { getSidebarPrefs, setSidebarPrefs, type ListPage } from "./nebula/sidebarLayout";
@@ -29,10 +29,11 @@ import { editHome, pickHome } from "./nebula/homeFolder";
 import { useGitPolling } from "./nebula/git";
 import { useListHidden } from "./components/useListHidden";
 import { fitColumns, LIGHTS_PAD, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
-import { useFluid } from "./components/FluidLayout";
+import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
 import { Home } from "./components/Home";
+import { useFluid } from "./components/FluidLayout";
 import { clearHome } from "./nebula/homeDesk";
 import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
@@ -135,8 +136,7 @@ export default function App() {
     /** The workspace the thread joins once it's started (workspaceStore.ts). */
     workspace?: string;
   } | null>(null);
-  // Each opening is a new dialog (see the key below), never an update to one
-  // that is already mounted.
+  // A fresh key gives each opening its own dialog.
   const [launchKey, setLaunchKey] = useState(0);
   const launchUp = useRef(false);
   launchUp.current = !!launch;
@@ -153,8 +153,7 @@ export default function App() {
       setLaunch({ worktree: null, handoff });
     }, []),
   );
-  // A thread moving to another project: the box opens on its brief, the
-  // project for you to pick.
+  // Moving a thread opens its brief and lets you pick the destination.
   useMoveRequests(
     useCallback((m) => {
       setState({ view: "sessions" });
@@ -266,8 +265,7 @@ export default function App() {
   const barOn = prefs.statusBar !== false;
   // A card showing the preview has it; otherwise it lies over or beside.
   const previewSlot = usePreviewSlot();
-  // A phone shows one column at a time (web/phone.tsx), and the rail's pages
-  // as a row under the list.
+  // Phones show one column and put the rail below the list (web/phone.tsx).
   const phone = usePhone();
   const fluid = useFluid() && !phone.on;
   const { river, sidebarW, setSidebarW } = useSidebarWidth();
