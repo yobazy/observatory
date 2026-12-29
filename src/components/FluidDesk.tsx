@@ -18,6 +18,7 @@ import { FluidRoom, useRoom } from "./FluidRoom";
 import type { Thought } from "../nebula/fluidIdeas";
 import { Trial, Tune, useLook } from "./FluidTrial";
 import { FluidShelf, useLift } from "./FluidShelf";
+import { useReaderProgress } from "./WorkspaceProgress";
 import { WorkspacePlan } from "./WorkspacePlan";
 import { PreviewCard } from "./PreviewHost";
 import { TurnFiles } from "./reader/Diffs";
@@ -64,6 +65,7 @@ export function FluidDesk(p: Props) {
   const { agent, entries, plans, changes, root } = p;
   const s = useAppState();
   const ws = workspaceFor(s, agent);
+  useReaderProgress(!!ws, agent, entries, plans);
   const uid = agent.id + ":" + agent.session_id;
   const key = "observatory.fluidDesk." + uid;
   const [choice, pick] = useState(() => get(key));

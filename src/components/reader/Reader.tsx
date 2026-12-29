@@ -275,6 +275,7 @@ export function Reader({
   // Sending, and Send & next (useSend.ts); the glide takes your message from the box.
   const glideRef = useRef<ReturnType<typeof useGlide> | null>(null);
   const { outbox, landedN, nextUp, goNext, send, sendNow, sendAll } = useSend({
+    studio,
     agent,
     out,
     entries,

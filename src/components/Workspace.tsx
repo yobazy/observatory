@@ -117,7 +117,7 @@ function Page({ ws }: { ws: Workspace }) {
         <div className="ws-cols">
           <section aria-labelledby="ws-plan-head">
             <h2 id="ws-plan-head">
-              Plan <small>{planWords(ws)}</small>
+              Plan <small>{planWords(ws, fluid)}</small>
             </h2>
             <WorkspacePlan ws={ws} />
             {!!ws.items?.length && (
