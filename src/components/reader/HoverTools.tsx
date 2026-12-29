@@ -3,6 +3,7 @@
 // Copy, and ⋯ for Remind me, Save as note, Point at this and a link to the
 // thread. Marks sit under the message as chips (reactions.ts); a reminder
 // shows at the top of the thread until it comes due (reminders.ts).
+import { usePins } from "../FluidPins";
 import { useState, useSyncExternalStore } from "react";
 import type { Entry } from "../../nebula/transcript";
 import { MARKS, MARK_TITLE, marksOn, marksVersion, onMarks, toggleMark, type Mark } from "../../nebula/reactions";
@@ -54,11 +55,13 @@ export function MessageTools(p: {
   pointBusy?: boolean;
 }) {
   const { entry: e, agentId } = p;
+  const pins = usePins();
   const marks = useMarks(agentId, e.n);
   const [menu, setMenu] = useState<{ x: number; y: number; remind?: boolean } | null>(null);
   const more: MenuItem[] = [
     // Picked, the menu closes and Remind me's opens in its place.
     { label: "Remind me ›", run: () => menu && setMenu({ ...menu, remind: true }) },
+    ...(pins && !p.mine ? [{ label: "Keep beside chat", run: () => pins.current?.(e) }] : []),
     { label: "Save as note", run: p.onSaveNote, separated: true },
     ...(p.onPoint && !p.pointBusy ? [{ label: "Point at this", run: p.onPoint }] : []),
     { label: "Copy link to thread", run: () => copy(threadLink(agentId), "the link to this thread"), separated: true },
