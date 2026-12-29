@@ -1,8 +1,9 @@
 // What you're working on now: the threads, chats and leads you marked active,
 // over the Inbox and Threads alike. It stands above the list's scroller, so
 // switching between the two or scrolling one leaves it where it is, and a row
-// keeps its place while its state changes. The Inbox lists the rest.
-import { useEffect, useMemo, useState } from "react";
+// keeps its place while its state changes. The Inbox lists the rest, and at
+// its foot are the other threads of the project you're in (MoreInProject.tsx).
+import { useEffect, useMemo, useRef, useState } from "react";
 import { activeOrder } from "../nebula/activeGroup";
 import { isChats } from "../nebula/chats";
 import { itemsHolding, useItemFacts, type Item } from "../nebula/itemsNow";
@@ -12,15 +13,18 @@ import { useLitThread } from "../nebula/litThread";
 import { openThread } from "../nebula/miniBoardBridge";
 import { isFollowUp, moveActive, threadRowKey } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
+import { reducedMotion } from "../nebula/reducedMotion";
 import { standingNow, useStandings } from "../nebula/standingNow";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
 import { machineFilterOf, projectOfWorktree, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { Fold } from "./Fold";
 import { PreviewArea } from "./HoverPreview";
+import { MoreInProject } from "./MoreInProject";
 import { LeadAvatar } from "./LeadAvatar";
 import { leadClick } from "./leadClick";
 import { useLeadsAsking, type LeadAsking } from "./LeadAsksRow";
+import { moreShown, useMoreShown } from "../nebula/moreActive";
 import { FlagGlyph } from "./Organize";
 import { QuickAnswer } from "./QuickAnswer";
 import { useRemembered } from "./SidebarChips";
@@ -67,9 +71,18 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
   useStandings();
   // Those whose row says Needs you, so folding it away doesn't change the number.
   const needs = rows.filter((r) => asking.some((a) => a.lead.agentId === r.id) || (r.item?.threads ?? [r.marked]).some((t) => standingNow(t) === "needs")).length;
-  if (!rows.length) return null;
+  const more = useMoreShown();
+  // One marked from the list below joins at the end: bring it into sight.
+  const box = useRef<HTMLElement>(null);
+  const had = useRef(rows.length);
+  useEffect(() => {
+    const list = box.current?.querySelector(".active-rows");
+    if (rows.length > had.current && moreShown() && list) list.scrollTo({ top: list.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
+    had.current = rows.length;
+  }, [rows.length]);
+  if (!rows.length) return more ? <section className="active-group" aria-label="Active"><MoreInProject folded onMenu={onMenu} /></section> : null;
   return (
-    <section className="active-group" aria-label="Active">
+    <section ref={box} className="active-group" aria-label="Active">
       <h2>
         <button type="button" className="active-head" aria-expanded={!folded} onClick={() => setFolded(!folded)} title={`${folded ? "Show" : "Fold away"} what you marked active. ⇧-click a thread, a chat or a lead, or press ⇧⌘A with it open, to mark it or clear it. Drag to reorder.`}>
           Active <span className="projects-count">{rows.length}</span>
@@ -87,6 +100,7 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
           </ul>
         </PreviewArea>
       </Fold>
+      <MoreInProject folded={folded} onMenu={onMenu} />
     </section>
   );
 }
