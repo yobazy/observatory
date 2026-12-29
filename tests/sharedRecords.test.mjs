@@ -138,3 +138,13 @@ test("picks you haven't sent are there in the other window", async () => {
   main(() => here.set('b', ['C']));
   assert.deepEqual(thread(() => there.get('a')), ['B']);
 });
+
+test("a step ticked off in a thread's window is off the main one's list, and the other way round", async () => {
+  const [main, thread] = await inBoth('needsTicked');
+  assert.deepEqual([...main((m) => m.tickedIn('a:s'))], []);
+  thread((m) => m.tick('a:s', ['1:2']));
+  assert.deepEqual([...main((m) => m.tickedIn('a:s'))], ['1:2']);
+  main((m) => m.tick('a:s', ['3:1']));
+  thread((m) => m.tick('a:s', ['1:2'], true));
+  assert.deepEqual([...main((m) => m.tickedIn('a:s'))], ['3:1']);
+});
