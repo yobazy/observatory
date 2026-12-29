@@ -34,9 +34,12 @@ export function useUnfold(o: {
   const fold = opened ?? o.plan;
   const foldTo = fold?.foldTo ?? null;
   const from = useRef<number | null>(null);
+  // The whole thread was asked for. It may not be drawn yet, and a page coming
+  // in before it is would take its place, leaving the rest folded.
+  const whole = useRef(false);
   const open = (turns: number) => {
     const el = scroller.current;
-    if (foldTo === null) return;
+    if (foldTo === null || whole.current) return;
     from.current = el ? el.scrollHeight - el.scrollTop : null;
     // At once: you may be mid-flick, and a frame later you'd be somewhere else.
     flushSync(() => setOpened(earlierPage(o.entries, foldTo, turns)));
@@ -45,6 +48,9 @@ export function useUnfold(o: {
   };
   useLayoutEffect(() => {
     const el = scroller.current;
+    // The caller says where to be: nothing to keep in place, nor anything
+    // noted as you waited for this to be drawn.
+    if (whole.current) o.reading.current = null;
     if (!el || from.current === null) return;
     o.setTop(el.scrollHeight - from.current);
     from.current = null;
@@ -55,8 +61,7 @@ export function useUnfold(o: {
     if (el && (up || moved.current) && el.scrollTop < Math.max(NEAR_TOP_PX, el.clientHeight)) open(PAGE_TURNS);
   };
   const setUnfolded = (on: boolean) => {
-    // The caller says where to be: nothing to keep in place.
-    o.reading.current = null;
+    whole.current = on;
     setOpened(on ? { foldTo: null, turns: 0 } : null);
   };
   return { foldTo, turns: fold?.turns ?? 0, unfold: () => open(PAGE_TURNS), unfoldHere: () => open(Infinity), setUnfolded, reach };
