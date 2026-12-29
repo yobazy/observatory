@@ -1354,6 +1354,13 @@ you'd gain, and one number it should move, counted by Observatory. **Start this 
 in; **Not this one** keeps it from being suggested again. When nothing stands out, or too little happened,
 nobody is asked and it says so. Home tells you of a review you haven't seen.
 
+**Over time**, the third page of Metrics, says whether you're getting more done: your merged pull requests each
+week for up to 16 weeks, in every project or one, and the last four full weeks against the four before. This week is
+drawn dashed and never compared, since it isn't over. Under it, each week has how long its tasks took from start
+to merge, how many waited on you and how many failed a review, for the weeks Observatory was watching. The count
+comes from GitHub, asked by `gh` as you on the machine that keeps your metrics (or this one when that doesn't
+answer), and isn't written into the metrics. It counts pull requests, not their size, and nothing pushed without one.
+
 **Read what I wrote, in projects I pick**, a second switch, also hands it your messages in the threads of the
 projects you tick, after each conversation's first, and those projects' CLAUDE.md with your own. No other
 project's threads are read. It can then suggest a change to your CLAUDE.md, shown as what goes and what comes
