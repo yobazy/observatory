@@ -425,6 +425,13 @@
   width: 100%;
   height: 100%;
 }
+/* The conversation on its way back to its picture, over Home. */
+.app.is-overlay > .column-terminal[data-leaving] {
+  visibility: visible;
+  z-index: 6;
+  pointer-events: none;
+  background: var(--panel);
+}
 /* The board pulled up over a thread (FluidPull.tsx). */
 .fluid-pull-room { position: absolute; inset: 0; z-index: 20; overflow: hidden; }
 .fluid-pull {
