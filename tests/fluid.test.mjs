@@ -471,8 +471,10 @@ test("what's carried into a thread goes when you leave early, or its flight is c
   await item.click();
   await until(() => page.evaluate(() => window.held.length > 0), true);
   assert.ok((await carried.count()) > 0);
+  // The name goes back with you: only what was on its way in has to be gone.
+  await carried.evaluateAll((all) => all.forEach((el) => { el.dataset.in = ""; }));
   await press("‹ Fluid Home");
-  await until(() => carried.count(), 0);
+  await until(() => page.locator(".fluid-carried[data-in]").count(), 0);
   await page.evaluate(() => { window.held = []; });
   await item.click();
   await until(() => page.evaluate(() => window.held.length > 0), true);
@@ -506,4 +508,54 @@ test("a thread dragged up on a short board follows the pointer and stays at the 
   await still(page);
   const rest = await obj.boundingBox();
   assert.ok(Math.abs(rest.y - field.y) < 2 && Math.abs(rest.x - from.x - 30) < 2, JSON.stringify({ field, rest }));
+});
+
+test("going Home any way keeps the conversation up as Home comes in, and it's gone after or if you turn back", { timeout: 90000 }, async (t) => {
+  // The pane stays mounted under Home, as in the app.
+  const code = STYLED.replace(/function Demo\(\) \{[^]*?\n\}/, `window.go = (view) => setState({ view });
+function Demo() {
+  const s = useAppState();
+  const a = s.agents[s.selectedSession?.Agent ?? "a1"];
+  return <div className={"app" + (s.view === "home" ? " is-overlay" : "")} style={{height: "850px"}}>
+    <div className="column column-terminal"><WorkspaceBar agent={a} canRead={true}/><div className="fluid-stage" data-studio="left"><h1>{a.name}</h1></div></div>
+    {s.view === "home" && <Home app={{}}/>}
+  </div>;
+}`);
+  const { page, ready } = await openPage(t, code, { before: [() => {
+    const animate = Element.prototype.animate;
+    window.held = [];
+    Element.prototype.animate = function (frames, timing) {
+      const run = animate.call(this, frames, timing);
+      if (this.matches(".column-terminal")) (run.pause(), window.held.push({ run, frames }));
+      return run;
+    };
+  }] });
+  const pane = page.locator(".column-terminal");
+  const shown = () => pane.evaluate((el) => getComputedStyle(el).visibility);
+  const go = (view) => page.evaluate((v) => window.go(v), view);
+  const held = () => page.evaluate(() => window.held.length);
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  const item = page.locator(".fluid-object").first();
+  await ready(item);
+  await item.click();
+  await until(shown, "visible");
+  // Not the bar's own button: the rail and the keys only change the view.
+  await go("home");
+  await until(held, 1);
+  assert.equal(await shown(), "visible");
+  assert.match(await page.evaluate(() => window.held[0].frames.at(-1).transform), /scale/);
+  await page.evaluate(() => window.held[0].run.finish());
+  await until(shown, "hidden");
+  // Straight back, mid-way: nothing of it stays.
+  await go("sessions");
+  await go("home");
+  await until(held, 2);
+  await go("sessions");
+  await until(() => page.locator("[data-leaving], .fluid-carried").count(), 0);
+  assert.equal(await pane.evaluate((el) => getComputedStyle(el).opacity), "1");
+  // Reduce motion: it fades where it is.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await go("home");
+  await until(held, 3);
+  assert.equal(await page.evaluate(() => window.held[2].frames.at(-1).transform), "none");
 });
