@@ -11,6 +11,7 @@
 // src/renderer/src/components/native-chat/prompts/NativeChatApprovalActions.tsx,
 // src/renderer/src/components/native-chat/prompts/NativeChatApprovalRecord.tsx
 
+import { cardOf, inWords } from "./askCard.ts";
 import type { Choice, Question } from "./question.ts";
 
 const NO = /^no\b/i;
@@ -61,6 +62,8 @@ export function toolOf(q: Question): { tool: string; detail?: string } {
   if (edit) return { tool: `Edit ${edit[1]}` };
   const make = /(?:want to )?create (.+?)\?$/i.exec(q.prompt);
   if (make) return { tool: `Write ${make[1]}` };
+  const card = cardOf(q);
+  if (card?.app) return { tool: inWords(card) };
   const [head, ...rest] = (q.detail ?? []).map((l) => l.trim());
   const detail = rest.find((l) => l) ?? undefined;
   const mcp = head && /^MCP server [“"](.+?)[”"]/.exec(head);
