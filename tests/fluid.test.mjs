@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrange, geometry, readPositions } from "../src/nebula/fluid.ts";
+import { arrange, dropped, geometry, readPositions } from "../src/nebula/fluid.ts";
 import { openPage, pause, src, still, until } from "./support/page.mjs";
 
 test("a smaller window, overlapping drops and stale coordinates keep every object within reach", () => {
@@ -16,13 +16,62 @@ test("a smaller window, overlapping drops and stale coordinates keep every objec
           const placed = arrange(g, ids, saved, ids.at(-1));
           for (const [i, p] of placed.entries()) {
             assert.ok(p.x >= 0 && p.y >= 0 && p.x + g.w <= width && p.y + g.h <= height);
+            // Short of room they may lap over each other's edges, never cover one.
             for (const q of placed.slice(0, i)) {
-              assert.ok(Math.abs(p.x - q.x) >= g.w || Math.abs(p.y - q.y) >= g.h, JSON.stringify({ g, placed }));
+              assert.ok(Math.abs(p.x - q.x) >= g.w * .4 - 1 || Math.abs(p.y - q.y) >= g.h * .4 - 1, JSON.stringify({ g, placed }));
             }
           }
         }
       }
     }
+  }
+});
+
+const names = (n) => Array.from({ length: n }, (_, i) => "t" + i);
+const apart = (g, placed) => placed.every((p, i) => placed.slice(0, i).every((q) => Math.abs(p.x - q.x) >= g.w - 1 || Math.abs(p.y - q.y) >= g.h - 1));
+/** Drops all over the board, the same ones every run. */
+function* drops(g, ids, n) {
+  let seed = 1;
+  const next = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) yield { id: ids[i % ids.length], at: { x: next() * (g.width - g.w), y: next() * (g.height - g.h) } };
+}
+
+test("a drop stays where you let go on any board, and the next drawing moves nothing", () => {
+  for (const [width, height] of [[860, 420], [700, 380], [500, 420], [1100, 640]]) {
+    const g = geometry(width, height);
+    const ids = names(g.count);
+    const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 1;
+    let saved = {};
+    for (const { id, at } of drops(g, ids, 300)) {
+      const settled = arrange(g, ids, { ...saved, [id]: { x: at.x / (width - g.w), y: at.y / (height - g.h) } }, id);
+      saved = dropped(g, ids, saved, id, at);
+      const drawn = arrange(g, ids, readPositions(JSON.stringify(saved)));
+      assert.ok(near(drawn[ids.indexOf(id)], at), JSON.stringify({ g, at, drawn }));
+      drawn.forEach((p, i) => assert.ok(near(p, settled[i])));
+    }
+  }
+});
+
+test("threads only lap where a drop on that board left them, never on one with room", () => {
+  // One set beside another by something else than a drop here.
+  const wide = geometry(1210, 606);
+  assert.ok(apart(wide, arrange(wide, ["f", "a", "b", "c", "d"], { f: { x: .5, y: .5 }, a: { x: .59, y: .5 } })));
+  // One from the second screenful starts needing you and joins the first.
+  const [first, second] = [names(5), names(10).slice(5)];
+  let a = {}, b = {};
+  const later = [...drops(wide, second, 301)].slice(1);
+  let i = 0;
+  for (const { id, at } of drops(wide, first, 300)) {
+    a = dropped(wide, first, a, id, at);
+    b = dropped(wide, second, b, later[i].id, later[i++].at);
+    assert.ok(apart(wide, arrange(wide, [second[0], ...first.slice(0, 4)], { ...a, ...b })));
+  }
+  // The window made smaller, with room for all still.
+  const [big, small] = [geometry(1600, 900), geometry(1100, 640)];
+  let c = {};
+  for (const { id, at } of drops(big, first, 300)) {
+    c = dropped(big, first, c, id, at);
+    assert.ok(apart(small, arrange(small, first, c)));
   }
 });
 
@@ -434,6 +483,34 @@ test("what's carried into a thread goes when you leave early, or its flight is c
     await page.evaluate(() => window.held.forEach((run) => run.cancel()));
     return carried.count();
   }, 0);
+});
+
+test("a thread dragged up on a short board follows the pointer and stays at the top", { timeout: 90000 }, async (t) => {
+  const { page, ready } = await openPage(t, STYLED);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  await ready(page.locator(".fluid-object").first());
+  await still(page);
+  // Low, at the left: up past the one over it.
+  const field = await page.locator(".fluid-field").boundingBox();
+  const boxes = await page.locator(".fluid-screen").first().locator(".fluid-object").evaluateAll((all) => all.map((el) => ({ id: el.dataset.object, y: el.getBoundingClientRect().y, x: el.getBoundingClientRect().x })));
+  const low = boxes.filter((b) => b.y > field.y + field.height / 4).sort((a, b) => a.x - b.x)[0];
+  const obj = page.locator(`[data-object="${low.id}"]`);
+  const from = await obj.boundingBox();
+  const x = from.x + 60, y = from.y + 60;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y - 40, { steps: 8 });
+  const mid = await obj.boundingBox();
+  assert.ok(Math.abs(mid.x - from.x - 30) < 2 && Math.abs(mid.y - from.y + 40) < 2, JSON.stringify({ from, mid }));
+  // Past the top it still gives a little, then rests on the edge.
+  await page.mouse.move(x + 30, field.y - 60, { steps: 8 });
+  const past = (await obj.boundingBox()).y - field.y;
+  assert.ok(past < -4 && past > -29, String(past));
+  await page.mouse.up();
+  await still(page);
+  const rest = await obj.boundingBox();
+  assert.ok(Math.abs(rest.y - field.y) < 2 && Math.abs(rest.x - from.x - 30) < 2, JSON.stringify({ field, rest }));
 });
 
 test("going Home any way keeps the conversation up as Home comes in, and it's gone after or if you turn back", { timeout: 90000 }, async (t) => {
