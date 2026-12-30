@@ -157,6 +157,9 @@ export function useReaderScroll(o: {
     const was = el.scrollTop;
     el.scrollTop = top;
     if (el.scrollTop !== was) marks.mark(el.scrollTop);
+    // Known now, not once its event comes: a scroll of yours before then
+    // takes that event's place, and would be judged from before this one.
+    prev.current = geometryOf(el);
     keepReading();
   };
   /** Something above what you're reading changed size (a picture loaded):
