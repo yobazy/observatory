@@ -1,5 +1,6 @@
 // Where a task a lead started is now (S28), for its card and the lead's cap.
 // Kept free of the app so its tests run under plain Node.
+import type { Nudge } from "./leadActions";
 import type { AgentStatus } from "./types";
 
 export type StartedState = "cancelled" | "queued" | "running" | "finished" | `PR #${number}` | "merged" | "closed" | "failed";
@@ -30,4 +31,10 @@ export function startedState(
     return arriving ? { label: "running", busy: true } : { label: "closed", busy: false };
   }
   return { label: working ? "running" : "finished", busy: working };
+}
+
+export const NUDGE_WINDOW_MS = 60 * 60_000;
+/** Nudges to `agentId` in the window before `now`. */
+export function nudgesWithin(log: readonly Nudge[], agentId: string, now = Date.now(), windowMs = NUDGE_WINDOW_MS): number {
+  return log.filter((n) => n.agentId === agentId && now - n.at < windowMs).length;
 }

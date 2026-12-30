@@ -72,7 +72,6 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Matrix | a dot whose score changed glides to its place | `useDotGlide` in `MatrixChart.tsx` |
 | A lead's talk | your message flies from the box to its place, on `--t-chat`; the rest glides to make room, near the view only; the reply lands from 8px where the dots were; an answered question keeps your pick a beat, then lifts 10px and goes, and only then does the rest move and the next come in; the page changing shape (a question opening, the last one answered) glides the talk and the pane across; your scroll wheel stops all of it; Reduce motion crossfades | `talkMotion.ts` (what moves), `useTalkMotion.ts`, `TalkBody` in `TalkParts.tsx` |
 | Status | color moves on micro; done drops and bounces once; waiting wiggles once; working loops; never in the first second or for more than 3 at once | `StatusDot.tsx` |
-| A working thread's step on Fluid's desk | the words fade in whole on micro as they change; its dots pulse in turn, on the first three working only; still under Reduce motion | `fluid.css` |
 | Counts | the rail badge rolls its digits, up or down by sign; the status bar crossfades (one event, one motion) | `RollingNumber.tsx` |
 | Window behind | the rail's and title bands' text colors step 20% toward the night (`--text-dim` and kin): words and glyphs dim; pills, plates and badges keep their colors | `windowFocus.ts` |
 
