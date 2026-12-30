@@ -2,7 +2,28 @@
 
 Choose **Fluid** on Home or in a workspace. Open a thread in **Read** with a single pane. Terminal, custom splits, separate thread windows and the phone keep their own layouts. Choose **Classic** below the work or back on Home to return to the original reader. The layout choice applies on this device.
 
-On Home and a workspace's page, a working thread has a small bubble under it with the step it's on: "Editing sync.ts", "Running npm test", or "Thinking" between steps. The app looks every few seconds.
+## Home on one screen
+
+Home in Fluid fits the window: your projects, the board, and the box to start something. Over the board, **Needs you** has a card for each lead or thread waiting on you, from every project, with what it asks. Click one to go to it. **Finished** shows what ended in the last seven days instead. **Open Inbox** has the full list. The board's own count, **4 here need you**, is only for the project or workspace on it. Classic keeps the longer Home.
+
+On the board, at Home, over a thread and on a workspace's page, a working thread has a small bubble under it with the step it's on: "Editing sync.ts", "Running npm test", or "Thinking" between steps. The app looks every few seconds.
+
+In a thread, the bar with the workspace's threads also holds **Focus work**, **Ideas**, **+ Bring in** and what else needs you.
+
+## Pull the board up over a thread
+
+Click **Board** in the bar over a thread, or press **⇧⌘B**, and the board comes up over the conversation: your projects, their workspaces, and what needs you anywhere. It opens where the thread is. Pick a thread, a lead or a workspace and you're in it, without going to Home.
+
+The thread stays as it was underneath, with your unsent reply, its place and the work in front. **Esc**, **⇧⌘B** or **Board** again goes back to exactly that. Threads in no workspace have it too. **‹** still goes to Home, which also has the box for something new.
+
+## Talk to a workspace's lead
+
+A workspace can have a **lead**: one thread you talk to about all of it. Click **Start lead** in the bar over its threads, on its board or on its page, and start a new one or pick a thread it has. From then on the workspace opens on its lead, from Home and from **Active**. The other threads are beside it in the bar.
+
+- It can read the other threads and knows the goal and the plan. Your messages to it carry a short note on how those stand, when that has changed. The conversation shows only your own words.
+- Nothing wakes it. It messages another thread, starts work or changes something only when you ask.
+- It isn't the project's lead, which looks after the whole project and hears nothing of a workspace lead's turns.
+- **⋯ → Change lead…** on the workspace's page picks another, or none. The thread stays either way. Archive a lead and the workspace opens where you left off again.
 
 ## Move between a workspace's threads
 

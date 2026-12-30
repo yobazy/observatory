@@ -8,6 +8,7 @@ import { speaker, standingNow } from "../nebula/standingNow";
 import { getState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { useThreadIndex } from "../nebula/threadIndex";
+import { entersAt, leadOf } from "../nebula/workspaceLead";
 import { resumesAt, workspacesIn, type Workspace } from "../nebula/workspaces";
 import { showIn, arrangementOf } from "../nebula/splitsStore";
 import { cardsOf } from "../nebula/splits";
@@ -40,12 +41,12 @@ export function openFluidThread(a: Agent) {
   if (cards.length === 1 && cards[0].view === "terminal" && !cards[0].thread) showIn(cards[0].id, "read");
 }
 
-/** Back in a workspace, on the thread you had open there; its page when it
- *  has none. Its work is in front as you left it (FluidDesk.tsx). */
+/** Into a workspace: to its lead, else the thread you had open there; its
+ *  page when it has none. Its work is in front as you left it (FluidDesk.tsx). */
 export function openFluidWorkspace(id: string) {
   const s = getState();
   const ws = workspacesIn(s.prefs).find((w) => w.id === id);
-  const a = ws && resumesAt(s, ws, openedNow(id));
+  const a = ws && entersAt(s, ws, openedNow(id));
   if (a && !a.archived) openFluidThread(a);
   else openWorkspace(id);
 }
@@ -64,6 +65,7 @@ export function FluidBoard({ scope, agents, ws, ...header }: BoardHeader & { sco
   useItemFacts();
   const last = ws && resumesAt(state, ws, opened[ws.id]?.thread);
   const items = ws ? itemsHolding(state, agents).map(({ item }) => item) : itemsIn(state, agents);
+  const lead = ws && leadOf(state, ws)?.id;
   const threads: Thing[] = items.map((item) => {
     const agent = speaker(item);
     const waiting = standingNow(agent) === "needs";
@@ -72,10 +74,10 @@ export function FluidBoard({ scope, agents, ws, ...header }: BoardHeader & { sco
     const hint = (line && line.at === a.status_changed_at && line.summary) || a.recent_prompts.at(-1)?.text || "";
     return {
       id: "thread-" + item.lead.id, name: item.lead.name, agent, waiting, thread: a.id,
-      hint: [a.name !== item.lead.name ? a.name : "", hint].filter(Boolean).join(" · "),
+      hint: [item.lead.id === lead ? "Lead" : "", a.name !== item.lead.name ? a.name : "", hint].filter(Boolean).join(" · "),
       open: () => openFluidThread(a),
     };
-  }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || firstUp(a.agent, b.agent));
+  }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || Number(b.id === "thread-" + lead) - Number(a.id === "thread-" + lead) || firstUp(a.agent, b.agent));
   // Don't store file paths or URLs in placement preferences. A removed
   // preview simply gives its spot to the next preview in the workspace.
   const kept: Thing[] = ws && last ? (ws.items ?? []).map((item, i) => ({
@@ -223,7 +225,7 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           {(!!waiting.length || filtered) && (
             <button type="button" className="fluid-waiting" aria-pressed={filtered} onClick={toggleFilter}
               title={filtered ? "Show all work" : "Only threads that need you"}>
-              {waiting.length} {waiting.length === 1 ? "needs you" : "need you"}
+              {waiting.length} here {waiting.length === 1 ? "needs you" : "need you"}
               {filtered && <span aria-hidden="true"> ×</span>}
             </button>
           )}

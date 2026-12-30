@@ -15,7 +15,7 @@ import { allBatches } from "./batch";
 import { allCards, cardFor, draftChecks } from "./cards";
 import { carefulChecked, reviewWanted } from "./care";
 import { threadCare } from "./threadCare";
-import { leadIds } from "./lead";
+import { allLeadIds } from "./workspaceLead";
 import { baseBranch, loadDiff } from "./diff";
 import { refreshGit } from "./git";
 import { handNow, looksAfter } from "./leadHandNow";
@@ -120,7 +120,7 @@ async function review(agentId: string) {
   let s = getState();
   const a0 = s.agents[agentId];
   // A project's lead, or the top lead, isn't reviewed: nothing is triaged or checked for it.
-  if (!a0 || !wanted(a0.id) || leadIds(allCards(), getState().prefs.topLead).has(agentId)) return;
+  if (!a0 || !wanted(a0.id) || allLeadIds(allCards(), getState().prefs).has(agentId)) return;
   const wt = s.worktrees[a0.worktree_id];
   const project = projectOfWorktree(s, a0.worktree_id);
   // Nor in a project it wasn't told of.
@@ -153,7 +153,7 @@ async function review(agentId: string) {
   const start = starts.get(a.id);
   if (!promptedTurn(a.recent_prompts, start?.at)) return;
   const changed = hasChanges(g, start?.head);
-  const lead = leadIds(allCards(), getState().prefs.topLead).has(a.id);
+  const lead = allLeadIds(allCards(), getState().prefs).has(a.id);
   const care = threadCare(s, a.id);
   const careful = care.level === "careful";
   const turn = ends.get(a.id) ?? a.status_changed_at;

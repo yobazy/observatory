@@ -15,7 +15,7 @@ import { byRecent, progress, projectOf, resumesAt, stepDone, usedAt, workspaceOf
 import { askWorkspace, changeWorkspaces, goToThread, heldAs, openWorkspace, resumeWorkspace, useOpened, useWorkspaces } from "../nebula/workspaceStore";
 import { Fold } from "./Fold";
 import { Group } from "./Group";
-import { useProjectWorkspaces } from "./ProjectWorkspaces";
+import { NextStep, useProjectWorkspaces } from "./ProjectWorkspaces";
 import { ProjectIcon } from "./ProjectIcon";
 import { RowProject, SideThreadRow } from "./SideThreadRow";
 import { showInList } from "./showInList";
@@ -100,7 +100,7 @@ function Card({ ws, at, last, choice }: {
   const index = useThreadIndex();
   const [expanded, setExpanded] = useState(false);
   const project = projectOf(state, ws);
-  const { done, all, next } = progress(ws.plan);
+  const { done, all } = progress(ws.plan);
   const agent = resumesAt(state, ws, last);
   const live = liveIn(state, ws);
   const working = live.find((a) => a.status === "running" && !standingNow(a));
@@ -118,7 +118,7 @@ function Card({ ws, at, last, choice }: {
           <span className="ws-tile-age">{relativeTime(at)}</span>
         </span>
         <span className="ws-tile-name">{ws.name}</span>
-        {all > 0 && <span className="ws-next">{next ? <>Next · {next.text}</> : "Plan complete"}</span>}
+        {all > 0 && done === all ? <span className="ws-next">Plan complete</span> : <NextStep ws={ws} />}
         {all > 0 && <PlanMeter done={done} all={all} />}
         {!all && says && <span className="ws-next">{says}</span>}
       </button>

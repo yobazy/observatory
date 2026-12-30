@@ -14,6 +14,7 @@ import { getInspector, setInspector } from "./inspectorStore";
 import { readInspector } from "./inspector";
 import type { PreviewState } from "./preview";
 import { liveSelection, readCheckpoint, scrollSpot, type Checkpoint, type ScrollSpot } from "./updateRelaunch";
+import { showWorkspace, shownWorkspace } from "./workspaceStore";
 import { actedSince, watchInput } from "./userInput";
 
 /** The browser preview's stand-in for relaunch.json. */
@@ -53,6 +54,7 @@ export function captureCheckpoint(version: string, notes: string[]): Checkpoint 
     review: s.review,
     reviewFrom: s.reviewFrom,
     compare: s.compare,
+    workspace: s.view === "workspace" ? shownWorkspace() : null,
     layout: wt in s.worktrees ? { worktree: wt, arrangement: arrangementOf(wt) } : null,
     inspector: getInspector(),
     preview: s.preview,
@@ -135,6 +137,7 @@ export async function restoreCheckpoint(cp: Checkpoint) {
   if (!(await whenLoaded(RESTORE_WAIT_MS)) || actedSince(at) || getState().view !== view) return;
   const s = getState();
   const live = liveSelection(cp, { project: (id) => id in s.projects, agent: (id) => id in s.agents, terminal: (id) => id in s.terminals });
+  if (cp.workspace) showWorkspace(cp.workspace);
   setState((s) => ({
     ...live,
     view: cp.view as State["view"],

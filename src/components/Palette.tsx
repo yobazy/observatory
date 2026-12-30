@@ -27,6 +27,7 @@ import { shipKind } from "../nebula/git";
 import { runOnWorktree, SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
 import { projectOf, workspacesIn } from "../nebula/workspaces";
+import { canPull, toggleBoard } from "./boardUp";
 import { askWorkspace, resumeWorkspace } from "../nebula/workspaceStore";
 import { runTerminal, startRun, stopRun } from "../nebula/runs";
 import { enqueue, isIdle } from "../nebula/queue";
@@ -178,6 +179,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("more-active", "More in this project: threads you haven't marked active", ctx.toggleMore, "⌥⌘A");
   act("map", "Map: every agent, who started whom, and who's talking", ctx.toggleMap, "⇧⌘G");
   act("home", "Home: say what needs doing, and it finds the project", () => setState({ view: "home" }), "⇧⌘H");
+  if (canPull()) act("board", "Board: every project and what needs you, over the open thread", toggleBoard, "⇧⌘B");
   if (sortedProjects(s).length) act("new-workspace", "New workspace: a project's threads that go together, with a plan", () => askWorkspace({ kind: "new" }));
   act("new-chat", "New chat: think out loud, in no project", newChat);
   act("chats", "Chats: every chat that belongs to no project", () => (setSidebarPrefs({ page: "chats" }), setState({ view: "sessions" })));
@@ -188,9 +190,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   if (getN8n().available) act("pipelines", "Pipelines: your n8n workflows and their latest runs", () => setState({ view: "pipelines" }));
   act("new-idea", "New idea: write one down for later", ctx.newIdea, "⌘I");
   act("ideas", "Ideas: what you've written down to start later", () => setState({ view: "ideas" }), "⇧⌘I");
-  act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages", stagePage: "branches" }), "⇧⌘L");
-  act("shared-tasks", "Task board: tasks as steps, an agent's or yours", () => setState({ view: "stages", stagePage: "tasks" }));
-  act("my-tasks", "My Tasks: the steps waiting on you", () => setState({ view: "stages", stagePage: "mine" }));
+  act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages" }), "⇧⌘L");
   act("matrix", "Matrix: what to do next, across projects, by value for your time", () => setState({ view: "matrix" }), "⇧⌘R");
   act("inbox", "Decisions: every thread waiting on you to decide something", () => setState({ view: "inbox" }), "⌥⌘J");
   act("threads", "Threads: every thread across projects and machines", () => openThreads());

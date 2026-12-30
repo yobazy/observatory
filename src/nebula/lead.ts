@@ -5,6 +5,7 @@
 // how lines pile up for a busy lead, the starting prompt, and the link it
 // follows up with. leadRunner.ts wires it to the store. Kept free of the app
 // so its tests run under plain Node.
+import { PLAN_RULES } from "./leadPlanRules.ts";
 import type { CardLead, Cards } from "./cards";
 import type { AgentKind, AgentStatus } from "./types";
 import { levelName, LEVELS, STAY_QUICK, type LeadLevel } from "./leadLevel.ts";
@@ -381,7 +382,7 @@ export function levelRules(level: LeadLevel, maxTasks: number): string {
 - To follow up on one of this project's threads: open "observatory://follow-up?agent=<its agent id>&prompt=<text>&from=$NEBULA_AGENT_ID"
 Do this when a task clearly needs a next step, not after every line. Don't edit the project's files, commit, push or merge.`
         : actionRules(maxTasks, level);
-  return `${head}\n${body}\n${REPORT_RULE}\n${RULES_END}`;
+  return `${head}\n${body}\n${level > 1 ? `${PLAN_RULES}\n` : ""}${REPORT_RULE}\n${RULES_END}`;
 }
 
 /** Every lead, at any level: a bug in Observatory itself goes to Observatory's lead. */
