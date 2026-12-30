@@ -141,7 +141,10 @@ export function Home<C>({
   const fresh = byHand.fresh ?? usualFresh;
   const claude = useModels("claude", runsOn, true);
   const asks = useMemo(() => saidStart(text, codex, claude), [text, codex, claude]);
-  const on = startOn({ hand: byHand, said: asks, kinds: enabled, usual, settings: runs, models: (k) => modelsNow(k, runsOn) });
+  // Keep a model or effort picked before the project on its own agent,
+  // without remembering that agent as the project's new usual.
+  const hand = byHand.kind || !isPicked(byHand.model) ? byHand : { ...byHand, kind: byHand.model?.kind };
+  const on = startOn({ hand, said: asks, kinds: enabled, usual, settings: runs, models: (k) => modelsNow(k, runsOn) });
   const kind = on.kind ?? usual;
   const model = on.picked;
 
@@ -330,9 +333,10 @@ export function Home<C>({
       ) : (
         <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
       )}
-      <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !isPicked(p) } }))} machine={runsOn} />
+      <StartModel apart kind={kind} settings={runs} picked={model} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !isPicked(p) } }))} machine={runsOn} />
     </>
   );
+  const anyProject = route.to === "pick" || (route.to === "nothing" && byHand.where?.to !== "assistant");
   const label = chat ? (busy ? "Starting…" : said && !said.ok ? "Try again" : "Start chat") : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
@@ -393,6 +397,12 @@ export function Home<C>({
                     />
                     <RunOnParts runOn={runOn} fresh={fresh} freshPicked={byHand.fresh !== undefined} onFresh={(v) => setByHand((b) => ({ ...b, fresh: v }))} />
                     {agentParts}
+                  </span>
+                ) : anyProject ? (
+                  <span className="task-run home-run">
+                    <Part name="Where it goes" words="Any project" items={whereItems} note={route.to === "nothing" ? lineOf(route, targets) : undefined} />
+                    {agentParts}
+                    {route.to === "pick" && <span>{lineOf(route, targets)}</span>}
                   </span>
                 ) : (
                   <span className="home-says">

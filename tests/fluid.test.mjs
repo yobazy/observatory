@@ -310,3 +310,33 @@ test("the board filters across pages and layouts without redirecting the draft",
   await press("List view");
   await until(() => objects.count(), 2);
 });
+
+test("a model and effort chosen on empty Home follow the draft into a project with a different usual agent", { timeout: 90000 }, async (t) => {
+  const code = STYLED + `\nimport { homeOut } from "${src}nebula/homeDesk.ts"; window.out = homeOut;`;
+  const { page, ready } = await openPage(t, code, {
+    before: [() => localStorage.setItem("observatory.taskDefaults", JSON.stringify({ shop: { kind: "codex", kindOver: "claude", at: 1 } }))],
+    swap: { "/nebula/client.ts": (s) => s.replace('return invoke("read_settings");', 'return Promise.resolve({ codex_enabled: true, claude_model: "opus", claude_effort: "high" });') },
+  });
+  const button = (name) => page.getByRole("button", { name });
+  await button("Fluid").click();
+  await ready(button("Where it goes: Any project"));
+  await button(/^Model: Opus/).click();
+  await page.getByRole("menuitemradio", { name: /Sonnet/ }).first().click();
+  await page.keyboard.press("Escape");
+  await button("Effort: High effort").click();
+  await page.getByRole("menuitemradio", { name: "Low effort" }).click();
+  const box = page.locator(".home-box");
+  await box.fill("Fix widgets");
+  await ready(page.locator(".home-pick"));
+  await ready(button("Effort: Low effort"));
+  await box.fill("Fix widgets in shop");
+  await ready(button("Project: shop"));
+  await box.press("Enter");
+  const sent = await page.evaluate(() => window.out.current[0].how);
+  assert.deepEqual(sent.how.launch, { kind: "claude", model: "sonnet", effort: "low" });
+  assert.equal(sent.used.kind, undefined);
+  await ready(button(/^Model: Opus/));
+  await ready(button("Effort: High effort"));
+  await box.fill("Another fix in shop");
+  await ready(button("Agent: Codex"));
+});
