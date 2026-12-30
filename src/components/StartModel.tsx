@@ -66,7 +66,7 @@ export function StartModel(p: {
         <Part
           name="Effort"
           words={(effort.choices.find((c) => c.value === effort.value)?.label ?? "").replace(" (default)", "")}
-          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || undefined }) }))}
+          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || null }) }))}
           changed={!!effort.value}
           disabled={p.disabled}
           note="How hard it thinks before it acts. It doesn't change your default."

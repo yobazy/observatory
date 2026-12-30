@@ -333,7 +333,7 @@ export function Home<C>({
       ) : (
         <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
       )}
-      <StartModel apart kind={kind} settings={runs} picked={model} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !isPicked(p) } }))} machine={runsOn} />
+      <StartModel apart kind={kind} settings={runs} picked={model} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !p.model && p.effort === undefined } }))} machine={runsOn} />
     </>
   );
   const anyProject = route.to === "pick" || (route.to === "nothing" && byHand.where?.to !== "assistant");

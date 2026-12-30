@@ -311,13 +311,33 @@ test("the board filters across pages and layouts without redirecting the draft",
   await until(() => objects.count(), 2);
 });
 
-test("a model and effort chosen on empty Home follow the draft into a project with a different usual agent", { timeout: 90000 }, async (t) => {
+async function homeWithDefaults(t) {
   const code = STYLED + `\nimport { homeOut } from "${src}nebula/homeDesk.ts"; window.out = homeOut;`;
   const { page, ready } = await openPage(t, code, {
     before: [() => localStorage.setItem("observatory.taskDefaults", JSON.stringify({ shop: { kind: "codex", kindOver: "claude", at: 1 } }))],
     swap: { "/nebula/client.ts": (s) => s.replace('return invoke("read_settings");', 'return Promise.resolve({ codex_enabled: true, claude_model: "opus", claude_effort: "high" });') },
   });
   const button = (name) => page.getByRole("button", { name });
+  return { page, ready, button, box: page.locator(".home-box") };
+}
+
+test("choosing the default effort on Home overrides the written effort and keeps the written model", { timeout: 90000 }, async (t) => {
+  const { page, ready, button, box } = await homeWithDefaults(t);
+  await ready(button("Effort: High effort"));
+  await box.fill("Fix widgets in shop with Sonnet on low effort");
+  await still(page);
+  await button("Effort: Low effort").click();
+  await page.getByRole("menuitemradio", { name: "High effort (default)" }).click();
+  const footer = await page.locator(".home-run").innerText();
+  await box.press("Enter");
+  const launch = await page.evaluate(() => window.out.current[0].how.how.launch);
+  assert.deepEqual(launch, { kind: "claude", model: "sonnet", effort: "high" });
+  assert.match(footer, /Sonnet/);
+  assert.match(footer, /High effort/);
+});
+
+test("a model and effort chosen on empty Home follow the draft into a project with a different usual agent", { timeout: 90000 }, async (t) => {
+  const { page, ready, button, box } = await homeWithDefaults(t);
   await button("Fluid").click();
   await ready(button("Where it goes: Any project"));
   await button(/^Model: Opus/).click();
@@ -325,7 +345,6 @@ test("a model and effort chosen on empty Home follow the draft into a project wi
   await page.keyboard.press("Escape");
   await button("Effort: High effort").click();
   await page.getByRole("menuitemradio", { name: "Low effort" }).click();
-  const box = page.locator(".home-box");
   await box.fill("Fix widgets");
   await ready(page.locator(".home-pick"));
   await ready(button("Effort: Low effort"));
