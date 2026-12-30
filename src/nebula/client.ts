@@ -191,7 +191,7 @@ export function sendInput(session: SessionRef, data: string): Promise<void> {
 }
 
 export function readSettings(): Promise<Record<string, unknown>> {
-  if (mockSend) return Promise.resolve({ codex_enabled: true, cursor_enabled: true, claude_model: "claude-opus-5-5", claude_effort: "high" });
+  if (mockSend) return import("./mockModels").then((m) => m.mockSettings());
   return invoke("read_settings");
 }
 

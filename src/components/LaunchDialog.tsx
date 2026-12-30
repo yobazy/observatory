@@ -1,3 +1,4 @@
+import { geminiTask } from "../nebula/gemini";
 import { isChats } from "../nebula/chats";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPresets, readSettings, request } from "../nebula/client";
@@ -30,7 +31,7 @@ import { recordStack } from "../nebula/stacks";
 import { FanOutFields } from "./FanOutFields";
 import { StartModel } from "./StartModel";
 import { isPicked, type Picked } from "../nebula/startModel";
-import { RunLine } from "./launch/RunLine";
+import { GeminiModel, RunLine } from "./launch/RunLine";
 import { useGrow } from "./launch/useGrow";
 import { useTaskDrop } from "./launch/useTaskDrop";
 import { tabLoop } from "./launch/useTabLoop";
@@ -122,7 +123,8 @@ export function LaunchDialog({
   const there = useSettingsOn(runOn.machine);
   const runSettings = useMemo(() => settingsThere(settings, there), [settings, there]);
   const enabled = enabledKinds(runSettings);
-  const [presets, setPresets] = useState<AgentPreset[]>([]);
+  const [saved, setPresets] = useState<AgentPreset[]>([]);
+  const gemini = geminiTask(runOn.machine ? there : settings, saved);
   const [whereRaw, setWhere] = useState(initialWorktree ?? "");
   // A checkout on the machine picked; another machine's falls back to its first.
   const where =
@@ -152,7 +154,6 @@ export function LaunchDialog({
   const [doing, setDoing] = useState("");
   // When it opened: a task with no words is named for it (branches.ts).
   const [openedAt] = useState(() => new Date());
-  // What was picked here, not opened on: it's what the next task opens on (taskDefaults.ts).
   const [byHand, setByHand] = useState({ kind: false, where: false });
   const hand = useRef(byHand);
   hand.current = byHand;
@@ -265,15 +266,14 @@ export function LaunchDialog({
     taskBox.current?.focus();
   }
 
-  const chosenPreset = presets.find((p) => p.name === preset);
+  const chosenPreset = gemini.presets.find((p) => p.name === preset);
   const startKind = chosenPreset?.kind ?? kind;
-  const launchPick: Picked = picked.kind === startKind ? picked : {};
+  const modelHere = !chosenPreset || chosenPreset !== gemini.agent || gemini.models.some((m) => m.id === picked.model);
+  const launchPick: Picked = picked.kind === startKind && modelHere ? picked : {};
   const fanning = where === FAN_OUT;
-  // A new worktree's branch unless typed: the issue, the words, or the time. Never empty.
   const taken = useTaken(runProject, worktrees);
   const suggested = issue.linked ? issueBranch(issue.linked) : taskBranch(task, taken, fanning ? undefined : openedAt) || (fanning ? "attempt" : "");
   const effectiveBranch = branchTouched && branch.trim() ? branch : suggested;
-  // Where the new branch starts (S89): the project's base unless picked.
   const from = useFrom({ project, card: (projectId && cards[projectId]) || null, settings, worktrees, fanning, linkedPr: issue.linked?.kind === "pr" ? issue.linked.number : null });
   const onPr = !!from.prHead && where === NEW_WORKTREE;
   const attempts = fanning ? attemptBranches(effectiveBranch.trim(), kinds, copies) : [];
@@ -283,7 +283,7 @@ export function LaunchDialog({
   // A care level belongs to the thread, which a queued task doesn't have yet,
   // so one set here starts now. So do a linked issue and a picked model.
   const canWait =
-    !!full && !fanning && !chosenPreset && !moving && !care && !isPicked(launchPick) && !issue.linked && from.isDefault && !!task.trim() && !extras.name.trim() && !extras.note.trim() && !extras.skipSetup;
+    !!full && !fanning && !preset && !moving && !care && !isPicked(launchPick) && !issue.linked && from.isDefault && !!task.trim() && !extras.name.trim() && !extras.note.trim() && !extras.skipSetup;
   // A thread already on the linked issue: open it rather than start a second.
   const already = threadOnIssue(state.agents, issue.linked?.url);
   const newTree = where === NEW_WORKTREE || fanning;
@@ -306,6 +306,7 @@ export function LaunchDialog({
 
   async function launch() {
     if (!projectId || busy) return;
+    if (!fanning && preset && !chosenPreset) return setError("Pick an agent available on this machine.");
     if (unpicked) {
       setError("Pick the project this task belongs in.");
       return;
@@ -392,7 +393,7 @@ export function LaunchDialog({
       // It exists now: nothing that fails from here on is a reason to start it again.
       madeTree.current = null;
       step = "started";
-      trackStart(agent, kind);
+      trackStart(agent, startKind);
       if (care && agent) await setThreadCare(agent, care);
       if (agent) remember();
       if (extras.note.trim()) {
@@ -507,9 +508,9 @@ export function LaunchDialog({
           kindPicked={byHand.kind}
           onKind={(k) => (setKind(k), setByHand((b) => ({ ...b, kind: true })))}
           onRoute={loaded && !seed && !moving && !picked.kind ? (k) => (setKind(k), (routedFrom.current ??= kind), taskBox.current?.focus()) : undefined}
-          presets={presets}
+          gemini={gemini}
           preset={preset}
-          onPreset={setPreset}
+          onPreset={(name) => { if (name !== preset) setPicked({}); setPreset(name); }}
           settings={settings}
           onSettings={setSettings}
           care={care}
@@ -517,7 +518,7 @@ export function LaunchDialog({
           inherited={inherited}
           busy={busy}
           model={
-            <StartModel
+            chosenPreset && chosenPreset === gemini.agent ? <GeminiModel task={gemini} picked={launchPick.model} disabled={busy} onPick={(model) => setPicked({ kind: startKind, model })} /> : <StartModel
               kind={startKind}
               machine={runOn.machine}
               settings={runSettings}

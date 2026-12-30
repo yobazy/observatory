@@ -534,7 +534,7 @@ export function startMock(handlers: Map<string, PtyHandler>) {
       const id = `af${Date.now()}${Math.random().toString(36).slice(2, 5)}`;
       // The demo shows this verbatim in the chat list as well as the reader.
       const prompt = body.starting_prompt ? [withoutAdded(String(body.starting_prompt))] : [];
-      const a = agent(id, String(body.worktree), String(body.name), "running", 0, prompt, { kind: body.kind as Agent["kind"], issue_url: (body.issue_url as string | null) ?? null });
+      const a = agent(id, String(body.worktree), String(body.name), "running", 0, prompt, { kind: body.kind as Agent["kind"], ...(body.kind === "custom" && { custom_harness: body.custom_harness as string | null, model: body.model as string | null }), issue_url: (body.issue_url as string | null) ?? null });
       setState((s) => ({ agents: { ...s.agents, [id]: { ...a, status_changed_at: Date.now() } } }));
       // Finish its turn a little later, so a Dispatch batch's next task can
       // be seen taking the freed slot. Every third one stops to ask you
