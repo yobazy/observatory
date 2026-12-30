@@ -101,6 +101,7 @@ const listen = (l: () => void) => {
 
 /** The workspace whose page is up, or was last. */
 export const useShownWorkspace = () => useSyncExternalStore(listen, () => shown);
+export const openedNow = (id: string) => opened[id]?.thread;
 export const useOpened = () => useSyncExternalStore(listen, () => opened);
 
 /** Its page: the whole plan, and its threads. */
