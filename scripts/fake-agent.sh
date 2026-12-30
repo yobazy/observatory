@@ -159,6 +159,12 @@ reply() { # $1 = a prompt, typed or given at start
       read -rs -n1 key
       printf '\nOK\n'
       hook Stop ;;
+    # A prompt that takes no key, so a pick made at it doesn't take.
+    stuck*)
+      hook UserPromptSubmit "$line"
+      printf '────────────────────────────────\n Bash command\n\n   gh pr checks 114 --watch\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n'
+      hook PermissionRequest
+      while read -rs -n1 key; do :; done ;;
     # A connector's tool, as Claude Code asks to use one.
     connector*)
       hook UserPromptSubmit "$line"
@@ -484,7 +490,7 @@ if [ -z "$1" ] && [ -n "$FAKE_TEAM" ]; then
 fi
 case "$1" in
   "You're working with another agent"*) team_task "$1" ;;
-  ask* | card* | menu* | nested* | prompts* | blank* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '* | 'project '*) reply "$1" ;;
+  ask* | card* | menu* | stuck* | nested* | prompts* | blank* | tall* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '* | 'project '*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do
