@@ -11,8 +11,13 @@
 // in unless reasonOut() says why not. They're merged onto main oldest first;
 // one that clashes, or that breaks the build or the tests, is left out. The
 // commit's message lists what's in and what isn't, which the Mac shows.
+//
+// It shares pc with everything else there: its tests take a turn like a
+// thread's, it builds at most every 15 minutes, and a check that failed while
+// pc was short of memory says nothing about a PR: it tries again later.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -75,6 +80,50 @@ export function message(used, out) {
   return [head, left && `Left out: ${left}`, list].filter(Boolean).join("\n\n");
 }
 
+// ---- sharing the machine ----
+
+/** How long after a build started the next may. */
+export const EVERY = 15 * 60_000;
+/** `observatory heavy` ended without running the command: no turn, or no memory. */
+const GAVE_UP = 75;
+
+/** Thrown when pc, not a PR, is why there's no answer. */
+export class Busy extends Error {}
+
+/** Whether pc is too short of memory for a failed test to mean anything.
+ *  `pressure` and `meminfo`: those files of /proc. */
+export function starved(pressure, meminfo) {
+  const stalled = Number(/^some .*avg60=([\d.]+)/m.exec(pressure)?.[1] ?? 0);
+  const kb = (name) => Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(meminfo)?.[1] ?? Infinity);
+  return stalled >= 10 || kb("MemAvailable") < 3 * 1024 * 1024;
+}
+
+const read = (f) => {
+  try {
+    return readFileSync(f, "utf8");
+  } catch {
+    return "";
+  }
+};
+const starvedNow = () => starved(read("/proc/pressure/memory"), read("/proc/meminfo"));
+
+/** What a finished command says: true, false, or Busy when it was cut off,
+ *  never got to run, or failed while pc was short. */
+export function verdict(r, short) {
+  if (r.status === 0) return true;
+  if (r.status === GAVE_UP || r.status === null || short) throw new Busy(r.status === GAVE_UP ? "no turn came up" : r.status === null ? "it was cut off" : "pc is short of memory");
+  return false;
+}
+
+/** A run that was killed leaves git's lock behind, and every later one would
+ *  fail on it. No git step here takes minutes, so an old one is no one's. */
+export function clearLock(clone, now = Date.now()) {
+  const lock = path.join(clone, ".git", "index.lock");
+  if (!existsSync(lock) || now - statSync(lock).mtimeMs < 10 * 60_000) return false;
+  rmSync(lock);
+  return true;
+}
+
 // ---- putting it together ----
 
 const run = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -111,12 +160,24 @@ export function assemble(clone, base, prs, check) {
 const log = (s) => console.log(`${new Date().toISOString()} ${s}`);
 
 /** Whether what's checked out builds and passes: the interface and its tests
- *  always, the Rust when it isn't main's. */
+ *  always, the Rust when it isn't main's. The same files that passed before
+ *  pass: a draft opened elsewhere is no reason to test them again. */
 function passes(clone) {
+  const tree = run(clone, "git", ["rev-parse", "HEAD^{tree}"]);
+  const known = path.join(DIR, "passed");
+  const passed = read(known).split("\n").filter(Boolean);
+  if (passed.includes(tree)) return true;
+  if (!builds(clone)) return false;
+  writeFileSync(known, [...passed, tree].slice(-50).join("\n"));
+  return true;
+}
+
+function builds(clone) {
+  if (starvedNow()) throw new Busy("pc is short of memory");
   const sh = (cwd, cmd, args, env = {}) => {
     const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, ...env }, timeout: 20 * 60_000, maxBuffer: 1 << 28 });
     if (r.status !== 0) log(`${cmd} ${args.join(" ")} failed:\n${`${r.stdout}\n${r.stderr}`.trim().split("\n").slice(-25).join("\n")}`);
-    return r.status === 0;
+    return verdict(r, starvedNow());
   };
   const lock = run(clone, "git", ["rev-parse", "HEAD:package-lock.json"]);
   const had = path.join(DIR, "deps");
@@ -124,9 +185,16 @@ function passes(clone) {
     if (!sh(clone, "npm", ["ci", "--no-audit", "--no-fund"])) return false;
     writeFileSync(had, lock);
   }
-  if (!sh(clone, "npm", ["run", "build"]) || !sh(clone, "npm", ["test"])) return false;
+  if (!sh(clone, "npm", ["run", "build"]) || !sh(clone, ...inTurn("npm", ["test"]))) return false;
   const rust = run(clone, "git", ["diff", "--name-only", "origin/main", "HEAD", "--", "src-tauri"]);
   return !rust || sh(path.join(clone, "src-tauri"), "cargo", ["check", "--locked"], { CARGO_TARGET_DIR: process.env.LIVE_CARGO_TARGET ?? path.join(DIR, "target") });
+}
+
+/** The command, waiting for a test turn where Observatory's server is
+ *  installed. Its wait is shorter than the time a command gets. */
+function inTurn(cmd, args) {
+  const app = path.join(process.env.OBSERVATORY_SERVE_DIR ?? path.join(homedir(), ".local/share/observatory-serve"), "observatory");
+  return existsSync(app) ? [app, ["heavy", "--kind", "test", "--wait", "8", "--", cmd, ...args]] : [cmd, args];
 }
 
 function main(dry) {
@@ -134,6 +202,7 @@ function main(dry) {
   mkdirSync(DIR, { recursive: true });
   if (!existsSync(clone)) run(DIR, "gh", ["repo", "clone", REPO, clone, "--", "-q"]);
   const git = (...a) => run(clone, "git", a);
+  if (clearLock(clone)) log("cleared a lock a killed run left");
   git("fetch", "-q", "--prune", "origin");
   const fields = "number,title,isDraft,isCrossRepository,author,baseRefName,labels,headRefOid,statusCheckRollup,comments";
   const all = JSON.parse(run(clone, "gh", ["pr", "list", "-R", REPO, "--state", "open", "--limit", "50", "--json", fields])).sort((a, b) => a.number - b.number);
@@ -166,8 +235,17 @@ function main(dry) {
   const last = path.join(DIR, "last");
   const live = spawnSync("git", ["rev-parse", "-q", "--verify", "origin/live"], { cwd: clone, encoding: "utf8" }).stdout.trim();
   if (!dry && live && existsSync(last) && readFileSync(last, "utf8") === key) return;
+  const began = path.join(DIR, "began");
+  if (!dry && Date.now() - Number(read(began)) < EVERY) return;
+  if (!dry) writeFileSync(began, String(Date.now()));
 
-  const built = assemble(clone, base, ready, () => passes(clone));
+  let built;
+  try {
+    built = assemble(clone, base, ready, () => passes(clone));
+  } catch (e) {
+    if (!(e instanceof Busy)) throw e;
+    return log(`left as it was, ${e.message}; the next try is in 15 minutes`);
+  }
   const text = message(built.used, [...out, ...built.out].sort((a, b) => a.number - b.number));
   if (dry) return console.log(text);
   // On top of the last one, so the branch only ever moves forward, and of

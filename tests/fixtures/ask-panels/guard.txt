@@ -1,0 +1,28 @@
+────────────────────────────────────────────────
+ Bash command
+ Look up Observatory, current priorities and
+ voice features in the vault
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ cd ~/Documents/obsidian/big-vault && grep
+ │  -iE -A6 "observatory" "Projects Index.md"
+ │  | head -50; echo ----; cat "Garden/Garden
+ │  Plan - Mar 10 2026.md" | head -90; echo
+ │  ----; grep -rniE "voice|dictat|speak"
+ │  "Agent Notes/observatory" | cut -c1-260 |
+ │  head -30; ls ~/Programming | head -60
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Hook PreToolUse:Bash requires confirmation
+ for this command:
+ Observatory: Leaving Chats:
+ /Users/me/Documents/obsidian/big-vault
+ is outside Chats. For work outside this
+ thread's project, ask the top lead: nebula
+ ask Lead "<what you need>". [settings]
+ settings.json to update hooks
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ tab to amend · esc to cancel

@@ -40,6 +40,18 @@
   font-weight: 500;
   color: var(--muted);
 }
+/* Under the project guard's own question: what it's for, and where. */
+.ask-card-what,
+.ask-card-why {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.ask-card-what.is-plain,
+.ask-card-why {
+  color: var(--muted);
+}
 .ask-card-sub,
 .ask-card-note {
   font-size: 12px;
@@ -98,6 +110,22 @@
 .ask-card-more {
   justify-self: start;
   font-size: 12px;
+}
+/* In a thread the question leads and its answers are easy to hit. */
+.rd-ask .ask-card-title {
+  font-size: 17px;
+}
+.rd-ask .ask-choices {
+  gap: 8px;
+}
+.rd-ask .ask-choices .qa-choice {
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.rd-ask .ask-choices .qa-choice kbd {
+  align-self: center;
 }
 /* A logo is drawn for a light ground, in either theme. */
 .ask-card-app.has-logo {
