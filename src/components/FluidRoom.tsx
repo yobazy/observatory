@@ -122,9 +122,9 @@ export function FluidRoom({ agent, room, bring, forget, visitors, resume, put, t
       {panel === "activity" && <FluidActivity data={activity} inspect={selected} select={inspect} visit={bring}
         quiet={quiet} mute={() => mute(!quiet)} />}
       {panel === "invite" && <FluidGuests self={agent} bring={bring} />}
-      {panel === "guest" && (guest && !guest.archived ? <>
+      {panel === "guest" && (guest ? <>
         <div className="flow-guests">
-          <small>{projectOfWorktree(s, guest.worktree_id)?.name} · {guest.kind} · {s.machineOf[guest.id] || "local"}</small>
+          <small>{projectOfWorktree(s, guest.worktree_id)?.name} · {guest.kind} · {s.machineOf[guest.id] || "local"}{guest.archived && " · Archived"}</small>
           {visitors.filter((id) => id !== guest.id && s.agents[id] && !s.agents[id].archived).map((id) =>
             <button key={id} onClick={() => bring(id)}>{s.agents[id].name}</button>)}
         </div>

@@ -85,13 +85,13 @@ export function useSpaceItems({ feed, ws, scope, uid, works, servers, visitors, 
   const flagOf = (key: string, title: string) => (fresh.has(key) ? "new" as const : lit(title));
   for (const [key, w] of mine)
     if (!shown.has(key)) shown.set(key, { key, kind: workTitle(w), title: w.title, loose: loose(w), flag: flagOf(key, w.title), open: () => show(w),
-      body: <WorkCard w={w} from={agent.id} root={root} /> });
+      body: <WorkCard w={w} from={agent.id} root={root} final={agent.archived} /> });
   const follow: Held[] = [];
   for (const [key, h] of known.get(scope) ?? []) {
     const owner = s.agents[h.owner];
     if (shown.has(key) || !board.at[key] || !owner || h.uid === uid) continue;
     shown.set(key, { key, kind: workTitle(h.work), title: h.work.title, loose: loose(h.work), flag: lit(h.work.title), open: () => showHeld(h),
-      body: <WorkCard w={h.work} from={h.owner} root={h.where.root ?? root} by={owner.name} /> });
+      body: <WorkCard w={h.work} from={h.owner} root={h.where.root ?? root} by={owner.name} final={owner.archived} /> });
     if (follow.length < 4) follow.push(h);
   }
 

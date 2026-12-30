@@ -15,6 +15,8 @@ import { FluidSpace, useBoard } from "./FluidSpace";
 import { turnsOn, useSpaceItems } from "./useSpaceItems";
 import { useExit, type ExitSpec } from "./useExit";
 import { FluidMedia } from "./FluidMedia";
+import { stepsOf } from "./FluidSpaceCards";
+import { listAge } from "../nebula/listAge";
 import { FluidRoom, useRoom } from "./FluidRoom";
 import { scopeOf, type Thought } from "../nebula/fluidIdeas";
 import type { Feed } from "./FluidStage";
@@ -378,7 +380,7 @@ export function FluidDesk(p: Feed) {
                 s.agents[id] &&
                 id !== agent.id && (
                   <button className="fs-room" key={id} onClick={() => bring(id)}>
-                    {s.agents[id].name} · Read alongside
+                    {s.agents[id].name} · {s.agents[id].archived ? "Archived, read only" : "Read alongside"}
                   </button>
                 ),
             )}
@@ -464,8 +466,9 @@ export function FluidDesk(p: Feed) {
         {(front || preview) && <Front still={showing} hidden={!front} from={origin} close={close}>
       <div className="fs-label">
         <span>{covering ? "Find" : showing ? "Preview" : item && workTitle(item)}</span>
-        {away && !covering && !showing && <button className="fs-owner" disabled={!owner || owner.archived} title="Its conversation" onClick={() => goToThread(held.owner)}>{owner?.name ?? "A thread that's gone"}</button>}
+        {away && !covering && !showing && <button className="fs-owner" disabled={!owner} title={owner?.archived ? "Its conversation, to read. It's archived" : "Its conversation"} onClick={() => goToThread(held.owner)}>{owner?.name ?? "A thread that's gone"}</button>}
         <strong>{covering ? "All work" : showing ? file.page?.title || file.path : item?.title}</strong>
+        {!covering && !showing && item && stepsOf(item) && <small className="fs-age">{listAge(item.source?.at, !!owner?.archived)}</small>}
         {!covering &&
           (showing ? (
             <>

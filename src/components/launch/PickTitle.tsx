@@ -11,9 +11,9 @@ const CREATE = "+create";
 const CLONE = "+clone";
 
 /** The dialog's title: the project, picked in it with `pick`, and the
- *  workspace the thread joins when it's started for one. */
-export function LaunchTitle({ pick, workspace, ...p }: PickProps & { pick: boolean; workspace?: string }) {
-  const into = useWorkspaces().find((w) => w.id === workspace);
+ *  workspace the thread joins when it's started for one, on its machine. */
+export function LaunchTitle({ pick, workspace, machine, ...p }: PickProps & { pick: boolean; workspace?: string; machine: string | null }) {
+  const into = useWorkspaces().find((w) => w.id === workspace && w.machine === machine);
   return (
     <>
       {pick ? <PickTitle {...p} /> : <h2 id="launch-title">New task in {p.project.name}</h2>}

@@ -51,14 +51,14 @@ test("another thread of the workspace changes the conversation and leaves the bo
   // Nothing is in front until you open it.
   assert.equal(await page.locator(".fs-front").count(), 0);
   await card(page, "Before launch").locator(".fo-open").click();
-  assert.equal(await front(), "Interactive Before launch Close");
+  assert.equal(await front(), "Interactive Before launch Live Close");
   await page.evaluate(() => (window.up = document.querySelector(".fs-material")));
   const [lay, view] = [await spots(page), await plane(page)];
 
   // As the app does it: nothing of the next thread has been read at first.
   await page.evaluate(() => window.go("b", true));
   await page.getByText("Chat with Checkout").waitFor();
-  assert.equal(await front(), "Interactive Gallery Before launch Close");
+  assert.equal(await front(), "Interactive Gallery Before launch Live Close");
   await page.evaluate(() => window.go("b"));
   await drawn(page);
   assert.equal(await same(), true);
@@ -82,7 +82,7 @@ test("another thread of the workspace changes the conversation and leaves the bo
   // Back in that thread, it's live again and still the same one.
   await page.evaluate(() => window.go("a", true));
   await page.evaluate(() => window.go("a"));
-  await until(front, "Interactive Before launch Close");
+  await until(front, /^Interactive Before launch Live, updated .+ Close$/);
   assert.equal(await same(), true);
   assert.equal(await card(page, "Before launch").count(), 1);
 });
@@ -95,7 +95,7 @@ test("a workspace is as you left it when you come back, open or closed", { timeo
   await page.evaluate(() => window.go("c"));
   await until(() => page.locator(".fs-front:not([data-ghost])").count(), 0);
   await page.evaluate(() => window.go("b"));
-  await until(front, "Interactive Gallery Before launch Close");
+  await until(front, "Interactive Gallery Before launch Live Close");
   // Closed from here, it stays closed in the thread it's from.
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Close", exact: true }).click().catch(() => {});
@@ -141,6 +141,8 @@ test("the work's controls sit in the workspace bar, and in a row of their own wi
   await ready(page.locator(".flow-panel"));
   await page.evaluate(() => window.go("b"));
   await ready(page.locator(".ws-bar .flow-band"));
+  // Where the thread is: its project, then its workspace.
+  assert.deepEqual(await page.locator(".ws-bar-name:not(.is-back, .is-board), .ws-bar-in").allInnerTexts(), ["Shop", "/", "Page"]);
 });
 
 test("over the work, dropped files and the keys mean what they do over the conversation", { timeout: 90000 }, async (t) => {
