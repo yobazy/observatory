@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { quickIntent, routeOf } from '../src/nebula/quickEntry.ts';
-import { guessProject, homeRoute, listed } from '../src/nebula/homeRoute.ts';
+import { askedAbout, guessProject, homeRoute, listed } from '../src/nebula/homeRoute.ts';
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
@@ -150,4 +150,27 @@ test("asking a project's lead goes to that lead, or says there is none, and neve
   assert.equal(homeRoute('ask the storefront lead for a status', t, ps, { to: 'project', id: 'docs' }).id, 'docs');
   assert.equal(routeOf({ kind: 'assistant' }, t, 'ask the storefront lead for a status').agentId, 'L1');
   assert.equal(routeOf({ kind: 'assistant' }, t, 'ask the docs lead for a status').to, 'nowhere');
+});
+
+test('a project called by part of its name is found, in any order', () => {
+  const ps = [P('u', 'systems-upgrade-life'), P('w', 'senior-software-prep-dash'), P('c', 'reps-coding-prep-app'), P('t', 'time-tracking'), P('j', 'career-ops', '', ['Apply to a senior software role', 'Senior software roles at Acme', 'Tailor the resume']), ...projects];
+  const t = targets({ projects: ps.map(({ id, name }) => ({ id, name, key: null })) });
+  const go = (s, picked = null) => homeRoute(s, t, ps, picked, [], NOW);
+  const about = (s, picked = null) => askedAbout(s, go(s, picked), ps, picked).map((p) => p.id);
+  // A question still goes to the assistant, with the project offered.
+  const q = 'Okay, is our MCP connector ready in Haven (life systems project)';
+  assert.equal(go(q).to, 'assistant');
+  assert.deepEqual(about(q), ['u']);
+  assert.deepEqual(about('is the coding prep login working?'), ['c']);
+  assert.deepEqual(about("what's failing in storefront?"), ['s']);
+  assert.deepEqual(about(q, { to: 'assistant' }), [], 'picked by hand');
+  for (const s of ['what is waiting on me?', 'is life hard?', 'how do my systems, life and work fit?', 'should I start a new life systems project?', 'yes', "don't touch storefront tonight"]) assert.deepEqual(about(s), [], s);
+  // A task starts there when it's said to be a project, else it's offered first.
+  assert.deepEqual(go('fix the connector in the life systems project'), { to: 'project', id: 'u', name: 'systems-upgrade-life', text: 'fix the connector in the life systems project', because: ['life systems'] });
+  assert.equal(go('In life systems, fix the connector').id, 'u');
+  assert.equal(go('apply to senior software roles').to, 'pick');
+  assert.equal(go('apply to senior software roles').options[0].id, 'w', 'two words another project uses too');
+  // One named whole isn't also part of another; two are yours to pick from.
+  assert.equal(go('fix the badge in time tracking').id, 't');
+  assert.deepEqual(go('match storefront to the life systems project').options.slice(0, 2).map((o) => o.id), ['s', 'u']);
 });

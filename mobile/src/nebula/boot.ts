@@ -6,7 +6,6 @@ import { AppState } from "react-native";
 import { addHost, currentHostId, loadHosts, setCurrentHost, updateHost, type Host } from "@/api/hosts";
 import { DEV_SAME_ORIGIN, authHeaders, hello, socketFor } from "@/api/api";
 import { HubSocket } from "@/api/socket";
-import { finishing, givesTime } from "@/lib/nativePhone";
 import { back, putAway } from "./beforeAway";
 import "./outboxAway";
 import { router } from "expo-router";
@@ -63,7 +62,7 @@ export async function boot() {
   // back with the app, at once ("inactive", the app
   // switcher passing over it, isn't background).
   AppState.addEventListener("change", (s) => {
-    if (s === "background") putAway(() => conns.pause(), givesTime ? finishing : null);
+    if (s === "background") putAway(() => conns.pause());
     else if (s === "active") {
       back();
       conns.resume();

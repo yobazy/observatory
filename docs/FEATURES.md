@@ -292,7 +292,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   checkout, agent or model. Say the model or effort in the task ("fix the badge with Sonnet on low effort") and
   that's what it starts on, for that thread only. `↵` holds a task for five seconds with **Undo**, then starts it. `⌘↵`
   starts it at once and opens it. When it isn't clear, it offers the likeliest three instead of
-  guessing. A question goes to the assistant or your top lead and opens that chat; "ask the
+  guessing. Part of a longer name will do, in any order: "the life systems project" is systems-upgrade-life.
+  A question goes to the assistant or your top lead and opens that chat, and one that names a project
+  has it beside that, to ask a new thread there instead; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
   pasted list goes to Dispatch. Under the box, **Needs you** shows the decisions waiting on you.
   **In motion** shows running work, grouped by workspace where it belongs to one.

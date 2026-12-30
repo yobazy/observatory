@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeOut } from "@shared/nebula/homeOut";
-import { ASKED_MS, back, beforeAway, GRACE_MS, putAway } from "@/nebula/beforeAway";
+import { back, beforeAway, GRACE_MS, putAway } from "@/nebula/beforeAway";
 
 describe("putting the phone away", () => {
   beforeEach(() => void vi.useFakeTimers());
@@ -67,39 +67,4 @@ it("closes sockets iOS left dead by stopping the app first", () => {
   expect(close).toHaveBeenCalledTimes(1);
   off();
   vi.useRealTimers();
-});
-
-describe("a build that can ask iOS for time", () => {
-  beforeEach(() => void vi.useFakeTimers());
-  afterEach(() => void vi.useRealTimers());
-
-  it("asks only when there's something to finish, and gives it back once it's done", async () => {
-    const over = vi.fn();
-    const ask = vi.fn(() => over);
-    putAway(() => {}, ask);
-    expect(ask).not.toHaveBeenCalled();
-    const off = beforeAway(() => new Promise((ok) => setTimeout(ok, 9_000)));
-    const close = vi.fn();
-    putAway(close, ask);
-    await vi.advanceTimersByTimeAsync(GRACE_MS + 1_000);
-    expect(close).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(4_000);
-    expect(close).toHaveBeenCalledTimes(1);
-    expect(over).toHaveBeenCalledTimes(1);
-    off();
-  });
-
-  it("gives it back when the app is back first, and when it takes too long", async () => {
-    const off = beforeAway(() => new Promise(() => {}));
-    const over = vi.fn();
-    const close = vi.fn();
-    putAway(close, () => over);
-    await vi.advanceTimersByTimeAsync(ASKED_MS);
-    expect([close.mock.calls.length, over.mock.calls.length]).toEqual([1, 1]);
-    putAway(close, () => over);
-    back();
-    await vi.advanceTimersByTimeAsync(ASKED_MS);
-    expect([close.mock.calls.length, over.mock.calls.length]).toEqual([1, 2]);
-    off();
-  });
 });

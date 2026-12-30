@@ -3552,3 +3552,26 @@ Acceptance criteria:
 - Given Classic, a thread's own window or the phone, then there's no board to pull up.
 
 Status: in review
+
+## The board first, the chat beside it (S215)
+
+From the user, 2026-12-29: "this still feels like chat + a fixed view. Make the board primary, with chat pinned. Plans, threads and mockups become movable items; chat brings context forward without shifting work. Fit sparse content, preserve position, allow overrides."
+
+### S215: Work on an open board beside the chat
+Type: feature · Risk: medium · Blocked by: none
+As a user, I want my plan, threads and mockups lying on a board I arrange, with the chat beside it, so that I work on the work and not in a chat window.
+
+Notes:
+- `openBoard.ts` has the rules, `FluidSpace.tsx` the surface, `useSpaceItems.tsx` what's on it. `FluidDesk.tsx` still draws whatever you open.
+- A spot is given once and saved, so status, order and new things never change it. What a turn is still writing waits for the turn to end; a plan doesn't.
+- A thread in no workspace has a board of its own.
+- "Compare these two" from chat is still a mock and isn't part of this.
+
+Acceptance criteria:
+- Given something new from the chat, then nothing on the board moves or is covered, the view stays, and the reply keeps the keys (unit and browser tests).
+- Given no room in view, then a marker names it, goes there, and one press goes back (browser test).
+- Given things you moved, then they're there after a reload (browser test).
+- Given another thread of the workspace, then the board and what's open over it stay (browser test).
+- Given a pin, Put away or Tidy up, then a pinned thing doesn't move and the other two can be undone.
+
+Status: in review
