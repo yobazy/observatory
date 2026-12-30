@@ -25,7 +25,7 @@ import { settingsThere } from "../nebula/harnesses";
 import { AgentMissing } from "./AgentMissing";
 import { useFrom } from "./StartFrom";
 import { NewTree, useTaken } from "./launch/NewTree";
-import { PickTitle } from "./launch/PickTitle";
+import { LaunchTitle } from "./launch/PickTitle";
 import { recordStack } from "../nebula/stacks";
 import { FanOutFields } from "./FanOutFields";
 import { StartModel } from "./StartModel";
@@ -59,6 +59,7 @@ export function LaunchDialog({
   onSaveIdea,
   initial,
   onStarted,
+  workspace,
   moving,
   handoff,
 }: {
@@ -79,6 +80,8 @@ export function LaunchDialog({
   initial?: { task: string; projectId: string | null; ideaId: string } | null;
   /** The first thread started for an idea, Home or a workspace. */
   onStarted?: (agentId: string | null) => void;
+  /** The workspace that thread joins, named in the title. */
+  workspace?: string;
   /** The thread being moved here (moveThread.ts): archived once this starts, unless kept. */
   moving?: { agentId: string; name: string; origin?: Origin } | null;
 }) {
@@ -460,11 +463,7 @@ export function LaunchDialog({
               (handoff.named ? `. It named “${handoff.named}”, which isn't one project here: pick it.` : ". Pick the project.")}
           </p>
         )}
-        {pickProject || handoff ? (
-          <PickTitle project={project} projects={projects} busy={busy} onPick={changeProject} />
-        ) : (
-          <h2 id="launch-title">New task in {project.name}</h2>
-        )}
+        <LaunchTitle pick={pickProject || !!handoff} workspace={workspace} project={project} projects={projects} busy={busy} onPick={changeProject} />
 
         {loaded && !runOn.machine && <AgentMissing kind={startKind} onUse={(k, s) => (setSettings(s), setPreset(""), setKind(k), setKinds([k]))} />}
 

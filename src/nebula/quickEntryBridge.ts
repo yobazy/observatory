@@ -177,7 +177,10 @@ export function openWhenThere(agentId: string, waitMs = 20_000) {
     clearTimeout(timer);
     openThread(agentId);
   });
-  const timer = setTimeout(off, waitMs);
+  const timer = setTimeout(() => {
+    off();
+    flash("It started, but its thread hasn't shown up yet. It will be in the list once it has.", 8000);
+  }, waitMs);
 }
 
 /** What running a command takes from the app (App.tsx): the "Do:" rows'

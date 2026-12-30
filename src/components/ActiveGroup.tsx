@@ -15,6 +15,7 @@ import { openThread } from "../nebula/miniBoardBridge";
 import { isFollowUp, retimeActive, threadRowKey } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
 import { reducedMotion } from "../nebula/reducedMotion";
+import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { standingNow, useStandings } from "../nebula/standingNow";
 import { useIsPhone } from "../web/phone";
 import { lastPrompt, relativeTime, statusLine } from "../nebula/status";
@@ -125,7 +126,9 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
     if (rows.length > had.current && moreShown() && list) list.scrollTo({ top: list.scrollHeight, behavior: reducedMotion() ? "auto" : "smooth" });
     had.current = rows.length;
   }, [rows.length]);
-  if (!rows.length && !more) return null;
+  // The Inbox has no list of projects, so the way to their threads is always there.
+  const inbox = useSidebarPrefs().page === "inbox" || state.view === "inbox";
+  if (!rows.length && !more && !inbox) return null;
   return (
     <section ref={box} className={`active-group${sized ? " is-sized" : ""}`} style={sized ? ({ "--active-h": `${height}px` } as CSSProperties) : undefined} aria-label="Active">
       {/* In one place whether or not anything is marked, so the first mark leaves the list below as it was. */}
@@ -149,7 +152,7 @@ export function ActiveGroup({ onMenu }: { onMenu: OpenMenu }) {
           </ul>
         </PreviewArea>
       </Fold>}
-      <MoreInProject folded={folded || !rows.length} onMenu={onMenu} />
+      <MoreInProject folded={rows.length ? folded : !inbox} pick={inbox} onMenu={onMenu} />
       {/* Two rows are as short as it gets, so it takes a third to have anything to drag. */}
       {rows.length > 2 && !folded && !phone && <Resizer spec={ACTIVE_ROWS} width={height ?? ACTIVE_ROWS.initial} onWidth={setHeight} rows measure={() => marked()?.offsetHeight} onReset={() => setHeight(null)} />}
       {wsMenu.menu}
