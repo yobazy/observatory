@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrange, geometry, readPositions } from "../src/nebula/fluid.ts";
+import { arrange, dropped, geometry, readPositions } from "../src/nebula/fluid.ts";
 import { openPage, pause, src, still, until } from "./support/page.mjs";
 
 test("a smaller window, overlapping drops and stale coordinates keep every object within reach", () => {
@@ -27,26 +27,52 @@ test("a smaller window, overlapping drops and stale coordinates keep every objec
   }
 });
 
+const names = (n) => Array.from({ length: n }, (_, i) => "t" + i);
+const apart = (g, placed) => placed.every((p, i) => placed.slice(0, i).every((q) => Math.abs(p.x - q.x) >= g.w - 1 || Math.abs(p.y - q.y) >= g.h - 1));
+/** Drops all over the board, the same ones every run. */
+function* drops(g, ids, n) {
+  let seed = 1;
+  const next = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) yield { id: ids[i % ids.length], at: { x: next() * (g.width - g.w), y: next() * (g.height - g.h) } };
+}
+
 test("a drop stays where you let go on any board, and the next drawing moves nothing", () => {
   for (const [width, height] of [[860, 420], [700, 380], [500, 420], [1100, 640]]) {
     const g = geometry(width, height);
-    const ids = Array.from({ length: g.count }, (_, i) => "t" + i);
-    const share = (p) => ({ x: p.x / (width - g.w), y: p.y / (height - g.h) });
+    const ids = names(g.count);
     const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 1;
     let saved = {};
-    for (let n = 0; n < 60; n++) {
-      const id = ids[n % ids.length], drop = { x: (n * 7 % 11) / 10, y: (n * 3 % 11) / 10 };
-      const placed = arrange(g, ids, { ...saved, [id]: drop }, id);
-      const at = placed[ids.indexOf(id)];
-      assert.ok(near(at, { x: drop.x * (width - g.w), y: drop.y * (height - g.h) }), JSON.stringify({ g, n, at, drop }));
-      saved = Object.fromEntries(placed.map((p, i) => [ids[i], share(p)]));
-      arrange(g, ids, saved).forEach((p, i) => assert.ok(near(p, placed[i])));
+    for (const { id, at } of drops(g, ids, 300)) {
+      const settled = arrange(g, ids, { ...saved, [id]: { x: at.x / (width - g.w), y: at.y / (height - g.h) } }, id);
+      saved = dropped(g, ids, saved, id, at);
+      const drawn = arrange(g, ids, readPositions(JSON.stringify(saved)));
+      assert.ok(near(drawn[ids.indexOf(id)], at), JSON.stringify({ g, at, drawn }));
+      drawn.forEach((p, i) => assert.ok(near(p, settled[i])));
     }
   }
-  // With room for all, nothing laps over anything.
-  const g = geometry(1100, 640);
-  const placed = arrange(g, ["a", "b", "c", "d", "e"], { a: { x: .1, y: 0 } }, "a");
-  placed.forEach((p, i) => placed.slice(0, i).forEach((q) => assert.ok(Math.abs(p.x - q.x) >= g.w - 1 || Math.abs(p.y - q.y) >= g.h - 1)));
+});
+
+test("threads only lap where a drop on that board left them, never on one with room", () => {
+  // One set beside another by something else than a drop here.
+  const wide = geometry(1210, 606);
+  assert.ok(apart(wide, arrange(wide, ["f", "a", "b", "c", "d"], { f: { x: .5, y: .5 }, a: { x: .59, y: .5 } })));
+  // One from the second screenful starts needing you and joins the first.
+  const [first, second] = [names(5), names(10).slice(5)];
+  let a = {}, b = {};
+  const later = [...drops(wide, second, 301)].slice(1);
+  let i = 0;
+  for (const { id, at } of drops(wide, first, 300)) {
+    a = dropped(wide, first, a, id, at);
+    b = dropped(wide, second, b, later[i].id, later[i++].at);
+    assert.ok(apart(wide, arrange(wide, [second[0], ...first.slice(0, 4)], { ...a, ...b })));
+  }
+  // The window made smaller, with room for all still.
+  const [big, small] = [geometry(1600, 900), geometry(1100, 640)];
+  let c = {};
+  for (const { id, at } of drops(big, first, 300)) {
+    c = dropped(big, first, c, id, at);
+    assert.ok(apart(small, arrange(small, first, c)));
+  }
 });
 
 const PAGE = `

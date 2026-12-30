@@ -4,7 +4,9 @@ import type { Agent } from "./types";
 import { needsYou } from "./inboxFeed.ts";
 
 export type Point = { x: number; y: number };
-export type Positions = Record<string, Point>;
+/** `drop` says which drop left it there: the board's size, how many were on
+ *  that screenful, when, and what was dropped. */
+export type Positions = Record<string, Point & { drop?: string }>;
 export const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
 /** How far past an edge what you're holding goes, `over` px beyond it: less and
@@ -37,6 +39,7 @@ const corners = [{ x: .035, y: .04 }, { x: .96, y: .96 }, { x: .98, y: .02 }, { 
 /** How much of a card's width and height the others have to leave it: all of
  *  it, then less when the board has no room, as its edges are mostly blank. */
 const ROOM = [1, .9, .8, .7, .6, .5, .4];
+const board = (g: ReturnType<typeof geometry>, keys: string[]) => `${g.width}x${g.height}/${keys.length}/`;
 export function arrange(g: ReturnType<typeof geometry>, keys: string[], saved: Positions, moved?: string): Point[] {
   const { w, h, width, height } = g;
   const slots = keys.length === 1 ? [center] : keys.length === 2 ? [{ x: .03, y: .32 }, { x: .97, y: .69 }]
@@ -46,16 +49,17 @@ export function arrange(g: ReturnType<typeof geometry>, keys: string[], saved: P
   const priority = (key: string) => key === moved ? 0 : saved[key] ? 1 : 2;
   const order = keys.map((_, i) => i).sort((i, j) => priority(keys[i]) - priority(keys[j]));
   const clear = (p: Point, q: Point, room: number) => Math.abs(q.x - p.x) >= w * room - .5 || Math.abs(q.y - p.y) >= h * room - .5;
-  // Where you left them, while they still read: only a drop moves others aside.
-  const left = moved ? [] : points.filter((_, i) => saved[keys[i]]);
-  const stay = left.every((p, i) => left.slice(0, i).every((q) => clear(p, q, ROOM.at(-1)!)));
+  // Just as a drop left them, laps and all, while it's the same threads on a
+  // board of the same size. Any other board has them apart again.
+  const drop = saved[keys[0]]?.drop;
+  if (!moved && drop?.startsWith(board(g, keys)) && keys.every((key) => saved[key]?.drop === drop)) return points;
   const settle = (room: number) => {
     const placed: Point[] = [];
     const out = [...points];
     for (const i of order) {
       const p = points[i];
       const free = (q: Point) => placed.every((o) => clear(o, q, room));
-      if (!(stay && !moved && saved[keys[i]]) && !free(p)) {
+      if (!free(p)) {
         const distance = (q: Point) => Math.hypot(p.x - q.x, p.y - q.y);
         // The nearest open edge.
         const xs = [p.x, 0, width - w, ...placed.flatMap((q) => [q.x - w * room, q.x + w * room])];
@@ -77,4 +81,15 @@ export function arrange(g: ReturnType<typeof geometry>, keys: string[], saved: P
   // No room at all (a five-object layout on a much smaller screen): the safe
   // composition, but for the one you just let go of.
   return keys.map((key, i) => key === moved ? points[i] : px(slots[i]));
+}
+
+/** The places to keep once `id` is let go at `at`, on a screenful of `keys`. */
+export function dropped(g: ReturnType<typeof geometry>, keys: string[], saved: Positions, id: string, at: Point): Positions {
+  const drop = board(g, keys) + Date.now().toString(36) + "/" + id;
+  const share = (p: Point) => ({
+    x: clamp(p.x / Math.max(1, g.width - g.w)), y: clamp(p.y / Math.max(1, g.height - g.h)), drop,
+  });
+  const next = { ...saved, [id]: share(at) };
+  arrange(g, keys, next, id).forEach((p, i) => { next[keys[i]] = share(p); });
+  return next;
 }

@@ -1,7 +1,7 @@
 // The things on the desk are handles on real conversations and saved
 // previews. Moving one never edits a workspace or starts an agent.
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { arrange, clamp, firstUp, geometry, give, readPositions, type Point, type Positions } from "../nebula/fluid";
+import { arrange, dropped, firstUp, geometry, give, readPositions, type Point, type Positions } from "../nebula/fluid";
 import { itemsHolding, itemsIn, useItemFacts } from "../nebula/itemsNow";
 import { harnessLabel } from "../nebula/status";
 import { speaker, standingNow } from "../nebula/standingNow";
@@ -153,13 +153,8 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
     box.current!.scrollTo({ top: next * g.height, behavior: reducedMotion() ? "auto" : "smooth" });
   }
   function move(id: string, position: Point, keys: string[]) {
-    const relative = (p: Point) => ({
-      x: clamp(p.x / Math.max(1, g.width - g.w)), y: clamp(p.y / Math.max(1, g.height - g.h)),
-    });
-    const next = Object.fromEntries(things.filter((t) => saved[t.id]).map((t) => [t.id, saved[t.id]]));
-    next[id] = relative(position);
-    arrange(g, keys, next, id).forEach((p, i) => { next[keys[i]] = relative(p); });
-    save(next);
+    const kept = Object.fromEntries(things.filter((t) => saved[t.id]).map((t) => [t.id, saved[t.id]]));
+    save(dropped(g, keys, kept, id, position));
   }
   function dragged(e: PointerEvent<HTMLButtonElement>) {
     if (!grab || grab.pointer !== e.pointerId || grab.id !== e.currentTarget.dataset.object) return;
