@@ -6,6 +6,8 @@ Choose **Fluid** on Home or in a workspace. Open a thread in **Read** with a sin
 
 Home in Fluid fits the window: your projects, the board, and the box to start something, which stays at the foot. Threads that don't fit are further down the board: scroll it, or use the arrows under it. A long list of projects scrolls on its own. Over the board, **Needs you** has a card for each lead or thread waiting on you, from every project, with what it asks. Click one to go to it. **Finished** shows what ended in the last seven days instead. **Open Inbox** has the full list. The board's own count, **4 here need you**, is only for the project or workspace on it. Classic keeps the longer Home.
 
+On the board, at Home, over a thread and on a workspace's page, a working thread has a small bubble under it with the step it's on: "Editing sync.ts", "Running npm test", or "Thinking" between steps. The app looks every few seconds.
+
 In a thread, the bar with the workspace's threads also holds **Focus work**, **Ideas**, **+ Bring in** and what else needs you.
 
 ## Pull the board up over a thread

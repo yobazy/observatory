@@ -13,7 +13,7 @@ import { ago } from "../nebula/mainSync";
 import { QuickAnswer } from "./QuickAnswer";
 import { useNow } from "./reader/useNow";
 import { selectAgent } from "./Sidebar";
-import { useBoardUp } from "./fluidPull";
+import { useBoardUp } from "./boardUp";
 import { useExit, type ExitSpec } from "./useExit";
 import "./waitingPanel.css";
 

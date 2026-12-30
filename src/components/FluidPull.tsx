@@ -8,7 +8,7 @@ import type { Agent } from "../nebula/types";
 import { workspaceFor } from "../nebula/workspaceStore";
 import { FluidHome } from "./FluidHome";
 import { useFluid } from "./FluidLayout";
-import { boardAble, lowerBoard, toggleBoard, useBoardUp } from "./fluidPull";
+import { boardAble, lowerBoard, toggleBoard, useBoardUp } from "./boardUp";
 import { useExit, type ExitSpec } from "./useExit";
 import { useTopEscape } from "./useTopEscape";
 

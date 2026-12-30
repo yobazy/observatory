@@ -5,6 +5,7 @@ import { openPage, src, until } from "./support/page.mjs";
 
 const PAGE = `
 import "${src}styles.css";
+import "${src}quick.css";
 import { createRoot } from "react-dom/client";
 import { FluidPull } from "${src}components/FluidPull.tsx";
 import { WorkspaceBar } from "${src}components/WorkspaceBar.tsx";
@@ -22,7 +23,7 @@ function App() {
   const s = useAppState();
   const open = s.agents[s.selectedSession.Agent];
   return <div style={{ height: "800px", display: "flex", flexDirection: "column" }}><h1>{open.name}</h1><WorkspaceBar agent={open} canRead />
-    <div className="pane-body"><div className="chat" style={{ position: "absolute", inset: 0, overflow: "auto" }}><div style={{ height: 3000 }} /><textarea aria-label="Reply" /></div>
+    <div className="pane-body"><div className="chat" style={{ position: "absolute", inset: 0, overflow: "auto" }}><div style={{ height: 3000 }} /><textarea aria-label="Reply" /></div><button className="quick-btn-term">Quick</button>
       <FluidPull agent={open} phone={false} /></div></div>;
 }
 createRoot(document.getElementById("root")).render(<App />);`;
@@ -44,6 +45,9 @@ test("the board comes up over a thread and goes, leaving the reply, its cursor a
     await ready(board);
     // Where the thread is; nothing typed reaches what's under it.
     await until(() => board.getByLabel("Workspace", { exact: true }).inputValue(), "launch");
+    // Over the terminal's own button too (inert, so nothing finds it by its place).
+    const layer = (el) => Number(getComputedStyle(el).zIndex);
+    assert.ok((await page.locator(".fluid-pull-room").evaluate(layer)) > (await page.locator(".quick-btn-term").evaluate(layer)));
     await page.keyboard.type("x");
     await (down === "click" ? pull.click() : page.keyboard.press(down === "key" ? "Meta+Shift+B" : down));
     await until(() => board.count(), 0);

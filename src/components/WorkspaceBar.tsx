@@ -7,7 +7,7 @@ import { WorkspaceTools } from "./WorkspaceTools";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { returnHome } from "./fluidMotion";
 import { setBarPlace } from "./fluidBar";
-import { lowerBoard, toggleBoard, useBoardUp } from "./fluidPull";
+import { lowerBoard, toggleBoard, useBoardUp } from "./boardUp";
 import { useFluid } from "./FluidLayout";
 import { setState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";

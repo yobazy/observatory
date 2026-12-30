@@ -21,6 +21,7 @@ import { useLook } from "./fluidDesign";
 import { reducedMotion } from "../nebula/reducedMotion";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { FluidArt } from "./FluidArt";
+import { FluidDoing } from "./FluidDoing";
 
 type Thing = {
   id: string; name: string; hint: string; waiting?: boolean; thread: string; agent?: Agent; item?: WorkspaceItem; open: () => void;
@@ -218,6 +219,7 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           <small>{o.agent ? <><UnreadDot agent={o.agent} /><StateWord agent={o.agent} /> · {harnessLabel(o.agent)}</> :
             o.item?.kind === "site" ? "Open website" : "Open file"}</small>
         </span>
+        {o.agent && <FluidDoing agent={o.agent} />}
       </button>
     );
   }
@@ -225,7 +227,7 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
     const keys = slice.map((o) => o.id);
     const points = arrange(g, keys, saved);
     return (
-      <div className="fluid-screen" key={n} style={{ height: g.height }}>
+      <div className="fluid-screen" key={n} data-on={n === at || undefined} style={{ height: g.height }}>
         {slice.map((o, i) => object(o, points[i], keys))}
         {grab?.over && keys.includes(grab.id) && <span className="fluid-drop">Release to open</span>}
       </div>
