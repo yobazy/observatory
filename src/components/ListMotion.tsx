@@ -54,7 +54,11 @@ export function ListMotion({ attr, scope, exit = true, highlight = true }: { att
   const place = (box: HTMLElement, glides: Map<string, number> | null, resized: boolean, pressed?: HTMLElement) => {
     const el = hl.current;
     if (!el) return;
-    const row = pressed ?? (([...box.querySelectorAll<HTMLElement>(SELECTED)].find((r) => r.offsetParent && !r.closest("[data-ghost]")) ?? null) as HTMLElement | null);
+    const on = [...box.querySelectorAll<HTMLElement>(SELECTED)].filter((r) => r.offsetParent && !r.closest("[data-ghost]"));
+    const row = pressed ?? on[0] ?? null;
+    // The open thread listed twice (Recent, and its project) has the fill on
+    // the first, and the other row's own colour.
+    if (!pressed) on.forEach((r, i) => r.toggleAttribute("data-own-fill", i > 0));
     const f = fill.current;
     const swapped = f.scope !== now.current;
     f.scope = now.current;

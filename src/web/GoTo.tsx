@@ -7,14 +7,14 @@ import { treeName } from "../nebula/copies";
 import { itemsIn } from "../nebula/itemsNow";
 import { asOne } from "../nebula/workItems";
 import { useMemo, useRef, useState } from "react";
-import { daemonName, getState, projectAgents, projectOfWorktree, setState, sortedProjects, threadAgents, useAppState, waitingAgents, type State } from "../nebula/store";
+import { daemonName, getState, projectAgents, projectOfWorktree, sortedProjects, threadAgents, useAppState, waitingAgents, type State } from "../nebula/store";
 import { goToLabel, nextWaiting, rank, type GoToItem } from "../nebula/goTo";
 import { threadLabel } from "../nebula/standingNow";
 import { lastPrompt } from "../nebula/status";
 import { lastPromptedAt } from "../nebula/threadOrder";
-import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import type { Agent, Project } from "../nebula/types";
 import { selectAgent } from "../components/selectAgent";
+import { showInList } from "../components/showInList";
 import { ProjectIcon } from "../components/ProjectIcon";
 import { AgentDot } from "../components/StatusDot";
 import { useMachines } from "./machineWatch";
@@ -110,11 +110,7 @@ function GoToSheet({ onClose }: { onClose: () => void }) {
     close();
     if (r.kind === "thread") return selectAgent(r.agent);
     // A project opens on the list with its threads showing.
-    setSidebarPrefs((s) => openOnPick(s, r.project.id));
-    setState({ selectedProject: r.project.id });
-    requestAnimationFrame(() =>
-      document.querySelector(".column-sidebar .project-row.is-selected")?.scrollIntoView({ block: "start", behavior: "smooth" }),
-    );
+    showInList(r.project.id);
   };
 
   return (

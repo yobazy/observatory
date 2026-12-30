@@ -53,7 +53,7 @@ import { convoQuery } from "../nebula/convoSearch";
 import { ConvoSearch } from "./ConvoSearch";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { newChat } from "../nebula/chatsStart";
-import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
+import { foldAllProjects, getSidebarPrefs, showOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { openThreads } from "../nebula/threadsNav";
 import { useDoRows } from "./PaletteDo";
 import { getN8n } from "../nebula/n8nLoad";
@@ -279,7 +279,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
       meta: "Project",
       keys: i >= 0 && i < 9 ? `⌘${i + 1}` : undefined,
       run: () => {
-        setSidebarPrefs((sp) => openOnPick(sp, p.id));
+        setSidebarPrefs((sp) => showOnPick(sp, p.id));
         setState({ selectedProject: p.id, view: "sessions" });
         turnList(p.id);
       },
