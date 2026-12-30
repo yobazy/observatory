@@ -96,6 +96,7 @@
 .fs-label button {
   flex: none;
 }
+.fs-label .fs-age { flex: none; }
 /* Whose work it is, when that isn't the conversation beside it. */
 .fs-label .fs-owner {
   flex: 0 1 auto;

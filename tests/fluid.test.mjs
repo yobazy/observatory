@@ -478,8 +478,11 @@ test("what's carried into a thread goes when you leave early, or its flight is c
   await page.evaluate(() => { window.held = []; });
   await item.click();
   await until(() => page.evaluate(() => window.held.length > 0), true);
-  await page.evaluate(() => window.held.forEach((run) => run.cancel()));
-  await until(() => carried.count(), 0);
+  // Every one held, as they start: the first may be the name still on its way Home.
+  await until(async () => {
+    await page.evaluate(() => window.held.forEach((run) => run.cancel()));
+    return carried.count();
+  }, 0);
 });
 
 test("a thread dragged up on a short board follows the pointer and stays at the top", { timeout: 90000 }, async (t) => {

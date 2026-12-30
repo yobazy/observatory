@@ -16,6 +16,14 @@ test('nothing now, and what happens without you, asks you nothing', () => {
     'Nothing now. A reviewer on pc merges it once the checks are green.',
     'Nothing for now. CI is running. Once it passes, the reviewer picks it up.',
     'None needed. It’s on its way to main.',
+    "nothing. I'll merge it when the checks go green.",
+    // A review that failed: the fixes are another thread's.
+    'nothing. The author asked for my findings, has them, and is already editing the fix.',
+    'nothing. The thread that built #628 can make this fix, then it needs another review.',
+    'nothing only you can do. The thread that built the PR can fix both.',
+    'Nothing. The fixes go back to its author.',
+    "nothing. The fix goes back to #615's author, then the new commit needs a fresh review.",
+    'nothing. Both fixes are for the thread that built it.',
   ]) {
     assert.equal(asksYou(card(note)), false, note);
     assert.equal(pendingCard([{ n: 0, kind: 'you', text: 'go' }, { n: 1, kind: 'claude', text: `**Up.**\n\n**Needs you**\n${note}` }]), null, note);
@@ -51,6 +59,14 @@ test('one that leaves something to you still asks', () => {
     'Nothing now. This still has to be checked on the iPhone by hand, then merged.',
     'Nothing now. It is running on port 3000, so open it and take a look.',
     'Nothing now. CI is running, so merge it after.',
+    'Nothing. The author asked for a decision on the schema.',
+    'Nothing. The author has them, and is waiting on your pick.',
+    'Nothing. The author is editing the fix, so hold off on merging.',
+    'Nothing. The thread that built it can make the fix if you say so.',
+    'Nothing. The thread that built it can make the fix, then you review it.',
+    'Nothing. The fix is ready to merge.',
+    "Nothing. I'll merge it when you say so.",
+    'Nothing. The fix goes to whoever you pick.',
   ]) {
     assert.equal(emptyNote(note), false, note);
     assert.equal(asksYou(card(note)), true, note);

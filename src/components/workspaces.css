@@ -307,6 +307,10 @@ textarea.ws-input {
 }
 .ws-bar-name:is(.is-back, .is-board) { flex: none; max-width: none; }
 .ws-bar-name.is-back { padding-inline: 5px; }
+/* Where the thread is: project / workspace, close together. */
+.ws-bar-name.is-project { flex-shrink: 3; max-width: 22%; color: var(--muted); font-weight: 400; }
+.ws-bar-name.is-project:hover { color: var(--text); }
+.ws-bar-in { margin-inline: -8px; color: var(--faint); }
 .ws-bar-name.is-board[aria-pressed="true"] { background: var(--raised); }
 .ws-bar-thread {
   flex: 0 1 180px;

@@ -1,5 +1,6 @@
 // Another working thread beside yours. Opening it reads the conversation.
 // Only an explicit send addresses the guest, never a keystroke in your own box.
+// An archived one can only be read.
 import { useState } from "react";
 import type { Agent } from "../nebula/types";
 import { flash, getState, projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
@@ -86,7 +87,7 @@ export function FluidGuest({ guest, put, remove, self, reference, hold }: GuestP
     <div className="fs-guest">
       <div className="fs-actions">
         <button onClick={() => goToThread(guest.id)}>Open thread ↗</button>
-        <button disabled={waiting} onClick={() => change([text, reference].filter(Boolean).join("\n\n"))}>Add work to draft</button>
+        {!guest.archived && <button disabled={waiting} onClick={() => change([text, reference].filter(Boolean).join("\n\n"))}>Add work to draft</button>}
         <button onClick={remove}>Put away</button>
       </div>
       <div className="fs-log">
@@ -102,6 +103,7 @@ export function FluidGuest({ guest, put, remove, self, reference, hold }: GuestP
           </div>
         ))}
       </div>
+      {guest.archived ? <p role="note">Archived. You can read and quote it. Restore it from its thread to send it a message.</p> : <>
       <textarea
         aria-label={"Message to " + guest.name}
         placeholder={"Ask " + guest.name + "…"}
@@ -112,6 +114,7 @@ export function FluidGuest({ guest, put, remove, self, reference, hold }: GuestP
       <button disabled={!text.trim() || waiting} className="fs-primary" onClick={() => void ask()}>
         Send to {guest.name}
       </button>
+      </>}
     </div>
   );
 }

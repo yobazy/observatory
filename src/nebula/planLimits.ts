@@ -98,7 +98,7 @@ export function windowLabel(minutes: number): string {
   return `${minutes}m`;
 }
 
-/** What the chip puts after a percent: the time to reset, or the window's
+/** What the phone's line puts after a percent: the time to reset, or the window's
  *  length when there's no reset time. */
 export const resetLabel = (w: LimitWindow, now: number) =>
   w.resetsAt != null ? resetDuration(w.resetsAt - now) : windowLabel(w.windowMinutes);
@@ -164,10 +164,14 @@ export function tightest(p: ProviderLimits): Section | null {
   return best;
 }
 
-/** For sorting the popover: the most used of the plan's own windows (Fable's
- *  limit on one model left out), -1 with none. */
+/** The plan's own windows, which the bar shows: Fable's limit on one model is
+ *  left to the popover. */
+export const planSections = (p: ProviderLimits): Section[] => sections(p).filter((s) => s.key !== "fable");
+
+/** For sorting the popover: the most used of the plan's own windows, -1 with
+ *  none. */
 export function mostUsed(p: ProviderLimits): number {
-  return Math.max(-1, ...sections(p).filter((s) => s.key !== "fable").map((s) => clampPercent(s.window.usedPercent)));
+  return Math.max(-1, ...planSections(p).map((s) => clampPercent(s.window.usedPercent)));
 }
 
 /** Most used first; a tie keeps the order given. */
@@ -175,8 +179,7 @@ export const byMostUsed = (list: ProviderLimits[]) => [...list].sort((a, b) => m
 
 /** A provider at 80% or more keeps its chip when the bar is short of room. */
 export function isUrgent(p: ProviderLimits): boolean {
-  const t = tightest(p);
-  return !!t && level(t.window.usedPercent) !== "ok";
+  return level(mostUsed(p)) !== "ok";
 }
 
 /** What a chip shows: `···` while the first read is out, `--` with nothing
@@ -187,7 +190,7 @@ export type ChipState = "loading" | "unavailable" | "error" | "stale" | "ok";
 export function chipState(p: ProviderLimits | null | undefined, now: number): ChipState {
   if (!p) return "loading";
   if (p.status === "unavailable") return "unavailable";
-  const has = sections(p).length > 0;
+  const has = planSections(p).length > 0;
   if (p.status === "error" && !has) return "error";
   if (p.status === "error" && now - p.updatedAt > STALE_MS) return "stale";
   return has ? "ok" : "unavailable";
@@ -195,25 +198,15 @@ export function chipState(p: ProviderLimits | null | undefined, now: number): Ch
 
 export type ChipMode = "compact" | "detailed";
 
-/** The chip's runs: a percent and, beside it, its label (muted). Compact:
- *  the most-used window's percent alone (Fable's named). Detailed: every
- *  window's percent and time to reset. */
-export function chipParts(p: ProviderLimits, mode: ChipMode, now: number): { percent: string; label: string }[] {
-  if (mode === "compact") {
-    const t = tightest(p);
-    return t ? [{ percent: percentText(t.window.usedPercent), label: t.key === "fable" ? "Fable" : "" }] : [];
-  }
-  return sections(p).map((s) => ({
-    percent: percentText(s.window.usedPercent),
-    label: s.key === "fable" ? "Fable" : resetLabel(s.window, now),
-  }));
+/** The chip's percents. Compact: the most-used window's alone. Detailed: the
+ *  5-hour's, then the week's. When each resets is in the tooltip. */
+export function chipParts(p: ProviderLimits, mode: ChipMode): string[] {
+  const all = planSections(p).map((s) => percentText(s.window.usedPercent));
+  return mode === "compact" && all.length ? [percentText(mostUsed(p))] : all;
 }
 
-/** The chip as one line: "34%", "34% 3h 12m · 12% 4d 2h". */
-export const chipText = (p: ProviderLimits, mode: ChipMode, now: number) =>
-  chipParts(p, mode, now)
-    .map((r) => (r.label ? `${r.percent} ${r.label}` : r.percent))
-    .join(" · ");
+/** The chip as one line: "34%", "34% · 12%". */
+export const chipText = (p: ProviderLimits, mode: ChipMode) => chipParts(p, mode).join(" · ");
 
 /** "max_20x" → "Max 20x", "pro" → "Pro". */
 export function planLabel(plan: string | null | undefined): string | null {

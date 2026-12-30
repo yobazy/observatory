@@ -1,0 +1,64 @@
+/* Comparing two things (FluidCompare.tsx), and what's outlined on the board
+   until you add it (FluidPreviews.tsx). */
+.fc-letter { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 10px; background: var(--accent); color: var(--term); font-size: 12px; font-weight: 700; }
+.fo-ghost { display: flex; flex-direction: column; border-radius: 16px; outline: 2px dashed var(--accent); outline-offset: 4px; background: var(--term); cursor: grab; touch-action: none; animation: fluid-in var(--t-ui) var(--ease-smooth); }
+.fo-ghost[data-held] { cursor: grabbing; }
+.fo-ghost-body { flex: 1; min-height: 0; border-radius: 14px 14px 0 0; overflow: hidden; opacity: .82; background: color-mix(in srgb, var(--text) 5%, var(--term)); pointer-events: none; }
+.fo-ghost > .fc-letter { position: absolute; left: 10px; top: 10px; }
+.fo-ghost-foot { flex: none; box-sizing: border-box; height: 82px; padding: 6px 12px 8px; }
+.fo-ghost-foot > :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fo-ghost-foot > strong { font-size: 14px; font-weight: 600; }
+.fo-ghost-foot > small, .fc-words small, .fc-sides footer small { color: var(--muted); font-size: 12px; }
+.fo-ghost-foot button, .fc-says button, .fc-sides footer button, .fo-pair {
+  appearance: none; border: 0; border-radius: 8px; padding: 4px 10px; background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+:is(.fo-ghost-foot, .fc-says, .fc-sides) button:hover { background: var(--shade-hover); }
+:is(.fo-ghost-foot, .fc-says, .fc-sides) button.fc-do { background: var(--accent); color: var(--term); font-weight: 600; }
+:is(.fo-ghost-foot, .fc-says, .fc-sides) button.fc-do:hover { filter: brightness(1.08); }
+
+/* Out of sight: the edge lights and the marker is solid, so it isn't taken for more of the board. */
+.fo-edge.fc-edge { display: flex; align-items: center; gap: 8px; max-width: min(340px, 80%); padding: 7px 14px 7px 12px; border-radius: 14px; background: var(--accent); color: var(--term); z-index: 6; text-align: left; }
+.fo-edge.fc-edge:is([data-edge="left"], [data-edge="right"]) { top: 18px; }
+.fo-edge.fc-edge[data-edge="top"] { top: 14px; }
+.fo-edge.fc-edge[data-edge="bottom"] { bottom: 14px; }
+.fc-edge .fc-words small { color: inherit; opacity: .85; }
+.fc-words { min-width: 0; }
+.fc-words > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-thumb { flex: none; position: relative; width: 50px; height: 36px; border-radius: 6px; overflow: hidden; background: var(--term); color: var(--text); pointer-events: none; }
+.fc-thumb > :first-child { position: absolute; inset: 0; width: 200px; height: 144px; transform: scale(.25); transform-origin: 0 0; }
+.fc-thumb .fo-pics small { display: none; }
+.fc-glow { position: absolute; z-index: 5; pointer-events: none; animation: fluid-in var(--t-view) var(--ease-smooth); }
+.fc-glow[data-edge="left"] { inset: 0 auto 0 0; width: 46px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 42%, transparent), transparent); }
+.fc-glow[data-edge="right"] { inset: 0 0 0 auto; width: 46px; background: linear-gradient(270deg, color-mix(in srgb, var(--accent) 42%, transparent), transparent); }
+.fc-glow[data-edge="top"] { inset: 0 0 auto; height: 46px; background: linear-gradient(color-mix(in srgb, var(--accent) 42%, transparent), transparent); }
+.fc-glow[data-edge="bottom"] { inset: auto 0 0; height: 46px; background: linear-gradient(0deg, color-mix(in srgb, var(--accent) 42%, transparent), transparent); }
+
+/* On the second of two: back to the pair. */
+.fo-item > .fo-pair { position: absolute; left: 0; top: calc(100% + 5px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--raised); box-shadow: var(--shadow-float); }
+.fo-item > .fo-pair:hover { color: var(--accent); }
+
+.fc-says { display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; margin: 0 28px 8px; padding: 12px 14px; border-radius: 14px; background: var(--raised); color: var(--text); font-size: 13px; line-height: 1.45; animation: fluid-in var(--t-ui) var(--ease-smooth); }
+/* With no chat to say it in, on the board, over its surface and clear of its foot. */
+.fs-space > .fc-says { position: absolute; left: 12px; bottom: 48px; z-index: 6; width: min(360px, calc(100% - 24px)); margin: 0; box-shadow: var(--shadow-float); }
+.fc-says p { margin: 0; overflow-wrap: anywhere; }
+.fc-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.fc-done { color: var(--muted); }
+.fc-options { display: grid; gap: 2px; max-height: 230px; overflow-y: auto; }
+.fc-options button { display: flex; align-items: center; gap: 10px; padding: 5px; text-align: left; }
+.fc-options button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.fc-larger { z-index: 7; container: compare / inline-size; }
+.fc-sides { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.fc-sides > section { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.fc-sides header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fc-sides header strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-large { flex: 1; min-height: 0; overflow: auto; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, var(--term)); }
+/* All of each picture, to judge it by. */
+.fc-large .fo-pics img { object-fit: contain; }
+.fc-large .fo-pics small { display: none; }
+.fc-sides footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+/* Narrow, one over the other: side by side they'd be smaller than on the board. */
+@container compare (max-width: 640px) {
+  .fc-sides { grid-template: 1fr 1fr / 1fr; gap: 12px; }
+  .fc-sides > section { gap: 5px; }
+}

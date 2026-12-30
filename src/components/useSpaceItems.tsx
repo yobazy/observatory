@@ -18,6 +18,11 @@ import { listSize, NotesCard, OBJECT, ObjectCard, ListCard, sizeOf, THREAD, Thre
 /** Seen this session, by workspace: the chats that aren't open made these. */
 const known = new Map<string, Map<string, Held>>();
 
+/** One added from a comparison, whose thread mightn't be the one open. */
+export function remember(scope: string, key: string, held: Held) {
+  known.set(scope, (known.get(scope) ?? new Map<string, Held>()).set(key, held));
+}
+
 /** The turns of `uid`'s things on the board, to be read however old they are. */
 export const turnsOn = (board: Board, uid: string) =>
   Object.keys(board.at).flatMap((k) => (k.startsWith(uid + "/") ? k.slice(uid.length + 1).match(/^[a-z]+-(\d+)/)?.[1] ?? [] : [])).map(Number);
@@ -85,13 +90,13 @@ export function useSpaceItems({ feed, ws, scope, uid, works, servers, visitors, 
   const flagOf = (key: string, title: string) => (fresh.has(key) ? "new" as const : lit(title));
   for (const [key, w] of mine)
     if (!shown.has(key)) shown.set(key, { key, kind: workTitle(w), title: w.title, loose: loose(w), flag: flagOf(key, w.title), open: () => show(w),
-      body: <WorkCard w={w} from={agent.id} root={root} /> });
+      body: <WorkCard w={w} from={agent.id} root={root} final={agent.archived} /> });
   const follow: Held[] = [];
   for (const [key, h] of known.get(scope) ?? []) {
     const owner = s.agents[h.owner];
     if (shown.has(key) || !board.at[key] || !owner || h.uid === uid) continue;
     shown.set(key, { key, kind: workTitle(h.work), title: h.work.title, loose: loose(h.work), flag: lit(h.work.title), open: () => showHeld(h),
-      body: <WorkCard w={h.work} from={h.owner} root={h.where.root ?? root} by={owner.name} /> });
+      body: <WorkCard w={h.work} from={h.owner} root={h.where.root ?? root} by={owner.name} final={owner.archived} /> });
     if (follow.length < 4) follow.push(h);
   }
 
@@ -133,5 +138,8 @@ export function useSpaceItems({ feed, ws, scope, uid, works, servers, visitors, 
       tell((n) => n + 1);
     }} />
   ));
-  return { items: [...shown.values()], noticed, put, keepUp };
+  /** What was made in a chat, of all that's on the board. */
+  const pieces = new Map([...(known.get(scope) ?? [])].filter(([key]) => shown.has(key)));
+  for (const [key, work] of mine) if (shown.has(key)) pieces.set(key, { work, owner: agent.id, uid, where, key: uid + "/" + work.id });
+  return { items: [...shown.values()], noticed, put, keepUp, pieces };
 }

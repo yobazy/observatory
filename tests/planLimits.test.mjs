@@ -108,15 +108,17 @@ test('the headline window is the most used, Fable included, the first on a tie',
   assert.equal(tightest(prov()), null);
 });
 
-test('a compact chip is the headline percent; a detailed one every window with its time to reset', () => {
-  assert.equal(chipText(claude, 'compact', NOW), '34%');
-  assert.equal(chipText(claude, 'detailed', NOW), '34% 3h 12m · 12% 4d 2h · 19% Fable');
-  assert.deepEqual(chipParts(claude, 'detailed', NOW)[0], { percent: '34%', label: '3h 12m' });
-  // Fable heading the compact chip is named.
-  assert.equal(chipText(prov({ weekly: win(64, 10080, null), fableWeekly: win(70, 10080, null) }), 'compact', NOW), '70% Fable');
-  // No reset time: the window's length.
-  assert.equal(chipText(prov({ weekly: win(5, 10080, null) }), 'detailed', NOW), '5% wk');
-  assert.equal(chipText(prov(), 'compact', NOW), '');
+test("a compact chip is the most-used percent; a detailed one the 5-hour's and the week's, with no reset times and no Fable", () => {
+  assert.equal(chipText(claude, 'compact'), '34%');
+  assert.equal(chipText(claude, 'detailed'), '34% · 12%');
+  assert.deepEqual(chipParts(claude, 'detailed'), ['34%', '12%']);
+  // Fable's week never heads the chip, however full.
+  const fable = prov({ weekly: win(64, 10080, null), fableWeekly: win(95, 10080, null) });
+  assert.equal(chipText(fable, 'compact'), '64%');
+  assert.equal(chipText(fable, 'detailed'), '64%');
+  // A spend cap's month, when that's all there is.
+  assert.equal(chipText(prov({ monthly: win(25, 43200, null) }), 'detailed'), '25%');
+  assert.equal(chipText(prov(), 'compact'), '');
 });
 
 test('a chip is loading before the first read, -- with nothing to read, an alert on a failure with nothing kept, stale after 30 minutes of failures', () => {
@@ -127,6 +129,8 @@ test('a chip is loading before the first read, -- with nothing to read, an alert
   assert.equal(chipState({ ...claude, status: 'error', updatedAt: NOW - 29 * MIN }, NOW), 'ok');
   assert.equal(chipState({ ...claude, status: 'error', updatedAt: NOW - 31 * MIN }, NOW), 'stale');
   assert.equal(chipState(claude, NOW), 'ok');
+  // Only Fable's week read: nothing the chip shows.
+  assert.equal(chipState(prov({ fableWeekly: win(5, 10080, null) }), NOW), 'unavailable');
 });
 
 test('providers sort by their most-used own window, Fable left out, and one at 80% is urgent', () => {
@@ -135,6 +139,7 @@ test('providers sort by their most-used own window, Fable left out, and one at 8
   assert.deepEqual(byMostUsed([claude, fableOnly, codex]).map((p) => p.provider), ['codex', 'claude', 'other']);
   assert.equal(isUrgent(codex), false);
   assert.equal(isUrgent(prov({ weekly: win(80, 10080, null) })), true);
+  assert.equal(isUrgent(prov({ weekly: win(20, 10080, null), fableWeekly: win(95, 10080, null) })), false);
 });
 
 test('the bar shows providers with something to read, or the first as -- when none has', () => {
@@ -176,8 +181,8 @@ test('a window whose reset has passed shows as started again at 0 with no countd
   const after = rolled(report, NOW + 10 * MIN);
   assert.deepEqual(after.providers[0].session, win(0, 300, null));
   assert.deepEqual(after.providers[0].weekly, spent.weekly);
-  assert.equal(chipText(after.providers[0], 'compact', NOW + 10 * MIN), '58% Fable');
-  assert.equal(chipText(spent, 'compact', NOW + 9 * MIN), '100%');
+  assert.equal(chipText(after.providers[0], 'compact'), '46%');
+  assert.equal(chipText(spent, 'compact'), '100%');
   assert.equal(nextReset(report, NOW + 10 * MIN), NOW + 2 * DAY);
   assert.equal(nextReset({ providers: [prov()] }, NOW), null);
   assert.equal(rolled(null, NOW), null);

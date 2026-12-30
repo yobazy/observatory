@@ -7,6 +7,7 @@ import type { Todo } from "../nebula/readerTodos";
 import { siteItem, type WorkspaceItem } from "../nebula/workspaceItems";
 import type { Agent } from "../nebula/types";
 import { harnessLabel } from "../nebula/status";
+import { listAge } from "../nebula/listAge";
 import { previewUrl } from "../nebula/preview";
 import { FluidArt } from "./FluidArt";
 import { FluidDoing } from "./FluidDoing";
@@ -37,7 +38,7 @@ export function sizeOf(w: Work): Size {
   return OBJECT;
 }
 
-export function ListCard({ title, from, steps }: { title: string; from?: string; steps: Todo[] }) {
+export function ListCard({ title, from, steps, age }: { title: string; from?: string; steps: Todo[]; age?: string }) {
   const done = steps.filter((t) => t.status === "completed").length;
   // From just before the step it's on, when they don't all fit.
   const at = steps.findIndex((t) => t.status !== "completed");
@@ -46,7 +47,7 @@ export function ListCard({ title, from, steps }: { title: string; from?: string;
   return (
     <span className="fo-sheet">
       <strong>{title}</strong>
-      <small>{done} of {steps.length} done{from ? " · " + from : ""}</small>
+      <small>{done} of {steps.length} done{age ? " · " + age : ""}{from ? " · " + from : ""}</small>
       {rows.map((t, i) => <span className="fo-row" key={i} data-status={t.status}><i aria-hidden="true">{t.status === "completed" ? "✓" : t.status === "in_progress" ? "◉" : "○"}</i>{t.content}</span>)}
       {steps.length > rows.length && <span className="fo-row">{steps.length - rows.length} more</span>}
     </span>
@@ -83,10 +84,10 @@ export function ThreadCard({ agent, here, lead }: { agent: Agent; here: boolean;
   );
 }
 
-export function WorkCard({ w, from, root, by }: { w: Work; from: string; root: string; by?: string }) {
+export function WorkCard({ w, from, root, by, final = false }: { w: Work; from: string; root: string; by?: string; final?: boolean }) {
   const steps = stepsOf(w);
   const block = w.part?.block;
-  if (steps) return <ListCard title={w.title} from={by} steps={steps} />;
+  if (steps) return <ListCard title={w.title} from={by} steps={steps} age={listAge(w.source?.at, final)} />;
   if (w.kind === "picture") return <Pictures w={w} from={from} root={root} />;
   if (w.kind === "changes" || block?.kind === "compare") {
     const rows = w.files?.map((f) => f.path.split("/").pop()!) ?? (block?.kind === "compare" ? block.options.map((o) => (o.letter ? o.letter + " · " : "") + o.name) : []);

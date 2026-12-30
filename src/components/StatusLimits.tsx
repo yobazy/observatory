@@ -1,8 +1,8 @@
 // The status bar's usage item (S73), after Orca's: one chip per provider
 // with how much of its plan is used (planLimits.ts), then a refresh button.
-// Compact shows the most-used window's percent; Detailed adds a grey
-// mini-bar and every window's time to reset. Chips stay uncoloured; the
-// popover's bars carry the colour. Today's tokens and spend, and the
+// Compact shows the most-used window's percent; Detailed the 5-hour's and the
+// week's. When each resets, and Fable's own week, are in the tooltip and the
+// popover. Chips stay uncoloured; the popover's bars carry the colour. Today's tokens and spend, and the
 // budgets, sit in the popover's footer.
 import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { useBudgets } from "../nebula/budget";
@@ -28,7 +28,6 @@ import {
   resetsIn,
   rolled,
   sections,
-  tightest,
   type ChipMode,
   type ProviderLimits,
 } from "../nebula/planLimits";
@@ -131,20 +130,13 @@ function Chip({ p, mode, now, canHide, failed }: { p: ProviderLimits | null; mod
         {mark}
       </span>
     );
-  const top = tightest(p);
   return (
     <span className={cls}>
       {mark}
-      {mode === "detailed" && top && (
-        <span className="limit-mini" aria-hidden>
-          <span style={{ width: `${clampPercent(top.window.usedPercent)}%` }} />
-        </span>
-      )}
-      {chipParts(p, mode, now).map((r, i) => (
+      {chipParts(p, mode).map((percent, i) => (
         <Fragment key={i}>
           {i > 0 && <span className="limit-dot">·</span>}
-          <span className="limit-num">{r.percent}</span>
-          {r.label && <span className="limit-lab">{r.label}</span>}
+          <span className="limit-num">{percent}</span>
         </Fragment>
       ))}
       {st === "stale" && <AlertGlyph />}
