@@ -132,9 +132,10 @@ test("with no room in view, a marker at the edge goes there and back", { timeout
   // Close in on one thing, so nothing else fits beside it.
   for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Closer" }).click();
   await drawn(page);
-  const small = await page.locator(".fo-field").boundingBox();
+  const tall = await plane(page);
   await page.evaluate(() => { document.querySelector("#root > div").style.height = "330px"; });
-  await until(async () => (await page.locator(".fo-field").boundingBox()).height < small.height, true);
+  // The board has measured itself again.
+  await until(async () => (await plane(page)) !== tall, true);
   const view = await plane(page);
   await page.evaluate(() => window.say("you", "Compare the last two"));
   const edge = page.locator(".fc-edge");
