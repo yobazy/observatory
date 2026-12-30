@@ -105,3 +105,42 @@ test("notes kept by thread come together in the workspace, once", { timeout: 900
   await ready(page.locator(".fs-material"));
   assert.deepEqual(await kept(), ["From the gallery\n\nFrom checkout", null, null]);
 });
+
+test("over the work, dropped files and the keys mean what they do over the conversation", { timeout: 90000 }, async (t) => {
+  const code = PAGE
+    .replace("import { useMemo }", "import { useMemo, useRef }")
+    .replace('window.go("a");', 'import { dropFiles } from "${src}nebula/dropfiles.ts";import { useReaderKeys } from "${src}components/reader/useReaderKeys.ts";window.drop=dropFiles;window.found=0;window.go("a");'.replaceAll("${src}", src))
+    .replace("return <p>Chat with {agent.name}</p>;", `const reader=useRef(null),box=useRef(null),none=()=>{};
+  useReaderKeys({agent,reader,scroller:useRef(null),box,finder:useRef(null),closeFind:none,leaveEnd:none,sheetOpen:false,folded:false,waiting:false,find:()=>{window.found++},unfold:none,unfoldAll:none,toBottom:none,send:none,goNext:none});
+  return <div ref={reader} className="reader"><p>Chat with {agent.name}</p><textarea ref={box} aria-label="Reply"/></div>;`)
+    .replace('<div style={{position:"relative",width:1100,height:700}}>', '<div data-drop-session={"a:"+id} style={{position:"relative",width:1100,height:700}}>');
+  const { page, ready } = await openPage(t, code, { swap });
+  await ready(page.locator(".fs-material"));
+  await page.evaluate(() => {
+    const r = document.querySelector(".fs-desk").getBoundingClientRect();
+    window.drop(r.left + r.width / 2, r.top + r.height / 2, ["/shop/mug.png"]);
+  });
+  await until(() => page.evaluate(() => window.draft("a").includes("/shop/mug.png")), true);
+
+  await page.locator(".fs-desk button").first().focus();
+  await page.keyboard.press("Meta+f");
+  assert.equal(await page.evaluate(() => window.found), 1);
+  await page.keyboard.type("hello");
+  assert.equal(await page.getByLabel("Reply").inputValue(), "hello");
+  // Notes have the keys to themselves, but Find still opens from them.
+  await page.getByRole("button", { name: "Show Draft · Working notes", exact: true }).click();
+  await page.locator(".fs-notes textarea").click();
+  await page.keyboard.type("mine");
+  await page.keyboard.press("Meta+f");
+  assert.equal(await page.evaluate(() => window.found), 2);
+  assert.equal(await page.getByLabel("Reply").inputValue(), "hello");
+});
+
+test("an option picked from another thread's comparison says whose it is", { timeout: 90000 }, async (t) => {
+  const code = PAGE.replace("a:[list(false)]", 'a:["~~~obs-compare\\nWhich crop\\nA Square ★\\n  Fits: phone\\nB Wide\\n  Fits: desk\\n~~~"]');
+  const { page, ready } = await openPage(t, code, { swap });
+  await ready(page.locator(".fs-material"));
+  await page.evaluate(() => window.go("b"));
+  await page.locator(".fs-actions button", { hasText: "Square" }).click();
+  await until(() => page.evaluate(() => window.draft("b")), "Use Square from “Gallery”.");
+});

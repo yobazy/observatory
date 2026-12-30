@@ -11,6 +11,7 @@ import { attachToDraft, picturesIn, shellQuote } from "./drafts";
 import { fromHere } from "./carryFiles";
 import { clearLimitMenu } from "./limitMenu";
 import { baseName } from "./preview";
+import { inReading } from "./readingArea";
 import { copyOver, failedWords } from "./sendFiles";
 import { flash, getState } from "./store";
 import type { SessionRef } from "./types";
@@ -74,7 +75,7 @@ export function dropFiles(x: number, y: number, paths: string[]) {
   }
   // On a thread's Read view, into the reply you're writing there, where you
   // can see it and say why; its terminal is hidden behind.
-  const reading = "Agent" in at && !!document.elementFromPoint(x, y)?.closest(".reader");
+  const reading = "Agent" in at && inReading(document.elementFromPoint(x, y));
   const machine = getState().machineOf["Agent" in at ? at.Agent : at.Terminal];
   if (machine) void dropOver(at, machine, paths, reading);
   else void putFiles(at, paths, reading).then((said) => said && flash(said));
