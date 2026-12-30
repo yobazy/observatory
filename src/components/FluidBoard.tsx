@@ -19,6 +19,7 @@ import { openFrom } from "./fluidMotion";
 import { useLook } from "./fluidDesign";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { FluidArt } from "./FluidArt";
+import { FluidDoing } from "./FluidDoing";
 
 type Thing = {
   id: string; name: string; hint: string; waiting?: boolean; thread: string; agent?: Agent; item?: WorkspaceItem; open: () => void;
@@ -209,6 +210,7 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           <small>{o.agent ? <><UnreadDot agent={o.agent} /><StateWord agent={o.agent} /> · {harnessLabel(o.agent)}</> :
             o.item?.kind === "site" ? "Open website" : "Open file"}</small>
         </span>
+        {o.agent && <FluidDoing agent={o.agent} />}
       </button>
     );
   }
