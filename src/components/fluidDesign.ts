@@ -23,6 +23,8 @@ function listen(fn: () => void) {
 }
 const tell = () => listeners.forEach((fn) => fn());
 let kept = readLook(read("")) ?? standard;
+// 56 was the width before the work was a board, never one you could step to.
+if (kept.work === 56) kept = { ...kept, work: standard.work };
 let prior = readLook(read(".before"));
 const [target, ticket, until] = read(".request").split("\n");
 let request = ticket ? { target, ticket, until: Number(until) || 0 } : null;

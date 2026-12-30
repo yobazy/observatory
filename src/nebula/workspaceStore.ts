@@ -13,7 +13,7 @@ import { openThread } from "./miniBoardBridge";
 import { flash, getState, projectOfWorktree, setState, subscribe, useAppState, type State } from "./store";
 import { loadPrefs, savePrefs } from "./theme";
 import type { Agent, Project } from "./types";
-import { canJoin, joined, made, newId, placeOfProject, projectOf, putBack, readOpened, resumesAt, ungrouped, workspaceOf, workspacesIn, type Opened, type Workspace } from "./workspaces";
+import { canJoin, setActive, joined, made, newId, placeOfProject, projectOf, putBack, readOpened, resumesAt, ungrouped, workspaceOf, workspacesIn, type Opened, type Workspace } from "./workspaces";
 import { workspaceWriter, type Change } from "./workspaceWrite";
 
 const write = workspaceWriter({
@@ -78,6 +78,14 @@ export function joinWorkspace(id: string, threads: string[]): Promise<boolean> {
   });
 }
 
+/** Put it in the Active group, or take it out, and say which. */
+export async function toggleWorkspaceActive(id: string) {
+  const w = workspaceNow(id);
+  const on = w?.active === undefined;
+  if (!w || !(await changeWorkspaces((list) => setActive(list, id, on ? Date.now() : null)))) return;
+  flash(on ? `Marked ${w.name} active` : `${w.name} is no longer marked active`);
+}
+
 /** The group goes and its threads stay; Undo puts it back, plan and all. */
 export async function ungroup(id: string): Promise<boolean> {
   const w = workspaceNow(id);
@@ -101,13 +109,18 @@ const listen = (l: () => void) => {
 
 /** The workspace whose page is up, or was last. */
 export const useShownWorkspace = () => useSyncExternalStore(listen, () => shown);
+export const shownWorkspace = () => shown;
+/** Which page it is, without going to it: a relaunch puts the view back itself. */
+export function showWorkspace(id: string) {
+  shown = id;
+  tell();
+}
 export const openedNow = (id: string) => opened[id]?.thread;
 export const useOpened = () => useSyncExternalStore(listen, () => opened);
 
 /** Its page: the whole plan, and its threads. */
 export const openWorkspace = mainOnly("workspace", (id: string) => {
-  shown = id;
-  tell();
+  showWorkspace(id);
   setState({ view: "workspace" });
 });
 
@@ -131,7 +144,9 @@ export type WorkspaceAsk =
   | { kind: "new"; thread?: string; project?: string }
   /** Which workspace a thread goes in. */
   | { kind: "pick"; thread: string }
-  | { kind: "threads" | "rename" | "ungroup"; id: string };
+  | { kind: "threads" | "lead" | "rename" | "ungroup"; id: string }
+  /** What a lead suggests, to change before it's added (PlanDraft.tsx). */
+  | { kind: "draft"; lead: string; key: string };
 
 export const useWorkspaceAsk = () => useSyncExternalStore(listen, () => ask);
 export function askWorkspace(next: WorkspaceAsk | null) {
@@ -153,31 +168,36 @@ export function newThreadIn(w: Workspace) {
 
 const LANDS_MS = 60_000;
 
+/** Runs `then` once nebula lists a thread and its checkout; never, when it
+ *  isn't there within a minute. */
+export function onceHere(agent: string, then: () => void) {
+  const there = () => {
+    const a = getState().agents[agent];
+    return !!a && !!projectOfWorktree(getState(), a.worktree_id);
+  };
+  if (there()) return then();
+  const off = subscribe(() => {
+    if (!there()) return;
+    // First: what's run changes the state too.
+    off();
+    clearTimeout(timer);
+    then();
+  });
+  const timer = setTimeout(off, LANDS_MS);
+}
+
 /** New task started one for `id`: it joins once nebula lists it. `agent` is
  *  null or "dispatch" when it isn't one thread that's started now. */
 export function startedFor(id: string, agent: string | null) {
   if (!agent || agent === "dispatch") return flash("Once it has started, add it to the workspace from its ⋯ menu", 6000);
   setState({ view: "sessions" });
-  const there = () => {
-    const a = getState().agents[agent];
-    return !!a && !!projectOfWorktree(getState(), a.worktree_id);
-  };
-  const join = () => {
+  onceHere(agent, () => {
     const s = getState();
     const w = workspaceNow(id);
     if (!w) return;
     if (canJoin(s, w, s.agents[agent])) void joinWorkspace(id, [agent]);
     else flash(`${s.agents[agent].name} started in another project or on another machine, so it isn't in ${w.name}`, 6000);
-  };
-  if (there()) return join();
-  const off = subscribe(() => {
-    if (!there()) return;
-    // First: what join says changes the state too.
-    off();
-    clearTimeout(timer);
-    join();
   });
-  const timer = setTimeout(off, LANDS_MS);
 }
 
 // ---- the thread open last in each ----

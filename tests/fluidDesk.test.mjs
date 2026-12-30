@@ -62,15 +62,16 @@ test("put work away, edit the note, draft from it and revert a proposed layout",
   const { page, ready } = await openPage(t, PAGE);
   const press = (name) => page.getByRole("button", { name, exact: true }).click();
   await ready(page.locator(".fs-desk"));
-  await press("Put work aside");
-  await press("Show Draft · Working notes");
+  await press("Notes");
   await page.locator(".fs-notes textarea").fill("Save this thought");
   await press("Add to reply");
   await until(() => page.evaluate(() => window.draft()), "Save this thought");
   await press("Plan");
   await ready(page.locator(".fs-page .rb-list"));
+  await press("Put work aside");
   await press("Show Draft · Working notes");
   assert.equal(await page.locator(".fs-notes textarea").inputValue(), "Save this thought");
+  await press("Close");
   await page.evaluate(() => window.tryIt());
   await press("Try suggested layout");
   await until(() => page.evaluate(() => window.look().side), "right");
@@ -80,7 +81,7 @@ test("put work away, edit the note, draft from it and revert a proposed layout",
 });
 
 test("the original four preferences migrate and Home settings only accept known, bounded values", () => {
-  assert.deepEqual(readLook('{"work":56,"text":16,"side":"left","shelf":"roomy"}'), standard);
+  assert.deepEqual(readLook('{"work":68,"text":16,"side":"left","shelf":"roomy"}'), standard);
   for (const patch of [{ motion: "fast" }, { header: "hide" }, { focus: "none" }, { art: 110 }, { art: -1 }, { art: "60" }]) {
     assert.equal(readLook(JSON.stringify({ ...standard, ...patch })), null);
   }
@@ -94,7 +95,7 @@ test("an old pin follows explicit progress past the recent shelf, without changi
   const after = entry(2, "claude", "~~~obs-checklist\nRelease\n[ ] Ship\n[x] Build\n~~~");
   const old = collectWork([before], plans, new Map())[0];
   const later = Array.from({ length: 36 }, (_, i) => entry(i + 3, "claude", "All done!"));
-  const works = collectWork([before, after, ...later], plans, new Map(), 1);
+  const works = collectWork([before, after, ...later], plans, new Map(), [1]);
   const list = works.find((w) => matchesWork(w, old.id));
   assert.equal(list.source, after);
   assert.equal(works.filter((w) => w.part).length, 1);
@@ -125,16 +126,22 @@ test("only a later matching plan or explicitly sent ticks mark work done", () =>
   assert.deepEqual(statuses([steps,list], all), ["open","open","skipped"]);
 });
 
-test("an already pinned checklist updates in place and stays updated on return", {timeout:90000}, async(t) => {
+test("an open checklist updates in place, on the board too, and stays updated on return", {timeout:90000}, async(t) => {
   const {page,ready}=await openPage(t,PAGE);
-  await ready(page.locator(".rb-count"));
-  await page.getByRole("button",{name:"Pin",exact:true}).click();
-  assert.equal(await page.locator(".rb-count").innerText(),"0 of 1 done");
+  const card=page.getByRole("button",{name:"Interactive · Plan for today"});
+  await ready(card);
+  assert.match(await card.innerText(),/0 of 1 done/);
+  await card.click();
+  await until(()=>page.locator(".rb-count").innerText(),"0 of 1 done");
   await page.evaluate(()=>window.progress());
   await until(()=>page.locator(".rb-count").innerText(),"1 of 1 done");
   await ready(page.getByText(/Updated from a later reply/));
-  await page.getByRole("button",{name:"Show Draft · Working notes"}).click();
+  await page.getByRole("button",{name:"Close",exact:true}).click();
+  await until(()=>page.locator(".fs-front:not([data-ghost])").count(),0);
+  // The newer list has the old one's spot; there aren't two.
+  assert.equal(await card.count(),1);
+  assert.match(await card.innerText(),/1 of 1 done/);
   await page.getByRole("button",{name:"Plan",exact:true}).click();
-  assert.equal(await page.locator(".rb-count").innerText(),"1 of 1 done");
+  await until(()=>page.locator(".rb-count").innerText(),"1 of 1 done");
   assert.equal(await page.evaluate(()=>window.draft()),"");
 });

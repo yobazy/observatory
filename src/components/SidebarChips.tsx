@@ -54,7 +54,7 @@ export function useChipProjects(projects: Project[], chip: ListChip | null) {
   }, [state, pinned, visits, projects, chip]);
 }
 
-const LABEL: Record<ListChip, string> = { pinned: "Pinned", recent: "Recent" };
+const LABEL: Record<ListChip, string> = { pinned: "Pinned", recent: "Last visited" };
 const TITLE: Record<ListChip, string> = {
   pinned: "Only the projects you pinned (the pin on a project's row, or its right-click menu)",
   recent: "The projects you were in lately, newest first",

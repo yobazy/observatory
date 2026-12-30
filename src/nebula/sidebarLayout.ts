@@ -18,8 +18,13 @@ export type SidebarPrefs = {
   /** Projects you opened that would be shut otherwise (not pinned, not the
    *  one you're in): they stay open. */
   expanded: string[];
+  /** The whole list of projects folded away, or open: as you left it. Unset,
+   *  it goes by whether Recent has enough to go on (projectsShut). */
+  projectsFolded?: boolean;
 };
 
+/** The rows Recent shows before "Show N more". */
+export const RECENT_WORK = 6;
 export const SIDEBAR_KEY = "observatory.sidebar.layout";
 const DEFAULTS: SidebarPrefs = { layout: "river", page: "threads", pinned: [], collapsed: [], expanded: [] };
 
@@ -44,8 +49,13 @@ export function parseSidebarPrefs(raw: string | null): SidebarPrefs {
     // folded on its own, is that project folded.
     collapsed: Array.isArray(v.collapsed) ? ids(v.collapsed) : typeof v.folded === "string" ? [v.folded] : [],
     expanded: ids(v.expanded),
+    ...(typeof v.projectsFolded === "boolean" && { projectsFolded: v.projectsFolded }),
   };
 }
+
+/** Whether the river's list of projects is folded away under Recent. Until you
+ *  choose, it is once there's more recent work than Recent shows at first. */
+export const projectsShut = (p: SidebarPrefs, recent: number): boolean => p.layout === "river" && (p.projectsFolded ?? recent > RECENT_WORK);
 
 let current: SidebarPrefs | null = null;
 const listeners = new Set<() => void>();

@@ -5,9 +5,11 @@
 
 /** The rule the app's own prompts carry (leads, moment tasks, batch tasks,
  *  fixes it hands off), so each thing under Needs you says why the agent
- *  can't do it itself. The reader shows that part muted (splitReason()). */
-export const NEEDS_YOU_REASONS =
+ *  can't do it itself. The reader shows that part muted (splitReason()).
+ *  `_BEFORE` is how it read until 2026-12-30, in messages sent by then. */
+export const NEEDS_YOU_REASONS_BEFORE =
   'When a reply has a Needs you section, write each item there as the action, then a dash and why only I can do it, in a few words: "Sign in on pc — needs a real terminal", "Pick a name — your call".';
+export const NEEDS_YOU_REASONS = `${NEEDS_YOU_REASONS_BEFORE} When nothing there needs me, write only "Nothing." and put what happens next under Details.`;
 
 /** Whether `at` is outside code spans, emphasis, links and brackets, so a
  *  dash in `a - b`, **Sign in — now** or [docs — setup](url) doesn't split it. */
