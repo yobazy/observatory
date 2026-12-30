@@ -1,5 +1,6 @@
 // What each thing looks like on the open board: enough of the real thing to
 // work from, and the whole of it a click away.
+import { useContext } from "react";
 import type { Size } from "../nebula/openBoard";
 import type { Work } from "../nebula/fluidWork";
 import type { Todo } from "../nebula/readerTodos";
@@ -10,6 +11,7 @@ import { listAge } from "../nebula/listAge";
 import { previewUrl } from "../nebula/preview";
 import { FluidArt } from "./FluidArt";
 import { FluidDoing } from "./FluidDoing";
+import { InView } from "./FluidSpace";
 import { PreviewImage } from "./PreviewImage";
 import { useShowable } from "./ReaderAttach";
 import { StateWord, UnreadDot } from "./StateWord";
@@ -77,8 +79,7 @@ export function ThreadCard({ agent, here, lead }: { agent: Agent; here: boolean;
       <FluidArt name={agent.name} />
       <strong>{agent.name}</strong>
       <small><UnreadDot agent={agent} />{lead && "Lead · "}<StateWord agent={agent} /> · {here ? "In chat" : harnessLabel(agent)}</small>
-      {/* A workspace has few enough to read them all. */}
-      <FluidDoing agent={agent} inView />
+      <FluidDoing agent={agent} inView={useContext(InView)} />
     </span>
   );
 }
