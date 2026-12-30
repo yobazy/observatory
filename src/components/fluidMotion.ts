@@ -80,7 +80,7 @@ export function openFrom(button: HTMLElement, scope: string, thread: string, ope
     const picture = lift(art), name = lift(button.querySelector("strong"));
     destination(reader, (art ?? button).getBoundingClientRect(), true, (node) => {
       carry(picture, node.getBoundingClientRect(), false);
-      carry(name, (node.querySelector(".flow-title strong") ?? document.querySelector(".ws-bar.is-fluid .ws-bar-thread.is-on > span:last-child"))?.getBoundingClientRect(), true);
+      carry(name, node.querySelector(".flow-title strong")?.getBoundingClientRect(), true);
     });
   }
   open();

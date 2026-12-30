@@ -2,12 +2,6 @@
 
 Choose **Fluid** on Home or in a workspace. Open a thread in **Read** with a single pane. Terminal, custom splits, separate thread windows and the phone keep their own layouts. Choose **Classic** below the work or back on Home to return to the original reader. The layout choice applies on this device.
 
-## Home on one screen
-
-Home in Fluid fits the window: your projects, the board, and the box to start something. Over the board, **Needs you** has a card for each lead or thread waiting on you, from every project, with what it asks. Click one to go to it. **Finished** shows what ended in the last seven days instead. **Open Inbox** has the full list. The board's own count, **4 here need you**, is only for the project or workspace on it. Classic keeps the longer Home.
-
-In a thread, the bar with the workspace's threads also holds **Focus work**, **Ideas**, **+ Bring in** and what else needs you.
-
 ## Move between a workspace's threads
 
 A thread opens inside its workspace. Pick another from the bar above it, from Active or from any list, and only the conversation changes: the work in front stays as it is, with its scroll and its place in a film. Each thread keeps its own unsent reply and its own place in the conversation.

@@ -4,12 +4,11 @@ import { useSyncExternalStore } from "react";
 import { chattedAt } from "./chats.ts";
 import type { Agent } from "./types";
 
-/** `items` with nothing in them marked active or `inside` a workspace that is,
- *  whose row stands for them; the one you last wrote to first: an order that
- *  holds still while they work. */
-export function restOf<I extends { lead: Agent; threads: readonly Agent[] }>(items: readonly I[], marks: Record<string, number> = {}, inside: (t: Agent) => boolean = () => false): I[] {
+/** `items` with nothing in them marked active, the one you last wrote to
+ *  first: an order that holds still while they work. */
+export function restOf<I extends { lead: Agent; threads: readonly Agent[] }>(items: readonly I[], marks: Record<string, number> = {}): I[] {
   return items
-    .filter((i) => !i.threads.some((t) => marks[t.id] !== undefined || inside(t)))
+    .filter((i) => !i.threads.some((t) => marks[t.id] !== undefined))
     .sort((a, b) => chattedAt(b.lead) - chattedAt(a.lead) || (a.lead.id < b.lead.id ? -1 : 1));
 }
 
