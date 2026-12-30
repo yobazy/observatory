@@ -429,8 +429,11 @@ test("what's carried into a thread goes when you leave early, or its flight is c
   await page.evaluate(() => { window.held = []; });
   await item.click();
   await until(() => page.evaluate(() => window.held.length > 0), true);
-  await page.evaluate(() => window.held.forEach((run) => run.cancel()));
-  await until(() => carried.count(), 0);
+  // Every one held, as they start: the first may be the name still on its way Home.
+  await until(async () => {
+    await page.evaluate(() => window.held.forEach((run) => run.cancel()));
+    return carried.count();
+  }, 0);
 });
 
 test("going Home any way keeps the conversation up as Home comes in, and it's gone after or if you turn back", { timeout: 90000 }, async (t) => {
