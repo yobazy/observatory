@@ -12,7 +12,7 @@ export interface Look {
 
 export const standard: Look = {
   work: 56, text: 16, side: "left", shelf: "roomy",
-  header: "full", motion: "standard", art: 92, focus: "all",
+  header: "full", motion: "flow", art: 92, focus: "all",
 };
 const inRange = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max;
 
