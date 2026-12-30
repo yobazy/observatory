@@ -71,7 +71,7 @@ export const askingCard = (q: Pick<Question, "prompt" | "panel">): AskCard | nul
 export function askedAs(q: Pick<Question, "prompt" | "panel">): string {
   if (!PROCEED.test(q.prompt)) return q.prompt;
   const card = cardOf(q);
-  return !card ? q.prompt : card.leave ? card.leave.ask : card.app ? okayTo(card) : "Okay to run this?";
+  return !card ? q.prompt : card.app ? okayTo(card) : "Okay to run this?";
 }
 
 /** What a choice of a connector's prompt says on its button. */

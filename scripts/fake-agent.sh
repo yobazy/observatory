@@ -165,15 +165,6 @@ reply() { # $1 = a prompt, typed or given at start
       printf '────────────────────────────────\n Bash command\n\n   gh pr checks 114 --watch\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n'
       hook PermissionRequest
       while read -rs -n1 key; do :; done ;;
-    # The project guard's ask, as Claude Code wraps its hook's words in a
-    # narrow terminal.
-    guard*)
-      hook UserPromptSubmit "$line"
-      sed "s#/Users/me#$HOME#" "$(dirname "$0")/../tests/fixtures/ask-panels/guard.txt"
-      hook PermissionRequest
-      read -rs -n1 key
-      printf '\nOK\n'
-      hook Stop ;;
     # A connector's tool, as Claude Code asks to use one.
     connector*)
       hook UserPromptSubmit "$line"

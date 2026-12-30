@@ -3,7 +3,6 @@
 // away, in place of the panel as the terminal draws it. Pure: AskDetail.tsx
 // draws it, and askSummary.ts words a command that doesn't say what it's for.
 import { flagsOf, type Flag } from "./askFlags.ts";
-import { leaveOf, type Leave } from "./askLeave.ts";
 import type { PanelRow } from "./askPanel.ts";
 import type { Question } from "./question.ts";
 
@@ -28,14 +27,9 @@ export interface AskCard {
   flags: Flag[];
   /** What Claude Code adds under the command: why it asks. */
   notes: string[];
-  /** The project guard is what asks, and this is its question. */
-  leave?: Leave;
   /** Its top is off the screen, so some of it isn't here. */
   cut: boolean;
 }
-
-/** The words Claude Code asks every command with. */
-const PROCEED = /^do you want to proceed\?$/i;
 
 /** A command this short is as quick to read as words about it. */
 export const SHORT = 3;
@@ -109,12 +103,10 @@ export function cardOf(q: Pick<Question, "prompt" | "panel">): AskCard | null {
   const [kind, ...why] = p.head;
   // With its top gone, only the question's own words tell a command from an
   // edit: an edit names its file there.
-  if (kind ? !/ command$/i.test(kind) : !PROCEED.test(q.prompt.trim())) return null;
+  if (kind ? !/ command$/i.test(kind) : !/^do you want to proceed\?$/i.test(q.prompt.trim())) return null;
   const command = p.body.map((r) => r.text);
   if (!command.length) return null;
-  // A question worded any other way is asked as it is.
-  const asks = PROCEED.test(q.prompt.trim()) ? leaveOf(p.foot, p.cut ? [] : command) : null;
-  return { title: why.join(" ") || null, fields: [], command, flags: flagsOf(command.join("\n")), notes: asks?.rest ?? p.foot, ...(asks ? { leave: asks.leave } : {}), cut: !!p.cut };
+  return { title: why.join(" ") || null, fields: [], command, flags: flagsOf(command.join("\n")), notes: p.foot, cut: !!p.cut };
 }
 
 /** A connector's card on one line: "Send message with Gmail". */
