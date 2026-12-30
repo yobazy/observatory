@@ -394,7 +394,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   const standIn = useStandIn(agent?.id);
   const canRead = !!agent && (hasLog(agent) || !!standIn);
   const { arr } = useArrangement();
-  const where = selfCards(narrow ? [focusedCard(arr)] : cardsOf(arr.root), focusedCard(arr), agent?.id ?? null, canRead);
+  const where = selfCards(narrow ? [focusedCard(arr)] : cardsOf(arr.root), focusedCard(arr), agent?.id ?? null, canRead, agent?.archived);
   termFocused.current = where.termFocused;
   const reading = !!where.read;
   const toTerminal = () => {
@@ -404,7 +404,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
 
   // Offered only while the session says it's waiting, so a menu left on
   // screen after it moved on isn't.
-  const asking = agent?.status === "needs_feedback" ? menu : null;
+  const asking = agent?.status === "needs_feedback" && !agent.archived ? menu : null;
   // The pick is read off this very screen, so unlike the sidebar's quick
   // answers there's no need to read it again first.
   const answer = (c: Choice) => {

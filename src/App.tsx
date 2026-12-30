@@ -553,7 +553,7 @@ export default function App() {
         <LaunchDialog
           key={launchKey}
           initialWorktree={launch.worktree}
-          seed={launch.seed}
+          seed={launch.seed} workspace={launch.workspace}
           pickProject={launch.pickProject}
           handoff={launch.handoff}
           moving={launch.moving}

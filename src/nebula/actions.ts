@@ -5,6 +5,7 @@ import { carried, namesHere } from "./carryFiles";
 import { pressKeys, sizeFor } from "./screen";
 import { promptKeys, stopKeys } from "./typed";
 import { defaultAgentName } from "./status";
+import { firstWords } from "./firstWords";
 import { defaultKind } from "./harnesses";
 import { flash, getState, setState, type State } from "./store";
 import { remoteOf, type GitStatus, type ShipKind } from "./git";
@@ -63,7 +64,8 @@ export async function createAgent(opts: {
    *  CreatePrAgent checks `head` out in a worktree of its own (a fork's
    *  fetched as `pull/N/head`), or takes the one already on it. */
   pr?: { project: string; url: string; head: string };
-  /** Its name, in place of the one it gives itself from the task. */
+  /** Its name, in place of the one it gives itself from the task. Until it
+   *  has, it goes by the task's first words (firstWords.ts). */
   name?: string;
 }): Promise<string | null> {
   const { settings, preset, pr } = opts;
@@ -86,7 +88,7 @@ export async function createAgent(opts: {
     .filter((a) => a.worktree_id === worktree)
     .map((a) => a.name);
   const common = {
-    name: opts.name?.trim() || defaultAgentName(taken),
+    name: opts.name?.trim() || (preset?.name !== "Lead" && firstWords(opts.prompt ?? "")) || defaultAgentName(taken),
     kind,
     custom_harness: preset?.custom_harness ?? null,
     model: fields.model,

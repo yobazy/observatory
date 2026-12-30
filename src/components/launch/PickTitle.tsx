@@ -3,7 +3,15 @@
 // typed stays in the box meanwhile.
 import { byName } from "../../nebula/byName";
 import type { Project } from "../../nebula/types";
+import { workspaceNow } from "../../nebula/workspaceStore";
 import { addProjectFor } from "../AddProjectDialog";
+
+/** Where it goes when that's settled: the project, and the workspace its
+ *  thread joins. One on another machine than the workspace's can't join it. */
+export function InTitle({ project, workspace, machine }: { project: Project; workspace?: string; machine: string | null }) {
+  const ws = workspace ? workspaceNow(workspace) : undefined;
+  return <h2 id="launch-title">New task in {project.name}{ws && ws.machine === machine && ` / ${ws.name}`}</h2>;
+}
 
 const CREATE = "+create";
 const CLONE = "+clone";

@@ -25,7 +25,7 @@ import { settingsThere } from "../nebula/harnesses";
 import { AgentMissing } from "./AgentMissing";
 import { useFrom } from "./StartFrom";
 import { NewTree, useTaken } from "./launch/NewTree";
-import { PickTitle } from "./launch/PickTitle";
+import { InTitle, PickTitle } from "./launch/PickTitle";
 import { recordStack } from "../nebula/stacks";
 import { FanOutFields } from "./FanOutFields";
 import { StartModel } from "./StartModel";
@@ -60,11 +60,13 @@ export function LaunchDialog({
   initial,
   onStarted,
   moving,
-  handoff,
+  handoff, workspace,
 }: {
   initialWorktree: string | null;
   /** A task another project's agent handed over by link (handoff.ts). */
   handoff?: { projectId: string | null; named: string | null; prompt: string; from: string; made?: string } | null;
+  /** The workspace its thread joins (workspaceStore.ts). */
+  workspace?: string;
   /** Let the project be picked here, as quick capture does from anywhere. */
   pickProject?: boolean;
   /** Duplicate's starting point: the task and harness to begin from. */
@@ -291,7 +293,7 @@ export function LaunchDialog({
     if (!projectId || !runProject || cantRun || busy || unpicked) return;
     setError(null);
     queueNewTask(
-      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind, ideaId: idea.current },
+      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind, ideaId: idea.current, workspaceId: workspace },
       allCards(),
     );
     remember();
@@ -462,9 +464,7 @@ export function LaunchDialog({
         )}
         {pickProject || handoff ? (
           <PickTitle project={project} projects={projects} busy={busy} onPick={changeProject} />
-        ) : (
-          <h2 id="launch-title">New task in {project.name}</h2>
-        )}
+        ) : <InTitle project={project} workspace={workspace} machine={runOn.machine} />}
 
         {loaded && !runOn.machine && <AgentMissing kind={startKind} onUse={(k, s) => (setSettings(s), setPreset(""), setKind(k), setKinds([k]))} />}
 

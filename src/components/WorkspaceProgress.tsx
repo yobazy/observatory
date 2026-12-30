@@ -9,6 +9,7 @@ import { decisionKey } from "../nebula/waiting";
 import { isAway, useOuts } from "../nebula/answerSend";
 import { goToThread } from "../nebula/workspaceStore";
 import { canJoin, type Workspace } from "../nebula/workspaces";
+import { listAge } from "../nebula/listAge";
 import { progressIn, type ThreadPlan } from "../nebula/workspaceProgress";
 import type { Plans } from "../nebula/readerTodos";
 import type { Entry } from "../nebula/transcript";
@@ -30,7 +31,7 @@ function listen(fn: () => void) {
   return () => { listeners.delete(fn); };
 }
 const key = (a: Agent) => JSON.stringify([a.id, a.session_id]);
-const stamp = (a: Agent) => a.status + ":" + a.status_changed_at;
+const stamp = (a: Agent) => a.status + ":" + a.status_changed_at + (a.archived ? ":archived" : "");
 
 function publish(id: string, next: Summary) {
   summaries.delete(id);
@@ -63,7 +64,7 @@ async function refresh(a: Agent) {
   if (underway) return underway;
   const job = transcriptOf(a).catch(() => null).then((t) => {
     const current = getState().agents[a.id];
-    if (!current || current.archived || key(current) !== id || stamp(current) !== at ||
+    if (!current || current.archived !== a.archived || key(current) !== id || stamp(current) !== at ||
       readers.has(id) || summaries.get(id) !== prev) return;
     publish(id, t ? { stamp: at, lists: progressIn(t.entries) } :
       { stamp: at, lists: prev?.lists ?? [], unavailable: true });
@@ -74,7 +75,8 @@ async function refresh(a: Agent) {
 
 function useProgress(ws: Workspace) {
   const s = useAppState();
-  const members = ws.threads.map((id) => s.agents[id]).filter((a) => a && !a.archived && canJoin(s, ws, a));
+  const all = ws.threads.map((id) => s.agents[id]).filter((a) => a && canJoin(s, ws, a));
+  const members = all.filter((a) => !a.archived);
   const signature = JSON.stringify(members.map((a) => [a.id, key(a), stamp(a)]));
   const [retry, again] = useState(0);
   useSyncExternalStore(listen, readVersion);
@@ -116,14 +118,15 @@ function useProgress(ws: Workspace) {
       document.removeEventListener("visibilitychange", wake);
     };
   }, [signature, retry]);
-  return { members, retry: () => again((n) => n + 1) };
+  return { members, gone: all.filter((a) => a.archived), retry: () => again((n) => n + 1) };
 }
 
-function TaskList({ list }: { list: ThreadPlan }) {
+function TaskList({ list, age }: { list: ThreadPlan; age: string }) {
   const complete = list.tasks.filter((t) => t.status === "completed");
   const open = list.tasks.filter((t) => t.status !== "completed");
   return <div className="ws-auto-list">
     <div className="ws-auto-title">{list.title} · {complete.length} of {list.tasks.length} done</div>
+    <small className="ws-auto-age">{age}</small>
     {open.map((t, i) => <div className="ws-auto-task" key={i} data-active={t.status === "in_progress"}>
       <span aria-hidden>{t.status === "in_progress" ? "◉" : "○"}</span>
       {t.status === "in_progress" && <span className="sr-only">In progress</span>}
@@ -136,8 +139,35 @@ function TaskList({ list }: { list: ThreadPlan }) {
   </div>;
 }
 
+/** The lists of threads you've archived, as they were left. Read when you
+ *  open this, once each: they don't change any more. */
+function FinalLists({ gone }: { gone: Agent[] }) {
+  const [open, setOpen] = useState(false);
+  const ids = gone.map(key).join();
+  useEffect(() => {
+    if (!open) return;
+    let stopped = false;
+    void (async () => {
+      for (const a of gone) if (!stopped && summaries.get(key(a))?.stamp !== stamp(a)) await refresh(a);
+    })();
+    return () => { stopped = true; };
+  }, [open, ids]);
+  return <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <summary>Archived threads · {gone.length}</summary>
+    {open && gone.map((a) => {
+      const summary = summaries.get(key(a));
+      const none = !a.session_id || summary?.unavailable ? "Its conversation can't be read" : !summary ? "Reading…" : !summary.lists.length ? "No list" : "";
+      return <div key={key(a)} className="ws-auto-thread">
+        <button type="button" className="link-btn" title="Read it. It's archived, so nothing can be sent" onClick={() => goToThread(a.id)}>{a.name} ↗</button>
+        {none && <small> · {none}</small>}
+        {summary?.lists.map((list, i) => <TaskList key={i + list.title} list={list} age={listAge(list.at, true)} />)}
+      </div>;
+    })}
+  </details>;
+}
+
 export function WorkspaceProgress({ ws, current }: { ws: Workspace; current?: string }) {
-  const { members, retry } = useProgress(ws);
+  const { members, gone, retry } = useProgress(ws);
   const { now } = useWaitingNow();
   const [answer, expand] = useState("");
   useOuts();
@@ -147,7 +177,7 @@ export function WorkspaceProgress({ ws, current }: { ws: Workspace; current?: st
   const loading = rows.some(({a, summary}) => a.session_id && !summary);
   const unavailable = rows.some(({summary}) => summary?.unavailable);
   const active = rows.filter(({summary}) => summary?.lists.length);
-  if (!questions.length && !loading && !unavailable && !active.length) return null;
+  if (!questions.length && !loading && !unavailable && !active.length && !gone.length) return null;
   return <section className="ws-auto" aria-label="Live progress from workspace chats">
     {questions.length > 0 && <div className="ws-auto-asks">
       <strong>Needs you · {questions.length}</strong>
@@ -165,9 +195,9 @@ export function WorkspaceProgress({ ws, current }: { ws: Workspace; current?: st
     {active.map(({a, summary}) => <div key={key(a)} className="ws-auto-thread">
       {current === a.id ? <strong>{a.name}</strong> :
         <button type="button" className="link-btn" onClick={() => goToThread(a.id)}>{a.name} ↗</button>}
-      {summary!.unavailable && <small> · Last known</small>}
-      {summary!.lists.map((list, i) => <TaskList key={i + list.title} list={list} />)}
+      {summary!.lists.map((list, i) => <TaskList key={i + list.title} list={list} age={listAge(list.at, false, !summary!.unavailable)} />)}
     </div>)}
+    {gone.length > 0 && <FinalLists gone={gone} />}
     {loading && <small>Reading progress…</small>}
     {unavailable && <button type="button" className="link-btn" onClick={retry}>Retry unavailable chats</button>}
   </section>;

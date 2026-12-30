@@ -31,6 +31,7 @@ setState({agents,view:"sessions",worktrees:{w:{id:"w",project_id:"p",path:"/shop
 window.sends=[];
 window.question={agent:guest,n:12,earlier:[],card:{...readCard(""),asks:[{n:1,text:"Where should the delivery estimate appear?",options:[{letter:"A",label:"Below the price"},{letter:"B",label:"Beside the buy button"}]}]}};
 window.arrive=()=>setState({agents:{...agents,c:{...agents.c,status:"finished",status_changed_at:200},d:{...agents.d,status:"finished",status_changed_at:201}}});
+window.archive=()=>setState({agents:{...agents,b:{...agents.b,archived:true}}});
 window.preview=()=>setState({preview:{files:[{from:"a",kind:"web",path:"observatory:tab1",page:{url:"https://example.org/shop",title:"Summer collection",nav:1}}],active:0}});
 window.draft=()=>draftFor("a");
 keepDraft("a","Keep the first line.");
@@ -135,4 +136,17 @@ test("guest drafts stay separate, with a keyboard way back on a narrow screen", 
   await press("Quote in my reply");
   assert.match(await page.evaluate(()=>window.draft()),/Delivery by Friday/);
   assert.deepEqual(await page.evaluate(()=>window.sends),[]);
+});
+
+test("a guest archived meanwhile can still be read and quoted, and can't be sent to", { timeout: 90000 }, async (t) => {
+  const { page, press } = await setup(t);
+  await press("+ Bring in");
+  await page.locator(".fs-guests .fs-room", { hasText: "Checkout" }).click();
+  await page.getByLabel("Message to Checkout").waitFor();
+  await page.evaluate(() => window.archive());
+  await page.getByText("Archived. You can read and quote it.").waitFor();
+  assert.equal(await page.getByLabel("Message to Checkout").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Send to Checkout" }).count(), 0);
+  await press("Quote in my reply");
+  await until(() => page.evaluate(() => window.draft()), /^Keep the first line.[\s\S]+Delivery by Friday/);
 });

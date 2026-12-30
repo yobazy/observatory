@@ -1,4 +1,5 @@
-// Under a thread's band while it's in a workspace: the workspace, its other
+// Under a thread's band while it's in a workspace: where it is (project /
+// workspace), the workspace's other
 // threads to switch to, and its plan, opened beside the conversation (the
 // inspector) or shut to leave it alone. Fluid also offers a way home.
 import { leadOf } from "../nebula/workspaceLead";
@@ -9,7 +10,8 @@ import { returnHome } from "./fluidMotion";
 import { setBarPlace } from "./fluidBar";
 import { lowerBoard, toggleBoard, useBoardUp } from "./boardUp";
 import { useFluid } from "./FluidLayout";
-import { setState, useAppState } from "../nebula/store";
+import { projectOfWorktree, setState, useAppState } from "../nebula/store";
+import { showInList } from "./showInList";
 import type { Agent } from "../nebula/types";
 import { AgentDot } from "./StatusDot";
 import { AgentIcon } from "./AgentIcon";
@@ -27,6 +29,7 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
   </>;
   const place = fluid && <div className="ws-bar-room" ref={setBarPlace} />;
   if (!ws) return back ? <nav className="ws-bar is-fluid" aria-label="Thread navigation">{back}{place}</nav> : null;
+  const project = projectOfWorktree(state, agent.worktree_id);
   const here = heldAs(state, agent).id;
   // A thread's own window is for that one.
   const lead = leadOf(state, ws);
@@ -35,6 +38,10 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
   return (
     <nav className={fluid ? "ws-bar is-fluid" : "ws-bar"} aria-label={`Workspace: ${ws.name}`}>
       {back}
+      {project && <>
+        <button type="button" className="ws-bar-name is-project" onClick={() => showInList(project.id, agent.id)} title={`In ${project.name}. Show it in the list`}><span>{project.name}</span></button>
+        <span className="ws-bar-in" aria-hidden>/</span>
+      </>}
       <button type="button" className="ws-bar-name" onClick={() => openWorkspace(ws.id)} title={`${ws.name}: its whole plan and every thread`}>
         <WorkspaceGlyph />
         <span>{ws.name}</span>

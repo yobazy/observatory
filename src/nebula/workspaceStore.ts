@@ -187,9 +187,11 @@ export function onceHere(agent: string, then: () => void) {
 }
 
 /** New task started one for `id`: it joins once nebula lists it. `agent` is
- *  null or "dispatch" when it isn't one thread that's started now. */
+ *  null when it isn't one thread, and "dispatch" when it's queued, which
+ *  joins by itself once it starts (batchRunner.ts). */
 export function startedFor(id: string, agent: string | null) {
-  if (!agent || agent === "dispatch") return flash("Once it has started, add it to the workspace from its ⋯ menu", 6000);
+  if (agent === "dispatch") return;
+  if (!agent) return flash("Once it has started, add it to the workspace from its ⋯ menu", 6000);
   setState({ view: "sessions" });
   onceHere(agent, () => {
     const s = getState();

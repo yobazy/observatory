@@ -77,8 +77,8 @@ export function lastPrompt(a: Agent): string | null {
 
 export { relativeTime } from "./age.ts";
 
-/** The first free `agent-N` in a worktree: the default name that makes the
- *  daemon let the agent title itself (`nebula rename`). */
+/** The first free `agent-N` in a worktree: what a thread started with no
+ *  words is called until it titles itself (`nebula rename`). */
 export function defaultAgentName(taken: string[]): string {
   for (let n = 1; ; n++) {
     const name = `agent-${n}`;

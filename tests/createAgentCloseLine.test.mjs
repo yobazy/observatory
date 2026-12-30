@@ -51,3 +51,14 @@ test("another agent, a lead and a thread with no prompt aren't", async () => {
   assert.equal(await prompt({ kind: 'codex', preset: preset({ name: 'Lead' }) }), 'Read first.\n\nFix the cart.');
   assert.equal(await prompt({ kind: 'codex', prompt: '' }), null);
 });
+
+test("a thread starts under its task's first words, still free to name itself", async () => {
+  await prompt({ kind: 'claude' });
+  assert.deepEqual([sent.at(-1).name, sent.at(-1).auto_title], ['Fix the cart', true]);
+  await prompt({ kind: 'claude', name: 'Cart' });
+  assert.deepEqual([sent.at(-1).name, sent.at(-1).auto_title], ['Cart', false]);
+  for (const opts of [{ prompt: '' }, { preset: preset({ name: 'Lead' }) }]) {
+    await prompt({ kind: 'claude', ...opts });
+    assert.equal(sent.at(-1).name, 'agent-1');
+  }
+});
