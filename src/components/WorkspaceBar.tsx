@@ -5,7 +5,6 @@ import { leadOf } from "../nebula/workspaceLead";
 import { askWorkspace, goToThread, heldAs, newThreadIn, openWorkspace, workspaceFor } from "../nebula/workspaceStore";
 import { WorkspaceTools } from "./WorkspaceTools";
 import { OWN_THREAD } from "../nebula/ownThread";
-import { returnHome } from "./fluidMotion";
 import { setBarPlace } from "./fluidBar";
 import { lowerBoard, toggleBoard, useBoardUp } from "./boardUp";
 import { useFluid } from "./FluidLayout";
@@ -21,7 +20,7 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
   const fluid = useFluid() && !OWN_THREAD;
   const up = useBoardUp();
   const back = fluid && <>
-    <button type="button" className="ws-bar-name is-back" aria-label="‹ Fluid Home" title="Fluid Home (⇧⌘H)" onClick={() => returnHome(agent.id, () => setState({ view: "home" }))}>‹</button>
+    <button type="button" className="ws-bar-name is-back" aria-label="‹ Fluid Home" title="Fluid Home (⇧⌘H)" onClick={() => setState({ view: "home" })}>‹</button>
     {/* The keys stay in the reply you're writing, to come back to. */}
     <button type="button" className="ws-bar-name is-board" aria-pressed={up} aria-keyshortcuts="Shift+Meta+B" title="Every project and what needs you, over this thread (⇧⌘B)" onMouseDown={(e) => e.preventDefault()} onClick={toggleBoard}>Board</button>
   </>;

@@ -1,6 +1,7 @@
 // Start from the object as it actually appeared (including a drag, list
 // scroll, or keyboard placement). Navigation never waits for an animation.
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
+import { getState, subscribe } from "../nebula/store";
 import { currentLook } from "./fluidDesign";
 import { lowerBoard } from "./boardUp";
 
@@ -90,18 +91,83 @@ export function openFrom(button: HTMLElement, scope: string, thread: string, ope
   lowerBoard();
 }
 
-export function returnHome(thread: string, back: () => void) {
+// Back to Home, by any way there: the conversation stays up as Home comes in
+// under it, and shrinks onto its picture on the board. It's the pane itself,
+// which stays mounted under a page (styles.css), not a copy: a long thread
+// would be slow to copy.
+let leaving: { pane?: HTMLElement; name?: HTMLElement; run?: Animation } | undefined;
+function stay() {
+  const was = leaving;
+  leaving = undefined;
+  if (!was) return;
+  delete was.pane?.dataset.leaving;
+  was.name?.remove();
+  was.run?.cancel();
+}
+
+/** The open thread's picture on Home's board, if it's in view: what you
+ *  opened it from, or its own place if you came another way. */
+function landing(thread: string, from: typeof source) {
+  const home = document.querySelector(".home.is-fluid:not([data-ghost] *)");
+  const own = `[data-object="thread-${CSS.escape(thread)}"]`;
+  const opened = from?.thread === thread && `[data-scope="${CSS.escape(from.scope)}"] [data-object="${CSS.escape(from.object)}"]`;
+  const object = (opened && home?.querySelector(opened)) || home?.querySelector(own);
+  const art = object?.querySelector<HTMLElement>(".fluid-art");
+  const field = object?.closest(".fluid-field")?.getBoundingClientRect();
+  const at = art?.getBoundingClientRect();
+  if (!at?.width || !field || at.bottom <= field.top || at.top >= field.bottom) return;
+  return { art: art!, name: object!.querySelector("strong") };
+}
+
+function leave(thread: string) {
   const origin = source;
-  const from = reader()?.getBoundingClientRect();
   source = undefined;
   sequence++;
   flight?.cancel();
   dropCopies();
-  if (from && origin?.thread === thread && currentLook().motion === "flow" && !reducedMotion()) {
-    destination(() => {
-      const selector = `[data-scope="${CSS.escape(origin.scope)}"] [data-object="${CSS.escape(origin.object)}"]`;
-      return document.querySelector<HTMLElement>(selector + " .fluid-art");
-    }, from, false);
-  }
-  back();
+  stay();
+  const stage = reader();
+  if (!stage || currentLook().motion !== "flow") return;
+  const from = stage.getBoundingClientRect();
+  const still = reducedMotion();
+  const pane = stage.closest<HTMLElement>(".column-terminal") ?? undefined;
+  const name = still ? undefined : lift(document.querySelector(".ws-bar.is-fluid .ws-bar-thread.is-on > span:last-child"));
+  const mine: NonNullable<typeof leaving> = { pane, name };
+  leaving = mine;
+  if (pane) pane.dataset.leaving = "";
+  // Home is on the page by the next frame.
+  requestAnimationFrame(() => {
+    if (leaving !== mine) return;
+    const to = still ? undefined : landing(thread, origin);
+    const at = to?.art.getBoundingClientRect();
+    if (to) fly(to.art, from, false);
+    carry(name, to?.name?.getBoundingClientRect(), true);
+    // One name at a time: the board's own shows as the carried one lands.
+    if (name) to?.name?.animate([{ opacity: 0 }, { opacity: 0, offset: .8 }, { opacity: 1 }], { duration: dur("view"), easing: ease("smooth") });
+    if (!pane) return;
+    const box = pane.getBoundingClientRect();
+    const end = at && box.width
+      ? `translate(${at.left + at.width / 2 - box.left - box.width / 2}px,${at.top + at.height / 2 - box.top - box.height / 2}px) scale(${Math.max(.2, at.width / box.width)})`
+      : "none";
+    const run = pane.animate([
+      { opacity: 1, transform: "none" },
+      { opacity: 0, offset: at ? .6 : 1 },
+      { opacity: 0, transform: end },
+    ], { duration: dur("view"), easing: ease("smooth"), fill: "forwards" });
+    mine.run = run;
+    run.onfinish = run.oncancel = () => {
+      if (leaving === mine) stay();
+    };
+  });
 }
+
+let view = getState().view;
+subscribe(() => {
+  const s = getState();
+  if (s.view === view) return;
+  const was = view;
+  view = s.view;
+  if (was === "sessions" && view === "home") leave(s.selectedSession && "Agent" in s.selectedSession ? s.selectedSession.Agent : "");
+  // Going on, or straight back: the pane is where it was.
+  else stay();
+});
