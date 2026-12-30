@@ -21,140 +21,9 @@
 }
 .ws-step {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: 8px;
-  padding: 3px 6px;
-  border-radius: var(--r-md);
-}
-/* The step it's at: warm while it waits on you. */
-.ws-step.is-now {
-  background: var(--shade-hover);
-}
-.ws-step.is-now.is-yours {
-  background: color-mix(in srgb, var(--st-waiting) 10%, transparent);
-}
-.ws-step-more {
-  grid-column: 4;
-}
-.ws-whose {
-  margin-top: 3px;
-  padding: 1px 8px;
-  border-radius: var(--r-pill);
-  background: var(--shade-hover);
-  color: var(--muted);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-.ws-whose.is-yours {
-  background: color-mix(in srgb, var(--st-waiting) 16%, transparent);
-  color: var(--st-waiting);
-  font-weight: 600;
-}
-.ws-whose.is-theirs {
-  background: color-mix(in srgb, var(--st-running) 16%, transparent);
-  color: var(--st-running);
-  font-weight: 600;
-}
-.ws-why {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-.ws-why.is-error {
-  color: var(--st-error);
-}
-.ws-act {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 0 4px;
-}
-.ws-act > .ws-why {
-  flex-basis: 100%;
-}
-.ws-act > .ws-input {
-  flex: 1 1 260px;
-  width: auto;
-}
-.ws-act select,
-.ws-add select {
-  max-width: 220px;
-  padding: 4px 7px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--night);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-}
-/* What the lead suggests: a draft until you add it. */
-.ws-draft {
-  margin: 14px 0;
-  padding: 11px 13px;
-  border: 1px solid color-mix(in srgb, var(--amber-fill) 55%, transparent);
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--amber-fill) 10%, transparent);
-  line-height: 1.5;
-}
-.ws-draft > p {
-  margin: 2px 0 0;
-}
-.ws-draft small,
-.ws-draft-plan small {
-  color: var(--muted);
-}
-.ws-draft-why {
-  color: var(--muted);
-}
-.ws-draft > div {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-.ws-draft-plan {
-  line-height: 1.5;
-}
-.ws-draft-plan ol {
-  margin: 6px 0 0;
-  padding-left: 20px;
-}
-.ws-change {
-  width: min(620px, calc(100vw - 40px));
-}
-.ws-draft-steps {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.ws-draft-steps > div {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-.ws-draft-steps > div > input {
-  flex: 1;
-  min-width: 0;
-}
-.ws-draft-steps > div > select {
-  flex: none;
-  width: auto;
-}
-.ws-goal {
-  margin: 0;
-  padding: 0 6px 2px;
-  line-height: 1.5;
-}
-.ws-goal > .ws-step-text {
-  display: inline;
-}
-.ws-goal-add {
-  align-self: flex-start;
-  margin-left: 6px;
-  font-size: 12px;
 }
 .ws-step > input {
   margin: 5px 0 0;
@@ -327,17 +196,6 @@ textarea.ws-input {
   overflow-x: auto;
   scrollbar-width: none;
 }
-/* The thread you talk to about all of it (workspaceLead.ts). */
-.ws-lead {
-  flex: none;
-  padding: 0 5px;
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--text);
-  font-size: 11px;
-  line-height: 16px;
-}
-.ws-bar-thread:is(.is-start, .is-lead) { flex: none; min-width: 0; }
 .ws-bar-threads > .icon-btn {
   flex: none;
 }
@@ -351,10 +209,6 @@ textarea.ws-input {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-bar-room { flex: none; max-width: 100%; }
-.ws-bar.is-fluid:not(:has(.ws-bar-threads)) .ws-bar-room { margin-left: auto; }
-/* The work beside a Fluid conversation has its own Plan and pages. */
-.pane:has(.fluid-stage[data-studio]) .ws-bar.is-fluid > .ws-tools { display: none; }
 .ws-bar > .band-tab {
   flex: none;
 }
@@ -583,9 +437,8 @@ textarea.ws-input {
 .ws-side > button:not(.group-more) {
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 1px 7px;
+  gap: 7px;
   color: var(--text);
   border: 0;
   padding: 5px 8px;
@@ -594,26 +447,6 @@ textarea.ws-input {
   font: inherit;
   font-size: 12px;
   text-align: left;
-}
-.ws-side > button > .ws-pick-name {
-  font-weight: 550;
-}
-.ws-side > button > .ws-next {
-  flex-basis: 100%;
-  padding-left: 21px;
-}
-/* Whose turn it is, and the step. */
-.ws-next {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 11.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ws-next > .is-yours {
-  color: var(--st-waiting);
-  font-weight: 550;
 }
 .ws-side > button:hover, .ws-side > button[aria-current] {
   background: var(--shade-hover);
@@ -677,13 +510,3 @@ textarea.ws-input {
 .ws-kept { margin-top: 24px; }
 .ws-kept > div { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 .ws-kept .link-btn { overflow-wrap: anywhere; text-align: left; min-width: 0; }
-
-/* Tasks of the old Task board with no project here (HomeOldTasks.tsx) */
-.ws-old { padding: 0 8px; }
-.ws-old h3 { margin: 0; font-size: 13px; }
-.ws-old .ws-none { padding-inline: 0; }
-.ws-old-tasks { margin: 0; padding: 0; list-style: none; }
-.ws-old-tasks li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
-.ws-old-name { display: grid; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-.ws-old-name small { color: var(--muted); font-size: 12px; }
-.ws-old-tasks select { flex: 0 1 200px; min-width: 0; }

@@ -13,7 +13,6 @@ import { invokeOn } from "./hubs";
 import { wordsQueued } from "./leadActRunner";
 import { leadActs } from "./leadActions";
 import { HAND_PREFS, noteLeads, stamp, times, untimed, type Hand, type HandNote, type Stamps } from "./leadHand";
-import { placesOn } from "./leadTasks";
 import { flash, getState, listedProject, subscribe, type State } from "./store";
 import type { DesktopPrefs } from "./theme";
 import { placeOf } from "./usageData";
@@ -65,7 +64,7 @@ function noteFor(s: State, machine: string, prefs: DesktopPrefs, now: number): O
   const cards = Object.fromEntries(Object.entries(cardsWithBudgets(s, allCards())).filter(([id]) => s.projects[id] && (s.machineOf[id] ?? HERE) === machine));
   const { leads, known: next } = noteLeads(cards, was.leads, now, leadActs().levels, !all[machine]);
   // The check before done and its reviewer are said either way: off, or the usual reviewer, isn't "ask the machine's own file".
-  const mine = { ...Object.fromEntries(HAND_PREFS.flatMap((k) => (prefs[k] === undefined ? [] : [[k, prefs[k]]]))), reviewOn: prefs.reviewOn === true, reviewCommand: prefs.reviewCommand ?? "", workspaces: placesOn(prefs, machine || null) } as Partial<DesktopPrefs>;
+  const mine = { ...Object.fromEntries(HAND_PREFS.flatMap((k) => (prefs[k] === undefined ? [] : [[k, prefs[k]]]))), reviewOn: prefs.reviewOn === true, reviewCommand: prefs.reviewCommand ?? "" } as Partial<DesktopPrefs>;
   // An app from before the check's prefs were told has no times for them.
   const before = was.prefs && !was.checks ? untimed(was.prefs, mine, ["reviewOn", "reviewCommand", "careLevels"]) : was.prefs;
   const kept = stamp(mine, before, now);

@@ -36,10 +36,10 @@
 .fluid-home {
   position: relative;
   isolation: isolate;
-  /* What the box below doesn't take: one screen, until there's too little of it. */
-  flex: 1 0 430px;
+  flex: none;
   box-sizing: border-box;
   width: 100%;
+  height: clamp(390px, calc(100vh - 265px), 790px);
   display: flex;
   gap: 20px;
   padding: 16px 24px 0 16px;
@@ -53,6 +53,11 @@
 }
 .home.is-fluid .home-in { flex-shrink: 0; }
 .home.is-fluid .home-form { position: sticky; top: 0; z-index: 2; }
+.home.is-fluid .home-ask {
+  font-size: 15px;
+  margin: 0;
+  letter-spacing: normal;
+}
 .home.is-fluid .home-box { min-height: 50px; max-height: 22vh; }
 .home.is-fluid .home-form {
   border-radius: 19px;
@@ -260,6 +265,42 @@
 }
 .fluid-caption small { display: block; margin-top: 3px; }
 .fluid-caption .unread-dot { display: inline-block; margin-right: 4px; }
+/* What a working thread is on, as a message on its way (FluidDoing.tsx). */
+.fluid-doing {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--st-running) 20%, var(--panel));
+  font-size: 12px;
+  animation: fluid-in var(--t-ui) var(--ease-smooth) backwards;
+}
+.fluid-doing::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.fluid-doing-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: fluid-in var(--t-micro) var(--ease-smooth);
+}
+.fluid-doing-dots { display: flex; gap: 3px; flex: none; }
+.fluid-doing-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--st-running); }
 .fluid-tip { line-height: 18px; }
 .fluid-drop {
   position: absolute;
@@ -287,9 +328,11 @@
 .is-list .fluid-art { width: 54px; height: 40px; flex: none; }
 .is-list .fluid-caption { min-width: 0; }
 .is-list .fluid-caption strong { display: block; }
+.is-list .fluid-doing { flex: 0 1 auto; min-width: 48px; max-width: 50%; margin-left: 8px; }
+.is-list .fluid-doing::before { display: none; }
 .ws-page > .fluid-board { flex: none; width: min(1080px, 100%); height: clamp(360px, 48vh, 550px); }
 @container (max-width: 730px) {
-  .fluid-home { flex-direction: column; gap: 6px; padding: 4px 12px; }
+  .fluid-home { height: clamp(390px, calc(100vh - 300px), 690px); flex-direction: column; gap: 6px; padding: 4px 12px; }
   .fluid-projects { flex: none; flex-direction: row; }
   .fluid-project { flex: none; max-width: 160px; font-size: 13px; }
 }
@@ -311,8 +354,13 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .fluid-field:not(.is-list) .fluid-object:first-child .fluid-art { scale: 1.12; }
+  /* No more than three loop at once. */
+  .fluid-object:nth-child(-n + 3 of :has(.fluid-doing)) .fluid-doing-dots i { animation: fluid-doing 1.4s var(--ease-smooth) var(--after, 0s) infinite; }
+  .fluid-doing-dots i:nth-child(2) { --after: .18s; }
+  .fluid-doing-dots i:nth-child(3) { --after: .36s; }
   .fluid-object:is(:hover, :focus-visible) .fluid-art { transform: translateY(-3px) scale(1.06); }
 }
+@keyframes fluid-doing { 0%, 60%, 100% { opacity: .35; } 25% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .fluid-object { transition: none; }
 }
@@ -364,51 +412,4 @@
   display: block;
   width: 100%;
   height: 100%;
-}
-/* What needs you from any project, over the one on the board (FluidNow.tsx). */
-.fluid-now { flex: none; min-width: 0; margin-bottom: 10px; }
-.fluid-now-head { display: flex; align-items: center; gap: 4px; min-height: 30px; }
-.fluid-now-head button {
-  border: 0;
-  border-radius: 14px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.fluid-now-head button:hover { color: var(--text); }
-.fluid-now-head button[aria-pressed=true] { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--text) 7%, transparent); }
-.fluid-now-head b { margin-left: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.fluid-now-head .is-needs b { color: var(--st-waiting); }
-.fluid-now-head .fluid-now-all { margin-left: auto; }
-.fluid-now-cards { display: flex; gap: 8px; margin-top: 6px; min-height: 58px; padding-bottom: 4px; overflow-x: auto; scrollbar-width: thin; }
-.fluid-now-cards > p { margin: auto 10px; color: var(--muted); font-size: 13px; }
-.fluid-now-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1 0 210px;
-  max-width: 290px;
-  min-width: 0;
-  padding: 8px 12px 8px 10px;
-  border: 0;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--t-micro);
-}
-.fluid-now-card:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
-.fluid-now-card .fluid-art { width: 38px; height: 32px; flex: none; }
-.fluid-now-card > span:last-child { min-width: 0; flex: 1; }
-.fluid-now-card strong, .fluid-now-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fluid-now-card strong { font-size: 13px; font-weight: 600; }
-.fluid-now-card small { margin-top: 2px; color: var(--muted); font-size: 12px; }
-.fluid-now-card small .state-word { display: inline; }
-/* The box stays at the foot now, where the cat sits: keep its buttons clear of it. */
-@container (max-width: 1240px) {
-  .home.is-fluid .home-in { padding-left: 84px; }
 }

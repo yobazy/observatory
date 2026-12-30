@@ -61,8 +61,6 @@ import {
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
 import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, tellReports, watchUntaken, wordsQueued } from "./leadActRunner";
-import { tellTasks } from "./leadTasks";
-import { allLeadIds } from "./workspaceLead";
 import { answerShared, claimTurn, endTurn, handOverHeld, heardRoster, holdRoster, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
 import { appsOwn, inTurn, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews, watchHeldWakes } from "./leadTell";
@@ -102,7 +100,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projects" | "prefs">, stuck: StuckEntries, reviews: ReviewRecords = {}): Snapshot {
   const out: Snapshot = {};
   const rec = lineageRecord();
-  const known = { ids: new Set([...leadThreads(s), ...allLeadIds({}, s.prefs)]), before: (id: string) => fromBefore(rec, id) };
+  const known = { ids: leadThreads(s), before: (id: string) => fromBefore(rec, id) };
   for (const a of Object.values(s.agents)) {
     const pr = s.prs[a.worktree_id];
     const raised = stuck[a.id]?.raised;
@@ -518,8 +516,6 @@ export function useLeadRunner() {
         else if (allLanded(s)) holdRoster(top.agentId, rosterLine(currentRoster(s)));
         else if (heardRoster(top.agentId)) holdRoster(top.agentId, rosterWith(heardRoster(top.agentId)!, currentRoster(s)));
       }
-      const running = runningLeads(allCards(), s.agents, s.projects);
-      for (const [id, lead] of Object.entries(running)) if (isMine(lead)) tellTasks(s, lead, id);
       // S28: what each finished lead turn says to do, and how the tasks
       // leads started are getting on.
       actOnTurns(tick);
@@ -530,6 +526,7 @@ export function useLeadRunner() {
       // A serve sees only its own machine: an app tells its leads of a
       // thread cut off on another.
       const elsewhere = (threadId: string, leadId: string) => yields(leadId) && (s.machineOf[threadId] ?? null) !== (s.machineOf[leadId] ?? null);
+      const running = runningLeads(allCards(), s.agents, s.projects);
       for (const [leadId, stalls] of stallEvents(s, running, Date.now(), (id, lead) => isMine(lead) || elsewhere(id, lead)))
         void inTurn(leadId, () =>
           send(leadId, stalls, !isMine(leadId)).then(

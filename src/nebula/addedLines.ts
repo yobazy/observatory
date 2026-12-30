@@ -1,6 +1,6 @@
 // What the app adds to a prompt it sends for you: the line on asking a lead
 // first (leadAsk.ts), the rule on Needs you reasons (needsYouWhy.ts), a lead's
-// report rules (workerReport.ts), how a workspace stands (workspaceLead.ts), Codex's close verdict (closeLine.ts) and how to
+// report rules (workerReport.ts), Codex's close verdict (closeLine.ts) and how to
 // talk in a chat (chatLine.ts). The
 // agent needs them; you didn't write them, so wherever your message is shown
 // they're left out. Copy still gives the whole text. Pure, so its tests run
@@ -10,7 +10,6 @@ import { FLUID_PLAN_LINE } from "./fluidPlanLine.ts";
 import { CLOSE_LINE } from "./closeLine.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 import { WORKER_RULES } from "./workerReport.ts";
-import { besideNote, LEAD_NOTE_OPENING } from "./workspaceLead.ts";
 
 /** What askLine() writes (leadAsk.ts), whichever lead it names. */
 const ASK_LINE =
@@ -23,11 +22,6 @@ export function withoutAdded(text: string): string {
   let added = false;
   const kept = text.split(/\n{2,}/).flatMap((p) => {
     const para = p.trim();
-    const beside = besideNote(para);
-    if (beside !== null) {
-      added = true;
-      return beside ? [beside] : [];
-    }
     const rule = RULES.find((r) => para === r || para.startsWith(`${r} `));
     if (!rule && !ASK_LINE.test(para)) return [p];
     added = true;
@@ -40,7 +34,7 @@ export function withoutAdded(text: string): string {
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 /** How each starts, to find it in a prompt kept as one line. */
-const OPENINGS = ["Before asking me a question about facts or past decisions, run `nebula ask ", LEAD_NOTE_OPENING, ...RULES.map(oneLine)].map((o) => o.slice(0, 70));
+const OPENINGS = ["Before asking me a question about facts or past decisions, run `nebula ask ", ...RULES.map(oneLine)].map((o) => o.slice(0, 70));
 /** The least of an opening that tells it from your own words. */
 const MIN_CUT = 12;
 
