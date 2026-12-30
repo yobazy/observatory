@@ -8,5 +8,6 @@ import { getState } from "./store";
 export async function settingsFor(worktree: string, here: Record<string, unknown>) {
   const machine = machineOf(getState(), worktree);
   if (!machine) return here;
-  return settingsThere(here, await invokeOn<Record<string, unknown>>(machine, "read_settings").catch(() => null));
+  const there = await invokeOn<Record<string, unknown>>(machine, "read_settings").catch(() => null);
+  return { ...settingsThere(here, there), harnesses: there?.harnesses };
 }

@@ -11,6 +11,7 @@ import { flash, getState, setState, type State } from "./store";
 import { remoteOf, type GitStatus, type ShipKind } from "./git";
 import { BOOTING_MS } from "./queuegate";
 import { createAgentFields } from "./launch.ts";
+import { taskPreset } from "./gemini";
 import { launchFor, type Picked } from "./startModel.ts";
 import { adoptWorktreeOf, preflightTrust } from "./worktrees";
 import { recordStart, type Origin } from "./lineage";
@@ -69,7 +70,8 @@ export async function createAgent(opts: {
    *  has, it goes by the task's first words (firstWords.ts). */
   name?: string;
 }): Promise<string | null> {
-  const { settings, preset, pr } = opts;
+  const { settings, pr } = opts;
+  const preset = opts.preset ?? taskPreset(settings, opts.kind, opts.launch);
   const kind = preset?.kind ?? opts.kind;
   const prompt = opts.prompt && (await carryTo(pr?.project ?? opts.worktree, opts.prompt));
   // What nebula passes to the CLI today (launch.ts): model and effort.

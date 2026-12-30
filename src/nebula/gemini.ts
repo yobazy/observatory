@@ -1,5 +1,6 @@
 // Gemini runs through Antigravity's interactive CLI. Keep "custom" on the
-// wire: the daemon looks up the program and prompt flag on the target Mac.
+// wire: the daemon looks up the program and prompt flag on the target computer.
+import { KIND_LABEL } from "./harnesses.ts";
 import type { Picked } from "./startModel";
 import type { AgentKind, AgentPreset } from "./types";
 
@@ -41,9 +42,9 @@ export type GeminiTask = ReturnType<typeof geminiTask>;
 /** When More options opens New task, keep the target and the model shown on Home. */
 export type GeminiStart = { machine: string | null; model?: string | null };
 
-/** Home's agent menu only offers built-ins and the target's Gemini harness.
+/** Task menus offer built-ins and the target's Gemini harness.
  *  Never reinterpret a Gemini selection as a built-in while switching machines. */
-export function homeAgent(
+export function taskAgent(
   target: Settings | null, enabled: AgentKind[], usual: { kind: AgentKind; picked: Picked },
   hand?: AgentKind, model?: string | null,
 ) {
@@ -52,9 +53,23 @@ export function homeAgent(
   const selected = hand === "custom";
   const preset = selected ? task.agent ?? undefined : undefined;
   const chosen = task.models.find((m) => m.id === model);
+  const pick = selected ? { model: chosen?.id ?? preset?.model } : usual.picked;
+  const launch: Picked = preset ? { ...pick, custom_harness: "gemini" } : pick;
   return {
     task, kinds, preset, blocked: selected && !preset,
     kind: selected ? "custom" as const : usual.kind,
-    model: selected ? { model: chosen?.id ?? preset?.model } : usual.picked,
+    model: pick, launch,
   };
+}
+
+// Only menus that offer a specific Gemini entry can label it this way.
+export const taskLabel = (kind: AgentKind) => kind === "custom" ? "Gemini" : KIND_LABEL[kind];
+
+// Recheck the target when a queued task starts. A generic custom agent
+// must never silently become Gemini, or fall back to a different CLI.
+export function taskPreset(settings: Settings, kind: AgentKind, launch?: Picked) {
+  if (kind !== "custom" || launch?.custom_harness !== "gemini") return;
+  const { agent } = geminiTask(settings, []);
+  if (!agent) throw new Error("Gemini is unavailable on this machine.");
+  return agent;
 }
