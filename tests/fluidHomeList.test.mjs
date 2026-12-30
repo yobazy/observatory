@@ -25,3 +25,39 @@ test('the project you are in is in view when Home opens', { timeout: 90_000 }, a
   });
   assert.deepEqual(seen, { name: 'project 44', tall: true, inView: true });
 });
+
+const RETURN = PAGE.replace('import { createElement as h } from "react";', 'import { createElement as h, useSyncExternalStore } from "react";\nimport { getState, subscribe } from "' + src + 'nebula/store.ts";')
+  .replace(/createRoot\([\s\S]*$/, `
+const Page = () => useSyncExternalStore(subscribe, () => getState().view) === "home" ? h(FluidHome, { add() {}, task() {} }) : h("p", null, "Elsewhere");
+window.go = (view, selectedProject = getState().selectedProject) => setState({ view, selectedProject });
+createRoot(document.getElementById("root")).render(h("div", { style: { height: 600, width: 1100, display: "flex", overflow: "hidden" } }, h(Page)));
+`);
+
+test('Home comes back as you left it, or to the project you went to since', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, RETURN);
+  const on = () => page.locator('.fluid-project[aria-current="true"]').getAttribute('title');
+  const elsewhere = () => page.getByText('Elsewhere').waitFor();
+  const inView = () => page.evaluate(() => {
+    const row = document.querySelector('.fluid-project[aria-current="true"]').getBoundingClientRect();
+    const list = document.querySelector('.fluid-projects').getBoundingClientRect();
+    return row.top >= list.top && row.bottom <= list.bottom;
+  });
+  await ready(page.locator('.fluid-project[aria-current="true"]'));
+  // Looked at another project, then away and back without opening one.
+  await page.locator('.fluid-project[title="project 30"]').click();
+  await page.getByRole('button', { name: 'List view' }).click();
+  await page.evaluate(() => window.go('inbox'));
+  await elsewhere();
+  await page.evaluate(() => window.go('home'));
+  assert.deepEqual([await on(), await inView(), await page.getByRole('button', { name: 'List view', pressed: true }).count()], ['project 30', true, 1]);
+  // A thread of another project opened straight from Home.
+  await page.evaluate(() => window.go('sessions', 'p7'));
+  await elsewhere();
+  await page.evaluate(() => window.go('home'));
+  assert.deepEqual([await on(), await inView()], ['project 7', true]);
+  // And back in the first, its board is as it was left.
+  await page.evaluate(() => window.go('sessions', 'p30'));
+  await elsewhere();
+  await page.evaluate(() => window.go('home'));
+  assert.deepEqual([await on(), await page.getByRole('button', { name: 'List view', pressed: true }).count()], ['project 30', 1]);
+});

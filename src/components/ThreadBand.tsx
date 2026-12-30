@@ -180,7 +180,8 @@ export function ThreadBand({
           )}
           {!agent && <span>Shell</span>}
           {agent && !phone && <StageChip key={agent.id} agent={agent} />}
-          {project && !phone && (
+          {/* In a workspace, the bar under this says both (WorkspaceBar.tsx). */}
+          {project && !phone && !ws && (
             <button className="band-project" onClick={() => showInList(project.id, agent?.id)} title={`In ${where}. Show it in the list`}>
               <ProjectIcon project={project} size={14} />
               <span>{project.name}</span>
@@ -215,7 +216,7 @@ export function ThreadBand({
               Read
             </button>
           )}
-          <button
+          {!(agent?.archived && canRead) && <button
             aria-pressed={shown.terminal}
             className={`band-tab${shown.terminal ? " is-on" : ""}`}
             onClick={onTerminal}
@@ -223,7 +224,7 @@ export function ThreadBand({
             title="The thread's terminal. Drag it to a card's edge to put it beside"
           >
             Terminal
-          </button>
+          </button>}
         </div>
         {agent && (
           <AgentServerLink

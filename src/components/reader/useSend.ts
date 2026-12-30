@@ -13,6 +13,7 @@ import { draftFor, filesFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
 import type { Along } from "../blocks/useAlong";
 import { workspaceFor } from "../../nebula/workspaceStore";
+import { leadNote, withLeadNote } from "../../nebula/workspaceLead";
 import { withFluidPlan } from "../../nebula/fluidPlanLine";
 import { commandOf } from "../../nebula/command";
 import { useWaiting } from "../../nebula/decisions";
@@ -120,8 +121,9 @@ export function useSend(o: {
   const send = async (thenNext = false, how?: SendHow, block = "") => {
     const message = block ? [o.typed, block, o.along.beside(block)].filter(Boolean).join("\n\n") : o.outgoing;
     const task = agent.kind === "claude" || agent.kind === "codex";
-    const text = o.studio && task && !block && (!how || how === "send") && !o.queue?.length && o.d.draft.trim() && workspaceFor(getState(), agent)
-      ? withFluidPlan(message, entries) : message;
+    const ws = task ? workspaceFor(getState(), agent) : undefined;
+    const planned = o.studio && ws && !block && (!how || how === "send") && !o.queue?.length && o.d.draft.trim() ? withFluidPlan(message, entries) : message;
+    const text = ws?.lead === agent.id ? withLeadNote(planned, leadNote(getState(), ws), entries) : planned;
     if (sending.current) return text ? flash(`Your last message to ${agent.name} is still going. Press ↵ again once it has.`) : undefined;
     const { stale, latest } = dec;
     // A decision changed after you tapped it: its answer doesn't go, and

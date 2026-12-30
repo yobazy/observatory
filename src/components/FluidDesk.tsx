@@ -1,5 +1,5 @@
 import { usePins } from "./FluidPins";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { addToDraft } from "../nebula/drafts";
 import { collectWork, initialWork, matchesWork, workTitle, type Work } from "../nebula/fluidWork";
 import { goToThread, heldAs, workspaceFor, askWorkspace } from "../nebula/workspaceStore";
@@ -10,7 +10,15 @@ import { flash, useAppState, type State } from "../nebula/store";
 import { markMoment } from "../nebula/moments";
 import type { Agent } from "../nebula/types";
 import { LayoutSwitch } from "./FluidLayout";
+import { openFluidThread } from "./FluidBoard";
+import { FluidSpace, useBoard } from "./FluidSpace";
+import { useComparison } from "./FluidCompare";
+import { withSingles } from "../nebula/comparison";
+import { turnsOn, useSpaceItems } from "./useSpaceItems";
+import { useExit, type ExitSpec } from "./useExit";
 import { FluidMedia } from "./FluidMedia";
+import { stepsOf } from "./FluidSpaceCards";
+import { listAge } from "../nebula/listAge";
 import { FluidRoom, useRoom } from "./FluidRoom";
 import { scopeOf, type Thought } from "../nebula/fluidIdeas";
 import type { Feed } from "./FluidStage";
@@ -67,8 +75,29 @@ function adopt(room: string, threads: Agent[]) {
   return room;
 }
 
-/** The work, and what goes around it. One for a workspace: its threads come
- *  and go as `agent`, and what's in front stays until you change it. */
+const FRONT: ExitSpec = { parts: [{ to: { opacity: 0, transform: "scale(.94)" } }] };
+/** What you opened, over the board. Esc in it goes back to the board. */
+function Front({ hidden, still, from, close, children }: { still: boolean; hidden: boolean; from: string; close: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useExit(box, "fs-front", FRONT);
+  useEffect(() => {
+    const el = box.current!;
+    // From the board or its buttons; never out of the reply you're writing.
+    if (!hidden && el.closest(".fs-desk")?.contains(document.activeElement) && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+  }, [hidden]);
+  return (
+    <div className="fs-front" ref={box} hidden={hidden} data-still={still || undefined} tabIndex={-1} style={{ "--from": from } as CSSProperties}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.nativeEvent.isComposing || e.defaultPrevented) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }}>{children}</div>
+  );
+}
+
+/** The board, and what's open over it. One for a workspace: its threads come
+ *  and go as `agent`, and everything stays where it is until you change it. */
 export function FluidDesk(p: Feed) {
   const { agent, entries, plans, changes, root } = p;
   const s = useAppState();
@@ -92,7 +121,8 @@ export function FluidDesk(p: Feed) {
   useEffect(() => keep(key + ".fold", fold ? "yes" : ""), [fold, key]);
   const pins = usePins();
   const look = useLook();
-  const [anchored, anchor] = useState<string>();
+  const space = useBoard(scope);
+  const [origin, setOrigin] = useState("50% 50%");
   const [savedSource, setSource] = useState<Work>();
   // Another of its threads: only the conversation changes. Settled as it
   // draws, so the work isn't taken down and put back.
@@ -101,60 +131,55 @@ export function FluidDesk(p: Feed) {
     arrive(uid);
     const was = drawn.current;
     // Pinned ones are the thread's own, unless it's the workspace's in front.
+    // One of its own is found again by name; another thread's is held.
     hold(was && !shared(was.work) ? was : undefined);
     setSource(undefined);
-    anchor(undefined);
-    pick(was && shared(was.work) ? was.work.id : was?.uid === uid ? "" : get(own));
+    pick(was && shared(was.work) ? was.work.id : "");
   }
   const away = !!held && held.uid !== uid;
-  const pinnedAt = Number((choice || anchored || (held && !away ? idIn(held) : "")).split("-")[1]);
-  const works = useMemo(() => collectWork(entries, plans, changes, pinnedAt), [entries, plans, changes, pinnedAt]);
+  const wanted = choice || (held && !away ? idIn(held) : "");
+  const turns = [...turnsOn(space.board, uid), Number(wanted.split("-")[1])].filter(Number.isFinite).join();
+  const made = useMemo(() => collectWork(entries, plans, changes, turns ? turns.split(",").map(Number) : []), [entries, plans, changes, turns]);
+  const works = useMemo(() => withSingles(made, space.board, uid), [made, space.board, uid]);
   // Back in the thread it's from: live again, once that has been read.
   if (held && !away && works.some((w) => matchesWork(w, idIn(held)))) {
     hold(undefined);
-    if (get(own) === idIn(held)) pick(idIn(held));
-    else anchor(idIn(held));
+    pick(idIn(held));
   }
   const shelf: Work[] = [];
   if (ws) shelf.push({ id: "workspace", title: ws.name, kind: "workspace" });
-  for (const server of s.agentUrls[agent.id] ?? []) {
+  const servers = (s.agentUrls[agent.id] ?? []).flatMap((server): Work[] => {
     const site = siteItem(server.url);
-    if (site?.kind === "site" && !works.some((w) => w.url === site.url))
-      shelf.push({ id: "server-" + site.url, kind: "site", title: new URL(site.url).host, url: site.url });
-  }
+    return site?.kind === "site" && !works.some((w) => w.url === site.url) ? [{ id: "server-" + site.url, kind: "site", title: new URL(site.url).host, url: site.url }] : [];
+  });
+  shelf.push(...servers);
   for (const id of visitors) if (id !== agent.id && s.agents[id] && !s.agents[id].archived) shelf.push({ id: "guest-" + id, kind: "guest", title: s.agents[id].name });
-  // Keep pinned objects in reach even as old turns fall off the recent shelf.
   const items = [...shelf, ...works, notes];
-  const preferred = ws?.plan.length && !works.some((w) => w.kind !== "reply") ? shelf[0] : undefined;
-  const item = held?.work ?? savedSource ?? items.find((w) => matchesWork(w, choice || anchored) && w.kind !== "guest") ?? preferred ?? initialWork(works) ?? initialWork(items) ?? notes;
-  const pinned = held || savedSource || matchesWork(item, choice || anchored);
+  // Nothing is in front until you open it.
+  const item = held?.work ?? savedSource ?? (choice ? items.find((w) => matchesWork(w, choice) && w.kind !== "guest") : undefined);
   const file = s.preview?.files[s.preview.active];
   const ours = !!file?.from && (file.from === agent.id || (!!ws && workspaceFor(s, s.agents[file.from])?.id === ws.id));
   const preview = ours && (!s.preview?.dock || (s.preview.dock.workspace === ws?.id && s.preview.dock.size !== "away"));
   const [parked, park] = useState<string>();
   const showing = preview && parked !== file.path;
-  const context = showing ? file.page?.title || file.path.split("/").pop() || "Preview" : item.title;
-  const room = useRoom(agent, context, showing ? "preview" : item.id);
-  const shownKey = held?.key ?? (shared(item) ? item.id : uid + "/" + (pinned && !savedSource ? choice || anchored : item.id));
+  const context = showing ? file.page?.title || file.path.split("/").pop() || "Preview" : item?.title ?? ws?.name ?? agent.name;
+  const room = useRoom(agent, context, showing ? "preview" : item?.id ?? "board");
+  const shownKey = held?.key ?? (!item ? "" : shared(item) ? item.id : uid + "/" + (savedSource ? item.id : choice));
   const owner = held ? s.agents[held.owner] : agent;
   const by = away && owner ? " from “" + owner.name + "”" : "";
   useLayoutEffect(() => {
-    // Nothing of its own yet: the next thread's work can take the space.
-    drawn.current = item === notes && !choice ? null : held ?? { work: item, owner: agent.id, uid, where: p.where, key: shownKey };
-    if (drawn.current) leave(scope, drawn.current);
+    drawn.current = held ?? (item ? { work: item, owner: agent.id, uid, where: p.where, key: shownKey } : null);
+    leave(scope, drawn.current);
   });
   // What was open over the last conversation doesn't cover this one.
   useLayoutEffect(() => {
     room.open(null);
     setPanel(null);
   }, [uid]);
-  const panelWasOpen = useRef(false);
-  useEffect(() => {
-    if (room.panel && !panelWasOpen.current && !held && !choice && !savedSource && !anchored && !showing && item !== notes) anchor(item.id);
-    panelWasOpen.current = !!room.panel;
-  }, [room.panel, held, choice, savedSource, anchored, showing, item.id]);
-  const excerpt = showing ? file.page?.url || file.path : item.kind === "notes" ? note :
-    item.url || item.tasks?.map((t) => t.content).join("\n") || item.source?.text || "";
+  // With nothing open, what the chat is about: its plan, or what it last said.
+  const about = item ?? initialWork(works) ?? notes;
+  const excerpt = showing ? file.page?.url || file.path : about.kind === "notes" ? note :
+    about.url || about.tasks?.map((t) => t.content).join("\n") || about.source?.text || "";
   function resume(idea: Thought) {
     if (idea.work === "preview") {
       if (!preview || idea.context !== (file.page?.title || file.path.split("/").pop() || "Preview"))
@@ -182,18 +207,50 @@ export function FluidDesk(p: Feed) {
   const set = (id: string) => {
     hold(undefined);
     setSource(undefined);
-    anchor(undefined);
     pick(id);
     keep(own, id);
+    // Closed is closed, whichever thread it was from.
+    if (!id && held) keep("observatory.fluidDesk." + held.uid, "");
   };
   function show(w: Work) {
     if (w.kind === "guest") return bring(w.id.slice(6));
     if (w.id === held?.key) return shrink(false);
+    if (w.source) board.put(w);
+    reveal();
     set(w.id);
     setPanel(null);
     shrink(false);
     park(file?.path);
   }
+  /** It opens out of the thing you pressed, else from the middle. */
+  function reveal() {
+    const at = document.activeElement?.closest(".fo-item")?.getBoundingClientRect();
+    const room = document.activeElement?.closest(".fs-space")?.getBoundingClientRect();
+    setOrigin(at && room ? `${Math.round(((at.x + at.width / 2 - room.x) / room.width) * 100)}% ${Math.round(((at.y + at.height / 2 - room.y) / room.height) * 100)}%` : "50% 50%");
+  }
+  function close() {
+    const key = held?.key ?? shownKey;
+    setPanel(null);
+    if (showing) park(file.path);
+    set("");
+    // The keys go back to where you opened it from.
+    if (document.activeElement?.closest(".fs-front")) requestAnimationFrame(() => {
+      const on = [...document.querySelectorAll<HTMLElement>(".fo-item")].find((el) => el.dataset.key === key);
+      (on?.querySelector<HTMLElement>(".fo-open") ?? document.querySelector<HTMLElement>(".fo-field"))?.focus({ preventScroll: true });
+    });
+  }
+  const board = useSpaceItems({
+    feed: p, ws, scope, uid, works, servers, visitors, note, space, show,
+    aside: preview && !showing ? { title: file.page?.title || file.path.split("/").pop() || "Preview", open: () => park(undefined) } : undefined,
+    before: () => park(undefined),
+    showHeld(h) { reveal(); setSource(undefined); pick(""); hold(h); setPanel(null); park(file?.path); },
+    thread(id) {
+      if (id === agent.id) return document.querySelector<HTMLElement>(".fs-chat [data-composer]")?.focus();
+      if (ws?.threads.includes(id)) openFluidThread(s.agents[id]);
+      else bring(id);
+    },
+  });
+  const pair = useComparison({ feed: p, scope, uid, works: made, pieces: board.pieces, space });
   useEffect(() => {
     if (!pins) return;
     pins.current = (e, idea) => {
@@ -203,7 +260,8 @@ export function FluidDesk(p: Feed) {
       }
       const from = collectWork([e], plans, changes);
       const target = from.find((w) => w.part?.block.kind === "checklist") ?? from.find((w) => w.kind === "reply") ?? initialWork(from);
-      if (target) show(target);
+      // Beside what's there already, not over it.
+      if (target) board.put(target, true);
     };
     return () => {
       pins.current = null;
@@ -236,7 +294,7 @@ export function FluidDesk(p: Feed) {
   const plan = items.find((w) => w.kind === "workspace" || w.kind === "plan" || w.part?.block.kind === "checklist");
   const style = { "--fs-size": look.text + "px" } as CSSProperties;
   const latest = works.find((i) => i.kind === "reply");
-  const other = items.filter((w) => (away || w.id !== item.id) && (w.kind !== "reply" || w === latest));
+  const other = items.filter((w) => (away || w.id !== item?.id) && (w.kind !== "reply" || w === latest));
   const section = (w: Work) => w.title.toLowerCase().includes(query.toLowerCase()) || workTitle(w).toLowerCase().includes(query.toLowerCase());
   function body() {
     if (panel === "list")
@@ -257,7 +315,7 @@ export function FluidDesk(p: Feed) {
           ))}
         </div>
       );
-    if (showing) return null;
+    if (showing || !item) return null;
     if (item.kind === "picture" || item.kind === "movie") return <FluidMedia key={JSON.stringify(item.paths)} scope={held?.uid ?? uid} item={item} from={held?.owner ?? agent.id} root={held?.where.root ?? root} put={put} />;
     if (item.kind === "site")
       return (
@@ -326,7 +384,7 @@ export function FluidDesk(p: Feed) {
                 s.agents[id] &&
                 id !== agent.id && (
                   <button className="fs-room" key={id} onClick={() => bring(id)}>
-                    {s.agents[id].name} · Read alongside
+                    {s.agents[id].name} · {s.agents[id].archived ? "Archived, read only" : "Read alongside"}
                   </button>
                 ),
             )}
@@ -374,7 +432,8 @@ export function FluidDesk(p: Feed) {
     );
   }
   const covering = panel === "list";
-  const step = item.tasks?.find((t) => t.status === "in_progress") ?? item.tasks?.find((t) => t.status !== "completed");
+  const front = covering || showing || !!item;
+  const step = item?.tasks?.find((t) => t.status === "in_progress") ?? item?.tasks?.find((t) => t.status !== "completed");
   return (
     <Where.Provider value={p.where}>
     {away && <HeldUpdates held={held} update={(work) => hold({ ...held, work })} />}
@@ -382,6 +441,7 @@ export function FluidDesk(p: Feed) {
       tab={showing && file.page?.url && !file.page.loading && !fold && !covering ? labelOf(file) : undefined}
       reference={"From “" + (owner ?? agent).name + "” · " + context + "\n> " + excerpt.slice(0, 4000).replaceAll("\n", "\n> ")}
       forget={(id) => update(visitors.filter((v) => v !== id))} resume={resume} />
+    {board.keepUp}
     <section className="fs-desk" data-small={look.shelf === "compact"} data-fold={fold} style={style} aria-label="Thread workspace">
       <div className="fs-top">
         <button {...lift} className="fs-handle" title="Click or drag to put work aside" aria-label={fold ? "Expand work" : "Put work aside"}>
@@ -393,6 +453,7 @@ export function FluidDesk(p: Feed) {
               Work · {items.length}
             </button>
             <button onClick={() => (plan ? show(plan) : askWorkspace({ kind: "new", thread: agent.id }))}>{plan ? "Plan" : "+ Plan"}</button>
+            <button onClick={() => show(notes)}>Notes</button>
             <button onClick={() => toggle("tune")} aria-pressed={panel === "tune"}>
               Layout
             </button>
@@ -404,10 +465,16 @@ export function FluidDesk(p: Feed) {
       </div>
       <Trial agent={agent} entries={entries} />
       {panel === "tune" && <Tune />}
+      <div className="fs-space" hidden={fold}>
+        <FluidSpace {...space} items={pair.dress(board.items)} previews={pair.previews} noticed={board.noticed} under={front || pair.looking}
+          foot={<><button type="button" aria-label={pair.picked ? `Compare two things, ${pair.picked} picked` : "Compare two things"} title="Put two things side by side. Pick them on the board, or it takes the newest in the chat" onClick={pair.begin}>Compare{pair.picked ? " · " + pair.picked + " picked" : ""}</button><LayoutSwitch /></>} />
+        {pair.larger}{pair.says}
+        {(front || preview) && <Front still={showing} hidden={!front} from={origin} close={close}>
       <div className="fs-label">
-        <span>{covering ? "Find" : showing ? "Preview" : workTitle(item)}</span>
-        {away && !covering && !showing && <button className="fs-owner" disabled={!owner || owner.archived} title="Its conversation" onClick={() => goToThread(held.owner)}>{owner?.name ?? "A thread that's gone"}</button>}
-        <strong>{covering ? "All work" : showing ? file.page?.title || file.path : item.title}</strong>
+        <span>{covering ? "Find" : showing ? "Preview" : item && workTitle(item)}</span>
+        {away && !covering && !showing && <button className="fs-owner" disabled={!owner} title={owner?.archived ? "Its conversation, to read. It's archived" : "Its conversation"} onClick={() => goToThread(held.owner)}>{owner?.name ?? "A thread that's gone"}</button>}
+        <strong>{covering ? "All work" : showing ? file.page?.title || file.path : item?.title}</strong>
+        {!covering && !showing && item && stepsOf(item) && <small className="fs-age">{listAge(item.source?.at, !!owner?.archived)}</small>}
         {!covering &&
           (showing ? (
             <>
@@ -418,13 +485,11 @@ export function FluidDesk(p: Feed) {
           ) : (
             <>
               {preview && <button onClick={() => park(undefined)}>Preview</button>}
-              <button onClick={() => set(pinned ? "" : item.id)} title={away ? "Show the open conversation’s work instead" : "Keep this work in front as replies arrive"}>
-                {away ? "Follow this chat" : pinned ? "Follow latest" : "Pin"}
-              </button>
             </>
           ))}
+        <button className="fs-close" title="Back to the board (Esc)" onClick={close}>Close</button>
       </div>
-      {!fold && !covering && !showing && step && item.tasks!.length > 6 && (
+      {!fold && !covering && !showing && step && item!.tasks!.length > 6 && (
         <button className="flow-next" title={step.content} onClick={(e) => {
           const row = e.currentTarget.parentElement?.querySelector<HTMLElement>(".fs-task[data-status=in_progress]") ??
             e.currentTarget.parentElement?.querySelector<HTMLElement>(".fs-task[data-status=pending]");
@@ -432,9 +497,7 @@ export function FluidDesk(p: Feed) {
           row?.focus({ preventScroll: true });
         }}>Current step · {step.content}</button>
       )}
-      <div className="fs-surface" onPointerDownCapture={() => {
-        if (!covering && !showing && !held && !choice && !savedSource) set(item.id);
-      }}>
+      <div className="fs-surface">
         {preview && (
           <div hidden={fold || !showing || covering} className={"fs-native" + (phone && file.kind === "web" ? " is-phone-width" : "")}>
             <PreviewCard agent={agent} browser={file.kind === "web"} />
@@ -446,7 +509,7 @@ export function FluidDesk(p: Feed) {
           </div>
         )}
       </div>
-      {!fold && !covering && !showing && item.source && (
+      {!fold && !covering && !showing && item?.source && (
         <div className="fs-actions">
           {excerpt.trim() && <button onClick={() => room.hold(excerpt, item.kind === "reply" && !away ? item.source!.n : undefined)}>Hold as idea</button>}
           {item.part?.block.kind === "checklist" && <small title="A newer list with the same title and tasks updates this one. Your own ticks go into your draft.">
@@ -473,11 +536,9 @@ export function FluidDesk(p: Feed) {
             ))}
         </div>
       )}
-      <FluidShelf from={agent.id} root={root} items={(fold ? [away ? { ...item, id: held.key } : item, ...other] : other).slice(0, 16)} open={show} />
-      <div className="fs-foot">
-        <span>{fold ? "Pick work to reopen" : "Pull work forward or choose a piece"}</span>
-        <LayoutSwitch />
+        </Front>}
       </div>
+      {fold && <FluidShelf from={agent.id} root={root} items={[...(item ? [away ? { ...item, id: held.key } : item] : []), ...other].slice(0, 16)} open={show} />}
     </section>
     </Where.Provider>
   );

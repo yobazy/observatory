@@ -296,8 +296,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   A question goes to the assistant or your top lead and opens that chat, and one that names a project
   has it beside that, to ask a new thread there instead; "ask the
   storefront lead for a status" goes to that lead, and "open the storefront lead" opens its chat; a
-  pasted list goes to Dispatch. Under the box, what needs you (the leads in
-  Decisions, then its threads, each with what it asks) and the threads you had open last. Over it is
+  pasted list goes to Dispatch. Under the box, **Needs you** shows the decisions waiting on you.
+  **In motion** shows running work, grouped by workspace where it belongs to one.
+  **Recently finished** shows results from the last seven days, with the latest reply and pictures
+  when available. Expand **Daily briefing** for the project history and the lead's briefing.
+  In the sidebar on Home, expand a project's thread count for the full list of branches and threads.
+  Searching or opening a conversation brings the list back automatically. Over the box is
   the sky, made of your own work: each thread is a star, each of your liveliest projects a constellation in a place
   of its own. Warm stars need you, blue ones are working, green ones have a turn you haven't read. Point at one for
   its name, click it to open it. The colors follow the hour, the cat is at its telescope while anything works and
@@ -461,8 +465,11 @@ search, ⌘K and the phone.
   **Something else…**). A decision a later reply
   asks again shows only there, marked **revised**; the older asking folds away greyed. If a
   decision changes (or its reply is replaced) after you pick and before your answer goes, nothing
-  is sent: the card flashes with the new version so you can pick again. Decisions you haven't
-  answered wait in a tray above the box. **Send & next** (`⌘↵`) sends and opens the next thread waiting on you,
+  is sent: the card flashes with the new version so you can pick again. What a thread still
+  needs from you stays in one list above the box, **Needs you · 4**, whatever later replies say: the
+  questions you skipped and the steps you haven't done, newest first, each with when it was asked. Answer one
+  there, tick it off, or answer it by number (`2: B`, `3: done`); other words leave it on the list. **Clear all** empties
+  it and **Undo** brings the last back; **Catch me up** starts it over from the thread's own fresh list. **Send & next** (`⌘↵`) sends and opens the next thread waiting on you,
   so a round of answers is Tab, `⌘↵`, Tab, `⌘↵`.
 - **Pictures and videos appear in replies**, from this Mac's threads and from another machine's. A
   reply names one by its path in backticks (spaces and all, `~/`, or from the checkout), as a bare
@@ -734,9 +741,24 @@ You can type or dictate first. Choosing **Just chat** keeps your words in the bo
 - **Open a plan** by clicking the workspace under its project in the sidebar or **Open plan** on Home.
   Add steps, check them off, edit their wording, reorder them and link them to threads. The plan tops the
   inspector's **Plan** tab, over the thread's own task list, and stays put as you go from thread to thread. **Plan**
-  on the workspace's bar toggles it beside the chat. **Expand** gives it a page. No agent reads
-  it or acts on it. **Keep in workspace plan** copies a thread’s task list and its current checkmarks.
+  on the workspace's bar toggles it beside the chat. **Expand** gives it a page. **Keep in workspace plan** copies a thread’s task list and its current checkmarks.
   Later replies don’t overwrite your edits.
+- **Hand steps to an agent.** A plan can have a goal, and each step is yours or an agent's (**Whose step** in its ⋯).
+  The step it's at is highlighted with whose turn it is. For an agent's, choose **New thread** or one that's there and
+  **Send**: it gets the goal, what came of the earlier steps, and the steps up to your next one, never past it. Its
+  reports tick them off, each with a line on what came of it (Claude Code and Codex). If it asks something, fails a
+  step, stops without a report or is gone, it's your turn. On a step of your own, say what you decided and choose
+  **Done**, or **Ask for changes** to put a fix and a check before it. **Stop following this turn** lets you send the
+  steps again. Threads see only the steps you send.
+- **The lead can draft one.** At **Suggest** or above, a project's lead can suggest a bigger task, with its goal and
+  steps, and later a step for one that's there. It's a draft: under the project in the sidebar, on the workspace's
+  page, and among the lead's questions on its desk and in the Inbox. **Add it**, **Change…** it first, or say **No
+  thanks**; nothing is in a plan until you add it, and the lead hears which. The lead can read its project's plans
+  and how far each has got.
+- **Keep it in sight.** Its row under the project says the next step and whose turn it is ("Your turn · Try it").
+  Sending its first step puts it in the **Active** group as one row, and it leaves when every step is done. Mark or
+  clear it by hand from its right-click or ⋯ menu, or with ⇧-click. Its threads don't get rows of their own there
+  meanwhile; one that needs you is still in the Inbox.
 - **The bar** under a thread's band shows while it's in a workspace: the others to switch to, **+** for a new thread
   in it, and how far along the plan is.
 - **Preview** opens a browser beside the conversation on desktop. If the thread has a running server, **Website**
@@ -747,9 +769,12 @@ You can type or dictate first. Choosing **Just chat** keeps your words in the bo
   **Kept here** on the workspace page. Choose one to reopen it. **×** removes the reference, leaving the file
   and its open tab alone. Only keep shareable URLs, as the whole address is stored with your preferences.
   A file opens on its original machine. Saved items can be opened by hand and are never sent to the agent.
-- **Home** has the workspaces you were in last, each with its next step, what needs you and what was last said. Click
-  one to go back to the thread you had open there. **Projects**, at the foot, opens each project to its workspaces and
-  the threads in none.
+- **Home** shows running workspaces first. Each plan has a progress ring and its next step.
+  **Steps & threads** lets you tick steps and switch conversations from Home. Click the workspace
+  name to return to its last conversation. **Projects** opens each project to its workspaces and loose threads.
+- **Preview site** on Home loads one saved site or local development server when you ask.
+  **Enlarge** and **Shrink** resize it. Use **Open beside chat** to interact with the site or if
+  the site blocks embedded previews. **Close** unloads the preview on Home.
 - **Ungroup…** on its page takes the group and its plan away and leaves the threads. **Undo** puts it back.
 
 They're kept with the app's other settings on that machine (`desktop.json`), and nebula's terminal app doesn't show them.
@@ -802,17 +827,10 @@ They're kept with the app's other settings on that machine (`desktop.json`), and
   plate, the PR's number and checks, and how long ago something happened; click it to open the
   thread. Merged cards offer **Clean up** when nothing keeps them, or
   say why they stay. Narrow the board to one project or one tag.
-- **Task board** (in Stages, or ⌘K) is for a task that's partly an agent's and partly yours: a line
-  of steps, each with an owner, on a card in the column of its next one (Backlog, Agent working,
-  Agent verifying, Needs you, Done). Write the steps, use **Just me**, or have the Dispatch router
-  draft them. A new plan ends with your own check unless you say otherwise, per project.
-  **My Tasks** has only the steps waiting on you, and Stages' button counts them.
-  Open a card to start an agent on its next steps, on any machine that has the project, or to send
-  them to an idle thread or link one that's under way. A turn gets the earlier results and stops at
-  your next step. The agent's step reports move the card (Claude and Codex); a thread that asks
-  something, never starts, stops without a report, is cut off or is gone puts it under Needs you.
-  **Request changes** adds a revision and a recheck before your sign-off, and **Later** puts a task back in Backlog. Reading a thread
-  never signs a task off. The board is kept in this app, on this Mac.
+- **The Task board is gone.** Its tasks are workspaces under their projects now, with their steps, results
+  and any turn under way. Each moves once, by itself, when its project's machine is connected. One with no
+  project here (a **Personal** task, or a project you've removed) is on Home, where you choose its project or
+  **Leave it out**. The old copy stays saved on this device.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.

@@ -47,7 +47,7 @@ import { StepSource } from "./StepOutput";
 import { useTurnFiles } from "./Diffs";
 import { TurnRail, previewOf } from "./TurnRail";
 import { saveNote, useShip } from "./replyActions";
-import { OpenDecisions } from "./OpenDecisions";
+import { NeedsList } from "./NeedsList";
 import { TeamRoster } from "./TeamRoster";
 import { SubagentSheet, useSheets } from "./Subagents";
 import { Actions, useActions, type RowProps } from "./ReaderRows";
@@ -73,6 +73,8 @@ import { openedBySendNext, useOutbox, useSend } from "./useSend";
 import { ReadError, ReaderWhere } from "./ReadState";
 import { readerState } from "./readerState";
 import { OfflineCard, useSendGate } from "./OfflineCard";
+import { setChatPlace } from "../fluidBar";
+import { ARCHIVED_NOTE, ArchivedFoot } from "./ArchivedFoot";
 
 const NO_ENTRIES: Entry[] = [];
 
@@ -133,7 +135,7 @@ export function Reader({
   // Its pastes, history, steering and permission prompts (useReply.ts).
   const reply = useReply({ agent, thread, entries, d, box, question, onPick, atPrompt, queue });
   // At a usage limit you can still write: the queue holds it until there's room.
-  const waiting = agent.status === "needs_feedback" && !(s.limited && !question);
+  const waiting = agent.status === "needs_feedback" && !(s.limited && !question) && !agent.archived;
   const dec = useDecisions(entries, thread, draft, setDraft, queue, prefs.preselectRecommended === true);
   const { latest, latestCard } = dec;
   // A command run outside any turn: the status won't say, so this does.
@@ -278,7 +280,7 @@ export function Reader({
   };
   // Sending, and Send & next (useSend.ts); the glide takes your message from the box.
   const glideRef = useRef<ReturnType<typeof useGlide> | null>(null);
-  const { outbox, landedN, nextUp, goNext, send, sendNow, sendAll } = useSend({
+  const { outbox, landedN, nextUp, goNext, send: sendIt, sendNow, sendAll } = useSend({
     studio,
     agent,
     out,
@@ -299,9 +301,11 @@ export function Reader({
     morphFrom: (el) => glideRef.current?.morphFrom(el),
     showReply,
   });
+  // Read only while it's archived: a tapped answer or ⌘↵ goes nowhere.
+  const send: typeof sendIt = async (...how) => (agent.archived ? flash(ARCHIVED_NOTE) : sendIt(...how));
   const landed = landedN !== undefined;
   // The first next prompt waits in the empty box, as Orca shows its one; the chips offer the rest.
-  const offer = nextInBox(next && !run && !draft && !(outbox && !landed) && !queue?.length ? next : null, !recommended && !pointed && !answerText(dec.picks, "") && !dec.showQueued);
+  const offer = nextInBox(next && !agent.archived && !run && !draft && !(outbox && !landed) && !queue?.length ? next : null, !recommended && !pointed && !answerText(dec.picks, "") && !dec.showQueued);
   const putNext = (p: string) => (setDraft(p), requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(p.length, p.length))));
   // Where the reply to your last message is: Seen under it, the pill's word.
   const arrival = useMemo(
@@ -379,13 +383,13 @@ export function Reader({
         ...base,
         said: saidAfter.get(e.n) ?? (isLatest ? onItsWay : null),
         inBox: isLatest && /My answers/.test(draft) ? draft : "",
-        live: isLatest && !waiting,
+        live: isLatest && !waiting && !agent.archived,
         sent: !isLatest || dec.showQueued,
         picks: !isLatest ? dec.answered[e.n] : dec.showQueued ? dec.queued.picks : dec.shown,
         closable: isLatest && finished,
         landed: isLatest ? prsLanded : null,
         checkIn: isLatest && finished ? checkInView : null,
-        ship: isLatest && !waiting ? ship : null,
+        ship: isLatest && !waiting && !agent.archived ? ship : null,
         thread: isLatest ? dec.latestThread : undefined,
         marks: dec.revs.get(e.n),
         changed: isLatest ? dec.changedNow : undefined,
@@ -506,22 +510,15 @@ export function Reader({
             </div>
             {/* Over the foot of the thread, which scrolls on behind it. */}
             <div className="rd-dock" ref={dockEl}>
+              {studio && <div ref={setChatPlace} />}
               {ready && entries.length > 0 && <CatchUp hidden={waiting} agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
               {!waiting && docked && <DockedTodos todos={docked} />}
               {!waiting && <TeamRoster agent={agent} />}
-              {!waiting && dec.undecided.length > 0 && (
-                <OpenDecisions
-                  open={dec.undecided}
-                  onShow={showReply}
-                  onAnswer={(u, n, letter) => {
-                    const line = `About your reply that starts "${u.quote}": ${answerText({ [n]: letter }, "")}`;
-                    setDraft(draft.trim() ? `${draft.trimEnd()}\n${line}` : line);
-                    box.current?.focus();
-                  }}
-                  onDismiss={dec.dismiss}
-                />
+              {!waiting && !agent.archived && (
+                <NeedsList key={thread} entries={entries} thread={thread} latest={latest} picks={dec.shown} onPick={dec.pick} draft={draft} onShow={showReply}
+                  onDraft={(text) => (setDraft(text), box.current?.focus())} />
               )}
-              {ready && !waiting && !gate.lost && (
+              {ready && !waiting && !gate.lost && !agent.archived && (
                 <ContinueOffers
                   agent={agent}
                   limit={t.limit}
@@ -537,7 +534,7 @@ export function Reader({
               {prefs.pet !== false && !gate.lost && <ThreadTeam entries={entries} running={subsRunning} turnFrom={turnFrom} open={sheets.open}
                 name={agent.kind === "custom" ? agent.name : agent.kind.replace("_", "")} busy={lastLive} needs={agent.status === "needs_feedback"}
                 act={acting ?? (runStep && actOf(runStep))} what={doing ?? run?.command ?? ""} failed={failed} />}
-              <Composer
+              {agent.archived ? <ArchivedFoot agent={agent} /> : <Composer
                 agent={agent}
                 root={root}
                 box={box}
@@ -570,7 +567,7 @@ export function Reader({
                 head={queue?.[0] ?? null}
                 sendHead={(how) => queue?.[0] && void sendNow(queue[0], how)}
                 onLit={reply.setLit}
-              />
+              />}
             </div>
           </div>
           {sheets.shown && (

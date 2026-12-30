@@ -1,10 +1,14 @@
 /* The work stays mounted. Only the conversation side changes hands. */
+.fluid-stage[data-studio]:has(> [data-room]) {
+  --flow-span: clamp(338px, var(--fs-work), calc(100% - 360px));
+  --flow-head: 0px;
+}
+/* No workspace bar to hold the controls (fluidBar.ts). */
 .fluid-stage[data-studio]:has(> .flow-band) {
-  --flow-span: clamp(338px, var(--fs-work), calc(100% - 380px));
   --flow-head: 46px;
   padding-top: var(--flow-head);
 }
-.fluid-stage[data-studio]:has(> .flow-band[data-wide="true"]) {
+.fluid-stage[data-studio]:has(> [data-room="wide"]) {
   --flow-span: clamp(338px, 72%, calc(100% - 318px));
 }
 .fluid-stage[data-studio]:has(> .fs-desk[data-fold="true"]) {
@@ -47,6 +51,15 @@
   scrollbar-width: thin;
   font-size: 13px;
 }
+.flow-band.is-inline {
+  position: static;
+  height: auto;
+  gap: 2px;
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+}
+.flow-band.is-inline button { padding: 3px 8px; }
 .flow-title {
   flex: 1 0 88px;
   display: grid;

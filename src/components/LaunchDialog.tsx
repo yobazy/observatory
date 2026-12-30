@@ -294,7 +294,7 @@ export function LaunchDialog({
     if (!projectId || !runProject || cantRun || busy || unpicked) return;
     setError(null);
     queueNewTask(
-      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind, ideaId: idea.current },
+      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind, ideaId: idea.current, workspaceId: workspace },
       allCards(),
     );
     remember();
@@ -463,7 +463,7 @@ export function LaunchDialog({
               (handoff.named ? `. It named “${handoff.named}”, which isn't one project here: pick it.` : ". Pick the project.")}
           </p>
         )}
-        <LaunchTitle pick={pickProject || !!handoff} workspace={workspace} project={project} projects={projects} busy={busy} onPick={changeProject} />
+        <LaunchTitle pick={pickProject || !!handoff} workspace={workspace} machine={runOn.machine} project={project} projects={projects} busy={busy} onPick={changeProject} />
 
         {loaded && !runOn.machine && <AgentMissing kind={startKind} onUse={(k, s) => (setSettings(s), setPreset(""), setKind(k), setKinds([k]))} />}
 

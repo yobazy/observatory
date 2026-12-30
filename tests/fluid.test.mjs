@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrange, geometry, readPositions } from "../src/nebula/fluid.ts";
-import { openPage, src, still, until } from "./support/page.mjs";
+import { arrange, dropped, geometry, readPositions } from "../src/nebula/fluid.ts";
+import { openPage, pause, src, still, until } from "./support/page.mjs";
 
 test("a smaller window, overlapping drops and stale coordinates keep every object within reach", () => {
   assert.deepEqual(readPositions("no"), {});
@@ -16,13 +16,62 @@ test("a smaller window, overlapping drops and stale coordinates keep every objec
           const placed = arrange(g, ids, saved, ids.at(-1));
           for (const [i, p] of placed.entries()) {
             assert.ok(p.x >= 0 && p.y >= 0 && p.x + g.w <= width && p.y + g.h <= height);
+            // Short of room they may lap over each other's edges, never cover one.
             for (const q of placed.slice(0, i)) {
-              assert.ok(Math.abs(p.x - q.x) >= g.w || Math.abs(p.y - q.y) >= g.h, JSON.stringify({ g, placed }));
+              assert.ok(Math.abs(p.x - q.x) >= g.w * .4 - 1 || Math.abs(p.y - q.y) >= g.h * .4 - 1, JSON.stringify({ g, placed }));
             }
           }
         }
       }
     }
+  }
+});
+
+const names = (n) => Array.from({ length: n }, (_, i) => "t" + i);
+const apart = (g, placed) => placed.every((p, i) => placed.slice(0, i).every((q) => Math.abs(p.x - q.x) >= g.w - 1 || Math.abs(p.y - q.y) >= g.h - 1));
+/** Drops all over the board, the same ones every run. */
+function* drops(g, ids, n) {
+  let seed = 1;
+  const next = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) yield { id: ids[i % ids.length], at: { x: next() * (g.width - g.w), y: next() * (g.height - g.h) } };
+}
+
+test("a drop stays where you let go on any board, and the next drawing moves nothing", () => {
+  for (const [width, height] of [[860, 420], [700, 380], [500, 420], [1100, 640]]) {
+    const g = geometry(width, height);
+    const ids = names(g.count);
+    const near = (p, q) => Math.hypot(p.x - q.x, p.y - q.y) < 1;
+    let saved = {};
+    for (const { id, at } of drops(g, ids, 300)) {
+      const settled = arrange(g, ids, { ...saved, [id]: { x: at.x / (width - g.w), y: at.y / (height - g.h) } }, id);
+      saved = dropped(g, ids, saved, id, at);
+      const drawn = arrange(g, ids, readPositions(JSON.stringify(saved)));
+      assert.ok(near(drawn[ids.indexOf(id)], at), JSON.stringify({ g, at, drawn }));
+      drawn.forEach((p, i) => assert.ok(near(p, settled[i])));
+    }
+  }
+});
+
+test("threads only lap where a drop on that board left them, never on one with room", () => {
+  // One set beside another by something else than a drop here.
+  const wide = geometry(1210, 606);
+  assert.ok(apart(wide, arrange(wide, ["f", "a", "b", "c", "d"], { f: { x: .5, y: .5 }, a: { x: .59, y: .5 } })));
+  // One from the second screenful starts needing you and joins the first.
+  const [first, second] = [names(5), names(10).slice(5)];
+  let a = {}, b = {};
+  const later = [...drops(wide, second, 301)].slice(1);
+  let i = 0;
+  for (const { id, at } of drops(wide, first, 300)) {
+    a = dropped(wide, first, a, id, at);
+    b = dropped(wide, second, b, later[i].id, later[i++].at);
+    assert.ok(apart(wide, arrange(wide, [second[0], ...first.slice(0, 4)], { ...a, ...b })));
+  }
+  // The window made smaller, with room for all still.
+  const [big, small] = [geometry(1600, 900), geometry(1100, 640)];
+  let c = {};
+  for (const { id, at } of drops(big, first, 300)) {
+    c = dropped(big, first, c, id, at);
+    assert.ok(apart(small, arrange(small, first, c)));
   }
 });
 
@@ -68,11 +117,14 @@ test("Fluid is optional, keeps the composer and opens the right thread, workspac
   await press("Fluid");
   await ready(objects.first());
   assert.equal(await box.inputValue(), "Draft for the shop");
-  await until(() => objects.count(), 5);
+  // All nine are on the board, five to a screenful.
+  await until(() => objects.count(), 9);
   assert.match(await objects.first().innerText(), /Edit page 1/);
+  const scroll = () => page.locator(".fluid-field").evaluate((el) => Math.round(el.scrollTop / el.clientHeight * 100));
   await press("Next objects");
-  await until(() => objects.count(), 4);
+  await until(scroll, 100);
   await press("Previous objects");
+  await until(scroll, 0);
   await still(page);
   const obj = objects.nth(1);
   const before = await obj.boundingBox();
@@ -147,7 +199,7 @@ test("Live design previews the open project, across a round trip, without commit
   assert.equal(await saved(), null);
   await press("Live design");
   await press("One at a time");
-  await until(() => objects.count(), 1);
+  await until(() => page.locator(".fluid-screen").count(), 9);
   await press("Next objects");
   await press("Quiet header");
   await press("Keep");
@@ -156,7 +208,7 @@ test("Live design previews the open project, across a round trip, without commit
   await ready(quiet);
   await press("Live design");
   await press("Undo layout");
-  await until(() => objects.count(), 5);
+  await until(() => page.locator(".fluid-screen").count(), 2);
   await ready(page.locator('.fluid-home[data-quiet=false] .fluid-view span'));
 });
 
@@ -274,10 +326,10 @@ test("the board filters across pages and layouts without redirecting the draft",
   await oneRow();
   await press("Next objects");
   await until(() => pager.innerText(), "6–9 of 9");
-  await press("7 need you");
+  await press("7 here need you");
   await until(() => pager.innerText(), "1–5 of 7");
   await press("Next objects");
-  await until(() => objects.count(), 2);
+  await until(() => pager.innerText(), "6–7 of 7");
   await press("List view");
   await until(() => objects.count(), 7);
   assert.equal(await pager.count(), 0);
@@ -302,11 +354,211 @@ test("the board filters across pages and layouts without redirecting the draft",
   await page.evaluate(() => window.clearAsks());
   await ready(page.getByText("Nothing needs you right now."));
   await filter.click();
-  await until(() => objects.count(), 4);
+  await until(() => objects.count(), 9);
   await page.getByLabel("Workspace", {exact:true}).selectOption("launch");
   await header.getByRole("button", {name:"Open plan"}).click();
   await ready(page.locator(".ws-page .fluid-board"));
   await oneRow();
   await press("List view");
   await until(() => objects.count(), 2);
+});
+
+test("Fluid Home fits one screen, and what needs you in another project opens from it", { timeout: 90000 }, async (t) => {
+  const other = STYLED.replace(`createRoot(document`, `{
+  const s = getState();
+  setState({ worktrees: { ...s.worktrees, t: { id: "t", project_id: "tools", branch: "main", path: "/r/tools", is_main: true } },
+    agents: { ...s.agents, far: { ...s.agents.a1, id: "far", session_id: "far", worktree_id: "t", name: "Sharpen the saw" } } });
+}
+createRoot(document`).replace("import { setState,", "import { getState, setState,");
+  const { page, ready } = await openPage(t, other);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  const now = page.getByRole("region", { name: "Across your projects" });
+  const card = now.getByRole("button", { name: /Sharpen the saw/ });
+  await ready(card);
+  // The old Home isn't under it.
+  assert.equal(await page.locator(".home-below").count(), 0);
+  // Its parts slide in from a little lower.
+  await still(page);
+  assert.ok(await page.locator(".home-body").evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+  await card.click();
+  await ready(page.getByRole("heading", { name: "Sharpen the saw" }));
+});
+
+test("a long list of projects never stretches the board, and the box stays at the foot in any window", { timeout: 90000 }, async (t) => {
+  const many = STYLED.replace("projects: { shop:", 'projects: { ...Object.fromEntries(Array.from({ length: 52 }, (_, i) => ["p" + i, project("p" + i)])), shop:')
+    .replace('height: "850px"', 'height: "100vh"');
+  const { page, ready } = await openPage(t, many);
+  await page.setViewportSize({ width: 1512, height: 889 });
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  await ready(page.locator(".fluid-object").first());
+  await still(page);
+  const body = page.locator(".home-body");
+  const over = () => body.evaluate((el) => el.scrollHeight - el.clientHeight);
+  const boxInView = () => page.locator(".home-form").evaluate((el) => {
+    const r = el.getBoundingClientRect(), b = el.closest(".home-body").getBoundingClientRect();
+    return r.top >= b.top && r.bottom <= b.bottom + 1;
+  });
+  assert.ok((await over()) <= 1);
+  assert.ok(await boxInView());
+  // The projects past the edge are a scroll away in their own column.
+  assert.ok(await page.locator(".fluid-projects").evaluate((el) => el.scrollHeight > el.clientHeight));
+  // So are the threads past the first screenful, by wheel as well as the arrows.
+  const field = await page.locator(".fluid-field").boundingBox();
+  await page.mouse.move(field.x + field.width / 2, field.y + 4);
+  await page.mouse.wheel(0, 2000);
+  await until(() => page.locator(".fluid-pager span").innerText(), "6–9 of 9");
+  // One moved down there stays on its own screenful.
+  const last = page.locator(".fluid-screen").nth(1).locator(".fluid-object").nth(1);
+  await still(page);
+  const from = await last.boundingBox();
+  await page.mouse.move(from.x + 40, from.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 110, from.y + 70, { steps: 6 });
+  await page.mouse.up();
+  await still(page);
+  assert.ok(Math.abs((await last.boundingBox()).x - from.x - 70) < 3);
+  // Too short for it all: the page scrolls, the box doesn't leave.
+  await page.setViewportSize({ width: 1512, height: 480 });
+  await until(async () => (await over()) > 20, true);
+  await body.evaluate((el) => { el.scrollTop = 0; });
+  assert.ok(await boxInView());
+  await body.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  assert.ok(await boxInView());
+});
+
+test("only working threads in view are read for their step", { timeout: 90000 }, async (t) => {
+  // Built once per page's code, so this one has its own.
+  const { page, ready } = await openPage(t, STYLED + "\n// reads", {
+    swap: { "/components/FluidDoing.tsx": (s) => s.replace("await endOf(agent)", "await ((window.reads ??= new Set()).add(agent.id), endOf(agent))") },
+  });
+  await page.setViewportSize({ width: 1512, height: 889 });
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  const working = (n) => page.locator(".fluid-screen").nth(n).locator(".fluid-object:has(.fluid-doing)")
+    .evaluateAll((all) => all.map((el) => el.dataset.object.replace("thread-", "")).sort());
+  const reads = () => page.evaluate(() => [...window.reads ?? []].sort());
+  await ready(page.locator(".fluid-doing").first());
+  await until(async () => (await reads()).length, 4);
+  const [first, second] = [await working(0), await working(1)];
+  assert.equal(second.length, 4);
+  // Past the next round of reads.
+  await pause(page, 2700);
+  assert.deepEqual(await reads(), first);
+  await page.getByRole("button", { name: "Next objects" }).click();
+  await until(() => page.locator(".fluid-pager span").innerText(), "6–9 of 9");
+  await still(page);
+  await page.evaluate(() => window.reads.clear());
+  await until(reads, second);
+});
+
+test("what's carried into a thread goes when you leave early, or its flight is cut short", { timeout: 90000 }, async (t) => {
+  const code = PAGE.replace("<h1>{a.name}</h1>", '<div className="fluid-stage" data-studio="left" style={{position:"static"}}><h1>{a.name}</h1></div>');
+  const { page, ready } = await openPage(t, code, { before: [() => {
+    // Held in the air, so nothing here depends on how fast the machine is.
+    const animate = Element.prototype.animate;
+    window.held = [];
+    Element.prototype.animate = function (frames, timing) {
+      const run = animate.call(this, frames, timing);
+      if (this.matches(".fluid-carried")) (run.pause(), window.held.push(run));
+      return run;
+    };
+  }] });
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  const carried = page.locator(".fluid-carried");
+  await press("Fluid");
+  const item = page.locator(".fluid-object").first();
+  await ready(item);
+  await item.click();
+  await until(() => page.evaluate(() => window.held.length > 0), true);
+  assert.ok((await carried.count()) > 0);
+  // The name goes back with you: only what was on its way in has to be gone.
+  await carried.evaluateAll((all) => all.forEach((el) => { el.dataset.in = ""; }));
+  await press("‹ Fluid Home");
+  await until(() => page.locator(".fluid-carried[data-in]").count(), 0);
+  await page.evaluate(() => { window.held = []; });
+  await item.click();
+  await until(() => page.evaluate(() => window.held.length > 0), true);
+  // Every one held, as they start: the first may be the name still on its way Home.
+  await until(async () => {
+    await page.evaluate(() => window.held.forEach((run) => run.cancel()));
+    return carried.count();
+  }, 0);
+});
+
+test("a thread dragged up on a short board follows the pointer and stays at the top", { timeout: 90000 }, async (t) => {
+  const { page, ready } = await openPage(t, STYLED);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  await ready(page.locator(".fluid-object").first());
+  await still(page);
+  // Low, at the left: up past the one over it.
+  const field = await page.locator(".fluid-field").boundingBox();
+  const boxes = await page.locator(".fluid-screen").first().locator(".fluid-object").evaluateAll((all) => all.map((el) => ({ id: el.dataset.object, y: el.getBoundingClientRect().y, x: el.getBoundingClientRect().x })));
+  const low = boxes.filter((b) => b.y > field.y + field.height / 4).sort((a, b) => a.x - b.x)[0];
+  const obj = page.locator(`[data-object="${low.id}"]`);
+  const from = await obj.boundingBox();
+  const x = from.x + 60, y = from.y + 60;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y - 40, { steps: 8 });
+  const mid = await obj.boundingBox();
+  assert.ok(Math.abs(mid.x - from.x - 30) < 2 && Math.abs(mid.y - from.y + 40) < 2, JSON.stringify({ from, mid }));
+  // Past the top it still gives a little, then rests on the edge.
+  await page.mouse.move(x + 30, field.y - 60, { steps: 8 });
+  const past = (await obj.boundingBox()).y - field.y;
+  assert.ok(past < -4 && past > -29, String(past));
+  await page.mouse.up();
+  await still(page);
+  const rest = await obj.boundingBox();
+  assert.ok(Math.abs(rest.y - field.y) < 2 && Math.abs(rest.x - from.x - 30) < 2, JSON.stringify({ field, rest }));
+});
+
+test("going Home any way keeps the conversation up as Home comes in, and it's gone after or if you turn back", { timeout: 90000 }, async (t) => {
+  // The pane stays mounted under Home, as in the app.
+  const code = STYLED.replace(/function Demo\(\) \{[^]*?\n\}/, `window.go = (view) => setState({ view });
+function Demo() {
+  const s = useAppState();
+  const a = s.agents[s.selectedSession?.Agent ?? "a1"];
+  return <div className={"app" + (s.view === "home" ? " is-overlay" : "")} style={{height: "850px"}}>
+    <div className="column column-terminal"><WorkspaceBar agent={a} canRead={true}/><div className="fluid-stage" data-studio="left"><h1>{a.name}</h1></div></div>
+    {s.view === "home" && <Home app={{}}/>}
+  </div>;
+}`);
+  const { page, ready } = await openPage(t, code, { before: [() => {
+    const animate = Element.prototype.animate;
+    window.held = [];
+    Element.prototype.animate = function (frames, timing) {
+      const run = animate.call(this, frames, timing);
+      if (this.matches(".column-terminal")) (run.pause(), window.held.push({ run, frames }));
+      return run;
+    };
+  }] });
+  const pane = page.locator(".column-terminal");
+  const shown = () => pane.evaluate((el) => getComputedStyle(el).visibility);
+  const go = (view) => page.evaluate((v) => window.go(v), view);
+  const held = () => page.evaluate(() => window.held.length);
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  const item = page.locator(".fluid-object").first();
+  await ready(item);
+  await item.click();
+  await until(shown, "visible");
+  // Not the bar's own button: the rail and the keys only change the view.
+  await go("home");
+  await until(held, 1);
+  assert.equal(await shown(), "visible");
+  assert.match(await page.evaluate(() => window.held[0].frames.at(-1).transform), /scale/);
+  await page.evaluate(() => window.held[0].run.finish());
+  await until(shown, "hidden");
+  // Straight back, mid-way: nothing of it stays.
+  await go("sessions");
+  await go("home");
+  await until(held, 2);
+  await go("sessions");
+  await until(() => page.locator("[data-leaving], .fluid-carried").count(), 0);
+  assert.equal(await pane.evaluate((el) => getComputedStyle(el).opacity), "1");
+  // Reduce motion: it fades where it is.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await go("home");
+  await until(held, 3);
+  assert.equal(await page.evaluate(() => window.held[2].frames.at(-1).transform), "none");
 });
