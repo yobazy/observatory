@@ -55,7 +55,6 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Palette | opacity only, `--t-key` both ways | `.palette` |
 | Page switch | the page is there at once; its content fades in with a 6px slide on ui; back to the threads, a copy slides out | `ViewStage.tsx` |
 | Fluid, into a thread | what you clicked grows into the workspace and fades by 60%, its name goes to the thread's, and the workspace grows from the same place, on view; going back, Home fades in and the picture settles onto its place; another thread of the workspace changes the conversation at once | `fluidMotion.ts` |
-| Fluid's open board | a drag or a pan follows the pointer with no easing; Fit, Tidy up, zoom buttons and an edge marker glide the view on view; new things fade in where they lie, and nothing else moves for them; what you open grows from 0.9 out of the thing you pressed on view and shrinks on exit (a live page doesn't scale: on the Mac it's a view of its own) | `fluidSpace.css` |
 | Toasts | rise from the edge; older step back (0.95, −8px a step, 3 max); hover holds | `Notice.tsx`, `toasts.ts` |
 | Overlay panel | transitions + `@starting-style`, `data-state="closing"` | `usePresence.ts` |
 | Unmounted outright | an inert copy plays the exit; a reopen comes back from it | `useExit.ts` |

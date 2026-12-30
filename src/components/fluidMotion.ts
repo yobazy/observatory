@@ -2,7 +2,6 @@
 // scroll, or keyboard placement). Navigation never waits for an animation.
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import { currentLook } from "./fluidDesign";
-import { lowerBoard } from "./boardUp";
 
 let source: { scope: string; object: string; thread: string } | undefined;
 let flight: Animation | undefined;
@@ -38,8 +37,7 @@ function carry(copy: HTMLElement | undefined, to: DOMRect | undefined, name: boo
   const y = to.top + to.height / 2 - from.top - from.height / 2;
   const end = { opacity: 0, transform: `translate(${x}px,${y}px) scale(${name ? 1 : Math.min(3.2, to.height / from.height)})` };
   const run = copy.animate([{ opacity: 1, transform: "none" }, { opacity: name ? 1 : 0, offset: name ? .8 : .6 }, end], { duration: dur("view"), easing: ease("smooth"), fill: "forwards" });
-  // Cut short, it would stay where it was lifted from.
-  run.onfinish = run.oncancel = () => copy.remove();
+  run.onfinish = () => copy.remove();
 }
 
 function fly(node: HTMLElement, from: DOMRect, opening: boolean) {
@@ -82,12 +80,10 @@ export function openFrom(button: HTMLElement, scope: string, thread: string, ope
     const picture = lift(art), name = lift(button.querySelector("strong"));
     destination(reader, (art ?? button).getBoundingClientRect(), true, (node) => {
       carry(picture, node.getBoundingClientRect(), false);
-      carry(name, (node.querySelector(".flow-title strong") ?? document.querySelector(".ws-bar.is-fluid .ws-bar-thread.is-on > span:last-child"))?.getBoundingClientRect(), true);
+      carry(name, node.querySelector(".flow-title strong")?.getBoundingClientRect(), true);
     });
   }
   open();
-  // The thread already open, too.
-  lowerBoard();
 }
 
 export function returnHome(thread: string, back: () => void) {

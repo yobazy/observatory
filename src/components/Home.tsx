@@ -5,8 +5,13 @@
 // It greets each launch of the app; picking a thread anywhere leaves it.
 // Words to think out loud with start a chat, in no project; a model or an
 // effort in the words is what it starts on (startOn.ts).
+import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { byName } from "../nebula/byName";
+import type { Waiting } from "../nebula/decisions";
+import type { Item } from "../nebula/itemsNow";
+import { useAskedLine } from "./askedLine";
 import { defaultKind, enabledKinds } from "../nebula/actions";
 import { useCards } from "../nebula/cards";
 import { readSettings } from "../nebula/client";
@@ -14,13 +19,16 @@ import { petLine, type CodexModel } from "../nebula/cornerPet";
 import { codexModels, petSend } from "../nebula/cornerPetSend";
 import { pasteList } from "../nebula/dispatch";
 import { settingsThere } from "../nebula/harnesses";
-import { chatMachine, setChatting, startChat, useChatting } from "../nebula/chatsStart";
+import { setChatting, startChat, useChatting } from "../nebula/chatsStart";
 import { MOST_HELD } from "../nebula/heldAsks";
 import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
 import { homeLeft, homeOut, homeProjects, setHomeDraft, undoHome, useHomeDraft } from "../nebula/homeDesk";
 import { askedAbout, homeRoute, type HomePick, type HomeRoute } from "../nebula/homeRoute";
+import { itemsHolding, oneEach, useItemFacts } from "../nebula/itemsNow";
 import { retryHub } from "../nebula/hubs";
+import { openThread } from "../nebula/miniBoardBridge";
 import { assistantAgent, openAssistant, quickTargets, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
+import { HomeHistory, useHomeActivity } from "./HomeActivity";
 import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import { modelsNow, useModels } from "../nebula/models";
@@ -28,7 +36,8 @@ import { saidStart } from "../nebula/saidStart";
 import { isPicked } from "../nebula/startModel";
 import { asksFor, startOn, type Hand } from "../nebula/startOn";
 import { KIND_LABEL } from "../nebula/status";
-import { openSettings, setState, useAppState } from "../nebula/store";
+import { useWaitingNow } from "../nebula/laterStore";
+import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { useThreadIndex } from "../nebula/threadIndex";
 import { ErrorAlerts } from "./ErrorAlerts";
@@ -39,23 +48,32 @@ import { useTaskDrop } from "./launch/useTaskDrop";
 import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { HomeHeld } from "./PetHeld";
-import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
-import { HomeOldTasks } from "./HomeOldTasks";
+import { useRunOn, useSettingsOn } from "./RunOnField";
 import { HomeSent } from "./HomeSent";
 import { LayoutSwitch, useFluid } from "./FluidLayout";
 import { DesignButton, Trial } from "./FluidTrial";
 import { FluidHome } from "./FluidHome";
 import { HomeSky, useHour } from "./HomeSky";
+import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
+import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
 import { WeekNote } from "./WeekView";
-import { HomeBelow } from "./HomeBelow";
+import { HomeProjects, RecentWorkspaces } from "./HomeWorkspaces";
+import { ChatNote, ChatOnPart, RunOnParts, useChatOn } from "./HomeRunOn";
 import "./home.css";
 import "./homeOverview.css";
+
+/** Rows under the box: what needs you, and the threads you had open last. */
+const NEEDS = 5;
+/** Of those, leads asking you: they come first, and leave room for threads. */
+const LEADS = 2;
 
 /** What's been picked by hand for the words in the box. */
 interface ByHand extends Hand {
   where?: HomePick;
   fresh?: boolean;
+  /** The machine for a chat; null is this Mac. */
+  chatOn?: string | null;
 }
 
 export function Home<C>({
@@ -85,6 +103,8 @@ export function Home<C>({
   const [asked, setAsked] = useState<"send" | "open" | null>(null);
   const [said, setSaid] = useState<{ note: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Just chat was pressed with words in the box: it starts as soon as the box is a chat's. */
+  const [chatNow, setChatNow] = useState(false);
   const waiting = useHeldAsks().length;
   const chatting = useChatting();
   const { ask } = useHour();
@@ -109,7 +129,8 @@ export function Home<C>({
   const { pick: pickMachine } = runOn;
   // A machine picked for one project says nothing about another.
   useEffect(() => pickMachine(undefined), [at]);
-  const runsOn = chat ? chatMachine(state) : runOn.machine;
+  const chatOn = useChatOn(state, byHand.chatOn);
+  const runsOn = chat ? chatOn.machine : runOn.machine;
   const there = useSettingsOn(runsOn);
   const runs = useMemo(() => settingsThere(settings, there), [settings, there]);
   const enabled = enabledKinds(runs);
@@ -192,6 +213,8 @@ export function Home<C>({
   }
 
   async function talk() {
+    if (chatOn.cant) return;
+    setSaid(null);
     setBusy(true);
     try {
       await startChat(text, { machine: runsOn, kind, model, settings: runs });
@@ -270,10 +293,17 @@ export function Home<C>({
     setByHand((b) => ({ ...b, where: to === "chat" ? undefined : to }));
   };
   const justChat = () => {
-    if (asked) return void talk();
     goTo("chat");
-    box.current?.focus();
+    setAsked(null);
+    if (text.trim()) setChatNow(true);
+    else box.current?.focus();
   };
+  // A render on, so it starts on the machine and agent a chat's box shows.
+  useEffect(() => {
+    if (!chatNow) return;
+    setChatNow(false);
+    if (route.to === "chat" && !busy) void talk();
+  }, [chatNow]);
   const whereItems: MenuItem[] = [
     { label: "Go by what I write", checked: !byHand.where && !chatting, run: () => goTo(undefined) },
     { label: "A chat, in no project", checked: chatting, run: () => goTo("chat") },
@@ -302,7 +332,7 @@ export function Home<C>({
       <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !isPicked(p) } }))} machine={runsOn} />
     </>
   );
-  const label = chat ? "Start chat" : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
+  const label = chat ? (busy ? "Starting…" : said && !said.ok ? "Try again" : "Start chat") : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
     <section className={fluid ? "usage home is-fluid" : "usage home"} aria-labelledby="home-title">
@@ -319,7 +349,7 @@ export function Home<C>({
         {fluid && <Trial />}
         {fluid ? <FluidHome add={onAddProject} task={(id) => { goTo({ to: "project", id }); box.current?.focus(); }} /> : <HomeSky />}
         <div className="home-in">
-          <h2 key={chatting ? "chat" : "task"} className={fluid ? "home-ask sr-only" : "home-ask"} id="home-ask">
+          <h2 key={chatting ? "chat" : "task"} className="home-ask" id="home-ask">
             {chatting ? "What's on your mind?" : ask}
           </h2>
           <form
@@ -348,6 +378,7 @@ export function Home<C>({
                 {chat ? (
                   <span className="task-run home-run">
                     <Part name="Where it goes" words="A chat, in no project" items={whereItems} changed={chatting} />
+                    <ChatOnPart on={chatOn} busy={busy} onPick={(m) => setByHand((b) => ({ ...b, chatOn: m }))} />
                     {agentParts}
                   </span>
                 ) : project ? (
@@ -381,16 +412,17 @@ export function Home<C>({
                 )}
               </div>
               {!chat && route.to !== "pick" && (route.to !== "nobody" || route.quiet) && (
-                <button type="button" className="link-btn home-just-chat" onClick={justChat} disabled={busy} title="Talk to an agent without choosing a project">
+                <button type="button" className="link-btn home-just-chat" onClick={justChat} disabled={busy} title={text.trim() ? `Starts it now as a chat, on ${chatOn.label}, in no project` : "Talk to an agent without choosing a project"}>
                   Just chat
                 </button>
               )}
-              <button type="submit" className="btn btn-primary" disabled={busy || cant || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
+              <button type="submit" className="btn btn-primary" disabled={busy || cant || (chat && !!chatOn.cant) || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
                 {label}
               </button>
             </div>
           </form>
           {loaded && !runsOn && <AgentMissing kind={kind} onUse={(k, s) => (setSettings(s), setByHand((b) => ({ ...b, kind: k })))} />}
+          {chat && <ChatNote on={chatOn} />}
           {route.to === "project" && (
             <p className={`home-note${runOn.cantRun ? " is-bad" : ""}`}>
               {runOn.cantRun ?? (route.because.length ? `Picked ${route.name} from ${route.because.map((w) => `“${w}”`).join(", ")}` : "")}
@@ -428,9 +460,8 @@ export function Home<C>({
           <HomeHeld onTakeBack={(words) => (type([text.trim(), words].filter(Boolean).join("\n")), box.current?.focus())} />
           <HomeSent onUndo={(id) => (undoHome(id), box.current?.focus())} />
           <ErrorAlerts onFix={onMore} />
-          <HomeOldTasks />
           <WeekNote />
-          {!fluid && <HomeBelow />}
+          <Below />
         </div>
       </div>
     </section>
@@ -482,29 +513,74 @@ function Fix({ route, onChat }: { route: HomeRoute; onChat: () => void }) {
   return null;
 }
 
-/** The machine, when there's more than one to run on, and the checkout. */
-function RunOnParts({ runOn, fresh, freshPicked, onFresh }: { runOn: ReturnType<typeof useRunOn>; fresh: boolean; freshPicked: boolean; onFresh: (fresh: boolean) => void }) {
-  const word = useMachineWord();
-  const ready = runOn.choices.filter((c) => c.ready || c.machine === runOn.machine);
+/** A thread with a question open, with what it asks as Decisions has it. */
+function AskRow({ waiting, item }: { waiting: Waiting; item: Item }) {
+  return <SideThreadRow agent={waiting.agent} item={item} asks={useAskedLine(waiting)} onOpen={() => openThread(waiting.agent.id)} />;
+}
+
+/** What needs you, and the threads you had open last, a few of each. */
+function Below() {
+  const state = useAppState();
+  useItemFacts();
+  const { now: waiting, off } = useWaitingNow();
+  const putOff = new Set(off.filter((w) => w.lead).map((w) => w.agent.id));
+  const asking = useLeadsAsking().filter((l) => !putOff.has(l.lead.agentId));
+  // A prompt before Decisions has been read; then all it lists: prompts, and
+  // the questions replies ask.
+  // The leads among them come first, as rows of their own.
+  const threads = waiting?.filter((w) => !w.lead);
+  const asks = new Map((threads ?? []).map((w) => [w.agent.id, w]));
+  const needs = oneEach(state, threads?.map((w) => w.agent) ?? waitingAgents(state));
+  const [allLeads, setAllLeads] = useState(false);
+  const needsList = useRef<HTMLElement>(null);
+  // The button goes, so the keyboard carries on at the first lead it showed.
+  const showLeads = () => {
+    flushSync(() => setAllLeads(true));
+    needsList.current?.querySelectorAll<HTMLElement>(".side-row")[LEADS]?.focus();
+  };
+  const leads = allLeads ? asking : asking.slice(0, LEADS);
+  const more = asking.length - leads.length;
+  const room = NEEDS - Math.min(asking.length, LEADS);
+  const activity = useHomeActivity(new Set([...needs.map((a) => a.id), ...asks.keys(), ...off.map((w) => w.agent.id), ...asking.map((l) => l.lead.agentId)]));
   return (
-    <>
-      {runOn.choices.length > 1 && (
-        <Part
-          name="Machine"
-          words={runOn.chosen?.label ?? "This Mac"}
-          changed={!!runOn.cantRun}
-          items={ready.map((c) => ({ label: c.label, hint: word(c) ?? undefined, checked: c.machine === runOn.machine, run: () => runOn.pick(c.machine) }))}
-        />
-      )}
-      <Part
-        name="Checkout"
-        words={fresh ? "new worktree" : "main checkout"}
-        changed={freshPicked}
-        items={[
-          { label: "Main checkout", hint: "Your own copy of the project, as it is now", checked: !fresh, run: () => onFresh(false) },
-          { label: "New worktree", hint: "A copy on a branch of its own, so it can't trip over other work", checked: fresh, run: () => onFresh(true) },
-        ]}
-      />
-    </>
+    <div className="home-below">
+      <div className="home-decisions">
+        {needs.length + leads.length > 0 ? (
+          <section aria-labelledby="home-needs" ref={needsList}>
+            <h3 id="home-needs">
+              <span>Needs you</span>
+              {(waiting?.length ?? needs.length) > Math.min(room, needs.length) + leads.filter((l) => l.listed).length && (
+                <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
+                  All {waiting?.length ?? needs.length}
+                </button>
+              )}
+            </h3>
+            {leads.map((l) => (
+              <LeadAskRow key={l.lead.agentId} row={l} />
+            ))}
+            {more > 0 && (
+              <button type="button" className="link-btn home-more" onClick={showLeads}>
+                {more} more {more === 1 ? "lead asks" : "leads ask"} you
+              </button>
+            )}
+            {itemsHolding(state, needs.slice(0, room)).map(({ item, found }) => {
+              const w = asks.get(found[0].id);
+              return w ? <AskRow key={item.key} waiting={w} item={item} /> : <SideThreadRow key={item.key} agent={found[0]} item={item} asks="" onOpen={() => openThread(found[0].id)} />;
+            })}
+          </section>
+        ) : (
+          <section aria-labelledby="home-needs">
+            <h3 id="home-needs">Needs you</h3>
+            <p className="home-clear">{waiting ? "No decisions waiting." : "Checking for decisions…"}</p>
+          </section>
+        )}
+      </div>
+      <RecentWorkspaces running={activity.running} />
+      <div className="home-history">
+        <HomeHistory activity={activity} />
+        <HomeProjects />
+      </div>
+      <Continuity />
+    </div>
   );
 }

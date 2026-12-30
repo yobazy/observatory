@@ -204,11 +204,8 @@ export async function claimEvents(leadId: string, news: readonly { key: string; 
 export const unclaimEvents = (leadId: string, keys: ReadonlySet<string>) =>
   update(leadId, (r) => ({ ...r, told: r.told.filter((t) => t.copy !== ME || !keys.has(t.key)) })).catch(() => false);
 
-/** What a reply asked you, for the other copies to show too. One from before
- *  S207 takes a suggestion for an ask to archive, of a thread that's gone
- *  here, which it doesn't show. */
-const readByAll = (a: Asked["asks"][number]) => (a.kind === "plan" ? { ...a, what: "archive", agentId: "" } : a);
-export const shareAsks = (leadId: string, o: Asked) => update(leadId, (r) => addAsks(r, { ...o, asks: o.asks.map(readByAll) })).catch(() => false);
+/** What a reply asked you, for the other copies to show too. */
+export const shareAsks = (leadId: string, o: Asked) => update(leadId, (r) => addAsks(r, o)).catch(() => false);
 
 /** Answer an ask, unless it has been in some copy: `go` does it. When it
  *  can't be noted first, nothing is done and it can be answered again. */
@@ -281,13 +278,12 @@ export function holdLines(leadId: string, lines: readonly string[], wake: readon
 const telling = new Set<string>();
 /** The leads running now, held for the top lead's next wake when they aren't
  *  the ones it last heard of. Kept in its record, so neither a restart nor
- *  another copy of the app tells it the same list again. A project's lead
- *  hears of its bigger tasks this way (leadTasks.ts). True once it's there. */
-export function holdRoster(topId: string, line: string, first = false): boolean {
+ *  another copy of the app tells it the same list again. True once it's there. */
+export function holdRoster(topId: string, line: string): boolean {
   if (seen.get(topId)?.roster === line) return true;
   if (!isMine(topId) || telling.has(topId)) return false;
   telling.add(topId);
-  void update(topId, (r, now) => noteRoster(r, ME, now, line, first))
+  void update(topId, (r, now) => noteRoster(r, ME, now, line))
     .catch(() => false)
     .finally(() => telling.delete(topId));
   return false;

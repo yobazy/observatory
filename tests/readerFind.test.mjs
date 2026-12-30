@@ -15,13 +15,15 @@ import { useFind } from "${src}components/reader/useFind.ts";
 import { ReaderFind } from "${src}components/ReaderFind.tsx";
 import { BackToPlace } from "${src}components/reader/BackToPlace.tsx";
 import "${src}styles.css";
-const entries = Array.from({ length: 60 }, (_, n) => ({ n, kind: "claude", text: "x", at: 1, steps: [] }));
+const first = Array.from({ length: 60 }, (_, n) => ({ n, kind: "claude", text: "x", at: 1, steps: [] }));
 const block = { display: "block", margin: 0, padding: 0, maxWidth: "none", minHeight: 0 };
 const none = () => {};
 function Reader() {
   const reader = useRef(null);
   const reply = useRef(null);
   const [unfolded, setUnfolded] = useState(false);
+  const [entries, setEntries] = useState(first);
+  window.grow = () => setEntries((all) => [...all, { ...all[0], n: all.length }]);
   const scroll = useReaderScroll({ agentId: "a", thread: "a", entries, bubbles: true, away: useRef(false), place: null });
   window.stick = scroll.stick;
   const foldTo = unfolded ? null : 40;
@@ -92,6 +94,20 @@ test('with Find open, typing goes to it until you go to the reply box', { timeou
   await page.locator('#reply').click();
   await page.keyboard.type('hi');
   assert.deepEqual(await typed(page), { find: 'mockup 5', reply: 'hi' });
+});
+
+test('a word replaced in Find while the thread keeps growing stays whole', { timeout: 90_000 }, async (t) => {
+  const page = await openThread(t);
+  await page.keyboard.press('Meta+f');
+  await page.keyboard.type('mockup');
+  await until(() => count(page), /of 60$/);
+  await page.keyboard.press('Meta+f');
+  for (const key of 'history') {
+    await page.keyboard.press(key);
+    await page.evaluate(() => window.grow());
+    await drawn(page);
+  }
+  assert.deepEqual(await typed(page), { find: 'history', reply: '' });
 });
 
 test('Find starts from where you are, and Esc goes back there', { timeout: 90_000 }, async (t) => {

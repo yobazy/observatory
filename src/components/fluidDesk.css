@@ -70,7 +70,8 @@
   color: var(--accent);
 }
 .fs-desk .fs-top {
-  gap: 4px clamp(10px, 2cqw, 20px);
+  justify-content: space-between;
+  gap: 4px 10px;
 }
 .fs-desk .fs-top .fs-handle {
   cursor: grab;
@@ -80,7 +81,6 @@
 }
 .fs-top button:last-child {
   color: var(--accent);
-  margin-left: auto;
 }
 .fs-desk .fs-label {
   flex-wrap: nowrap;

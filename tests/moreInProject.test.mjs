@@ -24,7 +24,6 @@ setState({
 window.toggle = () => flushSync(() => toggleMoreInProject(false, () => {}));
 window.set = (patch) => flushSync(() => setState(patch));
 window.mark = (activeThreads) => window.set({ prefs: { ...getState().prefs, activeThreads } });
-window.workspace = (w) => window.set({ prefs: { ...getState().prefs, workspaces: [w] } });
 window.many = (n) => window.set({ agents: Object.fromEntries(Array.from({ length: n }, (_, i) => ["t" + i, thread("t" + i, n - i)])) });
 window.opened = () => getState().selectedSession.Agent;
 window.marked = () => Object.keys(getState().prefs.activeThreads);
@@ -107,16 +106,26 @@ test('opened with no project, it takes no keys once there is one, nor back from 
   assert.equal(await focusedOn(page)(), 'other');
 });
 
-test('a thread in a bigger task under way is not offered: its workspace is the row, until it leaves', { timeout: 90_000 }, async (t) => {
+test("in the Inbox, any project's threads can be looked through, with nothing marked and none open", { timeout: 90_000 }, async (t) => {
   const { page, ready } = await openPage(t, PAGE);
   await ready(page.locator('.more-head'));
-  const going = (active) => page.evaluate((active) => window.workspace({ id: 'w1', name: 'Checkout', machine: null, repo: '/shop', threads: ['b'], plan: [], at: 1, ...(active && { active }) }), active);
-  const listed = () => page.locator('.more-rows [data-agent]').evaluateAll((els) => els.map((e) => e.dataset.agent));
-  await page.evaluate(() => window.toggle());
-  await until(listed, ['b', 'c', 'd']);
-  await going(5);
-  await until(listed, ['c', 'd']);
-  assert.match(await page.locator('.active-rows:not(.more-rows)').innerText(), /Checkout/);
-  await going(0);
-  await until(listed, ['b', 'c', 'd']);
+  assert.equal(await page.locator('.more-pick').count(), 0, 'the list of projects is there in Threads');
+  await page.evaluate(() => {
+    window.mark({});
+    window.set({
+      view: 'inbox',
+      selectedProject: null,
+      selectedSession: null,
+      projects: { p: { id: 'p', name: 'shop', repo_path: '/shop', sort_order: 0 }, q: { id: 'q', name: 'blog', repo_path: '/blog', sort_order: 1 } },
+      worktrees: { w: { id: 'w', project_id: 'p', path: '/shop', branch: 'main', is_main: true }, v: { id: 'v', project_id: 'q', path: '/blog', branch: 'main', is_main: true } },
+    });
+  });
+  await page.getByLabel('Show threads in').selectOption('p');
+  await until(focusedRows(page), ['a', 'b', 'c', 'd']);
+  await page.getByLabel('Show threads in').selectOption('q');
+  await until(() => page.locator('.more-head').innerText(), /More in blog\s*0/);
+  // Opening something in a project goes back to following it.
+  await page.evaluate(() => window.set({ selectedProject: 'p' }));
+  await until(() => page.locator('.more-head').innerText(), /More in shop\s*4/);
 });
+const focusedRows = (page) => () => page.locator('.more-rows [data-agent]').evaluateAll((all) => all.map((r) => r.dataset.agent));

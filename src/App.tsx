@@ -273,7 +273,7 @@ export default function App() {
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
-  const [hideProjects, setHideProjects] = useListHidden(app, view === "inbox" && !phone.on);
+  const [hideProjects, setHideProjects] = useListHidden(app, view === "inbox" && !phone.on, fluid && view === "home");
   const [hideTasks, setHideTasksNow] = useHidden("tasks");
   const setHideTasks = useCallback(
     (v: boolean | ((h: boolean) => boolean)) => {
@@ -296,7 +296,7 @@ export default function App() {
     [fluid, hideProjects, setHideProjects],
   );
   useListForAsk(() => showPage("threads"));
-  const toggleMore = useCallback(() => toggleMoreInProject(hideProjects, () => setHideProjects(false)), [hideProjects, setHideProjects]);
+  const toggleMore = useCallback(() => toggleMoreInProject(hideProjects || (fluid && getState().view === "home"), () => setHideProjects(false)), [fluid, hideProjects, setHideProjects]);
   const openMap = useCallback(() => {
     if (getState().view === "sessions") return toggleMap();
     setState({ view: "sessions" });
@@ -387,7 +387,7 @@ export default function App() {
         e.preventDefault();
         if (Object.keys(getState().projects).length) openLaunch();
         else flash("Add a project first (⌘O).");
-      } else if (e.code === "KeyB" && !e.shiftKey) {
+      } else if (e.code === "KeyB") {
         // ⌘B hides the list beside the rail and brings it back; the rail stays.
         e.preventDefault();
         if (getState().view === "settings") return;
@@ -556,7 +556,7 @@ export default function App() {
           seed={launch.seed}
           pickProject={launch.pickProject}
           handoff={launch.handoff}
-          moving={launch.moving}
+          moving={launch.moving} workspace={launch.workspace}
           onDispatch={launch.pickProject && !launch.idea ? openDispatch : undefined}
           onSaveIdea={launch.pickProject && !launch.idea ? saveIdea : undefined}
           initial={

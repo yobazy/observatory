@@ -47,7 +47,7 @@ import { StepSource } from "./StepOutput";
 import { useTurnFiles } from "./Diffs";
 import { TurnRail, previewOf } from "./TurnRail";
 import { saveNote, useShip } from "./replyActions";
-import { NeedsList } from "./NeedsList";
+import { OpenDecisions } from "./OpenDecisions";
 import { TeamRoster } from "./TeamRoster";
 import { SubagentSheet, useSheets } from "./Subagents";
 import { Actions, useActions, type RowProps } from "./ReaderRows";
@@ -241,6 +241,12 @@ export function Reader({
       void el.offsetWidth;
       el.classList.add("is-flash");
     });
+  };
+  // A finished reply longer than the view is read from its start; pressed again, or while it works, the end.
+  const toLatest = () => {
+    const start = agent.status === "running" ? null : scroll.latestStart();
+    if (start === null) scroll.toBottom("smooth");
+    else showReply(start);
   };
   // "Point at this": a reply you want looked at, with a screenshot of how it
   // showed, sent along with whatever you say about it.
@@ -489,7 +495,7 @@ export function Reader({
               {selected && <AboutSelection at={selected} onQuote={quote} onDone={() => setSelected(null)} />}
               {scroll.behind && (
                 <div className="rd-latest-at">
-                  <button className="rd-latest" onClick={() => scroll.toBottom("smooth")}>
+                  <button className="rd-latest" onClick={toLatest}>
                     ↓ Jump to latest
                   </button>
                 </div>
@@ -503,9 +509,17 @@ export function Reader({
               {ready && entries.length > 0 && <CatchUp hidden={waiting} agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
               {!waiting && docked && <DockedTodos todos={docked} />}
               {!waiting && <TeamRoster agent={agent} />}
-              {!waiting && (
-                <NeedsList key={thread} entries={entries} thread={thread} latest={latest} picks={dec.shown} onPick={dec.pick} draft={draft} onShow={showReply}
-                  onDraft={(text) => (setDraft(text), box.current?.focus())} />
+              {!waiting && dec.undecided.length > 0 && (
+                <OpenDecisions
+                  open={dec.undecided}
+                  onShow={showReply}
+                  onAnswer={(u, n, letter) => {
+                    const line = `About your reply that starts "${u.quote}": ${answerText({ [n]: letter }, "")}`;
+                    setDraft(draft.trim() ? `${draft.trimEnd()}\n${line}` : line);
+                    box.current?.focus();
+                  }}
+                  onDismiss={dec.dismiss}
+                />
               )}
               {ready && !waiting && !gate.lost && (
                 <ContinueOffers

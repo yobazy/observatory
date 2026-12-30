@@ -12,17 +12,15 @@
 import { useSyncExternalStore } from "react";
 import { LINE_PREFIX, MAX_LINE } from "./lead.ts";
 import { overLevel, type LeadLevel, type LeadPower } from "./leadLevel.ts";
-import { placedAsk, planName, planRefusal, type PlanAsk } from "./leadPlans.ts";
 import { reportRefusal, reportedLine, type ReportTo } from "./leadReport.ts";
 import { findWorktree, type WorktreeFacts } from "./leadWorktrees.ts";
 import { onOtherWindow } from "./ownStorage.ts";
 export { archiveRefusal } from "./leadReport.ts";
-export { ARRIVAL_MS, NUDGE_WINDOW_MS, nudgesWithin, startedState, type StartedState } from "./leadTaskState.ts";
+export { ARRIVAL_MS, startedState, type StartedState } from "./leadTaskState.ts";
 export { decidePass, passLine, runPasses, type PassTarget } from "./leadPass.ts";
 export { replyToAct } from "./leadTurns.ts";
 export { askLines, parseActions, validBranch, withoutActions } from "./leadLines.ts";
 import type { DoneReport, Stop } from "./workerReport.ts";
-import type { Workspace } from "./workspaces.ts";
 
 export type LeadAction =
   | { kind: "start"; branch: string; brief: string }
@@ -31,7 +29,6 @@ export type LeadAction =
   | { kind: "reply"; agentId: string; answer: string }
   | { kind: "ask"; what: "merge"; pr: number; why: string }
   | { kind: "ask"; what: "archive"; agentId: string; why: string }
-  | PlanAsk
   /** Act on safe things (3): a thread that said ✅ Safe to close, archived. */
   | { kind: "archive"; agentId: string; why: string }
   /** Act on safe things (3): a clean worktree whose PR merged, removed, by its name or its folder's path. */
@@ -48,13 +45,12 @@ export type LeadAction =
   | { kind: "unread"; line: string; why: string };
 
 export type AskAction = Extract<LeadAction, { kind: "ask" }>;
-/** What a reply can leave for you to answer. */
-export type LeadAsk = AskAction | PlanAsk;
 
 /** A lead may start this many of its tasks at once, unless its card says. */
 export const DEFAULT_MAX_TASKS = 2;
-/** Nudges to one thread within NUDGE_WINDOW_MS (leadTaskState.ts). */
+/** Nudges to one thread within NUDGE_WINDOW_MS. */
 export const MAX_NUDGES = 3;
+export const NUDGE_WINDOW_MS = 60 * 60_000;
 
 // ---- deciding ----
 
@@ -85,8 +81,6 @@ export interface DecideContext {
   worktrees: Record<string, WorktreeFacts>;
   /** Observatory's own lead, which a REPORT goes to (leadReport.ts). */
   reportTo?: ReportTo;
-  /** The project's workspaces, or null where they aren't known. */
-  workspaces?: Workspace[] | null;
 }
 
 export type Decision = { ok: true } | { ok: false; reason: string };
@@ -110,8 +104,6 @@ export function decide(a: LeadAction, c: DecideContext): Decision {
   if (a.kind === "report") return unreported ? no(unreported) : { ok: true };
   const over = overLevel(powerOf(a), c.level);
   if (over) return no(over);
-  const unplanned = a.kind === "plan" && planRefusal(a, c.workspaces ?? null);
-  if (unplanned) return no(unplanned);
   if (a.kind === "start" || a.kind === "release") {
     if (c.hold) return no(c.hold);
     if (c.running >= c.maxTasks) return no(`${c.running} of your tasks are running, at most ${c.maxTasks}`);
@@ -147,6 +139,11 @@ export function decide(a: LeadAction, c: DecideContext): Decision {
   return { ok: true };
 }
 
+/** Nudges to `agentId` in the window before `now`. */
+export function nudgesWithin(log: readonly Nudge[], agentId: string, now = Date.now(), windowMs = NUDGE_WINDOW_MS): number {
+  return log.filter((n) => n.agentId === agentId && now - n.at < windowMs).length;
+}
+
 // ---- reporting back ----
 
 export type Report =
@@ -179,7 +176,6 @@ export function actionName(a: LeadAction): string {
   if (a.kind === "merge") return `MERGE #${a.pr}`;
   if (a.kind === "release") return `RELEASE ${a.branch}`;
   if (a.kind === "report") return "REPORT";
-  if (a.kind === "plan") return planName(a);
   if (a.kind === "unread") return a.line.length > 80 ? `${a.line.slice(0, 79)}…` : a.line;
   return a.what === "merge" ? `ASK merge #${a.pr}` : `ASK archive ${a.agentId}`;
 }
@@ -270,7 +266,7 @@ export interface RunResult {
   /** The dialogue's lines under the reply: "Started fix-clipping". */
   lines: string[];
   /** The asks to show with Yes and No. */
-  asks: LeadAsk[];
+  asks: AskAction[];
 }
 
 /** Decide each action in order and carry out the ones that may run. One
@@ -356,10 +352,8 @@ async function carryOut(a: LeadAction, c: DecideContext, deps: RunDeps, out: Run
     case "ask": {
       const why = a.what === "merge" ? await deps.askable(a.pr) : null;
       if (why) throw new Error(why);
-      return void out.asks.push(a);
+      out.asks.push(a);
     }
-    case "plan":
-      out.asks.push(placedAsk(a, c.workspaces ?? null));
   }
 }
 
@@ -398,7 +392,7 @@ export async function answerAsk(key: string, ask: AskAction, yes: boolean, deps:
  *  the same thing is a new ask. The reply is its entry and its time (`at`,
  *  S29): a restarted session numbers its entries from 0 again, so an entry
  *  alone could name an old reply. Keys from before S29 have no time. */
-export const askKey = (leadId: string, n: number, a: LeadAsk, at?: number) =>
+export const askKey = (leadId: string, n: number, a: AskAction, at?: number) =>
   `${leadId}|${at === undefined ? n : `${n}@${at}`}|${actionName(a)}`;
 
 // ---- lead-started tasks ----
@@ -466,7 +460,7 @@ export interface Outcome {
    *  the same entry number isn't taken for it. Missing before S29. */
   at?: number;
   lines: string[];
-  asks: LeadAsk[];
+  asks: AskAction[];
 }
 
 export interface LeadActs {
@@ -567,7 +561,7 @@ export function useLeadActs(): LeadActs {
 }
 
 export const isAnswered = (key: string) => leadActs().answered.includes(key);
-export const markAnswered = (key: string) => updateLeadActs((s) => ({ answered: [...s.answered, key] }));
+const markAnswered = (key: string) => updateLeadActs((s) => ({ answered: [...s.answered, key] }));
 
 /** A reply acted on by this copy. */
 export const markActed = (leadId: string, n: number, at?: number) =>
