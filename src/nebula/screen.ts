@@ -17,9 +17,9 @@ export { findQuestion, lastRows, looksLikePicker, type Choice, type Question } f
 
 /** The grid each agent's PTY was last sized to by this app, and the main
  *  terminal's for ones it never sized: what a new attach sizes it to, and
- *  how many rows count as its screen. The PTY may have been sized since by
- *  something else, so the replay itself is played into a bigger grid
- *  (replay.ts). */
+ *  how many rows count as its screen when an older server doesn't say the
+ *  PTY's size. Something else may have sized it since, so then the replay is
+ *  played into a bigger grid (replay.ts). */
 const sizes = new Map<string, { cols: number; rows: number }>();
 let lastSize = { cols: 100, rows: 40 };
 
@@ -49,7 +49,7 @@ onAnySessionExit((session) => "Agent" in session && kept.drop(session.Agent));
  *  `sure`: for a key about to be pressed, so it goes by nothing kept from
  *  before, and throws where the end of the output alone may not say it all.
  *  `whole`: from its very top, where a CLI with little to say yet says it,
- *  when the PTY is taller than the size known here. */
+ *  when an older server doesn't say how tall the PTY is. */
 export async function readScreen(
   agent: Agent,
   maxBytes = 48_000,
@@ -66,9 +66,11 @@ export async function readScreen(
     return null;
   });
   if (drawn) return drawn;
+  const make = (opts: ConstructorParameters<typeof Terminal>[0]) => new Terminal(opts);
+  if (tail.cols && tail.rows) return replayScreen(make, tail.data, { cols: tail.cols, rows: tail.rows, exact: true }, unwrap);
   const size = sizes.get(agent.id) ?? lastSize;
-  const rows = whole ? Math.max(size.rows, tail.rows ?? REPLAY_GRID.rows) : size.rows;
-  return replayScreen((opts) => new Terminal(opts), tail.data, { ...size, rows }, unwrap);
+  const rows = whole ? Math.max(size.rows, REPLAY_GRID.rows) : size.rows;
+  return replayScreen(make, tail.data, { ...size, rows }, unwrap);
 }
 
 /** `choice` as the terminal has it now, or null when it no longer asks `q`:
