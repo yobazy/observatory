@@ -32,7 +32,7 @@ export const deskRulesLine = () => `${DESK_ON} ${DESK_RULES}\n${DESK_RULES_END}`
 
 /** Which telling of the rules this is: a lead told an earlier one hears
  *  what changed, once (leadDeskStore.ts rulesOwed()). */
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 2;
 
 /** What changed in how a lead's lines arrive, for one that's running on the
  *  rules from before: one line, held for its next wake. */

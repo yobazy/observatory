@@ -39,37 +39,26 @@ const swap = {
     '$1 return { t:{entries:useMemo(()=>window.read(agent.id),[window.read(agent.id).length])},retry(){} };\n').replace('import { useCallback,', 'import { useMemo, useCallback,'),
 };
 
-const card = (page, name) => page.locator(".fo-item", { hasText: name });
-const spots = (page) => page.locator(".fo-item").evaluateAll((all) => Object.fromEntries(all.map((el) => [el.dataset.key, el.style.transform + el.style.width])));
-const plane = (page) => page.locator(".fo-plane").evaluate((el) => el.style.transform);
-
-test("another thread of the workspace changes the conversation and leaves the board and what's open", { timeout: 90000 }, async (t) => {
+test("another thread of the workspace changes the conversation and leaves the work as it is", { timeout: 90000 }, async (t) => {
   const { page, ready } = await openPage(t, PAGE, { swap });
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
   const front = () => page.locator(".fs-label").innerText().then((s) => s.split("\n").join(" "));
   const same = () => page.evaluate(() => window.up === document.querySelector(".fs-material"));
-  await ready(card(page, "Before launch"));
-  // Nothing is in front until you open it.
-  assert.equal(await page.locator(".fs-front").count(), 0);
-  await card(page, "Before launch").locator(".fo-open").click();
-  assert.equal(await front(), "Interactive Before launch Close");
+  await ready(page.getByText("Chat with Gallery"));
+  await page.locator(".fs-material").waitFor();
+  assert.equal(await front(), "Interactive Before launch Pin");
   await page.evaluate(() => (window.up = document.querySelector(".fs-material")));
-  const [lay, view] = [await spots(page), await plane(page)];
 
   // As the app does it: nothing of the next thread has been read at first.
   await page.evaluate(() => window.go("b", true));
   await page.getByText("Chat with Checkout").waitFor();
-  assert.equal(await front(), "Interactive Gallery Before launch Close");
+  assert.equal(await front(), "Interactive Gallery Before launch Follow this chat");
   await page.evaluate(() => window.go("b"));
   await drawn(page);
   assert.equal(await same(), true);
-  // Its own list joined the board, and nothing there moved for it.
-  await until(() => card(page, "Delivery").count(), 1);
-  const now = await spots(page);
-  for (const [key, at] of Object.entries(lay)) assert.equal(now[key], at);
-  assert.equal(await plane(page), view);
   // The other thread's list isn't answered into this conversation.
   assert.equal(await page.locator(".fs-material input:not(:disabled), .fs-material button.rb-tick").count(), 0);
-  await page.getByRole("button", { name: "Discuss", exact: true }).click();
+  await press("Discuss");
   await until(() => page.evaluate(() => window.draft("b")), "About “Before launch” from “Gallery”, ");
   assert.equal(await page.evaluate(() => window.draft("a")), "");
 
@@ -82,28 +71,20 @@ test("another thread of the workspace changes the conversation and leaves the bo
   // Back in that thread, it's live again and still the same one.
   await page.evaluate(() => window.go("a", true));
   await page.evaluate(() => window.go("a"));
-  await until(front, "Interactive Before launch Close");
+  await until(front, "Interactive Before launch Follow latest");
   assert.equal(await same(), true);
-  assert.equal(await card(page, "Before launch").count(), 1);
 });
 
-test("a workspace is as you left it when you come back, open or closed", { timeout: 90000 }, async (t) => {
+test("a workspace is as you left it when you come back, and its own work is one click away", { timeout: 90000 }, async (t) => {
   const { page, ready } = await openPage(t, PAGE, { swap });
   const front = () => page.locator(".fs-label").innerText().then((s) => s.split("\n").join(" "));
-  await ready(card(page, "Before launch"));
-  await card(page, "Before launch").locator(".fo-open").click();
+  await ready(page.locator(".fs-material"));
   await page.evaluate(() => window.go("c"));
-  await until(() => page.locator(".fs-front:not([data-ghost])").count(), 0);
+  await until(front, "Reply Ready. Pin");
   await page.evaluate(() => window.go("b"));
-  await until(front, "Interactive Gallery Before launch Close");
-  // Closed from here, it stays closed in the thread it's from.
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Close", exact: true }).click().catch(() => {});
-  await until(() => page.locator(".fs-front:not([data-ghost])").count(), 0);
-  await page.evaluate(() => window.go("a"));
-  await page.getByText("Chat with Gallery").waitFor();
-  await drawn(page);
-  assert.equal(await page.locator(".fs-front:not([data-ghost])").count(), 0);
+  await until(front, "Interactive Gallery Before launch Follow this chat");
+  await page.getByRole("button", { name: "Follow this chat", exact: true }).click();
+  await until(front, "Interactive Delivery Pin");
 });
 
 test("notes kept by thread come together in the workspace, once", { timeout: 90000 }, async (t) => {
@@ -117,30 +98,12 @@ test("notes kept by thread come together in the workspace, once", { timeout: 900
       localStorage.setItem("observatory.fluidDesk.b:s-b.note", "From checkout");
     }],
   });
-  await ready(page.locator(".fo-item").first());
+  await ready(page.locator(".fs-material"));
   const kept = () => page.evaluate((k) => ["workspace:Page", "a:s-a", "b:s-b"].map((s) => localStorage.getItem(k + s + ".note")), note);
   assert.deepEqual(await kept(), ["From the gallery\n\nFrom checkout", null, null]);
   await page.reload();
-  await ready(page.locator(".fo-item").first());
+  await ready(page.locator(".fs-material"));
   assert.deepEqual(await kept(), ["From the gallery\n\nFrom checkout", null, null]);
-});
-
-test("the work's controls sit in the workspace bar, and in a row of their own without one", { timeout: 90000 }, async (t) => {
-  const barred = PAGE.replace('import { FluidStage,', `import { WorkspaceBar } from "${src}components/WorkspaceBar.tsx";\nimport { FluidStage,`)
-    .replace('<FluidStage on={on}>', '{window.bar&&<WorkspaceBar agent={getState().agents[id]} canRead/>}<div style={{position:"relative",height:600}}><FluidStage on={on}>').replace('</FluidStage>', '</FluidStage></div>');
-  const { page, ready } = await openPage(t, barred, { swap });
-  await ready(page.locator(".fluid-stage > .flow-band"));
-  await page.evaluate(() => { localStorage.setItem("observatory.homeLayout", "fluid"); });
-  await page.reload();
-  await ready(page.locator(".fluid-stage > .flow-band"));
-  await page.evaluate(() => { window.bar = true; window.go("a"); });
-  await ready(page.locator(".ws-bar .flow-band"));
-  assert.equal(await page.locator(".flow-band").count(), 1);
-  // Still the same controls: Ideas opens over the conversation.
-  await page.locator(".ws-bar").getByRole("button", { name: "Ideas", exact: true }).click();
-  await ready(page.locator(".flow-panel"));
-  await page.evaluate(() => window.go("b"));
-  await ready(page.locator(".ws-bar .flow-band"));
 });
 
 test("over the work, dropped files and the keys mean what they do over the conversation", { timeout: 90000 }, async (t) => {
@@ -152,7 +115,7 @@ test("over the work, dropped files and the keys mean what they do over the conve
   return <div ref={reader} className="reader"><p>Chat with {agent.name}</p><textarea ref={box} aria-label="Reply"/></div>;`)
     .replace('<div style={{position:"relative",width:1100,height:700}}>', '<div data-drop-session={"a:"+id} style={{position:"relative",width:1100,height:700}}>');
   const { page, ready } = await openPage(t, code, { swap });
-  await ready(page.locator(".fo-item").first());
+  await ready(page.locator(".fs-material"));
   await page.evaluate(() => {
     const r = document.querySelector(".fs-desk").getBoundingClientRect();
     window.drop(r.left + r.width / 2, r.top + r.height / 2, ["/shop/mug.png"]);
@@ -165,7 +128,7 @@ test("over the work, dropped files and the keys mean what they do over the conve
   await page.keyboard.type("hello");
   assert.equal(await page.getByLabel("Reply").inputValue(), "hello");
   // Notes have the keys to themselves, but Find still opens from them.
-  await page.getByRole("button", { name: "Notes", exact: true }).click();
+  await page.getByRole("button", { name: "Show Draft · Working notes", exact: true }).click();
   await page.locator(".fs-notes textarea").click();
   await page.keyboard.type("mine");
   await page.keyboard.press("Meta+f");
@@ -176,9 +139,8 @@ test("over the work, dropped files and the keys mean what they do over the conve
 test("an option picked from another thread's comparison says whose it is", { timeout: 90000 }, async (t) => {
   const code = PAGE.replace("a:[list(false)]", 'a:["~~~obs-compare\\nWhich crop\\nA Square ★\\n  Fits: phone\\nB Wide\\n  Fits: desk\\n~~~"]');
   const { page, ready } = await openPage(t, code, { swap });
-  await ready(page.locator(".fo-item").first());
+  await ready(page.locator(".fs-material"));
   await page.evaluate(() => window.go("b"));
-  await card(page, "Which crop").locator(".fo-open").click();
   await page.locator(".fs-actions button", { hasText: "Square" }).click();
   await until(() => page.evaluate(() => window.draft("b")), "Use Square from “Gallery”.");
 });

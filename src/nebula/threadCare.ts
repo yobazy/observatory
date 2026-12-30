@@ -4,7 +4,7 @@
 // menu and the chips all agree.
 import { carefulChecked, careOf, effectiveCare, type CareDefault, type CareSource } from "./care";
 import { allCards, projectCare, projectPermissions, type Cards, type PermissionLevel } from "./cards";
-import { allLeadIds } from "./workspaceLead";
+import { leadIds } from "./lead";
 import { projectOfWorktree, type State } from "./store";
 
 /** The project a thread is in, by its worktree. */
@@ -16,7 +16,7 @@ export function projectOfAgent(s: State, agentId: string) {
 /** A thread's level and where it comes from: its own, its project's, the
  *  app's. A lead is never checked, so the defaults don't reach it. */
 export function threadCare(s: State, agentId: string, cards: Cards = allCards()): { level: CareDefault; from: CareSource } {
-  if (allLeadIds(cards, s.prefs).has(agentId)) return effectiveCare(careOf(s.prefs, agentId), undefined, undefined);
+  if (leadIds(cards, s.prefs.topLead).has(agentId)) return effectiveCare(careOf(s.prefs, agentId), undefined, undefined);
   const project = projectOfAgent(s, agentId);
   return effectiveCare(careOf(s.prefs, agentId), project ? cards[project.id]?.care : undefined, s.prefs.careDefault);
 }

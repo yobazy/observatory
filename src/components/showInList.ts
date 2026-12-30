@@ -14,9 +14,7 @@ import type { Agent } from "../nebula/types";
 import { selectAgent } from "./selectAgent";
 import { listPutAway } from "./useListHidden";
 
-/** `passing`: you went to the thread, rather than asking for it in the list,
- *  so a list of projects that's folded away stays so. */
-type Ask = { project: string; agent?: string; passing?: boolean };
+type Ask = { project: string; agent?: string };
 /** Waiting for the list, which may be sliding back in. */
 let ask: Ask | null = null;
 const listeners = new Set<() => void>();
@@ -31,18 +29,18 @@ const set = (next: Ask | null) => {
 const useAsk = () => useSyncExternalStore(subscribe, () => ask);
 
 /** Show a project in the list, by the id it's listed under or its twin's. */
-export const showInList = mainOnly("show in list", (project: string, agent?: string, passing?: boolean) => {
+export const showInList = mainOnly("show in list", (project: string, agent?: string) => {
   // A review is listed as part of the work it's of (S161).
   const s = getState();
   const row = agent && s.agents[agent] ? itemOf(s, s.agents[agent]).lead.id : agent;
-  set({ project: listedProject(s, project), agent: row, passing });
+  set({ project: listedProject(s, project), agent: row });
 });
 
 /** Turn the list to a project ⌘K went to, and the thread, whichever page it
  *  was on. A list you hid with ⌘B stays hidden, and is there once it's back. */
 export function turnList(project: string, agent?: string) {
   const page = listPageOf(getState().projects[project]);
-  if (page === "threads" && !listPutAway()) showInList(project, agent, !!agent);
+  if (page === "threads" && !listPutAway()) showInList(project, agent);
   else if (page) setSidebarPrefs({ page });
 }
 
@@ -79,7 +77,7 @@ function placeOf(el: HTMLElement): number {
 /** The list's half: `clear` drops its filter, Needs you and chip, and the
  *  machine filter goes when it hides them; then the project opens, its
  *  folder too, and scrolls into view with the thread. */
-export function useShowInList(clear: (passing: boolean) => void) {
+export function useShowInList(clear: () => void) {
   const asked = useAsk();
   const run = useRef(clear);
   run.current = clear;
@@ -88,7 +86,7 @@ export function useShowInList(clear: (passing: boolean) => void) {
     const { prefs, projects } = getState();
     const project = projects[asked.project];
     if (!project) return set(null);
-    run.current(!!asked.passing);
+    run.current();
     setSidebarPrefs((p) => openOnPick(p, project.id));
     setState(revealPatch(getState(), project.id, asked.agent));
     if (isHidden(prefs, project.repo_path)) {

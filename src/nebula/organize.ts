@@ -2,8 +2,7 @@
 // tasks pinned to the top of their branch, task colors, priorities, and tasks
 // marked to come back to. All of it lives in the desktop prefs beside the project
 // icons; the daemon (and so the TUI) keeps its own order.
-import type { Marks } from "./activeGroup.ts";
-import { workspacesIn } from "./workspaces.ts";
+import { moveMark } from "./activeGroup.ts";
 import { allLanded } from "./landed";
 import { useEffect } from "react";
 import { onAgentStatus } from "./client";
@@ -331,14 +330,13 @@ export async function toggleActive(agent: Agent) {
     return { ...prefs, activeThreads };
   });
   if (!saved) return;
-  // Its workspace's row stands for it there.
-  const inside = on && workspacesIn(getState().prefs).find((w) => w.active !== undefined && w.threads.includes(agent.id));
-  flash(inside ? `Marked ${agent.name} active: it's in ${inside.name}, which is there already` : on ? `Marked ${agent.name} active` : `${agent.name} is no longer marked active`);
+  flash(on ? `Marked ${agent.name} active` : `${agent.name} is no longer marked active`);
 }
 
-/** The Active group's order after a drag: the marked threads' new times. */
-export const retimeActive = (times: Marks) =>
-  save((prefs) => ({ ...prefs, activeThreads: Object.fromEntries(Object.entries(prefs.activeThreads ?? {}).map(([id, at]) => [id, times[id] ?? at])) }));
+/** Put a marked thread at place `to` of the Active group, whose rows on
+ *  screen are `shown`. */
+export const moveActive = (id: string, to: number, shown: string[]) =>
+  save((prefs) => ({ ...prefs, activeThreads: moveMark(prefs.activeThreads ?? {}, shown, id, to) }));
 
 /** ⇧-click on a thread's row marks it active, or clears the mark, without
  *  opening it. Says if the click was that; ⇧⌘ picks a run instead (Sessions.tsx). */

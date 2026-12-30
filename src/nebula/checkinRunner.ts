@@ -6,7 +6,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { followUp } from "./actions";
 import { allCards } from "./cards";
 import { draftFor } from "./drafts";
-import { allLeadIds } from "./workspaceLead";
+import { leadIds } from "./lead";
 import { isIdle } from "./queue";
 import { getState, subscribe } from "./store";
 import { logUse } from "./uselog";
@@ -45,7 +45,7 @@ async function sweep() {
   try {
     const now = Date.now();
     const gap = every();
-    const leads = allLeadIds(allCards(), s.prefs);
+    const leads = leadIds(allCards(), s.prefs.topLead);
     const tried = Object.values(s.agents).filter(
       (a) =>
         !a.archived &&

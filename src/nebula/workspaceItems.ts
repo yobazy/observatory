@@ -55,8 +55,3 @@ export function dockSize(dock: Dock | undefined, workspace: string | undefined, 
   if (!workspace) return null;
   return inspector ? "away" : dock?.size ?? "side";
 }
-
-/** The dock once the thread it's beside moves from workspace `was` to `now`:
- *  along with it, or let go with none, so what's open is never left hidden. */
-export const redocked = (dock: Dock, was: string | undefined, now: string | undefined): Dock | undefined =>
-  dock.workspace !== was || was === now ? dock : now ? { ...dock, workspace: now } : undefined;

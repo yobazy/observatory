@@ -16,17 +16,16 @@ const endOf = async (a: Agent): Promise<Transcript | null> =>
     ? (await import("../nebula/mockReads")).mockRead(a.id, null)
     : invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind, last: 1 });
 
-/** `inView`: scrolled to. Further down the board it keeps its last step, unread. */
-export function FluidDoing({ agent, inView }: { agent: Agent; inView: boolean }) {
-  return useStateWord(agent).kind === "working" ? <Bubble key={agent.session_id} agent={agent} inView={inView} /> : null;
+export function FluidDoing({ agent }: { agent: Agent }) {
+  return useStateWord(agent).kind === "working" ? <Bubble key={agent.session_id} agent={agent} /> : null;
 }
 
 /** Only its dots until the step is known, so the desk doesn't shift. */
-function Bubble({ agent, inView }: { agent: Agent; inView: boolean }) {
+function Bubble({ agent }: { agent: Agent }) {
   const [line, say] = useState<string | null>(null);
   const { session_id, status, status_changed_at } = agent;
   useEffect(() => {
-    if (!session_id || !inView) return;
+    if (!session_id) return;
     let live = true;
     let reading = false;
     const read = async () => {
@@ -50,7 +49,7 @@ function Bubble({ agent, inView }: { agent: Agent; inView: boolean }) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", read);
     };
-  }, [agent.id, session_id, status, status_changed_at, inView]);
+  }, [agent.id, session_id, status, status_changed_at]);
   return (
     <span className="fluid-doing">
       <span className="fluid-doing-dots" aria-hidden="true"><i /><i /><i /></span>

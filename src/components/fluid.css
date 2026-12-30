@@ -28,8 +28,7 @@
   --lights-pad: var(--lights-past-rail, 36px);
 }
 .app:not(.is-phone):has(.home.is-fluid) > .column-sidebar { visibility: hidden; }
-.home.is-fluid .home-body,
-.fluid-pull {
+.home.is-fluid .home-body {
   --sky-star: var(--text);
   --horizon: color-mix(in srgb, var(--panel) 86%, #ef9a78);
   background: linear-gradient(color-mix(in srgb, var(--night) 92%, #415087), color-mix(in srgb, var(--panel) 87%, #6d79bc) 54%, var(--horizon) 88%, var(--panel));
@@ -37,12 +36,10 @@
 .fluid-home {
   position: relative;
   isolation: isolate;
-  /* What the box below doesn't take: one screen, until there's too little of
-     it. A long list of projects scrolls in its own column and never adds to it. */
-  flex: 1 0 430px;
-  min-height: 430px;
+  flex: none;
   box-sizing: border-box;
   width: 100%;
+  height: clamp(390px, calc(100vh - 265px), 790px);
   display: flex;
   gap: 20px;
   padding: 16px 24px 0 16px;
@@ -54,19 +51,12 @@
   opacity: .7;
   pointer-events: none;
 }
-/* Always at the foot: in a short window the board scrolls behind it. */
-.home.is-fluid .home-in {
-  flex-shrink: 0;
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  width: 100%;
-  padding-inline: max(clamp(16px, 3cqi, 36px), 50cqi - 524px);
-  /* The cat sits at the foot too: keep the box's buttons clear of it. */
-  padding-left: max(84px, 50cqi - 524px);
-}
-@media (max-height: 680px) {
-  .home.is-fluid .home-in { background: linear-gradient(transparent, var(--panel) 24px); }
+.home.is-fluid .home-in { flex-shrink: 0; }
+.home.is-fluid .home-form { position: sticky; top: 0; z-index: 2; }
+.home.is-fluid .home-ask {
+  font-size: 15px;
+  margin: 0;
+  letter-spacing: normal;
 }
 .home.is-fluid .home-box { min-height: 50px; max-height: 22vh; }
 .home.is-fluid .home-form {
@@ -231,8 +221,6 @@
   position: relative;
   isolation: isolate;
 }
-.fluid-field.is-more { overflow-y: auto; scrollbar-width: thin; }
-.fluid-screen { position: relative; }
 .fluid-field > p { margin-top: 10%; color: var(--muted); text-align: center; }
 .fluid-object {
   position: absolute;
@@ -344,7 +332,7 @@
 .is-list .fluid-doing::before { display: none; }
 .ws-page > .fluid-board { flex: none; width: min(1080px, 100%); height: clamp(360px, 48vh, 550px); }
 @container (max-width: 730px) {
-  .fluid-home { flex-direction: column; gap: 6px; padding: 4px 12px; }
+  .fluid-home { height: clamp(390px, calc(100vh - 300px), 690px); flex-direction: column; gap: 6px; padding: 4px 12px; }
   .fluid-projects { flex: none; flex-direction: row; }
   .fluid-project { flex: none; max-width: 160px; font-size: 13px; }
 }
@@ -365,9 +353,9 @@
   .fluid-pager { gap: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fluid-screen > .fluid-object:first-child .fluid-art { scale: 1.12; }
-  /* No more than three loop at once, all on the screenful in view. */
-  :is(.is-list, .fluid-screen[data-on]) > .fluid-object:nth-child(-n + 3 of :has(.fluid-doing)) .fluid-doing-dots i { animation: fluid-doing 1.4s var(--ease-smooth) var(--after, 0s) infinite; }
+  .fluid-field:not(.is-list) .fluid-object:first-child .fluid-art { scale: 1.12; }
+  /* No more than three loop at once. */
+  .fluid-object:nth-child(-n + 3 of :has(.fluid-doing)) .fluid-doing-dots i { animation: fluid-doing 1.4s var(--ease-smooth) var(--after, 0s) infinite; }
   .fluid-doing-dots i:nth-child(2) { --after: .18s; }
   .fluid-doing-dots i:nth-child(3) { --after: .36s; }
   .fluid-object:is(:hover, :focus-visible) .fluid-art { transform: translateY(-3px) scale(1.06); }
@@ -425,70 +413,3 @@
   width: 100%;
   height: 100%;
 }
-/* The conversation on its way back to its picture, over Home. */
-.app.is-overlay > .column-terminal[data-leaving] {
-  visibility: visible;
-  z-index: 6;
-  pointer-events: none;
-  background: var(--panel);
-}
-/* The board pulled up over a thread (FluidPull.tsx). */
-.fluid-pull-room { position: absolute; inset: 0; z-index: 20; overflow: hidden; }
-.fluid-pull {
-  height: 100%;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  container-type: inline-size;
-  outline: 0;
-  animation: fluid-pull var(--t-view) var(--ease-smooth);
-}
-.fluid-pull .fluid-home { padding-bottom: 14px; }
-@keyframes fluid-pull { from { transform: translateY(100%); } }
-@media (prefers-reduced-motion: reduce) {
-  .fluid-pull { animation-name: fluid-pull-fade; }
-  @keyframes fluid-pull-fade { from { opacity: 0; } }
-}
-/* What needs you from any project, over the one on the board (FluidNow.tsx). */
-.fluid-now { flex: none; min-width: 0; margin-bottom: 10px; }
-.fluid-now-head { display: flex; align-items: center; gap: 4px; min-height: 30px; }
-.fluid-now-head button {
-  border: 0;
-  border-radius: 14px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.fluid-now-head button:hover { color: var(--text); }
-.fluid-now-head button[aria-pressed=true] { color: var(--text); font-weight: 600; background: color-mix(in srgb, var(--text) 7%, transparent); }
-.fluid-now-head b { margin-left: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.fluid-now-head .is-needs b { color: var(--st-waiting); }
-.fluid-now-head .fluid-now-all { margin-left: auto; }
-.fluid-now-cards { display: flex; gap: 8px; margin-top: 6px; min-height: 58px; padding-bottom: 4px; overflow-x: auto; scrollbar-width: thin; }
-.fluid-now-cards > p { margin: auto 10px; color: var(--muted); font-size: 13px; }
-.fluid-now-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1 0 210px;
-  max-width: 290px;
-  min-width: 0;
-  padding: 8px 12px 8px 10px;
-  border: 0;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--text) 5%, transparent);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--t-micro);
-}
-.fluid-now-card:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
-.fluid-now-card .fluid-art { width: 38px; height: 32px; flex: none; }
-.fluid-now-card > span:last-child { min-width: 0; flex: 1; }
-.fluid-now-card strong, .fluid-now-card small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fluid-now-card strong { font-size: 13px; font-weight: 600; }
-.fluid-now-card small { margin-top: 2px; color: var(--muted); font-size: 12px; }
-.fluid-now-card small .state-word { display: inline; }

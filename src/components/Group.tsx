@@ -50,12 +50,10 @@ export interface GroupProps<T> {
   inList?: boolean;
   /** The heading's tooltip. */
   hint?: string;
-  /** What its rows go by, said beside the count: "last messaged first". */
-  order?: string;
   children: (shown: readonly T[]) => ReactNode;
 }
 
-export function Group<T>({ id, title, count, items, limit, reveal, folded: byDefault = false, className, inList, hint, order, children }: GroupProps<T>) {
+export function Group<T>({ id, title, count, items, limit, reveal, folded: byDefault = false, className, inList, hint, children }: GroupProps<T>) {
   const [, bump] = useState(0);
   // "Show N more" lasts while the list is the same one.
   const [allFor, setAllFor] = useState<string | null>(null);
@@ -91,7 +89,6 @@ export function Group<T>({ id, title, count, items, limit, reveal, folded: byDef
           <span className="group-count">
             <span aria-hidden>·</span> <RollingNumber value={n} />
           </span>
-          {order && <span className="list-order">{order}</span>}
         </button>
       </h3>
       <Fold open={!folded}>{rows}</Fold>

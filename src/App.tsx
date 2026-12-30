@@ -387,7 +387,7 @@ export default function App() {
         e.preventDefault();
         if (Object.keys(getState().projects).length) openLaunch();
         else flash("Add a project first (⌘O).");
-      } else if (e.code === "KeyB" && !e.shiftKey) {
+      } else if (e.code === "KeyB") {
         // ⌘B hides the list beside the rail and brings it back; the rail stays.
         e.preventDefault();
         if (getState().view === "settings") return;

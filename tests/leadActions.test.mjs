@@ -377,12 +377,10 @@ test('Given leadPrompt() at each level, it states the level and describes only w
   assert.match(four, /^MERGE #<number>: <why>$/m);
   assert.match(four, /^RELEASE <branch>: <brief>$/m);
   assert.ok(!/^ASK merge /m.test(four));
-  // Suggest, the default: links for you to send, and no action lines but a
-  // bigger task's (S207), which is a draft until you add it.
+  // Suggest, the default: links for you to send, no action lines.
   const two = leadPrompt(base);
   assert.match(two, /^Your level is 2, Suggest: /m);
-  assert.ok(!/^(START|NUDGE|ASK merge|ASK archive|ARCHIVE|REMOVE|MERGE|RELEASE) /m.test(two));
-  assert.match(two, /^ASK task <name>: /m);
+  assert.ok(!/^(START|NUDGE|ASK|ARCHIVE|REMOVE|MERGE|RELEASE) /m.test(two));
   assert.match(two, /observatory:\/\/new-task\?project=<this project's name>/);
   // Watch: neither.
   const one = leadPrompt({ ...base, level: 1 });

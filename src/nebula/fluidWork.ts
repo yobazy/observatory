@@ -34,8 +34,7 @@ export function heading(text: string) {
 
 /** Never fetch a site or open a path to populate the shelf. Keep a plan
  *  through later replies, even when the latest turn has no task updates. */
-export function collectWork(entries: Entry[], plans: Plans, changes: Map<number, ChangedFile[]>, held: readonly number[] = []) {
-  const oldest = Math.min(...held);
+export function collectWork(entries: Entry[], plans: Plans, changes: Map<number, ChangedFile[]>, held?: number) {
   const work: Work[] = [];
   const sites = new Set<string>();
   const updates = checklistUpdates();
@@ -54,10 +53,10 @@ export function collectWork(entries: Entry[], plans: Plans, changes: Map<number,
       }
     }
     const reply = source.kind === "claude" && !!source.text.trim();
-    const recent = reply && (replies++ < 32 || held.includes(n));
+    const recent = reply && (replies++ < 32 || n === held);
     // Even if a newer revision itself falls off the shelf, an old pin
     // must not silently go backwards. Only parse old checklist candidates.
-    const revision = !recent && reply && n > oldest && /obs-checklist/i.test(source.text);
+    const revision = !recent && reply && held !== undefined && n > held && /obs-checklist/i.test(source.text);
     if (recent || revision) {
       const parts = partsOf(source.text);
       const pictures = new Map<string, string>();
@@ -70,7 +69,7 @@ export function collectWork(entries: Entry[], plans: Plans, changes: Map<number,
           const newer = key && lists.get(key);
           if (newer && newer.source !== source) {
             (newer.replaces ??= []).push(id);
-            if (held.includes(n) && !work.includes(newer)) work.push(newer);
+            if (n === held && !work.includes(newer)) work.push(newer);
             continue;
           }
           const block = updates.forList(b, latestPlan);
