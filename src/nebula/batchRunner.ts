@@ -43,6 +43,8 @@ import { waitingWords } from "./launchOrder";
 import { limitsNow, waitsNow } from "./launchRoom";
 import { afterThrow } from "./unsent.ts";
 import { readLoad } from "./machineLoadWatch";
+import { readyToJoin } from "./workspaceStarts";
+import { joinWorkspace } from "./workspaceStore";
 
 /** Tasks whose launch request is out from this run of the app. A task left
  *  `launching` and not in here was cut short by a quit: `reconcile` settles it. */
@@ -172,9 +174,20 @@ function linkIdeas() {
   }
 }
 
+/** Tasks queued into a workspace join it with the thread they became. Read off
+ *  the board each pass, as ideas are. */
+function joinWorkspaces() {
+  const tasks = allBatches().flatMap((b) => b.tasks.map((t) => ({ ...t, batchId: b.id })));
+  for (const { task, workspace, agent } of readyToJoin(tasks, getState())) {
+    // First, so the next pass doesn't join it again.
+    updateTask(task.batchId, task.id, { workspaceId: undefined });
+    void joinWorkspace(workspace, [agent]);
+  }
+}
+
 /** One pass: settle launches cut short, retry what Home blocked, start
- *  what the caps and budgets have room for, link ideas to their threads, and
- *  report batches that have settled. */
+ *  what the caps and budgets have room for, link ideas to their threads, put
+ *  threads in their workspaces, and report batches that have settled. */
 function tick() {
   const s = getState();
   if (!s.loaded || s.link.state !== "connected" || !prefsLoaded) return;
@@ -209,6 +222,7 @@ function tick() {
     for (const t of next) void launch(pending.find((x) => x.t === t)!.batchId, t);
   }
   linkIdeas();
+  joinWorkspaces();
   summarize(now);
 }
 

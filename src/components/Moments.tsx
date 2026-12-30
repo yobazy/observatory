@@ -1,3 +1,6 @@
+import { reviewer } from "./fluidDesign";
+import { useFluid } from "./FluidLayout";
+import { FluidFeedback } from "./FluidFeedback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { byName } from "../nebula/byName";
 import { useGrow } from "./launch/useGrow";
@@ -18,6 +21,8 @@ import {
 } from "../nebula/moments";
 import { getState, sortedProjects, useAppState } from "../nebula/store";
 import { readSettings } from "../nebula/client";
+import { useOpened, useWorkspaces } from "../nebula/workspaceStore";
+import { lastWorkspace, rememberWorkspace, workspaceAt, workspaceChoices } from "../nebula/workspaceStarts";
 import { defaultKind, enabledKinds, KIND_LABEL } from "../nebula/harnesses";
 import { MomentMarks, markedPng } from "./MomentMarks";
 import { StartModel } from "./StartModel";
@@ -37,11 +42,14 @@ type Saved = Extract<MarkState, { kind: "saved" }>;
 /** After ⇧⌘M (moments.ts): a card in the corner, with the app still yours to
  *  use behind it, says the moment's saved and its path copied, and takes
  *  what you noticed, with New task's run line for where a task on it runs. Its picture opens to fill the window and box
- *  what you mean on (MomentMarks.tsx). ↵ saves both (⇧↵ is a new line), ⌘↵ queues a task on it,
+ *  what you mean on (MomentMarks.tsx). ↵ saves both (⇧↵ is a new line), ⌘↵ sends to the chosen thread or queues a task,
  *  on this Mac or another machine (the moment copied there), with the agent
  *  and model picked for it, Esc goes without either. Focus goes back to where it was. */
 export function MomentCard() {
   const mark = useMark();
+  const fluid = useFluid();
+  const [target, setTarget] = useState<string | null>("");
+  const feedback = fluid && target !== "";
   const state = useAppState();
   const projects = useMemo(() => sortedProjects(state), [state.projects]);
   const [note, setNote] = useState("");
@@ -79,11 +87,18 @@ export function MomentCard() {
   // project's last task ran, else Settings' "New tasks run on".
   const runOn = useRunOn(state, state.projects[project], null);
   const machines = useMachineItems(runOn.choices, runOn.machine, runOn.pick);
+  // The workspace its thread joins: the one the last moment's went in, until
+  // picked. One on another machine moves the task there.
+  const [group, setGroup] = useState<string | null>(null);
+  const groups = workspaceChoices(state, useWorkspaces(), runOn.choices, useOpened());
+  const workspace = workspaceAt(groups, group, runOn.machine);
   const canStart = !!project && !runOn.cantRun;
   const start = () => {
     if (!canStart) return;
     runOn.remember();
-    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject } : undefined, agent ?? undefined);
+    // With none to pick from, there was no saying no to the last one.
+    if (groups.length) rememberWorkspace(workspace?.id ?? null);
+    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject, workspaceId: workspace?.id } : undefined, agent ?? undefined);
   };
 
   // The saved moment stays on screen while it leaves.
@@ -97,6 +112,7 @@ export function MomentCard() {
   useEffect(() => {
     if (mark.kind === "saved") {
       setNote("");
+      setTarget(reviewer() || (mark.design ? null : ""));
       setShot(null);
       setBoxes([]);
       setTop(false);
@@ -105,6 +121,7 @@ export function MomentCard() {
       setDrawing(false);
       setProject(momentProject(getState()) ?? "");
       runOn.pick(undefined);
+      setGroup(lastWorkspace());
       setAgent(null);
       void readSettings().then(setSettings, () => {});
       const was = document.activeElement as HTMLElement | null;
@@ -208,9 +225,11 @@ export function MomentCard() {
         }}
         // From the pickers too, not only the note.
         onKeyDown={(e) => {
-          if (e.key === "Enter" && e.metaKey && canStart) {
+          if (e.key === "Enter" && e.metaKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            start();
+            e.stopPropagation();
+            if (feedback) card.current?.querySelector<HTMLButtonElement>("[data-send-feedback]")?.click();
+            else if (canStart) start();
           }
         }}
       >
@@ -279,8 +298,9 @@ export function MomentCard() {
             save();
           }}
         />
+        {fluid && mark.kind === "saved" && <FluidFeedback target={target} setTarget={setTarget} key={mark.dir} mark={mark} note={note} marks={marks} />}
         {/* A press on a picker leaves the focus in the note, for its menu to give back. */}
-        <div className="task-run" role="group" aria-label="Where and how a task on it runs" onMouseDown={(e) => e.preventDefault()}>
+        {!feedback && <div className="task-run" role="group" aria-label="Where and how a task on it runs" onMouseDown={(e) => e.preventDefault()}>
           <span className="task-run-pair">
             <span className="task-run-word">In</span>
             <Part
@@ -304,6 +324,31 @@ export function MomentCard() {
               <Part name="Machine" words={runOn.chosen?.label ?? "This Mac"} items={machines} changed={!!runOn.cantRun} note="Where the task runs: the moment is copied there for it" over />
             </span>
           )}
+          {groups.length > 0 && (
+            <span className="task-run-pair">
+              <span className="task-run-word">workspace</span>
+              <Part
+                name="Workspace"
+                words={workspace?.name ?? "None"}
+                items={[
+                  { label: "None", checked: !workspace, run: () => setGroup(null) },
+                  ...groups.map((g, i) => ({
+                    label: g.workspace.name,
+                    // Picking it moves the task to its machine.
+                    hint: g.machine === runOn.machine ? undefined : `on ${g.machine ?? "This Mac"}`,
+                    separated: i === 0,
+                    checked: g.workspace === workspace,
+                    run: () => {
+                      setGroup(g.workspace.id);
+                      runOn.pick(g.machine);
+                    },
+                  })),
+                ]}
+                note="The workspace the task’s thread joins once it starts"
+                over
+              />
+            </span>
+          )}
           <span className="task-run-pair">
             <span className="task-run-word">with</span>
             {kinds.length > 1 ? (
@@ -313,11 +358,11 @@ export function MomentCard() {
             )}
           </span>
           <StartModel kind={kind} settings={settings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} over apart />
-        </div>
+        </div>}
         <div className="moment-foot">
-          <span className="moment-foot-note" role="status">
+          {feedback ? <button type="button" className="link-btn" onClick={() => setTarget("")}>Separate task…</button> : <span className="moment-foot-note" role="status">
             {project ? runOn.cantRun : ""}
-          </span>
+          </span>}
           {drawing ? (
             <button type="button" className="btn" onClick={() => setDrawing(false)} title="Back to the app, keeping the boxes (Esc)">
               Back
@@ -330,7 +375,7 @@ export function MomentCard() {
           <button type="submit" className="btn" title="Keep the note and boxes with the moment, and start nothing (↵)">
             Save
           </button>
-          <button
+          {!feedback && <button
             type="button"
             className="btn btn-primary"
             disabled={!canStart}
@@ -340,9 +385,9 @@ export function MomentCard() {
               `Start an agent${runOn.machine ? ` on ${runOn.machine}` : ""} that fixes this in its own worktree and opens a PR for a second agent to review and merge. Two run at once and the rest wait their turn. You stay where you are (⌘↵)`
             }
           >
-            Start task
+            {fluid ? "Start separate task" : "Start task"}
             <kbd aria-hidden>⌘↵</kbd>
-          </button>
+          </button>}
         </div>
       </form>
     </>
