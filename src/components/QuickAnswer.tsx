@@ -6,6 +6,7 @@ import { ChoiceText } from "./AskStrip";
 import { looksLikeMenu } from "../nebula/limitGate";
 import { enqueue } from "../nebula/queue";
 import { flash } from "../nebula/store";
+import { askedAs, choiceAs } from "../nebula/askWords";
 import { askKey } from "../nebula/question";
 import { declineCopy, declineOf } from "../nebula/approvals";
 import { denyInWords, sendWords } from "../nebula/answerSend";
@@ -221,7 +222,7 @@ export function QuickAnswer({
         <div className="qa-line">
           {q.prompt && (
             <span className="qa-prompt" title={q.prompt}>
-              {q.prompt}
+              {askedAs(q)}
             </span>
           )}
           <div className="qa-choices">
@@ -234,7 +235,7 @@ export function QuickAnswer({
                 onClick={() => void pick(q, c)}
                 title={c.note ? `${c.label}: ${c.note}` : c.label}
               >
-                <ChoiceText choice={c} />
+                <ChoiceText choice={c} says={choiceAs(q, c)} />
               </button>
             ))}
           </div>
@@ -260,7 +261,7 @@ export function QuickAnswer({
               onClick={() => void pick(q, c)}
               title={c.note ? `${c.label}: ${c.note}` : c.label}
             >
-              <ChoiceText choice={c} />
+              <ChoiceText choice={c} says={choiceAs(q, c)} />
             </button>
           ))}
         </div>

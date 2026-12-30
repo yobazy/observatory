@@ -11,7 +11,7 @@
 .ask-card-head {
   display: flex;
   gap: 10px;
-  align-items: flex-start;
+  align-items: center;
   min-width: 0;
 }
 .ask-card-head > div {
@@ -126,6 +126,15 @@
 }
 .rd-ask .ask-choices .qa-choice kbd {
   align-self: center;
+}
+/* A logo is drawn for a light ground, in either theme. */
+.ask-card-app.has-logo {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+.ask-card-app img {
+  width: 20px;
+  height: 20px;
 }
 /* Decisions' page sets its prompt large. */
 .inbox-item > .qa .ask-card-title {

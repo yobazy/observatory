@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { findQuestion } from '../src/nebula/question.ts';
 import { cardOf } from '../src/nebula/askCard.ts';
+import { askedAs } from '../src/nebula/askWords.ts';
 import { leaveOf, onlyReads } from '../src/nebula/askLeave.ts';
 
 const guard = readFileSync(new URL('./fixtures/ask-panels/guard.txt', import.meta.url), 'utf8').trimEnd().split('\n');
@@ -15,6 +16,7 @@ test("the project guard's ask is one question, with none of the hook's words", (
   assert.deepEqual(card.leave, { ask: 'Read baz-vault and more?', why: '~/Documents/obsidian/baz-vault is outside Chats.' });
   assert.equal(card.title, 'Look up Observatory, current priorities and voice features in the vault');
   assert.deepEqual(card.notes, []);
+  assert.equal(askedAs(findQuestion(guard)), 'Read baz-vault and more?');
 });
 
 test('it says Read only of a command that does nothing else', () => {

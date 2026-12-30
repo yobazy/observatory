@@ -8,7 +8,9 @@
 // Node and the phone shares it.
 import { inProjects, isAnswer, isQuestion, isRequest, petRoute, saidLaunch, type CodexModel, type PetRoute } from "./cornerPet.ts";
 import { helperSaid } from "./paletteAsk.ts";
+import { spoken } from "./leadNamed.ts";
 import { isPlain } from "./plainWords.ts";
+import { nicknames } from "./projectNickname.ts";
 import type { QuickTargets } from "./quickEntry.ts";
 import { words } from "./threadIndex.ts";
 
@@ -73,13 +75,32 @@ function everyday(id: string, projects: readonly HomeProject[]): boolean {
   return projects.some((p) => p.id !== id && name.every((w) => (wordsOf(p).said.get(w) ?? 0) >= EVERYDAY));
 }
 
+/** The projects `text` names, whole or by part of the name. `sure`: it can go
+ *  by them; the rest could be everyday words. `because`: the part that was said. */
+function namesIn(text: string, projects: readonly HomeProject[]): { sure: string[]; maybe: string[]; because: string[] } {
+  const whole = inProjects(text, projects);
+  const nameOf = (id: string) => projects.find((p) => p.id === id)?.name ?? "";
+  // "Time tracking" is that project, not also part of a longer name.
+  const covered = whole.map((id) => words(nameOf(id)));
+  const part = nicknames(text, projects).filter((n) => !whole.includes(n.id) && !covered.some((c) => [...words(n.said)].every((w) => c.has(w))));
+  const vague = whole.filter((id) => everyday(id, projects) && !new RegExp(`(?<![\\w-])${spoken(nameOf(id))}\\s+(?:project|repo)\\b`, "i").test(text));
+  const meant = part.filter((n) => n.meant);
+  return {
+    sure: [...whole.filter((id) => !vague.includes(id)), ...meant.map((n) => n.id)],
+    maybe: [...vague, ...part.filter((n) => !n.meant).map((n) => n.id)],
+    because: whole.length ? [] : [...new Set(meant.map((n) => n.said))],
+  };
+}
+
 /** Which project `text` is for. Null with no projects. `whole`: every
  *  machine's projects are in; until then the only one isn't the only one. */
 export function guessProject(text: string, projects: readonly HomeProject[], now = Date.now(), whole = true): Guess | null {
   if (!projects.length) return null;
-  if (projects.length === 1) return whole || inProjects(text, projects).length ? { sure: true, id: projects[0].id, because: [] } : { sure: false, ids: [projects[0].id] };
-  const named = inProjects(text, projects);
-  if (named.length === 1 && !everyday(named[0], projects)) return { sure: true, id: named[0], because: [] };
+  const names = namesIn(text, projects);
+  if (projects.length === 1) return whole || names.sure.length ? { sure: true, id: projects[0].id, because: [] } : { sure: false, ids: [projects[0].id] };
+  const wholly = inProjects(text, projects);
+  const named = [...wholly, ...names.sure.filter((id) => !wholly.includes(id))];
+  if (named.length === 1 && names.sure.length) return { sure: true, id: named[0], because: names.because };
   const recent = [...projects].sort((a, b) => b.at - a.at);
   const offer = (first: string[]) => ({ sure: false as const, ids: [...new Set([...first, ...recent.map((p) => p.id)])].slice(0, OFFERED) });
   if (named.length > 1) return offer(named);
@@ -112,7 +133,7 @@ export function guessProject(text: string, projects: readonly HomeProject[], now
   const ahead = top?.thin || next?.thin ? CLEAR_THIN : CLEAR;
   const clear = top && top.because.length >= WORDS && top.score >= ENOUGH && top.score >= ahead * (next?.score ?? 0);
   if (clear && (!named.length || named[0] === top.id) && now - top.at < QUIET_MS) return { sure: true, id: top.id, because: top.because.slice(0, 3) };
-  return offer([...named, ...scored.map((s) => s.id)]);
+  return offer([...named, ...names.maybe, ...scored.map((s) => s.id)]);
 }
 
 export type HomePick = { to: "chat" } | { to: "assistant" } | { to: "project"; id: string };
@@ -181,4 +202,15 @@ export function homeRoute(text: string, t: QuickTargets, projects: readonly Home
   if (!guess) return { to: "empty" };
   if (guess.sure) return { to: "project", id: guess.id, name: nameOf(guess.id), text: said, because: guess.because };
   return { to: "pick", options: guess.ids.map((id) => ({ id, name: nameOf(id) })) };
+}
+
+/** The projects a question names, to ask it in one of them instead: it goes
+ *  to the assistant, or to nobody when none can be reached. None once you've
+ *  picked who to ask, or for words that are the assistant's either way. */
+export function askedAbout(text: string, route: HomeRoute, projects: readonly HomeProject[], picked: HomePick | null = null): { id: string; name: string }[] {
+  if (picked || !(route.to === "assistant" || route.to === "away" || (route.to === "nobody" && !route.quiet))) return [];
+  if (!isQuestion(text) || isAnswer(text) || helperSaid(text)) return [];
+  const { sure, maybe } = namesIn(text, projects);
+  const ids = sure.length ? sure : maybe;
+  return ids.slice(0, OFFERED).map((id) => ({ id, name: projects.find((p) => p.id === id)?.name ?? "" }));
 }
