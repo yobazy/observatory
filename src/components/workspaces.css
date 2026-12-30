@@ -305,6 +305,9 @@ textarea.ws-input {
   color: var(--text);
   font-weight: 600;
 }
+.ws-bar-name:is(.is-back, .is-board) { flex: none; max-width: none; }
+.ws-bar-name.is-back { padding-inline: 5px; }
+.ws-bar-name.is-board[aria-pressed="true"] { background: var(--raised); }
 .ws-bar-thread {
   flex: 0 1 180px;
   min-width: 72px;

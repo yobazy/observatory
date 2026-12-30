@@ -7,6 +7,7 @@ import { WorkspaceTools } from "./WorkspaceTools";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { returnHome } from "./fluidMotion";
 import { setBarPlace } from "./fluidBar";
+import { lowerBoard, toggleBoard, useBoardUp } from "./fluidPull";
 import { useFluid } from "./FluidLayout";
 import { setState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
@@ -18,7 +19,12 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
   const state = useAppState();
   const ws = workspaceFor(state, agent);
   const fluid = useFluid() && !OWN_THREAD;
-  const back = fluid && <button type="button" className="ws-bar-name" onClick={() => returnHome(agent.id, () => setState({ view: "home" }))}>‹ Fluid Home</button>;
+  const up = useBoardUp();
+  const back = fluid && <>
+    <button type="button" className="ws-bar-name is-back" aria-label="‹ Fluid Home" title="Fluid Home (⇧⌘H)" onClick={() => returnHome(agent.id, () => setState({ view: "home" }))}>‹</button>
+    {/* The keys stay in the reply you're writing, to come back to. */}
+    <button type="button" className="ws-bar-name is-board" aria-pressed={up} aria-keyshortcuts="Shift+Meta+B" title="Every project and what needs you, over this thread (⇧⌘B)" onMouseDown={(e) => e.preventDefault()} onClick={toggleBoard}>Board</button>
+  </>;
   const place = fluid && <div className="ws-bar-room" ref={setBarPlace} />;
   if (!ws) return back ? <nav className="ws-bar is-fluid" aria-label="Thread navigation">{back}{place}</nav> : null;
   const here = heldAs(state, agent).id;
@@ -40,7 +46,7 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
           </button>
         )}
         {threads.map((a) => (
-          <button key={a.id} type="button" className={`ws-bar-thread${a.id === here ? " is-on" : ""}${a === lead ? " is-lead" : ""}`} aria-current={a.id === here ? "true" : undefined} title={a.name} onClick={() => goToThread(a.id)}>
+          <button key={a.id} type="button" className={`ws-bar-thread${a.id === here ? " is-on" : ""}${a === lead ? " is-lead" : ""}`} aria-current={a.id === here ? "true" : undefined} title={a.name} onClick={() => (lowerBoard(), goToThread(a.id))}>
             <AgentDot agent={a} plate={<AgentIcon agent={a} size={14} />} />
             <span>{a === lead ? "Lead" : a.name}</span>
           </button>

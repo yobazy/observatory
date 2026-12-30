@@ -18,12 +18,16 @@ import { useProjectWorkspaces } from "./ProjectWorkspaces";
 // action in the menu changes the destination in Home's existing composer.
 let last = { project: "", workspace: "" };
 
-export function FluidHome({ add, task }: { add: () => void; task: (id: string) => void }) {
+interface At { project: string; workspace: string }
+
+/** `at`: where it opens, when that isn't where you left it. Without a box
+ *  under it (FluidPull.tsx) there's no `add` or `task`. */
+export function FluidHome({ add, task, at }: { add?: () => void; task?: (id: string) => void; at?: At }) {
   const s = useAppState();
   const quiet = useLook().header === "quiet";
   const projects = sidebarList(sortedProjects(s), s.prefs).shown;
   const under = useProjectWorkspaces();
-  const [where, setWhere] = useState(last);
+  const [where, setWhere] = useState(at ?? last);
   function browse(project: string, workspace = "") {
     last = { project, workspace };
     setWhere(last);
@@ -36,14 +40,14 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
   const next = ws && progress(ws.plan).next;
   const actions = !project ? [] : [
     { label: "New workspace", run: () => askWorkspace({ kind: "new", project: project.id }) },
-    { label: "New task in this project", hint: "Use this project for the composer below", run: () => task(project.id) },
+    ...(task ? [{ label: "New task in this project", hint: "Use this project for the composer below", run: () => task(project.id) }] : []),
     { label: "Open in Threads", hint: "All active threads in " + project.name, run: () => openThreads({ project: project.id, tab: "active" }) },
   ];
   return (
     <div className="fluid-home" data-quiet={quiet}>
       <div className="sky-dust" aria-hidden="true" />
       <nav className="fluid-projects" aria-label="Fluid projects">
-        <div className="fluid-project-head">Projects<button type="button" className="icon-btn" aria-label="Add project" onClick={add}>+</button></div>
+        <div className="fluid-project-head">Projects{add && <button type="button" className="icon-btn" aria-label="Add project" onClick={add}>+</button>}</div>
         <MachineSwitch />
         {projects.map((p) => (
           <Fragment key={p.id}>
@@ -78,7 +82,7 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
           </>}
           next={ws && next && <button type="button" className="fluid-next" title={next.text} onClick={() => openWorkspace(ws.id)}>Next · {next.text}</button>}
         />
-      </div> : <div className="fluid-empty">Chat below or <button type="button" className="link-btn" onClick={add}>add a project</button></div>}
+      </div> : <div className="fluid-empty">{add ? <>Chat below or <button type="button" className="link-btn" onClick={add}>add a project</button></> : "No projects here yet."}</div>}
     </div>
   );
 }

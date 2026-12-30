@@ -8,6 +8,12 @@ Home in Fluid fits the window: your projects, the board, and the box to start so
 
 In a thread, the bar with the workspace's threads also holds **Focus work**, **Ideas**, **+ Bring in** and what else needs you.
 
+## Pull the board up over a thread
+
+Click **Board** in the bar over a thread, or press **⇧⌘B**, and the board comes up over the conversation: your projects, their workspaces, and what needs you anywhere. It opens where the thread is. Pick a thread, a lead or a workspace and you're in it, without going to Home.
+
+The thread stays as it was underneath, with your unsent reply, its place and the work in front. **Esc**, **⇧⌘B** or **Board** again goes back to exactly that. Threads in no workspace have it too. **‹** still goes to Home, which also has the box for something new.
+
 ## Talk to a workspace's lead
 
 A workspace can have a **lead**: one thread you talk to about all of it. Click **Start lead** in the bar over its threads, on its board or on its page, and start a new one or pick a thread it has. From then on the workspace opens on its lead, from Home and from **Active**. The other threads are beside it in the bar.

@@ -2,6 +2,7 @@
 // scroll, or keyboard placement). Navigation never waits for an animation.
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import { currentLook } from "./fluidDesign";
+import { lowerBoard } from "./fluidPull";
 
 let source: { scope: string; object: string; thread: string } | undefined;
 let flight: Animation | undefined;
@@ -85,6 +86,8 @@ export function openFrom(button: HTMLElement, scope: string, thread: string, ope
     });
   }
   open();
+  // The thread already open, too.
+  lowerBoard();
 }
 
 export function returnHome(thread: string, back: () => void) {

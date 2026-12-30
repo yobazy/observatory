@@ -13,6 +13,7 @@ import { ago } from "../nebula/mainSync";
 import { QuickAnswer } from "./QuickAnswer";
 import { useNow } from "./reader/useNow";
 import { selectAgent } from "./Sidebar";
+import { useBoardUp } from "./fluidPull";
 import { useExit, type ExitSpec } from "./useExit";
 import "./waitingPanel.css";
 
@@ -27,6 +28,8 @@ const EXIT: ExitSpec = { parts: [{ to: { opacity: 0, transform: "translateY(var(
 export function WaitingPanel() {
   const state = useAppState();
   const { arr } = useArrangement();
+  // The board has everything that waits on you.
+  const board = useBoardUp();
   const { off } = useWaitingNow();
   const [aside, setAside] = useState<ReadonlySet<string>>(new Set());
   const up = useRef<string | null>(null);
@@ -37,7 +40,7 @@ export function WaitingPanel() {
   const { now, next } = askUp(waiting, seen, aside, up.current);
   // One question at a time: the open thread's own goes first.
   const own = !!open && state.agents[open]?.status === "needs_feedback";
-  const show = !OWN_THREAD && !own && state.view === "sessions" && state.prefs.waitingPanel !== false ? now : null;
+  const show = !OWN_THREAD && !board && !own && state.view === "sessions" && state.prefs.waitingPanel !== false ? now : null;
   up.current = show && promptId(show);
   if (!show) return null;
   return <Asking key="asking" agent={show} next={next} onAside={() => setAside((s) => new Set(s).add(promptId(show)))} />;

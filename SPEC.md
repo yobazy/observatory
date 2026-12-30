@@ -3531,3 +3531,24 @@ Acceptance criteria:
 - Given a lead taken out of the workspace, then it leads nothing (tests).
 
 Status: in review
+
+## The board stays with you (S214)
+
+From the user, 2026-12-29: "switching to the thread is still not as interactive as i wanted. i still have to go back to [home] to get back to the main screen. remember when we were trying to make it one screen?" They picked the board pulled up over the thread, not a strip that's always beside it.
+
+### S214: Pull the board up over the open thread
+Type: feature · Risk: low · Blocked by: none
+As a user, I want the board to come to me from any thread, so that moving between my work is one screen.
+
+Notes:
+- It's Home's own board (`FluidHome.tsx`) in a sheet inside the thread's pane (`FluidPull.tsx`); the pane stays mounted and takes no keys or clicks meanwhile.
+- The bar over the thread stays in reach above it. While it's up, the card with another thread's prompt stays away: the board has those.
+- ⇧⌘B; ⌘B alone still hides the list.
+
+Acceptance criteria:
+- Given an open Fluid thread, in a workspace or not, then Board or ⇧⌘B brings the board up where that thread is (browser test).
+- Given it's closed with Esc, the key or the button, then the reply, its cursor and the scroll are as they were (browser test).
+- Given something picked in it, then that's open and the board is gone, also when it's the thread already open (browser test).
+- Given Classic, a thread's own window or the phone, then there's no board to pull up.
+
+Status: in review

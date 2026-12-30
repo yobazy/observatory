@@ -27,6 +27,7 @@ import { currentWell, onWellChange } from "../nebula/sky";
 import { DEFAULT_LOOK, lookOf, mixHex, paletteOf, type Shade } from "../nebula/palettes";
 import { ThreadBand } from "./ThreadBand";
 import { ThreadTabs } from "./ThreadTabs";
+import { FluidPull } from "./FluidPull";
 import { WorkspaceBar } from "./WorkspaceBar";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
@@ -486,6 +487,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
             </div>
           </>
         )}
+        <FluidPull agent={agent} phone={phone} />
       </div>
       {phone && exists && !reading && (
         <TermKeys
