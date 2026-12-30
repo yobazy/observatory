@@ -1,8 +1,10 @@
 // Under the Active group: the threads of the project you're in that aren't
 // marked active, to look through and mark without leaving what's open. Closed
-// it's one line with their count; ⌥⌘A opens it and gives it the keys.
-import { useLayoutEffect, useMemo, useRef } from "react";
+// it's one line with their count; ⌥⌘A opens it and gives it the keys. Beside
+// it is every other project, to look in without going to Threads.
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isAssistant } from "../nebula/assistant";
+import { byName } from "../nebula/byName";
 import { chattedAt, isChats } from "../nebula/chats";
 import { useItems, type Item } from "../nebula/itemsNow";
 import { useLitThread } from "../nebula/litThread";
@@ -11,7 +13,7 @@ import { toggleActive } from "../nebula/organize";
 import { onMachine } from "../nebula/remote";
 import { getSidebarPrefs, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { lastPrompt } from "../nebula/status";
-import { getState, listedProject, machineFilterOf, projectAgents, setState, threadListedUnder, useAppState } from "../nebula/store";
+import { getState, listedProject, machineFilterOf, projectAgents, setState, sortedProjects, threadListedUnder, useAppState } from "../nebula/store";
 import { workspaceFor } from "../nebula/workspaceStore";
 import { Fold } from "./Fold";
 import { Group } from "./Group";
@@ -33,13 +35,21 @@ export function toggleMoreInProject(listHidden: boolean, showList: () => void) {
   showMore(true, true);
 }
 
-export function MoreInProject({ folded, onMenu }: { folded: boolean; onMenu: OpenMenu }) {
+/** `pick`: another project can be looked in from here. */
+export function MoreInProject({ folded, pick = false, onMenu }: { folded: boolean; pick?: boolean; onMenu: OpenMenu }) {
   const state = useAppState();
   const open = useMoreShown();
   const lit = useLitThread();
   // Beside Decisions, the project of the card you're on.
   const card = state.view === "inbox" && lit ? state.agents[lit] : undefined;
-  const id = card ? threadListedUnder(state, card) : state.selectedProject && listedProject(state, state.selectedProject);
+  const here = card ? threadListedUnder(state, card) : state.selectedProject && listedProject(state, state.selectedProject);
+  // Picked here, until you open something in another project.
+  const [looking, setLooking] = useState<{ id: string; from: string | null } | null>(null);
+  const id = pick && looking && looking.from === (here || null) && state.projects[looking.id] ? looking.id : here;
+  const lookIn = (to: string) => {
+    setLooking({ id: to, from: here || null });
+    showMore(true);
+  };
   const project = id ? state.projects[id] : undefined;
   const filter = machineFilterOf(state);
   const threads = useMemo(
@@ -55,10 +65,12 @@ export function MoreInProject({ folded, onMenu }: { folded: boolean; onMenu: Ope
   useLayoutEffect(() => {
     if (open && none) takeKeys();
   });
-  if (none) return open ? <p className="more-none">Open a project to see its other threads here.</p> : null;
-  if (!open && (folded || !rest.length)) return null;
+  const others = pick && !folded ? <OtherProjects at={none ? null : project.id} onPick={lookIn} /> : null;
+  if (none) return open || others ? <div className="more-active more-line">{others ?? <p className="more-none">Open a project to see its other threads here.</p>}</div> : null;
+  if (!open && (folded || (!rest.length && !others))) return null;
   return (
     <div className="more-active">
+      <div className="more-line">
       <button
         type="button"
         className="more-head"
@@ -73,10 +85,33 @@ export function MoreInProject({ folded, onMenu }: { folded: boolean; onMenu: Ope
         <span className="more-name">More in {project.name}</span>
         <span className="projects-count">{rest.length}</span>
       </button>
+      {others}
+      </div>
       <Fold open={open}>
         <Rows key={project.id} id={project.id} items={rest} onMenu={onMenu} />
       </Fold>
     </div>
+  );
+}
+
+/** Every project, to see its threads here. A menu of the system's own, so
+ *  typing a name goes to it. */
+function OtherProjects({ at, onPick }: { at: string | null; onPick: (id: string) => void }) {
+  const state = useAppState();
+  const all = byName(sortedProjects(state).filter((p) => !isChats(p) && !isAssistant(p)));
+  if (all.length < (at ? 2 : 1)) return null;
+  return (
+    <label className="more-pick" title="See another project's threads here">
+      <span aria-hidden>{at ? "Other project" : "Threads in a project"} ▾</span>
+      <select value={at ?? ""} onChange={(e) => onPick(e.target.value)} aria-label="Show threads in">
+        {!at && <option value="" disabled hidden />}
+        {all.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

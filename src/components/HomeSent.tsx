@@ -1,5 +1,5 @@
 // What's been sent from Home (homeOut.ts), newest first, until you put it away.
-import { homeOut, useHomeOut } from "../nebula/homeDesk";
+import { homeOut, useHomeOut, type HomeHow } from "../nebula/homeDesk";
 import type { Out } from "../nebula/homeOut";
 import { openThread } from "../nebula/miniBoardBridge";
 
@@ -17,12 +17,13 @@ export function HomeSent({ onUndo }: { onUndo: (id: string) => void }) {
 
 const FIRST_LINE = /^.*$/m;
 
-function SentRow({ o, onUndo }: { o: Out<unknown>; onUndo: () => void }) {
+function SentRow({ o, onUndo }: { o: Out<HomeHow>; onUndo: () => void }) {
+  const on = o.how.how.machine ? ` on ${o.how.how.machine}` : "";
   const words = {
-    held: `Starting in ${o.where}…`,
-    starting: `Starting in ${o.where}…`,
-    started: o.thread ? `Started in ${o.where}` : (o.note ?? ""),
-    failed: `Couldn't start it in ${o.where}: ${o.note}`,
+    held: `Starting in ${o.where}${on}…`,
+    starting: `Starting in ${o.where}${on}…`,
+    started: o.thread ? `Started in ${o.where}${on}` : (o.note ?? ""),
+    failed: `Couldn't start it in ${o.where}${on}: ${o.note}`,
   }[o.state];
   return (
     <li className={`home-out is-${o.state}`}>
@@ -41,9 +42,17 @@ function SentRow({ o, onUndo }: { o: Out<unknown>; onUndo: () => void }) {
         </>
       )}
       {o.state === "failed" && (
-        <button type="button" className="btn btn-sm" onClick={onUndo}>
-          Edit
-        </button>
+        <>
+          {/* One with no answer may have started all the same: again could make two. */}
+          {!o.maybe && (
+            <button type="button" className="btn btn-sm" onClick={() => void homeOut.again(o.id)}>
+              Try again
+            </button>
+          )}
+          <button type="button" className="btn btn-sm" onClick={onUndo}>
+            Edit
+          </button>
+        </>
       )}
       {o.state === "started" && o.thread && (
         <button type="button" className="btn btn-sm" onClick={() => openThread(o.thread!)}>

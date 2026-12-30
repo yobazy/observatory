@@ -242,6 +242,12 @@ export function Reader({
       el.classList.add("is-flash");
     });
   };
+  // A finished reply longer than the view is read from its start; pressed again, or while it works, the end.
+  const toLatest = () => {
+    const start = agent.status === "running" ? null : scroll.latestStart();
+    if (start === null) scroll.toBottom("smooth");
+    else showReply(start);
+  };
   // "Point at this": a reply you want looked at, with a screenshot of how it
   // showed, sent along with whatever you say about it.
   const [pointed, setPointed] = useState<Pointed | null>(null);
@@ -489,7 +495,7 @@ export function Reader({
               {selected && <AboutSelection at={selected} onQuote={quote} onDone={() => setSelected(null)} />}
               {scroll.behind && (
                 <div className="rd-latest-at">
-                  <button className="rd-latest" onClick={() => scroll.toBottom("smooth")}>
+                  <button className="rd-latest" onClick={toLatest}>
                     ↓ Jump to latest
                   </button>
                 </div>

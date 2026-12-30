@@ -1,9 +1,10 @@
 // Whether the list beside the rail is hidden, and what hides and shows it.
 // In Decisions the list is the Inbox, beside its cards. ⌘B there is its own
 // choice, kept apart from the other pages': until you make one, it's as
-// theirs is.
+// theirs is. Fluid Home lies over the list: ⌘B there brings the list up, as
+// its icons on the rail do, rather than hiding it where you can't see it go.
 import { useCallback, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
-import { getState } from "../nebula/store";
+import { getState, setState } from "../nebula/store";
 import { startSlide, useHidden } from "./Resizer";
 import { useRemembered } from "./SidebarChips";
 
@@ -24,7 +25,7 @@ export const showList = () => setNow(false);
 /** Whether you put the list away yourself (⌘B), on every page but Decisions. */
 export const listPutAway = () => savedNow;
 
-export function useListHidden(app: RefObject<HTMLElement | null>, decisions: boolean): [boolean, (to: To) => void] {
+export function useListHidden(app: RefObject<HTMLElement | null>, decisions: boolean, covered = false): [boolean, (to: To) => void] {
   const [saved, setSaved] = useHidden("projects");
   const [there, setThere] = useRemembered<boolean | null>("observatory.hidden.decisions", (raw) => (raw === null ? null : raw === "1"), (v) => (v ? "1" : "0"));
   // A step behind `decisions`, so the columns are measured before they move.
@@ -38,11 +39,15 @@ export function useListHidden(app: RefObject<HTMLElement | null>, decisions: boo
   const set = useCallback(
     (to: To) => {
       startSlide(app.current);
+      if (covered && getState().view === "home") {
+        setSaved(false);
+        return setState({ view: "sessions" });
+      }
       // By the page now: what leaves Decisions for a list shows that page's.
       if (at && getState().view === "inbox") setThere(typeof to === "function" ? to(there ?? saved) : to);
       else setSaved(to);
     },
-    [at, there, saved, setThere, setSaved, app],
+    [at, there, saved, covered, setThere, setSaved, app],
   );
   useLayoutEffect(() => {
     hiddenNow = hidden;
