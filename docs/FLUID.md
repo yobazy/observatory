@@ -2,6 +2,8 @@
 
 Choose **Fluid** on Home or in a workspace. Open a thread in **Read** with a single pane. Terminal, custom splits, separate thread windows and the phone keep their own layouts. Choose **Classic** below the work or back on Home to return to the original reader. The layout choice applies on this device.
 
+On Home and a workspace's page, a working thread has a small bubble under it with the step it's on: "Editing sync.ts", "Running npm test", or "Thinking" between steps. The app looks every few seconds.
+
 ## Keep something open while you talk
 
 The conversation, unsent reply and agent controls stay available. **Work** lists recent replies, media, changes, interactive parts, sites and your working notes. Pick something to keep it in front. On an older message use **⋯ → Keep beside chat**. **Follow latest** lets new work take its place. Drag the dotted handle or click it to put the work aside. Pick a small object to bring it back.
