@@ -10,15 +10,18 @@ export interface Call {
   words: string[];
   /** It reads what the call before it writes. */
   piped: boolean;
-  /** What it runs inside its own words: `$(…)`, `<(…)`. */
-  inner: Call[];
+  /** What it runs inside its own words: `$(…)`, `<(…)`. `at` is the word whose
+   *  start it is, FED when it's what the call reads, null anywhere else. */
+  inner: { at: number | null; calls: Call[] }[];
 }
+export const FED = -1;
 
 export const ROW_END = "\0";
 export const whole = (word: string) => (word.endsWith(ROW_END) ? word.slice(0, -1) : word);
 
-/** A heredoc's start: `<<EOF`, `<<-'EOF'`. Not `<<<`. */
-const HEREDOC = /(?<!<)<<-?\s*(["']?)([A-Za-z_]\w*)\1(?!<)/;
+/** A heredoc's start: `<<EOF`, `<<-'EOF'`. Not `<<<`, nor a shift in a sum. */
+const HEREDOC = /(?:^|[^<])<<-?\s*(["']?)([A-Za-z_]\w*)\1/;
+const SUM = /\(\([^()]*\)\)/g;
 
 /** `text` without what its heredocs hold, and each of those with the line
  *  that takes it. */
@@ -28,7 +31,7 @@ export function heredocs(text: string): { shell: string; held: { by: string; bod
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
     shell.push(lines[i]);
-    const mark = HEREDOC.exec(lines[i])?.[2];
+    const mark = HEREDOC.exec(lines[i].replace(SUM, " "))?.[2];
     if (!mark) continue;
     const end = lines.findIndex((l, n) => n > i && l.trim() === mark);
     const to = end < 0 ? lines.length : end;
@@ -59,6 +62,8 @@ function read(text: string, depth: number): Call[] | null {
   let word: string | null = null;
   // A file a redirect names, not an argument.
   let file = false;
+  // That redirect is what it reads, not where it writes.
+  let feeds = false;
   const endWord = (row = false) => {
     if (word !== null && !file) call.words.push(row ? word + ROW_END : word);
     if (word !== null) file = false;
@@ -70,9 +75,10 @@ function read(text: string, depth: number): Call[] | null {
     if (call.words.length || call.inner.length) calls.push(call);
     call = { words: [], piped: pipes, inner: [] };
   };
+  const holds = (calls: Call[]) => call.inner.push({ at: word ? null : file ? (feeds ? FED : null) : call.words.length, calls });
   const within = (from: number): number => {
     const end = closing(text, from);
-    call.inner.push(...shellCalls(text.slice(from, end), depth + 1));
+    holds(shellCalls(text.slice(from, end), depth + 1));
     word = `${word ?? ""}$()`;
     return end;
   };
@@ -99,13 +105,14 @@ function read(text: string, depth: number): Call[] | null {
     else if (ch === "`") {
       const end = text.indexOf("`", i + 1);
       if (end < 0) return null;
-      call.inner.push(...shellCalls(text.slice(i + 1, end), depth + 1));
+      holds(shellCalls(text.slice(i + 1, end), depth + 1));
       word = `${word ?? ""}$()`;
       i = end;
     } else if (ch === ">" || ch === "<" || (ch === "&" && text[i + 1] === ">")) {
       // The number in `2>` is the redirect's.
       if (word !== null && /^\d$/.test(word)) word = null;
       endWord();
+      feeds = ch === "<";
       while (/[<>&|-]/.test(text[i + 1] ?? "")) i++;
       file = true;
     } else if (ch === "\n") {
