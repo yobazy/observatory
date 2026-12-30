@@ -34,7 +34,6 @@
 .limit-num {
   color: var(--text);
 }
-.limit-lab,
 .limit-dot {
   color: var(--faint);
 }
@@ -44,20 +43,6 @@
 .limit-alert {
   flex: none;
   color: var(--faint);
-}
-/* Detailed: a plain 48×6 bar of the most-used window. */
-.limit-mini {
-  flex: none;
-  width: 48px;
-  height: 6px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--text) 14%, transparent);
-  overflow: hidden;
-}
-.limit-mini span {
-  display: block;
-  height: 100%;
-  background: color-mix(in srgb, var(--text) 55%, transparent);
 }
 /* Short of room: only the providers near a limit keep their chip. */
 @container status-bar (max-width: 760px) {
