@@ -5,6 +5,7 @@
 // thread goes to the reply box, as it would in a terminal, or to Find while
 // that's open. The reply box's
 // own keys (↑ history, ⌥↵ steering, the Esc ladder) are in Composer.tsx.
+import { readingArea } from "../../nebula/readingArea";
 import { useEffect, useRef, type RefObject } from "react";
 import { stopOnCtrlC } from "../../nebula/actions";
 import type { Agent } from "../../nebula/types";
@@ -42,7 +43,7 @@ const takesKeys = (el: Element | null) => !!el?.closest("textarea, input, select
  *  thread that typing should reach it from. */
 function boxFrom(k: ReaderKeys, at: Element | null): HTMLTextAreaElement | HTMLInputElement | null {
   const box = k.finder.current ?? k.box.current;
-  return box && !box.disabled && !k.sheetOpen && !!at && !!k.reader.current?.contains(at) && !takesKeys(at) ? box : null;
+  return box && !box.disabled && !k.sheetOpen && !!at && !!readingArea(k.reader.current)?.contains(at) && !takesKeys(at) ? box : null;
 }
 
 /** Into the box at its end, without the thread moving. */
@@ -58,7 +59,7 @@ export function useReaderKeys(keys: ReaderKeys) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = now.current;
-      const inside = k.reader.current?.contains(document.activeElement);
+      const inside = readingArea(k.reader.current)?.contains(document.activeElement);
       if (!inside || k.sheetOpen || stopOnCtrlC(e, k.agent)) return;
       if (e.key === "Escape" && k.finder.current && !e.defaultPrevented && !takesKeys(document.activeElement)) {
         e.preventDefault();

@@ -1,3 +1,4 @@
+import { inReading } from "../nebula/readingArea";
 import { copySettled, treeName } from "../nebula/copies";
 import { copyCommit, copyTitle } from "../nebula/copyName.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -190,7 +191,7 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
     const onKey = (e: KeyboardEvent) => {
       if (compact || !e.metaKey || e.altKey || e.ctrlKey || e.key !== "f" || getState().view !== "sessions") return;
       // In the Read view, ⌘F finds in the thread instead.
-      if (document.activeElement?.closest(".reader")) return;
+      if (inReading(document.activeElement)) return;
       e.preventDefault();
       searchBox.current?.focus();
       searchBox.current?.select();
