@@ -25,7 +25,7 @@ export interface StatusBarPrefs {
   statusBarHidden?: StatusItem[];
   /** Keep the Mac from sleeping: "auto" only while a thread works. */
   keepAwake?: KeepAwake;
-  /** The usage chips: the most-used window alone, or every window (S73). */
+  /** The usage chips: the most-used window alone, or the 5-hour and the week (S73). */
   limitsMode?: "compact" | "detailed";
 }
 
