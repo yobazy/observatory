@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import { scopeOf, type Thought } from "../nebula/fluidIdeas";
 import { workspaceFor } from "../nebula/workspaceStore";
@@ -6,6 +7,7 @@ import type { Agent } from "../nebula/types";
 import { FluidIdeas, holdThought, useThoughts } from "./FluidIdeas";
 import { Arrivals, FluidActivity, useActivity } from "./FluidActivity";
 import { FluidGuest, FluidGuests } from "./FluidGuest";
+import { useBarPlace } from "./fluidBar";
 import { useKept } from "./useKept";
 import { useExit } from "./useExit";
 import "./fluidRoom.css";
@@ -76,6 +78,7 @@ export function FluidRoom({ agent, room, bring, forget, visitors, resume, put, t
   const done = activity.done.length;
   const title = panel === "ideas" ? "Ideas" : panel === "activity" ? "Across projects" :
     panel === "guest" ? guest?.name ?? "Conversation" : "Bring in";
+  const place = useBarPlace();
   function close() { open(null); }
   function draft(text: string) {
     close();
@@ -85,12 +88,12 @@ export function FluidRoom({ agent, room, bring, forget, visitors, resume, put, t
     inspect(id);
     open("activity");
   }
-  return <>
-    <nav className="flow-band" aria-label="Workspace controls" data-wide={wide}>
-      <div className="flow-title" title={[project?.name, ws?.name, agent.name].filter(Boolean).join(" / ")}>
+  const band = (
+    <nav className={place ? "flow-band is-inline" : "flow-band"} aria-label="Workspace controls">
+      {!place && <div className="flow-title" title={[project?.name, ws?.name, agent.name].filter(Boolean).join(" / ")}>
         <small>{project?.name}{ws && " / " + ws.name}</small>
         <strong>{agent.name}</strong>
-      </div>
+      </div>}
       <button className="flow-wide" aria-pressed={wide} onClick={() => focus(!wide)}>{wide ? "Balance" : "Focus work"}</button>
       <button aria-pressed={panel === "ideas"} onClick={() => open(panel === "ideas" ? null : "ideas")}>
         Ideas{ideas.length ? " · " + ideas.length : ""}
@@ -98,13 +101,17 @@ export function FluidRoom({ agent, room, bring, forget, visitors, resume, put, t
       <button onClick={() => open(panel === "invite" ? null : "invite")} aria-pressed={panel === "invite"}>+ Bring in</button>
       <button className="flow-status" onClick={() => panel === "activity" ? close() : look(activity.questions[0]?.agent.id ?? "")}
         aria-pressed={panel === "activity"} aria-label="Activity across projects">
-        {!!waiting && <b>{waiting} {waiting === 1 ? "needs" : "need"} you</b>}
+        {!!waiting && <b>{waiting} {waiting === 1 ? "other needs" : "others need"} you</b>}
         {!!active && <span>{active} working</span>}
         {!!done && <span>{done} ready</span>}
         {!!activity.tasks.length && <span>{activity.tasks.length} queued</span>}
         {!waiting && !active && !done && !activity.tasks.length && "Activity"}
       </button>
     </nav>
+  );
+  return <>
+    <i hidden data-room={wide ? "wide" : ""} />
+    {place ? createPortal(band, place) : band}
     <Arrivals self={agent.id} activity={activity} quiet={quiet || !!panel || s.view !== "sessions"} inspect={(id) => {
       if (activity.questions.some((w) => w.agent.id === id)) look(id);
       else bring(id);

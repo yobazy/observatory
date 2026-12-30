@@ -4,6 +4,7 @@
 // wake, to show; whether it's been told of the desk; and what it did, for the log.
 import { useSyncExternalStore } from "react";
 import { EMPTY_DESK, openQuestions, readDesk, type Desk, type DeskEntry, type DeskQuestion, wordingOf } from "./leadDesk.ts";
+import { PLAN_NEWS } from "./leadPlanRules.ts";
 import { deskRulesLine, RULES_NEWS, TOP_ASKS_NEWS, RULES_VERSION } from "./leadDeskRules.ts";
 import { onOtherWindow } from "./ownStorage.ts";
 
@@ -116,7 +117,7 @@ export function showHeld(leadId: string, held: string[]) {
 export function rulesOwed(leadId: string): string[] {
   const r = deskRecord(leadId);
   if (!r.told) return [deskRulesLine()];
-  return (r.rules ?? 1) < RULES_VERSION ? [RULES_NEWS] : [];
+  return (r.rules ?? 1) < RULES_VERSION ? [RULES_NEWS, PLAN_NEWS].slice((r.rules ?? 1) - 1) : [];
 }
 /** How the top lead asks you, for one started before its prompt said. */
 export const topAsksOwed = (leadId: string): string[] => (deskRecord(leadId).told ? [] : [TOP_ASKS_NEWS]);

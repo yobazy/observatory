@@ -2,6 +2,7 @@
 // permission prompt — read from the screen's plain lines (screen.ts gets
 // them). Kept apart from the reading so it can be tested on its own.
 import { CUT, DASHES, isTall, RULE } from "./tallPrompt.ts";
+import { type AskPanel, GUTTER, panelOn } from "./askPanel.ts";
 import { claudeAsk, type Step } from "./claudeAsk.ts";
 import { openCodeAsk } from "./openCodeAsk.ts";
 
@@ -31,6 +32,9 @@ export interface Question {
    *  Claude Code's "Bash command" and the command, above "Do you want to
    *  proceed?". Blank rows between paragraphs stay as "". */
   detail?: string[];
+  /** That panel in its parts, when Claude Code ruled them off: what a card
+   *  says in words is read from these (askCard.ts). */
+  panel?: AskPanel;
   /** What tells it from the next one worded the same, where that's known: a
    *  choice made for one is never sent to another. */
   about?: string;
@@ -145,15 +149,17 @@ function numbered(screen: string[]): Question | null {
   // the numbers instead.
   const marked = choices.filter((c) => c.selected).length;
   if (marked > 1 || (!marked && !asked)) return null;
-  const [prompt, j] = textAbove(rows, i, asked ? 8 : 3);
+  const [prompt, j] = textAbove(rows, i, asked ? 8 : 3, asked ? undefined : lines);
   const detail = panelAbove(lines, rows, j, asked);
   if (asked) return putToYou(prompt, detail, choices, under);
-  return detail ? { prompt, detail, choices } : { prompt, choices };
+  const panel = panelOn(lines, j);
+  return { prompt, ...(detail ? { detail } : {}), ...(panel ? { panel } : {}), choices };
 }
 
 /** The paragraph ending at or above row `from`, up to `most` rows of it, and
- *  the row above where it stopped. */
-function textAbove(rows: string[], from: number, most: number): [string, number] {
+ *  the row above where it stopped. Given the screen's own `lines`, a row
+ *  behind a bar is the panel's, not the question's. */
+function textAbove(rows: string[], from: number, most: number, lines?: string[]): [string, number] {
   const above: string[] = [];
   let j = from;
   for (; j >= 0 && above.length < most; j--) {
@@ -162,6 +168,7 @@ function textAbove(rows: string[], from: number, most: number): [string, number]
       if (above.length) break;
       continue;
     }
+    if (above.length && lines && GUTTER.test(lines[j])) break;
     above.unshift(t);
   }
   return [above.join(" "), j];
@@ -454,10 +461,6 @@ function panelAbove(lines: string[], rows: string[], from: number, asked = false
   }
   return framed && out.some(Boolean) ? [CUT, ...tidy(out)] : undefined;
 }
-
-/** A script's row behind the bar Claude Code draws down its left, with its
- *  indents. A box's row has a bar at both ends. */
-const GUTTER = /^\s*│ ?(.*[^\s│])\s*$/;
 
 /** Rows without the blank ones round them: one between paragraphs is enough. */
 function tidy(rows: string[]): string[] {

@@ -10,7 +10,7 @@ import { setState, useAppState } from "../nebula/store";
 import { useThreadIndex, type ThreadIndex } from "../nebula/threadIndex";
 import type { Agent } from "../nebula/types";
 import { byRecent, left, missing, projectOf, resumesAt, samePlace, usedAt, type Workspace } from "../nebula/workspaces";
-import { askWorkspace, changeWorkspaces, goToThread, newThreadIn, openWorkspace, resumeWorkspace, useOpened, useShownWorkspace, useWorkspaces } from "../nebula/workspaceStore";
+import { askWorkspace, changeWorkspaces, goToThread, newThreadIn, openWorkspace, resumeWorkspace, toggleWorkspaceActive, useOpened, useShownWorkspace, useWorkspaces } from "../nebula/workspaceStore";
 import { itemKey, itemLocation, setItem } from "../nebula/workspaceItems";
 import { openItem } from "../nebula/workspaceDock";
 import { LayoutSwitch, useFluid } from "./FluidLayout";
@@ -19,6 +19,7 @@ import { ContextMenu } from "./Menu";
 import { MachineTag } from "./MachineTag";
 import { Empty } from "./Marks";
 import { useOverlayKeys } from "./Overlay";
+import { StepDrafts } from "./PlanDraft";
 import { ProjectIcon } from "./ProjectIcon";
 import { SideThreadRow } from "./SideThreadRow";
 import { planWords, WorkspacePlan } from "./WorkspacePlan";
@@ -120,6 +121,7 @@ function Page({ ws }: { ws: Workspace }) {
               Plan <small>{planWords(ws, fluid)}</small>
             </h2>
             <WorkspacePlan ws={ws} />
+            <StepDrafts workspace={ws.id} />
             {!!ws.items?.length && (
               <section className="ws-kept" aria-label="Kept in this workspace">
                 <h2>Kept here</h2>
@@ -191,6 +193,7 @@ function Page({ ws }: { ws: Workspace }) {
           items={[
             { label: "Rename…", run: () => askWorkspace({ kind: "rename", id: ws.id }) },
             { label: "Add threads…", run: () => askWorkspace({ kind: "threads", id: ws.id }) },
+            { label: ws.active === undefined ? "Mark active" : "Clear active mark", run: () => void toggleWorkspaceActive(ws.id) },
             { label: "Ungroup…", destructive: true, separated: true, run: () => askWorkspace({ kind: "ungroup", id: ws.id }) },
           ]}
           {...menu}

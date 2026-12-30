@@ -221,7 +221,7 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           {(!!waiting.length || filtered) && (
             <button type="button" className="fluid-waiting" aria-pressed={filtered} onClick={toggleFilter}
               title={filtered ? "Show all work" : "Only threads that need you"}>
-              {waiting.length} {waiting.length === 1 ? "needs you" : "need you"}
+              {waiting.length} here {waiting.length === 1 ? "needs you" : "need you"}
               {filtered && <span aria-hidden="true"> ×</span>}
             </button>
           )}
