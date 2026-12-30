@@ -47,7 +47,6 @@ import { tell } from "./leadRunner";
 import { heirOf } from "./leadTell";
 import { OVERTAKEN, type ToAct } from "./leadTurns";
 import { reportWakes, splitHeld } from "./leadWake";
-import { placesOf } from "./leadTasks";
 import { worktreeFacts } from "./leadWorktrees";
 import { byLead } from "./lineage";
 import { readLoad } from "./machineLoadWatch";
@@ -301,7 +300,6 @@ async function carryOut(leadId: string, projectId: string, turn: Pick<ToAct, "n"
       asked: (id) => openAsk(leadId, id),
       worktrees: worktreeFacts(s, projectId),
       // A serve sees only its own machine's leads: an app sends the rest on.
-      workspaces: placesOf(s, projectId),
       reportTo: observatoryLead() ?? (IS_HAND ? { agentId: "", running: true } : null),
     };
   };

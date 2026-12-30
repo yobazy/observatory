@@ -4,10 +4,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
+const js = (code) => ({ url: `data:text/javascript,${encodeURIComponent(code)}`, shortCircuit: true });
+const STUBS = {
+  react: 'export const useEffect = () => {}, useReducer = () => [], useSyncExternalStore = () => {};',
+  '@tauri-apps/api/core': 'export const invoke = async () => null;',
+  './store': 'export const flash = () => {}, getState = () => ({}), useAppState = getState;',
+  './client': 'export const isPreview = () => false;',
+};
 registerHooks({
-  resolve: (spec, ctx, next) => (ctx.parentURL?.endsWith('/heldNow.ts') ? next(`${spec}.ts`, ctx) : next(spec, ctx)),
+  resolve(spec, ctx, next) {
+    if (!ctx.parentURL?.endsWith('/sharedTaskStore.ts')) return next(spec, ctx);
+    return STUBS[spec] ? js(STUBS[spec]) : next(`${spec}.ts`, ctx);
+  },
 });
-const { heldNow } = await import('../src/nebula/heldNow.ts');
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const { heldNow } = await import('../src/nebula/sharedTaskStore.ts');
 const { notePrefsIn } = await import('../src/nebula/landed.ts');
 
 const HOUR = 3_600_000;

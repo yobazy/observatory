@@ -24,7 +24,6 @@ setState({
 window.toggle = () => flushSync(() => toggleMoreInProject(false, () => {}));
 window.set = (patch) => flushSync(() => setState(patch));
 window.mark = (activeThreads) => window.set({ prefs: { ...getState().prefs, activeThreads } });
-window.workspace = (w) => window.set({ prefs: { ...getState().prefs, workspaces: [w] } });
 window.many = (n) => window.set({ agents: Object.fromEntries(Array.from({ length: n }, (_, i) => ["t" + i, thread("t" + i, n - i)])) });
 window.opened = () => getState().selectedSession.Agent;
 window.marked = () => Object.keys(getState().prefs.activeThreads);
@@ -105,18 +104,4 @@ test('opened with no project, it takes no keys once there is one, nor back from 
   await page.locator('#other').focus();
   await page.evaluate(() => window.toggle());
   assert.equal(await focusedOn(page)(), 'other');
-});
-
-test('a thread in a bigger task under way is not offered: its workspace is the row, until it leaves', { timeout: 90_000 }, async (t) => {
-  const { page, ready } = await openPage(t, PAGE);
-  await ready(page.locator('.more-head'));
-  const going = (active) => page.evaluate((active) => window.workspace({ id: 'w1', name: 'Checkout', machine: null, repo: '/shop', threads: ['b'], plan: [], at: 1, ...(active && { active }) }), active);
-  const listed = () => page.locator('.more-rows [data-agent]').evaluateAll((els) => els.map((e) => e.dataset.agent));
-  await page.evaluate(() => window.toggle());
-  await until(listed, ['b', 'c', 'd']);
-  await going(5);
-  await until(listed, ['c', 'd']);
-  assert.match(await page.locator('.active-rows:not(.more-rows)').innerText(), /Checkout/);
-  await going(0);
-  await until(listed, ['b', 'c', 'd']);
 });

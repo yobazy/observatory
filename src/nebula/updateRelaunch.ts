@@ -65,8 +65,6 @@ export interface Checkpoint {
   review: string | null;
   reviewFrom: string | null;
   compare: string | null;
-  /** The workspace whose page is up. */
-  workspace: string | null;
   /** The open worktree's cards (splits.ts). */
   layout: { worktree: string; arrangement: unknown } | null;
   /** The inspector (inspector.ts): open, its tab and width. */
@@ -98,7 +96,6 @@ const VIEWS = [
   "matrix",
   "stages",
   "threads",
-  "workspace",
 ];
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
@@ -140,13 +137,12 @@ export function readCheckpoint(raw: unknown, now: number): Checkpoint | null {
     notes: Array.isArray(o.notes) ? o.notes.filter((n): n is string => typeof n === "string") : [],
     selectedProject: str(o.selectedProject),
     selectedSession: session(o.selectedSession),
-    view: typeof o.view === "string" && VIEWS.includes(o.view) && (o.view !== "workspace" || str(o.workspace)) ? o.view : "sessions",
+    view: typeof o.view === "string" && VIEWS.includes(o.view) ? o.view : "sessions",
     settingsTab: str(o.settingsTab),
     settingsProject: str(o.settingsProject),
     review: str(o.review),
     reviewFrom: str(o.reviewFrom),
     compare: str(o.compare),
-    workspace: str(o.workspace),
     layout: layout && str(layout.worktree) && obj(layout.arrangement) ? { worktree: layout.worktree as string, arrangement: layout.arrangement } : null,
     inspector: obj(o.inspector),
     preview: obj(o.preview),

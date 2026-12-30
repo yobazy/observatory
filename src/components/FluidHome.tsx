@@ -9,7 +9,6 @@ import { useLook } from "./fluidDesign";
 import { FluidArt } from "./FluidArt";
 import { openFrom } from "./fluidMotion";
 import { FluidBoard, openFluidThread } from "./FluidBoard";
-import { FluidNow } from "./FluidNow";
 import { ProjectIcon } from "./ProjectIcon";
 import { useProjectWorkspaces } from "./ProjectWorkspaces";
 
@@ -55,7 +54,6 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
         ))}
       </nav>
       {project ? <div className="fluid-center">
-        <FluidNow />
         <FluidBoard scope={ws ? "workspace-" + ws.id : "project-" + project.id} ws={ws}
           agents={ws ? agents.filter((a) => ws.threads.includes(a.id)) : agents}
           actions={actions}

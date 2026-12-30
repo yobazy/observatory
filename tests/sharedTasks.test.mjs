@@ -1,35 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignment, complete, current, heldUp, human, parseBoard, reported, revise } from '../src/nebula/sharedTasks.ts';
+import { assignment, changed, complete, current, heldUp, lane, markDone, parseBoard, parsePlan, reported, revise, template } from '../src/nebula/sharedTasks.ts';
 
-const template = (verify) => [
-  { owner: 'work', text: 'Implement the task' },
-  { owner: 'check', text: 'Run the relevant checks and report results' },
-  ...(verify ? [{ owner: 'verify', text: 'Verify the result and sign off' }] : []),
-];
 const task = (steps = template(true)) => ({ id: 't', project: 'p', title: 'Improve onboarding', steps });
-/** Whose the step it's at is, or done. */
-const at = (t) => t.steps[current(t)]?.owner ?? 'done';
 const start = t => ({ ...t, run: { ...assignment(t, 'abc'), thread: 'thread', token: 'abc' } });
 
-test('only successful, ordered reports for this run tick steps, up to your step', () => {
+test('only successful, ordered reports for this run move the board, up to the human gate', () => {
+  assert.equal(lane(task()), 'backlog');
   const t = start(task());
-  assert.equal(at(t), 'work');
+  assert.equal(lane(t), 'working');
   assert.equal(reported(t, 'TASK-other 1 done: x\nTASK-abc 2 done: premature\nTASK-abc 1 '), t);
   const check = reported(t, 'TASK-abc 1 done: implemented');
-  assert.equal(at(check), 'check');
+  assert.equal(lane(check), 'review');
   const mine = reported(check, 'TASK-abc 1 done: implemented\nTASK-abc 2 done: 30 tests passed\nTASK-abc 3 done: approved');
-  assert.equal(at(mine), 'verify');
+  assert.equal(lane(mine), 'needs');
   assert.equal(mine.steps[1].note, '30 tests passed');
   assert.equal(mine.run, undefined);
   assert.throws(() => start(mine));
-  assert.equal(at(complete(mine)), 'done');
+  assert.equal(lane(complete(mine)), 'ready');
   assert.equal(current(t), 0);
 });
 
 test('decisions are dependencies and their answers go to the next agent', () => {
   const t = task([{ owner: 'decide', text: 'Choose flow' }, ...template(true)]);
-  assert.throws(() => assignment({ ...complete(t), later: true }, 'id'));
+  assert.equal(lane({ ...t, later: true }), 'backlog');
   const job = assignment(complete(t, 'Checklist'), 'id');
   assert.match(job.prompt, /Checklist/);
   assert.doesNotMatch(job.prompt, /sign off/);
@@ -41,15 +35,22 @@ test('requesting changes keeps completed work and requires another human sign-of
   const fixed = revise(t, 'Fix keyboard focus');
   assert.equal(current(fixed), 2);
   assert.equal(fixed.steps[2].text, 'Fix keyboard focus');
-  assert.equal(at(complete(complete(fixed))), 'verify');
-  assert.equal(at(complete(complete(task(template(false))))), 'done');
+  assert.equal(lane(complete(complete(fixed))), 'needs');
+  assert.equal(lane(complete(complete(task(template(false))))), 'ready');
 });
 
-test('a task all yours is completed without a thread', () => {
+test('human-only tasks can be deferred and completed without a thread', () => {
   const t = task([{ owner: 'do', text: 'Call client' }]);
-  assert.equal(human(t.steps[0]), true);
-  assert.throws(() => assignment(t, 'id'));
-  assert.equal(at(complete(t)), 'done');
+  assert.equal(lane(t), 'needs');
+  assert.equal(lane({ ...t, later: true }), 'backlog');
+  assert.equal(lane(complete(t)), 'ready');
+});
+
+test('a planner cannot inject completion, links or unknown owners', () => {
+  const steps = parsePlan('[{"owner":"work","text":"draft","done":true,"thread":"evil"}]', true);
+  assert.deepEqual(steps[0], { owner: 'work', text: 'draft' });
+  assert.equal(steps[1].owner, 'verify');
+  for (const raw of ['[]','[null]','[{"owner":"constructor","text":"x"}]','[{"owner":"work","text":" "}]']) assert.throws(() => parsePlan(raw, false));
 });
 
 const NOW = 2_000_000_000_000;
@@ -63,6 +64,7 @@ const sent = (ago = 120_000) => {
 test('an agent step whose thread asks something waits on you', () => {
   assert.equal(heldUp(sent(), thread('running'), NOW), null);
   assert.equal(heldUp(sent(), thread('needs_feedback', 0), NOW), 'Its thread is waiting on you');
+  assert.equal(lane(sent(), true), 'needs');
 });
 
 test('a turn that ends with no report waits on you once the report has had time to arrive', () => {
@@ -130,7 +132,7 @@ test('a plan with no check by you never reaches Done on failures', () => {
   for (const text of ['TASK-abc 1 failed: no npm\nTASK-abc 2 failed: no npm', 'TASK-abc 1 ❌ build broke\nTASK-abc 2 ⚠️ blocked', 'TASK-abc 1 failed: no npm\nTASK-abc 2 done: checked'])
     assert.equal(current(reported(t, text)), 0, text);
   const half = reported(t, 'TASK-abc 1 done: built\nTASK-abc 2 failed: 3 tests fail');
-  assert.equal(at(half), 'check');
+  assert.equal(lane(half), 'review');
   assert.equal(half.steps[1].failed, '3 tests fail');
 });
 
@@ -141,7 +143,7 @@ test('the last word on a step counts: a failure put right completes it, and a re
     assert.equal(t.steps[0].failed, undefined);
   }
   assert.equal(current(reported(start(task()), 'TASK-abc 1 done: built\nTASK-abc 2 done: checked\nTASK-abc 1 failed: it broke')), 0);
-  assert.equal(complete(failed).steps[0].failed, undefined);
+  assert.equal(markDone(failed).steps[0].failed, undefined);
 });
 
 test('the turn is told the exact lines that count, and they do', () => {
@@ -156,6 +158,12 @@ test('the turn is told the exact lines that count, and they do', () => {
   assert.equal(reported(t, filled('failed')).steps[0].failed, '<why>');
 });
 
+test('a step you mark done leaves the rest of its turn able to report', () => {
+  const next = markDone(start(task()));
+  assert.equal(reported(next, 'TASK-abc 1 done: built\nTASK-abc 2 done: checked').steps[1].note, 'checked');
+  assert.equal(markDone(next).run, undefined);
+});
+
 test('a thread cut off mid-turn waits on you, unless its machine is only away', () => {
   const said = 'Its thread was cut off with this step open';
   assert.equal(heldUp(sent(), thread('disconnected'), NOW, IN), said);
@@ -164,10 +172,16 @@ test('a thread cut off mid-turn waits on you, unless its machine is only away', 
   assert.equal(heldUp(sent(5_000), thread('disconnected'), NOW, IN), null);
 });
 
-test('the old board reads as it was saved, and one that cannot be read throws', () => {
+test('a task changed since you saw it is not written over, and a board that cannot be read throws', () => {
   const t = task();
-  assert.deepEqual(parseBoard(null).tasks, []);
-  assert.deepEqual(parseBoard(JSON.stringify({ tasks: [t], verify: { p: false } })).tasks, [t]);
+  const board = changed(parseBoard(null), undefined, t, false);
+  assert.deepEqual(parseBoard(JSON.stringify(board)), { tasks: [t], verify: { p: false } });
+  const done = complete(t);
+  const later = changed(board, t, done);
+  assert.deepEqual(later.tasks, [done]);
+  assert.throws(() => changed(later, t, { ...t, title: 'Mine' }), /changed/);
+  assert.throws(() => changed(later, t), /changed/);
+  assert.deepEqual(changed(later, done).tasks, []);
   for (const raw of ['{', '[]', '{"tasks":[{"title":"x","steps":[]}],"verify":{}}']) assert.throws(() => parseBoard(raw));
 });
 

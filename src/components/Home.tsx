@@ -5,8 +5,13 @@
 // It greets each launch of the app; picking a thread anywhere leaves it.
 // Words to think out loud with start a chat, in no project; a model or an
 // effort in the words is what it starts on (startOn.ts).
+import { Continuity } from "./Continuity";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { byName } from "../nebula/byName";
+import type { Waiting } from "../nebula/decisions";
+import type { Item } from "../nebula/itemsNow";
+import { useAskedLine } from "./askedLine";
 import { defaultKind, enabledKinds } from "../nebula/actions";
 import { useCards } from "../nebula/cards";
 import { readSettings } from "../nebula/client";
@@ -19,8 +24,11 @@ import { MOST_HELD } from "../nebula/heldAsks";
 import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
 import { homeLeft, homeOut, homeProjects, setHomeDraft, undoHome, useHomeDraft } from "../nebula/homeDesk";
 import { homeRoute, type HomePick, type HomeRoute } from "../nebula/homeRoute";
+import { itemsHolding, oneEach, useItemFacts } from "../nebula/itemsNow";
 import { retryHub } from "../nebula/hubs";
+import { openThread } from "../nebula/miniBoardBridge";
 import { assistantAgent, openAssistant, quickTargets, topLeadAgent, type QuickApp } from "../nebula/quickEntryBridge";
+import { HomeHistory, useHomeActivity } from "./HomeActivity";
 import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import { modelsNow, useModels } from "../nebula/models";
@@ -28,7 +36,8 @@ import { saidStart } from "../nebula/saidStart";
 import { isPicked } from "../nebula/startModel";
 import { asksFor, startOn, type Hand } from "../nebula/startOn";
 import { KIND_LABEL } from "../nebula/status";
-import { openSettings, setState, useAppState } from "../nebula/store";
+import { useWaitingNow } from "../nebula/laterStore";
+import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
 import { useThreadIndex } from "../nebula/threadIndex";
 import { ErrorAlerts } from "./ErrorAlerts";
@@ -40,17 +49,23 @@ import { Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { HomeHeld } from "./PetHeld";
 import { useMachineWord, useRunOn, useSettingsOn } from "./RunOnField";
-import { HomeOldTasks } from "./HomeOldTasks";
 import { HomeSent } from "./HomeSent";
 import { LayoutSwitch, useFluid } from "./FluidLayout";
 import { DesignButton, Trial } from "./FluidTrial";
 import { FluidHome } from "./FluidHome";
 import { HomeSky, useHour } from "./HomeSky";
+import { LeadAskRow, useLeadsAsking } from "./LeadAsksRow";
+import { SideThreadRow } from "./SideThreadRow";
 import { StartModel } from "./StartModel";
 import { WeekNote } from "./WeekView";
-import { HomeBelow } from "./HomeBelow";
+import { HomeProjects, RecentWorkspaces } from "./HomeWorkspaces";
 import "./home.css";
 import "./homeOverview.css";
+
+/** Rows under the box: what needs you, and the threads you had open last. */
+const NEEDS = 5;
+/** Of those, leads asking you: they come first, and leave room for threads. */
+const LEADS = 2;
 
 /** What's been picked by hand for the words in the box. */
 interface ByHand extends Hand {
@@ -317,7 +332,7 @@ export function Home<C>({
         {fluid && <Trial />}
         {fluid ? <FluidHome add={onAddProject} task={(id) => { goTo({ to: "project", id }); box.current?.focus(); }} /> : <HomeSky />}
         <div className="home-in">
-          <h2 key={chatting ? "chat" : "task"} className={fluid ? "home-ask sr-only" : "home-ask"} id="home-ask">
+          <h2 key={chatting ? "chat" : "task"} className="home-ask" id="home-ask">
             {chatting ? "What's on your mind?" : ask}
           </h2>
           <form
@@ -416,9 +431,8 @@ export function Home<C>({
           <HomeHeld onTakeBack={(words) => (type([text.trim(), words].filter(Boolean).join("\n")), box.current?.focus())} />
           <HomeSent onUndo={(id) => (undoHome(id), box.current?.focus())} />
           <ErrorAlerts onFix={onMore} />
-          <HomeOldTasks />
           <WeekNote />
-          {!fluid && <HomeBelow />}
+          <Below />
         </div>
       </div>
     </section>
@@ -494,5 +508,77 @@ function RunOnParts({ runOn, fresh, freshPicked, onFresh }: { runOn: ReturnType<
         ]}
       />
     </>
+  );
+}
+
+/** A thread with a question open, with what it asks as Decisions has it. */
+function AskRow({ waiting, item }: { waiting: Waiting; item: Item }) {
+  return <SideThreadRow agent={waiting.agent} item={item} asks={useAskedLine(waiting)} onOpen={() => openThread(waiting.agent.id)} />;
+}
+
+/** What needs you, and the threads you had open last, a few of each. */
+function Below() {
+  const state = useAppState();
+  useItemFacts();
+  const { now: waiting, off } = useWaitingNow();
+  const putOff = new Set(off.filter((w) => w.lead).map((w) => w.agent.id));
+  const asking = useLeadsAsking().filter((l) => !putOff.has(l.lead.agentId));
+  // A prompt before Decisions has been read; then all it lists: prompts, and
+  // the questions replies ask.
+  // The leads among them come first, as rows of their own.
+  const threads = waiting?.filter((w) => !w.lead);
+  const asks = new Map((threads ?? []).map((w) => [w.agent.id, w]));
+  const needs = oneEach(state, threads?.map((w) => w.agent) ?? waitingAgents(state));
+  const [allLeads, setAllLeads] = useState(false);
+  const needsList = useRef<HTMLElement>(null);
+  // The button goes, so the keyboard carries on at the first lead it showed.
+  const showLeads = () => {
+    flushSync(() => setAllLeads(true));
+    needsList.current?.querySelectorAll<HTMLElement>(".side-row")[LEADS]?.focus();
+  };
+  const leads = allLeads ? asking : asking.slice(0, LEADS);
+  const more = asking.length - leads.length;
+  const room = NEEDS - Math.min(asking.length, LEADS);
+  const activity = useHomeActivity(new Set([...needs.map((a) => a.id), ...asks.keys(), ...off.map((w) => w.agent.id), ...asking.map((l) => l.lead.agentId)]));
+  return (
+    <div className="home-below">
+      <div className="home-decisions">
+        {needs.length + leads.length > 0 ? (
+          <section aria-labelledby="home-needs" ref={needsList}>
+            <h3 id="home-needs">
+              <span>Needs you</span>
+              {(waiting?.length ?? needs.length) > Math.min(room, needs.length) + leads.filter((l) => l.listed).length && (
+                <button type="button" className="link-btn" onClick={() => setState({ view: "inbox" })}>
+                  All {waiting?.length ?? needs.length}
+                </button>
+              )}
+            </h3>
+            {leads.map((l) => (
+              <LeadAskRow key={l.lead.agentId} row={l} />
+            ))}
+            {more > 0 && (
+              <button type="button" className="link-btn home-more" onClick={showLeads}>
+                {more} more {more === 1 ? "lead asks" : "leads ask"} you
+              </button>
+            )}
+            {itemsHolding(state, needs.slice(0, room)).map(({ item, found }) => {
+              const w = asks.get(found[0].id);
+              return w ? <AskRow key={item.key} waiting={w} item={item} /> : <SideThreadRow key={item.key} agent={found[0]} item={item} asks="" onOpen={() => openThread(found[0].id)} />;
+            })}
+          </section>
+        ) : (
+          <section aria-labelledby="home-needs">
+            <h3 id="home-needs">Needs you</h3>
+            <p className="home-clear">{waiting ? "No decisions waiting." : "Checking for decisions…"}</p>
+          </section>
+        )}
+      </div>
+      <RecentWorkspaces running={activity.running} />
+      <div className="home-history">
+        <HomeHistory activity={activity} />
+        <HomeProjects />
+      </div>
+      <Continuity />
+    </div>
   );
 }
