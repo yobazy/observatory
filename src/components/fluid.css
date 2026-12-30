@@ -37,8 +37,10 @@
 .fluid-home {
   position: relative;
   isolation: isolate;
-  /* What the box below doesn't take: one screen, until there's too little of it. */
+  /* What the box below doesn't take: one screen, until there's too little of
+     it. A long list of projects scrolls in its own column and never adds to it. */
   flex: 1 0 430px;
+  min-height: 430px;
   box-sizing: border-box;
   width: 100%;
   display: flex;
@@ -52,8 +54,20 @@
   opacity: .7;
   pointer-events: none;
 }
-.home.is-fluid .home-in { flex-shrink: 0; }
-.home.is-fluid .home-form { position: sticky; top: 0; z-index: 2; }
+/* Always at the foot: in a short window the board scrolls behind it. */
+.home.is-fluid .home-in {
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  width: 100%;
+  padding-inline: max(clamp(16px, 3cqi, 36px), 50cqi - 524px);
+  /* The cat sits at the foot too: keep the box's buttons clear of it. */
+  padding-left: max(84px, 50cqi - 524px);
+}
+@media (max-height: 680px) {
+  .home.is-fluid .home-in { background: linear-gradient(transparent, var(--panel) 24px); }
+}
 .home.is-fluid .home-box { min-height: 50px; max-height: 22vh; }
 .home.is-fluid .home-form {
   border-radius: 19px;
@@ -217,6 +231,8 @@
   position: relative;
   isolation: isolate;
 }
+.fluid-field.is-more { overflow-y: auto; scrollbar-width: thin; }
+.fluid-screen { position: relative; }
 .fluid-field > p { margin-top: 10%; color: var(--muted); text-align: center; }
 .fluid-object {
   position: absolute;
@@ -349,9 +365,9 @@
   .fluid-pager { gap: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fluid-field:not(.is-list) .fluid-object:first-child .fluid-art { scale: 1.12; }
-  /* No more than three loop at once. */
-  .fluid-object:nth-child(-n + 3 of :has(.fluid-doing)) .fluid-doing-dots i { animation: fluid-doing 1.4s var(--ease-smooth) var(--after, 0s) infinite; }
+  .fluid-screen > .fluid-object:first-child .fluid-art { scale: 1.12; }
+  /* No more than three loop at once, all on the screenful in view. */
+  :is(.is-list, .fluid-screen[data-on]) > .fluid-object:nth-child(-n + 3 of :has(.fluid-doing)) .fluid-doing-dots i { animation: fluid-doing 1.4s var(--ease-smooth) var(--after, 0s) infinite; }
   .fluid-doing-dots i:nth-child(2) { --after: .18s; }
   .fluid-doing-dots i:nth-child(3) { --after: .36s; }
   .fluid-object:is(:hover, :focus-visible) .fluid-art { transform: translateY(-3px) scale(1.06); }
@@ -469,7 +485,3 @@
 .fluid-now-card strong { font-size: 13px; font-weight: 600; }
 .fluid-now-card small { margin-top: 2px; color: var(--muted); font-size: 12px; }
 .fluid-now-card small .state-word { display: inline; }
-/* The box stays at the foot now, where the cat sits: keep its buttons clear of it. */
-@container (max-width: 1240px) {
-  .home.is-fluid .home-in { padding-left: 84px; }
-}
