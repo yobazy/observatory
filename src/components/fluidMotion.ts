@@ -2,7 +2,7 @@
 // scroll, or keyboard placement). Navigation never waits for an animation.
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import { currentLook } from "./fluidDesign";
-import { lowerBoard } from "./fluidPull";
+import { lowerBoard } from "./boardUp";
 
 let source: { scope: string; object: string; thread: string } | undefined;
 let flight: Animation | undefined;

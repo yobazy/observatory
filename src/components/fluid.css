@@ -410,7 +410,7 @@
   height: 100%;
 }
 /* The board pulled up over a thread (FluidPull.tsx). */
-.fluid-pull-room { position: absolute; inset: 0; z-index: 5; overflow: hidden; }
+.fluid-pull-room { position: absolute; inset: 0; z-index: 20; overflow: hidden; }
 .fluid-pull {
   height: 100%;
   overflow: auto;

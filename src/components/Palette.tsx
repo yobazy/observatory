@@ -27,7 +27,7 @@ import { shipKind } from "../nebula/git";
 import { runOnWorktree, SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
 import { projectOf, workspacesIn } from "../nebula/workspaces";
-import { canPull, toggleBoard } from "./fluidPull";
+import { canPull, toggleBoard } from "./boardUp";
 import { askWorkspace, resumeWorkspace } from "../nebula/workspaceStore";
 import { runTerminal, startRun, stopRun } from "../nebula/runs";
 import { enqueue, isIdle } from "../nebula/queue";
