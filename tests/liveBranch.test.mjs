@@ -3,10 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { assemble, failedReview, message, reasonOut } from '../scripts/live-branch.mjs';
+import { assemble, Busy, clearLock, failedReview, message, reasonOut, starved, verdict } from '../scripts/live-branch.mjs';
 
 const pr = (over = {}) => ({
   number: 7,
@@ -70,6 +70,39 @@ test('the message says what is in and what is not', () => {
     message([pr(), pr({ number: 9, title: 'Another' })], [{ number: 3, why: 'draft' }]),
     'main + #7, #9\n\nLeft out: #3 (draft)\n\n- #7 A change\n- #9 Another',
   );
+});
+
+test('a check that failed because pc was struggling blames no PR', () => {
+  const calm = 'some avg10=0.00 avg60=0.40 avg300=0.20 total=1\nfull avg10=0.00 avg60=0.10 avg300=0.10 total=1\n';
+  const stuck = 'some avg10=76.00 avg60=81.28 avg300=72.36 total=1\nfull avg10=40.00 avg60=48.33 avg300=48.00 total=1\n';
+  const mem = (gb) => `MemTotal:       32779776 kB\nMemAvailable:   ${gb * 1024 * 1024} kB\n`;
+  assert.equal(starved(calm, mem(12)), false);
+  assert.equal(starved(stuck, mem(12)), true);
+  assert.equal(starved(calm, mem(1)), true);
+  // Not Linux: nothing to go by.
+  assert.equal(starved('', ''), false);
+  assert.equal(verdict({ status: 0 }, true), true);
+  assert.equal(verdict({ status: 1 }, false), false);
+  assert.throws(() => verdict({ status: 1 }, true), Busy);
+  assert.throws(() => verdict({ status: 75 }, false), Busy);
+  assert.throws(() => verdict({ status: null }, false), Busy);
+});
+
+test("a killed run's lock is cleared once it's old", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'live-lock-'));
+  try {
+    const lock = path.join(dir, '.git', 'index.lock');
+    mkdirSync(path.dirname(lock));
+    assert.equal(clearLock(dir), false);
+    writeFileSync(lock, '');
+    assert.equal(clearLock(dir), false);
+    const old = new Date(Date.now() - 11 * 60_000);
+    utimesSync(lock, old, old);
+    assert.equal(clearLock(dir), true);
+    assert.equal(existsSync(lock), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('PRs go on oldest first; one that clashes or breaks it is left out and the rest stay', () => {
