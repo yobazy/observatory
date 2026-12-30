@@ -62,8 +62,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   wait on you. Decisions has no icon of its own: it opens from here, the status bar's count or `⌥⌘J`.
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
-  on you and finished ones you haven't read. Your last few projects sit above the list under
-  **Recent**. The filter searches every project, whatever chip is on or Needs you says: the ones
+  on you and finished ones you haven't read. **Recent**, over the projects, lists the threads you
+  haven't marked active, from every project, the one you last wrote to first. **Projects** under it folds away
+  and opens from its heading, and a filter, Needs you or `⌘1`–`⌘9` opens it for you. With a separate tasks
+  column, your last few projects are under Recent instead. The filter searches every project, whatever chip is on or Needs you says: the ones
   whose name matches first (`↵` opens the best), then the ones holding a thread it found, each with
   those threads under it (`↵` opens the first when no project's name matches). Hidden projects are
   found too, marked Hidden. Clearing it brings the list
