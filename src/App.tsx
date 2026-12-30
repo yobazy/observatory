@@ -273,7 +273,7 @@ export default function App() {
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
-  const [hideProjects, setHideProjects] = useListHidden(app, view === "inbox" && !phone.on);
+  const [hideProjects, setHideProjects] = useListHidden(app, view === "inbox" && !phone.on, fluid && view === "home");
   const [hideTasks, setHideTasksNow] = useHidden("tasks");
   const setHideTasks = useCallback(
     (v: boolean | ((h: boolean) => boolean)) => {
@@ -296,7 +296,7 @@ export default function App() {
     [fluid, hideProjects, setHideProjects],
   );
   useListForAsk(() => showPage("threads"));
-  const toggleMore = useCallback(() => toggleMoreInProject(hideProjects, () => setHideProjects(false)), [hideProjects, setHideProjects]);
+  const toggleMore = useCallback(() => toggleMoreInProject(hideProjects || (fluid && getState().view === "home"), () => setHideProjects(false)), [fluid, hideProjects, setHideProjects]);
   const openMap = useCallback(() => {
     if (getState().view === "sessions") return toggleMap();
     setState({ view: "sessions" });
@@ -553,10 +553,10 @@ export default function App() {
         <LaunchDialog
           key={launchKey}
           initialWorktree={launch.worktree}
-          seed={launch.seed} workspace={launch.workspace}
+          seed={launch.seed}
           pickProject={launch.pickProject}
           handoff={launch.handoff}
-          moving={launch.moving}
+          moving={launch.moving} workspace={launch.workspace}
           onDispatch={launch.pickProject && !launch.idea ? openDispatch : undefined}
           onSaveIdea={launch.pickProject && !launch.idea ? saveIdea : undefined}
           initial={

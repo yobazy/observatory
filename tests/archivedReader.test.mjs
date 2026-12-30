@@ -37,7 +37,7 @@ test("it reads where its terminal would be, which nebula doesn't keep", { timeou
   await ready(page.locator(".rd-archived"));
   const cards = (views, canRead, archived) => page.evaluate(([views, canRead, archived]) => {
     const all = views.map((view, i) => ({ id: String(i), view }));
-    return window.selfCards(all, all[0], "a", canRead, archived);
+    return window.selfCards(all, all[0], "a", canRead, false, archived);
   }, [views, canRead, archived]);
   assert.deepEqual(await cards(["terminal"], true, true), { term: null, read: "0", termFocused: false });
   assert.deepEqual(await cards(["terminal", "read"], true, true), { term: null, read: "1", termFocused: false });

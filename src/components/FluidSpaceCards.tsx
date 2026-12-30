@@ -77,7 +77,8 @@ export function ThreadCard({ agent, here, lead }: { agent: Agent; here: boolean;
       <FluidArt name={agent.name} />
       <strong>{agent.name}</strong>
       <small><UnreadDot agent={agent} />{lead && "Lead · "}<StateWord agent={agent} /> · {here ? "In chat" : harnessLabel(agent)}</small>
-      <FluidDoing agent={agent} />
+      {/* A workspace has few enough to read them all. */}
+      <FluidDoing agent={agent} inView />
     </span>
   );
 }

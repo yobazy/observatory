@@ -14,6 +14,7 @@ import { createAgentFields } from "./launch.ts";
 import { launchFor, type Picked } from "./startModel.ts";
 import { adoptWorktreeOf, preflightTrust } from "./worktrees";
 import { recordStart, type Origin } from "./lineage";
+import { noteBegun } from "./startingRead";
 import { beforeEnter, clearLimitMenu } from "./limitMenu";
 import type { Agent, AgentKind, AgentPreset } from "./types";
 import { withCareLine, type CareDefault } from "./care";
@@ -103,6 +104,7 @@ export async function createAgent(opts: {
     : await request("CreateAgent", { ...common, worktree, cloud_prompt: null, issue_url: opts.issueUrl ?? null });
   if (created && "Agent" in created) {
     recordStart(created.Agent, opts.origin);
+    if (opts.prompt?.trim()) noteBegun(created.Agent, opts.prompt.trim());
     if (pr && !prTree) void adoptWorktreeOf(created.Agent);
     if (opts.select !== false) setState({ selectedSession: { Agent: created.Agent } });
     return created.Agent;

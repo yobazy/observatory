@@ -3,20 +3,33 @@
 // typed stays in the box meanwhile.
 import { byName } from "../../nebula/byName";
 import type { Project } from "../../nebula/types";
-import { workspaceNow } from "../../nebula/workspaceStore";
+import { useWorkspaces } from "../../nebula/workspaceStore";
 import { addProjectFor } from "../AddProjectDialog";
-
-/** Where it goes when that's settled: the project, and the workspace its
- *  thread joins. One on another machine than the workspace's can't join it. */
-export function InTitle({ project, workspace, machine }: { project: Project; workspace?: string; machine: string | null }) {
-  const ws = workspace ? workspaceNow(workspace) : undefined;
-  return <h2 id="launch-title">New task in {project.name}{ws && ws.machine === machine && ` / ${ws.name}`}</h2>;
-}
+import { WorkspaceGlyph } from "../WorkspaceBar";
 
 const CREATE = "+create";
 const CLONE = "+clone";
 
-export function PickTitle({ project, projects, busy, onPick }: { project: Project; projects: Project[]; busy: boolean; onPick: (id: string, made?: boolean) => void }) {
+/** The dialog's title: the project, picked in it with `pick`, and the
+ *  workspace the thread joins when it's started for one, on its machine. */
+export function LaunchTitle({ pick, workspace, machine, ...p }: PickProps & { pick: boolean; workspace?: string; machine: string | null }) {
+  const into = useWorkspaces().find((w) => w.id === workspace && w.machine === machine);
+  return (
+    <>
+      {pick ? <PickTitle {...p} /> : <h2 id="launch-title">New task in {p.project.name}</h2>}
+      {into && (
+        <p className="launch-into">
+          <WorkspaceGlyph />
+          Joins the workspace <strong>{into.name}</strong>
+        </p>
+      )}
+    </>
+  );
+}
+
+type PickProps = { project: Project; projects: Project[]; busy: boolean; onPick: (id: string, made?: boolean) => void };
+
+function PickTitle({ project, projects, busy, onPick }: PickProps) {
   // The one it's on is always there, even when the list's machine filter hides
   // it: a select without its value's option names the first one instead.
   const all = projects.some((p) => p.id === project.id) ? projects : [...projects, project];
