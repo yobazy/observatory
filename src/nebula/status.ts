@@ -49,12 +49,11 @@ export function statusLabel(a: Agent): string {
 }
 
 export function agentSpec(a: Agent): string {
-  const harness = a.custom_harness ?? KIND_LABEL[a.kind];
-  return [harness, a.model, a.effort].filter(Boolean).join(", ");
+  return [harnessLabel(a), a.model, a.effort].filter(Boolean).join(", ");
 }
 
 export function harnessLabel(a: Agent): string {
-  return a.custom_harness ?? KIND_LABEL[a.kind];
+  return a.custom_harness === "gemini" ? "Gemini" : a.custom_harness ?? KIND_LABEL[a.kind];
 }
 
 /** The harness most open tasks use: the one not worth naming on every row.

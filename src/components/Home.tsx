@@ -18,6 +18,7 @@ import { readSettings } from "../nebula/client";
 import { petLine, type CodexModel } from "../nebula/cornerPet";
 import { codexModels, petSend } from "../nebula/cornerPetSend";
 import { pasteList } from "../nebula/dispatch";
+import { taskAgent, taskLabel, type GeminiStart } from "../nebula/gemini";
 import { settingsThere } from "../nebula/harnesses";
 import { setChatting, startChat, useChatting } from "../nebula/chatsStart";
 import { MOST_HELD } from "../nebula/heldAsks";
@@ -46,7 +47,7 @@ import { AgentMissing } from "./AgentMissing";
 import { AttachMenu } from "./AttachMenu";
 import { useGrow } from "./launch/useGrow";
 import { useTaskDrop } from "./launch/useTaskDrop";
-import { Part } from "./launch/RunLine";
+import { GeminiModel, Part } from "./launch/RunLine";
 import type { MenuItem } from "./Menu";
 import { HomeHeld } from "./PetHeld";
 import { useRunOn, useSettingsOn } from "./RunOnField";
@@ -86,7 +87,7 @@ export function Home<C>({
   app: QuickApp<C>;
   onDispatch: () => void;
   /** New task, with these words, in this project's repo. */
-  onMore: (text: string, repo: string) => void;
+  onMore: (text: string, repo: string, gemini?: GeminiStart) => void;
   onAddProject: () => void;
 }) {
   const state = useAppState();
@@ -142,8 +143,9 @@ export function Home<C>({
   const claude = useModels("claude", runsOn, true);
   const asks = useMemo(() => saidStart(text, codex, claude), [text, codex, claude]);
   const on = startOn({ hand: byHand, said: asks, kinds: enabled, usual, settings: runs, models: (k) => modelsNow(k, runsOn) });
-  const kind = on.kind ?? usual;
-  const model = on.picked;
+  const { kind, model, kinds, task, preset, blocked } = taskAgent(
+    runsOn ? there : settings, enabled, { kind: on.kind ?? usual, picked: on.picked }, byHand.kind, byHand.model?.kind === "custom" ? byHand.model.model : null,
+  );
 
   useEffect(() => {
     const el = box.current;
@@ -188,6 +190,7 @@ export function Home<C>({
     // What was worked out above is for the project showing; another, just
     // picked from the options, starts with its own usual.
     const mine = id === at;
+    if (blocked) return;
     homeOut.send({
       text,
       where: name,
@@ -195,8 +198,8 @@ export function Home<C>({
       how: {
         projectId: id,
         text: words,
-        how: mine ? { launch: { ...model, kind }, machine: runOn.machine, fresh, settings: runs } : startsOn(id),
-        used: mine ? { kind: byHand.kind && kind, fresh: byHand.fresh } : {},
+        how: mine ? { preset, launch: { ...model, kind }, machine: runOn.machine, fresh, settings: runs } : startsOn(id),
+        used: mine ? { kind: preset ? undefined : byHand.kind && kind, fresh: byHand.fresh } : {},
         defaults: { kind: defaultKind(settings), fresh: settings.quick_prompt_new_worktree === true },
       },
     });
@@ -214,11 +217,11 @@ export function Home<C>({
   }
 
   async function talk() {
-    if (chatOn.cant) return;
+    if (chatOn.cant || blocked) return;
     setSaid(null);
     setBusy(true);
     try {
-      await startChat(text, { machine: runsOn, kind, model, settings: runs });
+      await startChat(text, { machine: runsOn, kind, preset, model, settings: runs });
       clear();
     } catch (e) {
       setSaid({ note: `Couldn't start the chat: ${e instanceof Error ? e.message : String(e)}`, ok: false });
@@ -257,7 +260,8 @@ export function Home<C>({
   }
 
   function choose(id: string) {
-    if (asked) return start(id, text.trim(), asked === "open");
+    if (asked && byHand.kind !== "custom") return start(id, text.trim(), asked === "open");
+    setAsked(null);
     setByHand((b) => ({ ...b, where: { to: "project", id } }));
     box.current?.focus();
   }
@@ -320,17 +324,21 @@ export function Home<C>({
   ];
   const agentParts = (
     <>
-      {enabled.length > 1 ? (
+      {kinds.length > 1 || blocked ? (
         <Part
           name="Agent"
-          words={KIND_LABEL[kind]}
+          words={taskLabel(kind)}
           changed={!!byHand.kind || asks?.kind === kind}
-          items={enabled.map((k) => ({ label: KIND_LABEL[k], checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
+          items={kinds.map((k) => ({ label: taskLabel(k), checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
         />
       ) : (
         <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
       )}
-      <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !isPicked(p) } }))} machine={runsOn} />
+      {preset ? (
+        <GeminiModel task={task} picked={model.model} disabled={busy} onPick={(model) => setByHand((b) => ({ ...b, model: { kind, model } }))} />
+      ) : !blocked && (
+        <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !isPicked(p) } }))} machine={runsOn} />
+      )}
     </>
   );
   const label = chat ? (busy ? "Starting…" : said && !said.ok ? "Try again" : "Start chat") : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
@@ -417,18 +425,19 @@ export function Home<C>({
                   Just chat
                 </button>
               )}
-              <button type="submit" className="btn btn-primary" disabled={busy || cant || (chat && !!chatOn.cant) || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
+              <button type="submit" className="btn btn-primary" disabled={busy || cant || (blocked && (chat || !!project)) || (chat && !!chatOn.cant) || (route.to === "project" && !!runOn.cantRun)} title="↵ sends it. ⌘↵ starts it now and opens the thread. ⇧↵ is a new line.">
                 {label}
               </button>
             </div>
           </form>
-          {loaded && !runsOn && <AgentMissing kind={kind} onUse={(k, s) => (setSettings(s), setByHand((b) => ({ ...b, kind: k })))} />}
+          {blocked && (project || chat) && <p className="home-note is-bad" role="status">Gemini is unavailable here. Choose another machine or agent.</p>}
+          {loaded && !runsOn && kind !== "custom" && <AgentMissing kind={kind} onUse={(k, s) => (setSettings(s), setByHand((b) => ({ ...b, kind: k })))} />}
           {chat && <ChatNote on={chatOn} />}
           {route.to === "project" && (
             <p className={`home-note${runOn.cantRun ? " is-bad" : ""}`}>
               {runOn.cantRun ?? (route.because.length ? `Picked ${route.name} from ${route.because.map((w) => `“${w}”`).join(", ")}` : "")}
               {project && (
-                <button type="button" className="link-btn" onClick={() => onMore(route.text, project.repo_path)} title="Open New task with this: its branch, care, presets and more">
+                <button type="button" className="link-btn" disabled={blocked} onClick={() => onMore(route.text, project.repo_path, preset ? { machine: runsOn, model: model.model } : undefined)} title="Open New task with this: its branch, care, presets and more">
                   More options
                 </button>
               )}
