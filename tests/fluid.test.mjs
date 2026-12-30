@@ -326,6 +326,8 @@ createRoot(document`).replace("import { setState,", "import { getState, setState
   await ready(card);
   // The old Home isn't under it.
   assert.equal(await page.locator(".home-below").count(), 0);
+  // Its parts slide in from a little lower.
+  await still(page);
   assert.ok(await page.locator(".home-body").evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
   await card.click();
   await ready(page.getByRole("heading", { name: "Sharpen the saw" }));
