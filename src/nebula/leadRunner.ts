@@ -62,6 +62,7 @@ import {
 import { watchLeadCalls } from "./leadCalls";
 import { act, actLeft, claimNames, mayStill, refuseOvertaken, tellCutShort, tellReports, watchUntaken, wordsQueued } from "./leadActRunner";
 import { tellTasks } from "./leadTasks";
+import { allLeadIds } from "./workspaceLead";
 import { answerShared, claimTurn, endTurn, handOverHeld, heardRoster, holdRoster, isMine, keepLead, noteStarted, recordOf, stillMine, yields } from "./leadBook";
 import type { LeadRecord } from "./leadRecord";
 import { appsOwn, inTurn, markOf, missedEvents, missEvents, newsFor, newsLeft, othersTold, projectLead, send, tell, tellNews, watchHeldWakes } from "./leadTell";
@@ -101,7 +102,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projects" | "prefs">, stuck: StuckEntries, reviews: ReviewRecords = {}): Snapshot {
   const out: Snapshot = {};
   const rec = lineageRecord();
-  const known = { ids: leadThreads(s), before: (id: string) => fromBefore(rec, id) };
+  const known = { ids: new Set([...leadThreads(s), ...allLeadIds({}, s.prefs)]), before: (id: string) => fromBefore(rec, id) };
   for (const a of Object.values(s.agents)) {
     const pr = s.prs[a.worktree_id];
     const raised = stuck[a.id]?.raised;

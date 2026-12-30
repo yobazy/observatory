@@ -44,6 +44,8 @@ export interface Workspace {
   /** The project's main checkout there. */
   repo: string;
   threads: string[];
+  /** The one of them you talk to about all of it (workspaceLead.ts). */
+  lead?: string;
   /** What it's all for, in a line. */
   goal?: string;
   plan: PlanStep[];
@@ -130,7 +132,7 @@ export function workspacesIn(prefs: { workspaces?: unknown }): Workspace[] {
     const items = readItems(r.items, machine);
     const plan = readPlan(r.plan, threads);
     const goal = typeof r.goal === "string" ? cleanStep(r.goal) : "";
-    return [{ id: r.id, name, machine, repo: r.repo, threads, plan, at, ...(goal && { goal }), ...readRun(r.run, plan), ...(typeof r.active === "number" && { active: r.active }), ...(items.length && { items }) }];
+    return [{ id: r.id, name, machine, repo: r.repo, threads, plan, at, ...(typeof r.lead === "string" && threads.includes(r.lead) && { lead: r.lead }), ...(goal && { goal }), ...readRun(r.run, plan), ...(typeof r.active === "number" && { active: r.active }), ...(items.length && { items }) }];
   });
   last = { raw, read };
   return read;
@@ -148,8 +150,10 @@ const edit = (list: Workspace[], id: string, at: number, change: (w: Workspace) 
 /** `w` without `threads`, in its plan too. */
 function without(w: Workspace, threads: readonly string[]): Workspace {
   if (!w.threads.some((t) => threads.includes(t))) return w;
+  const { lead, ...rest } = w;
   return {
-    ...w,
+    ...rest,
+    ...(lead && !threads.includes(lead) && { lead }),
     threads: w.threads.filter((t) => !threads.includes(t)),
     plan: w.plan.map((s) => (s.threads?.some((t) => threads.includes(t)) ? about(s, s.threads.filter((t) => !threads.includes(t))) : s)),
   };

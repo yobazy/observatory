@@ -3,7 +3,8 @@ import { sidebarList } from "../nebula/hiddenProjects";
 import { listedProject, projectAgents, sortedProjects, useAppState } from "../nebula/store";
 import { openThreads } from "../nebula/threadsNav";
 import { askWorkspace, newThreadIn, openWorkspace, useOpened } from "../nebula/workspaceStore";
-import { progress, byRecent, resumesAt, type Workspace } from "../nebula/workspaces";
+import { entersAt, leadOf } from "../nebula/workspaceLead";
+import { progress, byRecent, type Workspace } from "../nebula/workspaces";
 import { MachineSwitch } from "../web/machines";
 import { useLook } from "./fluidDesign";
 import { FluidArt } from "./FluidArt";
@@ -73,6 +74,7 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
           primary={ws && <>
             <button type="button" onClick={() => openWorkspace(ws.id)}>Open plan</button>
             <button type="button" onClick={() => newThreadIn(ws)}>New thread</button>
+            {!leadOf(s, ws) && <button type="button" onClick={() => askWorkspace({ kind: "lead", id: ws.id })}>Start lead</button>}
           </>}
           next={ws && next && <button type="button" className="fluid-next" title={next.text} onClick={() => openWorkspace(ws.id)}>Next · {next.text}</button>}
         />
@@ -86,17 +88,18 @@ function Resume({ list, choose }: { list: Workspace[]; choose: (id: string) => v
   const s = useAppState();
   return <div role="group" className="fluid-resume" aria-label="Resume a workspace">
     {byRecent(list, opened).slice(0, 6).map((w) => {
-      const a = resumesAt(s, w, opened[w.id]?.thread);
+      const a = entersAt(s, w, opened[w.id]?.thread);
       const { done, all, next } = progress(w.plan);
       const resume = a && !a.archived ? a : undefined;
+      const lead = leadOf(s, w);
       return <button key={w.id} type="button" title={next?.text || resume?.name || w.name} onClick={(e) => {
         choose(w.id);
         if (resume) openFrom(e.currentTarget, "workspace-" + w.id, resume.id, () => openFluidThread(resume));
         else openWorkspace(w.id);
       }}>
         <FluidArt name={w.name} item={w.items?.[0]} />
-        <span>{resume ? "Resume" : "Plan"} · {w.name}
-          <small>{!!all && done + "/" + all + " · "}{resume?.name ?? next?.text ?? "Workspace"}</small>
+        <span>{!resume ? "Plan" : lead ? "Lead" : "Resume"} · {w.name}
+          <small>{!!all && done + "/" + all + " · "}{(lead && next?.text) || resume?.name || next?.text || "Workspace"}</small>
         </span>
       </button>;
     })}

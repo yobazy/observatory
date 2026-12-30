@@ -3509,3 +3509,25 @@ Acceptance criteria:
 - Given tasks on the old board, then each is moved to a workspace once, its old copy kept, and one whose project can't be found asks where it goes (tests).
 
 Status: in review
+
+## A workspace has a lead of its own (S213)
+
+From the user, 2026-12-29: "I think we'll have workspace leads as well… multiple threads, multiple agents per workspace". They picked: opening a workspace puts you with its lead, the other agents one click away.
+
+### S213: Talk to one thread about a whole workspace
+Type: feature · Risk: medium (saved workspaces gain a field; messages to a lead gain a note) · Blocked by: S207
+As a user, I want each workspace to have a thread I can talk to about all of it, so that I don't piece it together from its threads.
+
+Notes:
+- The lead is one of the workspace's threads (`lead` on it, `workspaceLead.ts`), so switching to it is switching threads. It has no desk and no action lines; those stay the project lead's.
+- It's told how the plan and threads stand in a note on your own messages, only when that has changed. Nothing is sent by a timer or an event.
+- As with a project's lead: never checked, reviewed, parked or asked whether it's done, and the project's lead hears no events of it. A plan's steps aren't sent to it.
+- An app from before this drops the field when it saves a workspace; the thread stays in it.
+
+Acceptance criteria:
+- Given a workspace with a lead, then opening it in Fluid lands on the lead, and on the thread you had open when it has none or it's archived (tests).
+- Given Start lead, then a new thread or one of the workspace's leads it; one that doesn't start changes nothing (browser test).
+- Given a message to the lead, then the note goes along only when it changed, never with a command, and the conversation shows your words alone (tests).
+- Given a lead taken out of the workspace, then it leads nothing (tests).
+
+Status: in review

@@ -327,6 +327,17 @@ textarea.ws-input {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* The thread you talk to about all of it (workspaceLead.ts). */
+.ws-lead {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 16px;
+}
+.ws-bar-thread:is(.is-start, .is-lead) { flex: none; min-width: 0; }
 .ws-bar-threads > .icon-btn {
   flex: none;
 }

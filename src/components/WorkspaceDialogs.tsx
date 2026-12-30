@@ -14,6 +14,7 @@ import { askWorkspace, canLinkThread, changeWorkspaces, heldAs, joinWorkspace, m
 import { ConfirmDialog, TextDialog, useEscape } from "./Dialogs";
 import { DraftDialog } from "./PlanDraft";
 import { Scrim } from "./Scrim";
+import { LeadPick } from "./WorkspaceLeadDialog";
 import "./workspaces.css";
 
 const close = () => askWorkspace(null);
@@ -40,6 +41,7 @@ function Asked({ ask }: { ask: Exclude<WorkspaceAsk, { kind: "draft" }> }) {
   if (ask.kind === "new") return <NewWorkspace key={ask.thread ?? ask.project ?? ""} thread={asked && heldAs(state, asked)} listed={ask.project} />;
   if (ask.kind === "pick") return <PickWorkspace thread={heldAs(state, asked!)} />;
   if (ask.kind === "threads") return <AddThreads ws={ws!} />;
+  if (ask.kind === "lead") return <LeadPick key={ws!.id} ws={ws!} />;
   if (ask.kind === "rename")
     return (
       <TextDialog
@@ -74,7 +76,7 @@ function Asked({ ask }: { ask: Exclude<WorkspaceAsk, { kind: "draft" }> }) {
 }
 
 /** A form on the scrim, with its own buttons at the foot. */
-function Form({ title, submit, ready, onSubmit, children, foot }: { title: string; submit?: string; ready?: boolean; onSubmit?: () => Promise<boolean>; children: ReactNode; foot?: ReactNode }) {
+export function Form({ title, submit, ready, onSubmit, children, foot }: { title: string; submit?: string; ready?: boolean; onSubmit?: () => Promise<boolean>; children: ReactNode; foot?: ReactNode }) {
   const [busy, setBusy] = useState(false);
   useEscape(close, busy);
   const go = async (e: FormEvent) => {

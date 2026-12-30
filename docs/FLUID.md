@@ -8,6 +8,15 @@ Home in Fluid fits the window: your projects, the board, and the box to start so
 
 In a thread, the bar with the workspace's threads also holds **Focus work**, **Ideas**, **+ Bring in** and what else needs you.
 
+## Talk to a workspace's lead
+
+A workspace can have a **lead**: one thread you talk to about all of it. Click **Start lead** in the bar over its threads, on its board or on its page, and start a new one or pick a thread it has. From then on the workspace opens on its lead, from Home and from **Active**. The other threads are beside it in the bar.
+
+- It can read the other threads and knows the goal and the plan. Your messages to it carry a short note on how those stand, when that has changed. The conversation shows only your own words.
+- Nothing wakes it. It messages another thread, starts work or changes something only when you ask.
+- It isn't the project's lead, which looks after the whole project and hears nothing of a workspace lead's turns.
+- **⋯ → Change lead…** on the workspace's page picks another, or none. The thread stays either way. Archive a lead and the workspace opens where you left off again.
+
 ## Move between a workspace's threads
 
 A thread opens inside its workspace. Pick another from the bar above it, from Active or from any list, and only the conversation changes: the work in front stays as it is, with its scroll and its place in a film. Each thread keeps its own unsent reply and its own place in the conversation.

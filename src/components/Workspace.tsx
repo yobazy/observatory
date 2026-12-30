@@ -9,6 +9,7 @@ import { relativeTime } from "../nebula/status";
 import { setState, useAppState } from "../nebula/store";
 import { useThreadIndex, type ThreadIndex } from "../nebula/threadIndex";
 import type { Agent } from "../nebula/types";
+import { leadOf } from "../nebula/workspaceLead";
 import { byRecent, left, missing, projectOf, resumesAt, samePlace, usedAt, type Workspace } from "../nebula/workspaces";
 import { askWorkspace, changeWorkspaces, goToThread, newThreadIn, openWorkspace, resumeWorkspace, toggleWorkspaceActive, useOpened, useShownWorkspace, useWorkspaces } from "../nebula/workspaceStore";
 import { itemKey, itemLocation, setItem } from "../nebula/workspaceItems";
@@ -72,6 +73,7 @@ function Page({ ws }: { ws: Workspace }) {
   const project = projectOf(state, ws);
   const threads = ws.threads.map((t) => state.agents[t]).filter((a): a is Agent => !!a);
   const lost = missing(state, ws);
+  const lead = leadOf(state, ws);
   const last = resumesAt(state, ws, opened[ws.id]?.thread);
   const others = byRecent(useWorkspaces().filter((w) => w.id !== ws.id && samePlace(w, ws)), opened);
   const takeOut = (thread: string) => void changeWorkspaces((list) => left(list, ws.id, thread, Date.now()));
@@ -95,6 +97,9 @@ function Page({ ws }: { ws: Workspace }) {
               Resume
             </button>
           )}
+          <button type="button" className="btn btn-sm" onClick={() => (lead ? goToThread(lead.id) : askWorkspace({ kind: "lead", id: ws.id }))} title="One thread to talk to about this whole workspace">
+            {lead ? "Talk to lead" : "Start lead"}
+          </button>
           <button type="button" className="btn btn-sm" onClick={() => newThreadIn(ws)}>
             New thread
           </button>
@@ -157,7 +162,7 @@ function Page({ ws }: { ws: Workspace }) {
                   <li key={a.id}>
                     <div className="ws-thread">
                       <SideThreadRow agent={a} item={itemOf(state, a)} inProject onOpen={() => goToThread(a.id)}>
-                        {a.archived && <small className="ws-archived">Archived</small>}
+                        {a.archived ? <small className="ws-archived">Archived</small> : a === lead && <small className="ws-lead">Lead</small>}
                       </SideThreadRow>
                       {says && <p title={says}>{says}</p>}
                     </div>
@@ -193,6 +198,7 @@ function Page({ ws }: { ws: Workspace }) {
           items={[
             { label: "Rename…", run: () => askWorkspace({ kind: "rename", id: ws.id }) },
             { label: "Add threads…", run: () => askWorkspace({ kind: "threads", id: ws.id }) },
+            { label: lead ? "Change lead…" : "Start lead…", run: () => askWorkspace({ kind: "lead", id: ws.id }) },
             { label: ws.active === undefined ? "Mark active" : "Clear active mark", run: () => void toggleWorkspaceActive(ws.id) },
             { label: "Ungroup…", destructive: true, separated: true, run: () => askWorkspace({ kind: "ungroup", id: ws.id }) },
           ]}
