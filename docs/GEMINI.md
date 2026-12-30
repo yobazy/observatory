@@ -26,8 +26,8 @@ and model IDs listed for your account.
 }
 ```
 
-Open **New task**, choose the computer, click the agent's name and pick **Gemini**.
-Choose a model beside it for this task. Omit `models` and `model_default` to use
+On **Home**, choose a project and computer, click the current agent (for example, **Codex**) and choose **Gemini**. Click **Start** or open **More options** to continue in **New task** with the same machine and model. You can also choose Gemini directly in **New task**.
+Choose a model beside the agent name for this task. Omit `models` and `model_default` to use
 Antigravity's own choice. The list comes from this file, so update it when Google
 changes the models on your account.
 

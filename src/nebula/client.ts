@@ -191,7 +191,7 @@ export function sendInput(session: SessionRef, data: string): Promise<void> {
 }
 
 export function readSettings(): Promise<Record<string, unknown>> {
-  if (mockSend) return import("./mockModels").then((m) => m.mockSettings());
+  if (isPreview()) return import("./mockModels").then((m) => m.mockSettings());
   return invoke("read_settings");
 }
 

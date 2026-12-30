@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geminiTask } from '../src/nebula/gemini.ts';
+import { geminiTask, homeAgent } from '../src/nebula/gemini.ts';
 import { launchFor } from '../src/nebula/startModel.ts';
 import { createAgentFields } from '../src/nebula/launch.ts';
 
@@ -41,4 +41,22 @@ test('ignore malformed and duplicate models and leave the CLI in charge with no 
   const cli = geminiTask(settings({ model_flag: null }), []);
   assert.deepEqual(cli.models, []);
   assert.equal(cli.agent.model, null);
+});
+
+test('Home offers Gemini next to built-ins and carries the target harness and model to Start', () => {
+  const builtin = { kind: 'codex', picked: { model: 'gpt', effort: 'high' } };
+  const args = [['codex'], builtin, 'codex'];
+  const menu = homeAgent(settings(), ...args);
+  assert.deepEqual(menu.kinds, ['codex', 'custom']);
+  assert.equal(menu.preset, undefined);
+  assert.deepEqual(menu.model, builtin.picked);
+  const gemini = homeAgent(settings(), ['codex'], builtin, 'custom', 'carbon');
+  assert.equal(gemini.kind, 'custom');
+  assert.equal(gemini.preset.custom_harness, 'gemini');
+  assert.deepEqual(gemini.model, { model: 'carbon' });
+  const changed = homeAgent(settings({ models: [{ id: 'neon' }] }), ['codex'], builtin, 'custom', 'carbon');
+  assert.deepEqual(changed.model, { model: 'neon' });
+  const away = homeAgent(null, ['codex'], builtin, 'custom');
+  assert.equal(away.blocked, true);
+  assert.deepEqual(away.kinds, ['codex']);
 });
