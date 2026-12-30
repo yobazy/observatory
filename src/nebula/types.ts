@@ -131,6 +131,8 @@ export type ServerEvent =
       };
     }
   | { SessionExited: { session: SessionRef; exit_code: number | null } }
+  /** An Attach nebula couldn't honour, and why. */
+  | { AttachRefused: { session: SessionRef; message: string } }
   /** `nebula open <file>…` from an agent: files the user asked to see. */
   | { FilesOpened: { agent: string; root: string; paths: string[] } }
   | {

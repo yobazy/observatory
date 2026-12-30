@@ -5,7 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
-import { debugLog, onExit, onPty, promptAnswered, request, send } from "../nebula/client";
+import { debugLog, onExit, onPty, onRefused, promptAnswered, request, send } from "../nebula/client";
 import { typeInto } from "../nebula/typeInto";
 import { attempt } from "../nebula/attempt";
 import { markSeen } from "../nebula/markSeen";
@@ -21,6 +21,7 @@ import { linkPaths, osc8Links } from "../nebula/termpaths";
 import { watchForFiles, type FileWatch } from "../nebula/shelf";
 import { isSliding } from "./Resizer";
 import { useStandIn } from "../nebula/pane";
+import { useWaitsForLog } from "../nebula/startingRead";
 import { cardsOf, focusedCard } from "../nebula/splits";
 import { openView, splitAt, useArrangement } from "../nebula/splitsStore";
 import { currentWell, onWellChange } from "../nebula/sky";
@@ -28,6 +29,7 @@ import { DEFAULT_LOOK, lookOf, mixHex, paletteOf, type Shade } from "../nebula/p
 import { ThreadBand } from "./ThreadBand";
 import { ThreadTabs } from "./ThreadTabs";
 import { WorkspaceBar } from "./WorkspaceBar";
+import { SessionEnded, useResume } from "./SessionEnded";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
 import { PausedStrip } from "./PausedStrip";
@@ -131,6 +133,9 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   const current = useRef<SessionRef | null>(null);
   const [ready, setReady] = useState(false);
   const [exited, setExited] = useState<number | null | undefined>(undefined);
+  // Counts up to open the same session anew.
+  const [anew, setAnew] = useState(0);
+  const resume = useResume(agent?.id, (id) => request("RestartAgent", { id }), () => setAnew((n) => n + 1));
   const [scrolledUp, setScrolledUp] = useState(false);
   // The numbered menu at the bottom of the screen, if there is one.
   const [menu, setMenu] = useState<Question | null>(null);
@@ -346,6 +351,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       }, 120);
     };
     const offPty = onPty(ref, (chunk, bytes) => {
+      if (bytes.length) resume.heard();
       if (chunk.replay) {
         t.reset();
         t.write(bytes);
@@ -362,7 +368,8 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       t.write(chunk.seq < end ? bytes.subarray(end - chunk.seq) : bytes, rescan);
       end = stop;
     });
-    const offExit = onExit(ref, (code) => setExited(code));
+    const offExit = onExit(ref, (code) => (setExited(code), resume.ended(code)));
+    const offRefused = onRefused(ref, resume.refused);
 
     void send("Attach", { session: ref, from_seq: null, cols: t.cols, rows: t.rows });
     if ("Agent" in ref) noteSize(ref.Agent, t.cols, t.rows);
@@ -374,11 +381,12 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       clearTimeout(scan);
       offPty();
       offExit();
+      offRefused();
       current.current = null;
       void send("Detach", { session: ref }).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, key, archived, connected, state.epoch]);
+  }, [ready, key, archived, connected, state.epoch, anew]);
 
   // Looking at a session whose turn just finished marks it read, or coming
   // back to its window.
@@ -393,7 +401,8 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   const standIn = useStandIn(agent?.id);
   const canRead = !!agent && (hasLog(agent) || !!standIn);
   const { arr } = useArrangement();
-  const where = selfCards(narrow ? [focusedCard(arr)] : cardsOf(arr.root), focusedCard(arr), agent?.id ?? null, canRead);
+  const begun = useWaitsForLog(canRead ? undefined : agent);
+  const where = selfCards(narrow ? [focusedCard(arr)] : cardsOf(arr.root), focusedCard(arr), agent?.id ?? null, canRead, begun !== null);
   termFocused.current = where.termFocused;
   const reading = !!where.read;
   const toTerminal = () => {
@@ -436,14 +445,10 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
           Jump to latest <kbd>⇧⌘↓</kbd>
         </button>
       )}
-      {exists && exited !== undefined && (
+      {agent && connected && <SessionEnded exited={exited} resume={resume} onRead={canRead && !reading ? () => openView("read") : undefined} />}
+      {tab && exited !== undefined && (
         <div className="pane-exit">
-          <span>{exited === 0 || exited === null ? "This session has ended." : `This session exited with code ${exited}.`}</span>
-          {agent && (
-            <button className="btn" onClick={() => void attempt(request("RestartAgent", { id: agent.id }))}>
-              Resume session
-            </button>
-          )}
+          <span>{exited ? `This session exited with code ${exited}.` : "This session has ended."}</span>
         </div>
       )}
       {exists && !connected && (
