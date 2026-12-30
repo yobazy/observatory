@@ -23,7 +23,7 @@ import { chatMachine, setChatting, startChat, useChatting } from "../nebula/chat
 import { MOST_HELD } from "../nebula/heldAsks";
 import { holdAsk, useHeldAsks } from "../nebula/heldAsksSend";
 import { homeLeft, homeOut, homeProjects, setHomeDraft, undoHome, useHomeDraft } from "../nebula/homeDesk";
-import { homeRoute, type HomePick, type HomeRoute } from "../nebula/homeRoute";
+import { askedAbout, homeRoute, type HomePick, type HomeRoute } from "../nebula/homeRoute";
 import { itemsHolding, oneEach, useItemFacts } from "../nebula/itemsNow";
 import { retryHub } from "../nebula/hubs";
 import { openThread } from "../nebula/miniBoardBridge";
@@ -110,6 +110,8 @@ export function Home<C>({
   const projects = useMemo(() => homeProjects(state, cards, index), [state.agents, state.worktrees, state.projects, state.prefs, state.machineOf, state.machineFilter, cards, index]);
   const whole = state.loaded && Object.values(state.hubs).every((h) => h.loaded);
   const route = useMemo(() => homeRoute(text, targets, projects, chatting ? { to: "chat" } : (byHand.where ?? null), codex, Date.now(), whole), [text, targets, projects, chatting, byHand.where, codex, whole]);
+
+  const about = useMemo(() => askedAbout(text, route, projects, byHand.where), [text, route, projects, byHand.where]);
 
   // Kept, to go when the assistant's machine is back, as in the pet's box.
   const later = route.to === "away" && !!route.keep && waiting < MOST_HELD;
@@ -381,6 +383,16 @@ export function Home<C>({
                     {route.to !== "empty" && <Part name="Where it goes" words={byHand.where?.to === "assistant" ? "The assistant" : "Any project"} items={whereItems} changed={!!byHand.where} />}
                     <span>{route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : lineOf(route, targets)}</span>
                     <Fix route={route} onChat={justChat} />
+                    {about.length > 0 && (
+                      <span className="home-about" role="group" aria-label="Ask in a project instead">
+                        Or ask in
+                        {about.map((o) => (
+                          <button key={o.id} type="button" className="btn btn-sm" onClick={() => choose(o.id)} title={`Ask a new thread in ${o.name}, which can read its code`}>
+                            {o.name}
+                          </button>
+                        ))}
+                      </span>
+                    )}
                   </span>
                 )}
               </div>

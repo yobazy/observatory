@@ -13,7 +13,7 @@ import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { petLine } from "@shared/nebula/cornerPet";
-import { homeRoute, type HomePick } from "@shared/nebula/homeRoute";
+import { askedAbout, homeRoute, type HomePick } from "@shared/nebula/homeRoute";
 import { saidStart } from "@shared/nebula/saidStart";
 import type { AgentKind } from "@shared/nebula/types";
 import { useAssistant } from "@/nebula/assistant";
@@ -280,7 +280,7 @@ function Home() {
   const starts = !asks && route.to !== "open" && route.to !== "projectLead" && route.to !== "nobody";
   const note = starts && on.missing ? `${KIND_LABEL[on.missing]} isn't on there, so it starts on ${words}` : null;
   const because = route.to === "project" && route.because.length ? `From ${route.because.map((w) => `“${w}”`).join(", ")}` : null;
-  const chips = route.to === "pick" ? route.options.flatMap((o) => groups.find((g) => g.key === o.id) ?? []) : [];
+  const chips = (route.to === "pick" ? route.options : askedAbout(text, route, projects, byHand.where)).flatMap((o) => groups.find((g) => g.key === o.id) ?? []);
   const more = () => {
     haptic.tap();
     const params = { ...(place ? { project: place.projectId, host: place.hostId } : {}), ...(text.trim() ? { task: route.to === "project" ? route.text : text, home: "1" } : {}), ...(hand.kind || hand.model ? { kind: hand.kind ?? hand.model!.kind } : {}), ...(hand.model?.model ? { model: hand.model.model } : {}), ...(hand.model?.effort ? { effort: hand.model.effort } : {}) };
@@ -319,7 +319,7 @@ function Home() {
         {chips.length || (route.to === "nobody" && !route.quiet) ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.chipsOut} contentContainerStyle={styles.chips} accessibilityLabel="Which project is it for?">
             {chips.map((g) => (
-              <Chip key={g.key} label={g.name} a11y={asked ? `Start in ${g.name}` : g.name} asked={asked} onPress={() => choose(g)}>
+              <Chip key={g.key} label={g.name} a11y={asked ? `Start in ${g.name}` : route.to === "pick" ? g.name : `Ask in ${g.name}`} asked={asked} onPress={() => choose(g)}>
                 <ProjectMark name={g.name} places={marks(g)} size={18} />
               </Chip>
             ))}

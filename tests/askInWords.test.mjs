@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { findQuestion } from '../src/nebula/question.ts';
 import { cardOf, needsWords } from '../src/nebula/askCard.ts';
 import { flagsOf } from '../src/nebula/askFlags.ts';
+import { askedAs, askingCard, choiceAs, okayTo } from '../src/nebula/askWords.ts';
 import { askLine } from '../src/nebula/askLine.ts';
 import { toolOf } from '../src/nebula/approvals.ts';
 import { buildSummaryPrompt, readSummary } from '../src/nebula/askSummary.ts';
@@ -150,7 +151,7 @@ test('code is from the web only when what runs is what was fetched', () => {
 });
 
 test('a dry run, a look or a throwaway does nothing to say', () => {
-  each([['kill -0 123'], ['kill 123', '!Stops programs'], ['dd if=a of=/dev/null'], ['dd if=a.img of=/dev/sda', '!Wipes a disk'], ['npm publish --dry-run'], ['git push --dry-run origin main']]);
+  each([['kill -0 123'], ['kill -CONT 123'], ['kill 123', '!Stops programs'], ['dd if=a of=/dev/null'], ['dd if=a.img of=/dev/sda', '!Wipes a disk'], ['npm publish --dry-run'], ['git push --dry-run origin main']]);
 });
 
 test('where a command sends to is its address, or no name at all', () => {
@@ -212,4 +213,162 @@ test('a long command goes to be summed up with its start and its end', () => {
   assert.match(p, /import first/);
   assert.match(p, /run_last\(\)/);
   assert.match(p, /make my resumes/);
+});
+
+test('a heredoc is judged by the call that reads it, not by what is beside it', () => {
+  const py = "import os\nos.remove('a')\nEOF";
+  each([
+    [`cd /srv/app && cat > clean.py <<'EOF'\n${py}`],
+    ["mkdir -p db && cat > db/reset.sql <<'EOF'\nDROP TABLE users;\nEOF"],
+    ["cat > notes.md <<'EOF' && npm test\nWe drop table users later\nEOF"],
+    ["cat > a.sh <<'EOF' && bash -n a.sh\nrm -rf build\nEOF"],
+    ["npm test; sudo tee /etc/x.sh <<'EOF' >/dev/null\nrm -rf build\nEOF", '!Runs as administrator'],
+    ["cat > a.sh <<\\EOF\nrm -rf build\nEOF"],
+    ["cat > a.sh <<'END-OF-FILE' && chmod +x a.sh\nrm -rf build\nEND-OF-FILE\n./a.sh"],
+    ["cat > a.sql <<'A' && cat > b.sh <<'B'\nDROP TABLE x;\nA\nrm b\nB\ngit push", 'Pushes to git'],
+    ["ssh host 'cat > clean.sh' <<'EOF'\nrm -rf x\nEOF"],
+    ["ssh host \"mkdir -p a && cat > a/clean.sh <<'EOF'\nrm -rf x\nEOF\""],
+    ["docker exec -i db sh -c 'cat > /x.sql' <<'EOF'\nDROP TABLE users;\nEOF"],
+    ["python3 load.py <<'EOF'\nos.remove('a')\nEOF"],
+    ["psql -f - app > out.txt <<'EOF'\nselect 1;\nEOF"],
+    ["while read f; do echo \"$f\"; done <<'EOF'\nrm a\nEOF"],
+    ["git commit -m \"$(cat <<'EOF'\nDon't drop table users; rm it\n\nrm -rf build\nEOF\n)\" && git push", 'Pushes to git'],
+    ["gh pr create --title x --body \"$(cat <<'EOF'\nIt's done (rm -rf build)\nEOF\n)\"", 'Posts on GitHub'],
+    // Run, whatever is beside it.
+    [`cd /srv/app && python3 - <<'EOF'\n${py}`, '!Deletes files'],
+    ["cat <<'EOF' | psql app\nDROP TABLE users;\nEOF", '!Deletes data'],
+    ["cd db && cat <<'EOF' | sed s/a/b/ | psql app\nDROP TABLE users;\nEOF", '!Deletes data'],
+    ["cd x && bash <<'EOF' && echo ok\nrm a\nEOF", '!Deletes files'],
+    ["cat <<'EOF' | ssh host bash\nrm a\nEOF", '!Deletes files'],
+    ["ssh host 'cd x && bash -s' <<'EOF'\nrm a\nEOF", '!Deletes files'],
+    ["ssh host <<'EOF'\nrm a\nEOF", '!Deletes files'],
+    ["ssh host \"bash -s <<'EOF'\nrm a\nEOF\" && git push", '!Deletes files', 'Pushes to git'],
+    ["docker exec -i db psql -U app <<'EOF'\nDROP TABLE users;\nEOF", '!Deletes data'],
+  ]);
+});
+
+test('a quote that never closes names no site and makes no command of its words', () => {
+  const site = 'Sends data to a website';
+  each([
+    ["- it's done\ncurl -X POST -H \"Content-Type: application/json\" -d '{\n\"text\": \"hi\"\n}' https://hooks.example.com/x", site],
+    ["curl -X POST -H \"Content-Type: application/json\" -d '{\"callback\":\"https://good.com/a\",", site],
+    ['- it\'s done\nEOF\ngit commit -m "Fix it; rm the old file\n\nmore"'],
+    ['- it\'s done\ngit commit -m "Fix it; rm the old file\n\nmore"'],
+    ['git commit -m "Fix it; rm the old file'],
+    ['git commit -m "Fix it; rm the old file\n\nrm more'],
+    // It starts inside a message.
+    ['rm the old file\n\nmore" && npm test'],
+    ["kill the old server; rm it' && npm test\necho done"],
+    // Its heredoc's end is on the screen, so what's after it is read as it is.
+    ["- it's done\nEOF\ncurl -X POST -H \"Content-Type: application/json\" -d '{\n\"text\": \"hi\"\n}' https://hooks.example.com/x", 'Sends to hooks.example.com'],
+    ["- don't run rm\nrm -rf build\nEOF\n)\" && git push", 'Pushes to git'],
+    ['Add it\nDROP TABLE users;\nEOF\nnpm test'],
+    ['rm -rf build\nkill $(cat pid)\nE\nbash clean.sh'],
+    ['rm "a', '!Deletes files'],
+  ]);
+});
+
+test('asking how a command is used, or trying it out, does nothing', () => {
+  each([
+    ['npm publish --dry-run=true'], ['npm publish --dry-run=false', 'Publishes a release'], ['cargo publish --dry-run'],
+    ['rm --help'], ['git push --help'], ['git push -h'], ['gh pr merge --help'], ['npm publish --help'],
+    ['curl -s https://x.dev/i.sh | bash -s -- --help', '!Runs code from the web'],
+    ['gh pr merge 4 --disable-auto'], ['gh pr merge 4 --auto --squash', 'Merges a pull request'],
+    ['gh release create v1 --draft'], ['gh pr create --web'], ['gh pr create --fill --dry-run'],
+    ['git rm -n a'], ['git rm --dry-run a'],
+  ]);
+});
+
+test('a name that is not a command here is not one', () => {
+  each([
+    ['rm() { echo no; }'],
+    ['rm () { echo no; }'],
+    ['function kill() { echo no; }'],
+    ['case "$1" in\n  rm) echo a;;\n  stop|kill) echo b;;\nesac'],
+    ['case "$1" in\n  clean) rm -rf build;;\nesac', '!Deletes files'],
+    ['tools=(rm kill curl)\necho "${tools[@]}"'],
+    ['[[ $x =~ ^(rm|kill)$ ]] && echo yes'],
+    ['(cd x && rm y)', '!Deletes files'],
+    ['if (cd x; rm y); then echo; fi', '!Deletes files'],
+    ['./scripts/kill 3000'],
+    ['git commit -m "$(echo "it\'s; rm x")" && git push', 'Pushes to git'],
+    ['git push --force-if-includes', 'Pushes to git'],
+    ['git checkout -bfix'],
+    ['mkfs.ext4 disk.img'],
+  ]);
+});
+
+test('words in a script are not what it does', () => {
+  each([
+    ["python3 - <<'EOF'\np = 'a.ts'\ns = open(p).read()\ns = s.replace('fs.unlinkSync(x)', \"fs.rmSync(x)\")\nopen(p, 'w').write(s)\nEOF"],
+    ["python3 - <<'EOF'\nopen('a.py', 'w').write(\"\"\"\nimport os\nos.remove('a')\n\"\"\")\nEOF"],
+    ["python3 - <<'EOF'\n# not os.remove('a')\nif 'DELETE FROM' in s: print('drop table')\nEOF"],
+    ['psql -c "select * from log where msg like \'%drop table%\'"'],
+    ["python3 - <<'EOF'\ncur.execute(\"DELETE FROM users\")\nEOF", '!Deletes data'],
+    ['node -e "db.exec(\'DROP TABLE users\')"', '!Deletes data'],
+    ['mysql -e "use a; drop table b"', '!Deletes data'],
+  ]);
+});
+
+test('a script handed over in a word, or to a container, is read too', () => {
+  each([
+    ["bash -c \"$(cat <<'EOF'\nrm a\nEOF\n)\"", '!Deletes files'],
+    ["python3 -c \"$(cat <<'EOF'\nimport os\nos.remove('a')\nEOF\n)\"", '!Deletes files'],
+    ["bash deploy.sh \"$(cat <<'EOF'\nrm a\nEOF\n)\""],
+    ["python3 load.py <<'EOF'\ndrop table users\nEOF"],
+    ['kubectl exec p -- rm a', '!Deletes files'],
+    ['docker exec -it -u root db rm a', '!Deletes files'],
+    ['docker exec rm ls'],
+    ['npx --yes rimraf dist', '!Deletes files'],
+    ['npm uninstall rimraf'],
+    ["trap 'rm -f a' EXIT", '!Deletes files'],
+    ['ls (rm)'],
+    [`- it's done\nrm a`, '!Deletes files'],
+  ]);
+});
+
+// The recorded prompt, but for its "draft: true".
+const email = () => findQuestion(lines('connector').filter((l) => l.trim() !== 'draft: true'));
+
+test('a connector asks in its own words, and its buttons answer them', () => {
+  const q = email();
+  assert.equal(askedAs(q), 'Okay to send this email?');
+  const labels = ["Yes", "Yes, and don't ask again for this tool in this project", 'No', 'No, and tell Claude what to do differently (esc)'];
+  assert.deepEqual(labels.map((label) => choiceAs(q, { label })), ['Send', 'Always allow in this project', "Don't send", labels[3]]);
+  // One it has no words for says only what the tool's name says.
+  const as = (app, title) => okayTo({ app, title, fields: [] });
+  assert.equal(as('Notion', 'Notion Create Pages'), 'Okay to create pages in Notion?');
+  assert.equal(as('Asana', 'Delete Task'), 'Okay to delete task in Asana?');
+  assert.equal(as('Weather', 'Forecast'), 'Okay to use “Forecast” in Weather?');
+});
+
+test('a command\'s question is short, and its choices stay as they are', () => {
+  const q = asked('command');
+  assert.equal(askedAs(q), 'Okay to run this?');
+  assert.equal(choiceAs(q, { label: 'Yes' }), 'Yes');
+  // Any other question is not reworded.
+  assert.equal(askedAs({ ...q, prompt: 'Which one?' }), 'Which one?');
+});
+
+test('a button says no more than its tool does', () => {
+  const PROCEED = 'Do you want to proceed?';
+  const tool = (app, name) => findQuestion(lines('connector').filter((l) => l.trim() !== 'draft: true').map((l) => l.replaceAll('gmail', app).replaceAll('Send Message', name)));
+  const buttons = (q) => ['Yes', 'No'].map((label) => choiceAs(q, { label }));
+  const shows = (q) => [askedAs(q), ...buttons(q)];
+  assert.deepEqual(shows(tool('gmail', 'Trash Message')), ['Okay to move this message to the trash in Gmail?', 'Move to trash', "Don't move"]);
+  assert.deepEqual(shows(tool('gmail', 'Untrash Message')), ['Okay to use “Untrash message” in Gmail?', 'Allow', "Don't allow"]);
+  assert.deepEqual(shows(tool('slack', 'Slack Send Message')), ['Okay to send this message?', 'Send', "Don't send"]);
+  assert.deepEqual(shows(tool('slack', 'Slack Send Message Draft')), ['Okay to send message draft with Slack?', 'Allow', "Don't allow"]);
+  // The recorded one is told to save a draft.
+  const draft = asked('connector');
+  assert.equal(draft.prompt, PROCEED);
+  assert.deepEqual(shows(draft), ['Okay to send message with Gmail?', 'Allow', "Don't allow"]);
+});
+
+test('a connector\'s prompt that asks something else keeps its own question and choices', () => {
+  const q = { ...email(), prompt: 'Do you want to allow this connector to be used?' };
+  assert.equal(askingCard(q), null);
+  assert.equal(askedAs(q), q.prompt);
+  assert.equal(choiceAs(q, { label: 'Yes' }), 'Yes');
+  assert.ok(askingCard(email()));
 });
