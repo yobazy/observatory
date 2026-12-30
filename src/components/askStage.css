@@ -267,14 +267,14 @@
   font-size: 15.5px;
   font-weight: 400;
 }
-.inbox-item > .qa > .rd-ask-detail ~ .qa-prompt {
+.inbox-item > .qa > :is(.rd-ask-detail, .ask-card) ~ .qa-prompt {
   margin-top: 8px;
   font-size: 19px;
   line-height: 1.35;
   letter-spacing: -0.008em;
 }
 /* The whole script is there to be read before a Yes. */
-.inbox-item > .qa > .rd-ask-detail {
+.inbox-item > .qa .rd-ask-detail {
   max-height: min(38vh, 30em);
   padding: 14px 18px;
   border: 0;
@@ -282,7 +282,7 @@
   background: var(--term);
   font-size: 13.5px;
 }
-.inbox-item > .qa > .rd-ask-detail.is-short {
+.inbox-item > .qa .rd-ask-detail.is-short {
   padding: 18px 20px;
   font-size: 19px;
   line-height: 1.5;
