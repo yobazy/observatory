@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { arriving, edgeOf, empty, fit, place, putAway, readBoard, settle, speaksOf, tidy, viewOf, zoom } from "../src/nebula/openBoard.ts";
-import { openPage, src, still, until } from "./support/page.mjs";
+import { openPage, pause, src, still, until } from "./support/page.mjs";
 
 const want = (key, w = 200, h = 160) => ({ key, w, h });
 const clash = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -165,4 +165,24 @@ test("something new out of view has a marker that goes there, and back to where 
   await until(async () => (await plane()) !== view, true);
   await page.getByRole("button", { name: "Back to where I was" }).click();
   await until(plane, view);
+});
+
+test("a working thread's step is read only while you can see it on the board", { timeout: 90000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE.replace('b:make("b","Welcome film")', 'b:{...make("b","Welcome film"),status:"running"}'), {
+    swap: { "/components/FluidDoing.tsx": (s) => s.replace("await endOf(agent)", "await ((window.reads = (window.reads ?? 0) + 1), endOf(agent))") },
+  });
+  const reads = () => page.evaluate(() => window.reads ?? 0);
+  // Two rounds of reads: it's in view, so it goes on.
+  await ready(page.locator(".fluid-doing").first());
+  await until(async () => (await reads()) >= 2, true);
+  // Out of view, whole rounds go by with none.
+  const board = page.getByRole("group", { name: "Board" });
+  await board.focus();
+  for (let i = 0; i < 16; i++) await board.press("ArrowRight");
+  await pause(page, 300);
+  await page.evaluate(() => { window.reads = 0; });
+  await pause(page, 5500);
+  assert.equal(await reads(), 0);
+  for (let i = 0; i < 16; i++) await board.press("ArrowLeft");
+  await until(async () => (await reads()) >= 1, true);
 });

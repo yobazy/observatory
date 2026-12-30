@@ -1,9 +1,12 @@
 // The open board: things lie where they were put, on a surface you pan and
 // zoom. What arrives never moves the view or another thing; when it lands out
 // of sight, a marker at that edge says so and takes you there and back.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { edgeOf, empty, fit, opening, place, putAway, readBoard, shapeOf, tidy, viewOf, zoom, type Board, type Box, type Camera, type Edge, type Point, type Size } from "../nebula/openBoard";
 import "./fluidSpace.css";
+
+/** Whether what's drawn in an item can be seen: false out of view, and under what you opened. */
+export const InView = createContext(true);
 
 export interface SpaceItem {
   key: string;
@@ -215,7 +218,7 @@ export function FluidSpace({ board, change, view, shape, items, noticed, under, 
                     noticed(item.key);
                     item.open();
                   }}>
-                  {item.body}
+                  <InView.Provider value={!under && !edgeOf(board.at[item.key], seen)}>{item.body}</InView.Provider>
                 </button>
                 {item.flag === "new" && <i className="fo-new">New</i>}
                 <span className="fo-tools" onPointerDown={(e) => e.stopPropagation()}>
