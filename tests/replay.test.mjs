@@ -16,7 +16,7 @@ test('a tall MCP prompt is read when the app last saw the PTY smaller than it is
   for (const size of [{ cols: 100, rows: 40 }, { cols: 120, rows: 24 }, { cols: 80, rows: 30 }]) {
     const screen = await replayScreen(make, mcpPrompt, size);
     const q = findQuestion(screen);
-    assert.equal(q?.prompt, 'Do you want to proceed?', `${size.cols}x${size.rows}`);
+    assert.equal(q?.prompt, 'This tool: supa — Execute Sql Do you want to proceed?', `${size.cols}x${size.rows}`);
     assert.deepEqual(
       q.choices.map((c) => c.label),
       ['Yes', "Yes, and don't ask again for this tool in this project", 'No'],

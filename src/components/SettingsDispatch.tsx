@@ -208,8 +208,7 @@ export function DispatchSettings() {
             <span className="setting-hint">
               What you might send next, in the reply box: Tab takes it. From the thread&apos;s own agent.{" "}
               <More>
-                Each is a small model call, only after a reply that finished while you watched, or that you haven&apos;t seen yet. The same model says
-                in a line what a long command does, when a thread asks to run one that doesn&apos;t say. Claude Code uses Haiku. Codex uses
+                Each is a small model call, only after a reply that finished while you watched, or that you haven&apos;t seen yet. Claude Code uses Haiku. Codex uses
                 its newest Luna. OpenCode uses its small_model, or another light model, from the provider the thread is on. It runs where the
                 thread does, and no other agent is asked instead: Cursor, Pi, Muse and Grok threads get none.
               </More>
