@@ -1,6 +1,7 @@
 // Gemini runs through Antigravity's interactive CLI. Keep "custom" on the
 // wire: the daemon looks up the program and prompt flag on the target Mac.
-import type { AgentPreset } from "./types";
+import type { Picked } from "./startModel";
+import type { AgentKind, AgentPreset } from "./types";
 
 type Settings = Record<string, unknown>;
 type Model = { id: string; label: string };
@@ -36,3 +37,24 @@ export function geminiTask(settings: Settings | null, presets: AgentPreset[]) {
 }
 
 export type GeminiTask = ReturnType<typeof geminiTask>;
+
+/** When More options opens New task, keep the target and the model shown on Home. */
+export type GeminiStart = { machine: string | null; model?: string | null };
+
+/** Home's agent menu only offers built-ins and the target's Gemini harness.
+ *  Never reinterpret a Gemini selection as a built-in while switching machines. */
+export function homeAgent(
+  target: Settings | null, enabled: AgentKind[], usual: { kind: AgentKind; picked: Picked },
+  hand?: AgentKind, model?: string | null,
+) {
+  const task = geminiTask(target, []);
+  const kinds: AgentKind[] = task.agent ? [...enabled, "custom"] : enabled;
+  const selected = hand === "custom";
+  const preset = selected ? task.agent ?? undefined : undefined;
+  const chosen = task.models.find((m) => m.id === model);
+  return {
+    task, kinds, preset, blocked: selected && !preset,
+    kind: selected ? "custom" as const : usual.kind,
+    model: selected ? { model: chosen?.id ?? preset?.model } : usual.picked,
+  };
+}

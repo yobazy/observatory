@@ -123,6 +123,7 @@ import { toggleMoreInProject } from "./components/MoreInProject";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
 
+type LaunchIdea = Pick<Idea, "id" | "text" | "project"> & { gemini?: import("./nebula/gemini").GeminiStart };
 export default function App() {
   const [launch, setLaunch] = useState<{
     worktree: string | null;
@@ -130,7 +131,7 @@ export default function App() {
     pickProject?: boolean;
     handoff?: Handoff;
     /** An idea being started (Ideas view), or Home's words (no id): its words, and the project it's in. */
-    idea?: Pick<Idea, "id" | "text" | "project">;
+    idea?: LaunchIdea;
     /** A thread moving here from another project (moveThread.ts). */
     moving?: { agentId: string; name: string; origin?: Origin };
     /** The workspace the thread joins once it's started (workspaceStore.ts). */
@@ -183,7 +184,7 @@ export default function App() {
   }, [openDispatch]);
   // Start an idea as a task: the new-task box, written in, in its project,
   // over the page you're on until it starts.
-  const startIdea = useCallback((idea: Pick<Idea, "id" | "text" | "project">) => {
+  const startIdea = useCallback((idea: LaunchIdea) => {
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: null, pickProject: true, idea });
   }, []);
@@ -530,7 +531,7 @@ export default function App() {
       </div>
       {view !== "sessions" && (
         <ViewStage key={view} view={view}>
-          {view === "home" && <Home app={quickApp} onDispatch={openDispatch} onMore={(text, project) => startIdea({ id: "", text, project })} onAddProject={openAddProject} />}
+          {view === "home" && <Home app={quickApp} onDispatch={openDispatch} onMore={(text, project, gemini) => startIdea({ id: "", text, project, gemini })} onAddProject={openAddProject} />}
           {view === "usage" && <UsageView />}
           {view === "metrics" && <MetricsView onFix={(text, project) => startIdea({ id: "", text, project })} />}
           {view === "activity" && <ActivityView />}
@@ -562,7 +563,7 @@ export default function App() {
           initial={
             launch.idea
               ? {
-                  task: launch.idea.text, ideaId: launch.idea.id,
+                  task: launch.idea.text, ideaId: launch.idea.id, gemini: launch.idea.gemini,
                   projectId: Object.values(getState().projects).find((p) => p.repo_path === launch.idea!.project)?.id ?? null,
                 }
               : null

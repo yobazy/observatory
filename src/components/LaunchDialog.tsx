@@ -1,4 +1,4 @@
-import { geminiTask } from "../nebula/gemini";
+import { geminiTask, type GeminiStart } from "../nebula/gemini";
 import { isChats } from "../nebula/chats";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPresets, readSettings, request } from "../nebula/client";
@@ -78,7 +78,7 @@ export function LaunchDialog({
    *  the project picked here, or null when none was. */
   onSaveIdea?: (text: string, projectId: string | null) => void;
   /** The task to start with, in this project: an idea being started. */
-  initial?: { task: string; projectId: string | null; ideaId: string } | null;
+  initial?: { task: string; projectId: string | null; ideaId: string; gemini?: GeminiStart } | null;
   /** The first thread started for an idea, Home or a workspace. */
   onStarted?: (agentId: string | null) => void;
   /** The workspace that thread joins, named in the title. */
@@ -114,7 +114,7 @@ export function LaunchDialog({
 
   // Which machine it runs on, and the project and checkouts there (S44).
   const [made, setMade] = useState(handoff?.made);
-  const runOn = useRunOn(state, project, initialWorktree, made);
+  const runOn = useRunOn(state, project, initialWorktree, made, initial?.gemini?.machine);
   const { choices, runProject, worktrees, cantRun } = runOn;
 
   const [settings, setSettings] = useState<Settings>({});
@@ -142,7 +142,7 @@ export function LaunchDialog({
   const kind = offHere(kindRaw) ? defaultKind(settings) : kindRaw;
   const kinds = kindsRaw.filter((k) => !offHere(k));
   const [copies, setCopies] = useState(1);
-  const [preset, setPreset] = useState<string>("");
+  const [preset, setPreset] = useState(initial?.gemini ? "Gemini" : "");
   // Typed here before and closed unstarted: it's kept for this project.
   const [task, setTask] = useState(seed?.task ?? handoff?.prompt ?? initial?.task ?? (projectId && !moving ? draftFor(projectId) : ""));
   const ownWords = !seed && !handoff && !initial && !moving;
@@ -163,7 +163,7 @@ export function LaunchDialog({
   // A moved thread keeps its care level.
   const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
   // This thread's own model and effort (S139), for the kind it was picked for.
-  const [picked, setPicked] = useState<Picked & { kind?: AgentKind }>({});
+  const [picked, setPicked] = useState<Picked & { kind?: AgentKind }>(initial?.gemini ? { kind: "custom", model: initial.gemini.model } : {});
   const [error, setError] = useState<string | null>(null);
   const taskBox = useRef<HTMLTextAreaElement>(null);
   useGrow(taskBox, task);
