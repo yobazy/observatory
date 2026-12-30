@@ -467,7 +467,7 @@ export function FluidDesk(p: Feed) {
           )}
           {item.part?.block.kind === "compare" &&
             item.part.block.options.map((o) => (
-              <button key={o.name} onClick={() => put("Use " + o.name + ".")}>
+              <button key={o.name} onClick={() => put("Use " + o.name + by + ".")}>
                 {o.letter || "Use"} · {o.name}
               </button>
             ))}

@@ -11,7 +11,6 @@ import {
 import type { Project } from "../nebula/types";
 import { LooseRows } from "./LooseSand";
 import { useProjectMenu } from "./ProjectIcon";
-import { TaskDrafts } from "./PlanDraft";
 import { HomeThreads, ProjectWorkspaces, useProjectWorkspaces } from "./ProjectWorkspaces";
 import { ProjectRow } from "./ProjectRow";
 import { ParkNotice } from "./Park";
@@ -177,7 +176,6 @@ export function Sidebar({
       // A press on a task mustn't start dragging the project.
       <Fold open={open} id={tasksId} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
         {groupedWork && <ProjectWorkspaces project={p.id} items={groupedWork} />}
-        <TaskDrafts project={p.id} />
         <HomeThreads project={p.id} compact={state.view === "home" && !filtered && !state.missingProjects[p.id]}>
           <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => fold(false)} />
           <ShowAllThreads projectId={p.id} />

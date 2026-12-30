@@ -50,8 +50,7 @@ export interface LeadRecord {
   answered: string[];
   /** Asks whose answer is being acted on. */
   answering: { key: string; copy: string; at: number }[];
-  /** The top lead's: the leads it last heard are running, as its line. A
-   *  project's lead: where its bigger tasks last stood (leadTasks.ts). */
+  /** The top lead's: the leads it last heard are running, as its line. */
   roster?: string;
 }
 
@@ -189,12 +188,11 @@ export const answerDone = (r: LeadRecord, key: string): LeadRecord => ({
 
 /** The record with the leads running now (`line`) held for the top lead's next
  *  wake, by the copy that holds it. Its first is only noted: its starting
- *  prompt listed them, unless its `first` is to be told too. Null when it has
- *  heard them already. */
-export function noteRoster(r: LeadRecord, me: string, now: number, line: string, first = false): LeadRecord | null {
+ *  prompt listed them. Null when it has heard them already. */
+export function noteRoster(r: LeadRecord, me: string, now: number, line: string): LeadRecord | null {
   if (r.roster === line) return null;
   const mine = take(r, me, now);
-  return mine && { ...mine, roster: line, held: r.roster === undefined && !first ? r.held : hold(r.held.filter((l) => l !== r.roster), [line]) };
+  return mine && { ...mine, roster: line, held: r.roster === undefined ? r.held : hold(r.held, [line]) };
 }
 
 /** What the app did with the lead's own action lines: never news to it. */

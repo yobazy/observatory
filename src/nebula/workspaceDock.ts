@@ -7,7 +7,7 @@ import { setInspector, useInspector } from "./inspectorStore";
 import { OWN_THREAD } from "./ownThread";
 import { describeOn, showFiles, type PreviewFile } from "./preview";
 import { flash, getState, setState, useAppState, type State } from "./store";
-import { dockSize, itemKey, itemOfPreview, redocked, type Dock, type WorkspaceItem } from "./workspaceItems";
+import { dockSize, itemKey, itemOfPreview, type Dock, type WorkspaceItem } from "./workspaceItems";
 import { workspaceFor } from "./workspaceStore";
 
 function current(s: State) {
@@ -27,22 +27,10 @@ export function sizePreview(workspace: string, size: Dock["size"], active?: numb
 export function useWorkspaceDock(enabled: boolean) {
   const s = useAppState();
   const inspector = useInspector();
-  const place = current(s);
-  const ws = enabled ? place : undefined;
+  const ws = enabled ? current(s) : undefined;
   const preview = s.preview;
   const dock = preview?.dock;
   const previous = useRef(preview);
-  const agent = s.selectedSession && "Agent" in s.selectedSession ? s.selectedSession.Agent : null;
-  const at = useRef({ agent, place });
-  useLayoutEffect(() => {
-    const was = at.current;
-    at.current = { agent, place };
-    // Ungrouped, or the open thread taken out or moved, with a preview up.
-    const { preview } = getState();
-    if (!enabled || !agent || was.agent !== agent || !preview?.dock) return;
-    const next = redocked(preview.dock, was.place, place);
-    if (next !== preview.dock) setState({ preview: { ...preview, dock: next } });
-  }, [enabled, agent, place]);
   useLayoutEffect(() => {
     const fresh = previous.current !== preview;
     previous.current = preview;
