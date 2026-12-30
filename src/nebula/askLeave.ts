@@ -13,8 +13,9 @@ export interface Leave {
 const HOOK = /^Hook PreToolUse:\S+ requires confirmation/;
 const GUARD = /^Hook PreToolUse:\S+ requires confirmation(?: for this command)?: Observatory: (?:Leaving (.+?): )?(.+?) For work outside this thread's project, ask the top lead: nebula ask Lead "<what you need>"\.(?: \[[^\]]*\].*? to update hooks)?/;
 
-/** Programs that only read, whatever they're given but for what WRITES has. */
-const READS = new Set(["cd", "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "ls", "wc", "cut", "tr", "echo", "printf", "pwd", "stat", "du", "diff", "basename", "dirname", "realpath", "true"]);
+/** Programs that only read, whatever they're given but for what WRITES has.
+ *  Not printf: its `-v` runs a `$(…)` in the name it is given, quoted or not. */
+const READS = new Set(["cd", "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "ls", "wc", "cut", "tr", "echo", "pwd", "stat", "du", "diff", "basename", "dirname", "realpath", "true"]);
 /** rg runs a program of its own with these. */
 const WRITES = /^--(?:pre|hostname-bin)(?:=|$)/;
 /** What may stand outside quotes. Not `$`, a bracket, `<`, `>`, `#` or a

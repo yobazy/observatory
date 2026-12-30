@@ -29,7 +29,7 @@ test('it says Read only of a command that does nothing else', () => {
 });
 
 test('nothing that runs or writes hides behind quotes, a backslash or a bracket', () => {
-  for (const c of ['echo "it\'s `rm ~/v/a`" \'b\'', "cat ~/v/a \\' > b \\'", 'cat ~/v/a \\" > b \\"', 'cat =(rm ~/v/a)', "ls *(e:'rm x':)", 'echo "a\\\\`rm x`"', 'cat "a" `rm x`', 'cat <a', 'cat a # b', 'cat "a', "cat 'a", 'cat a |& tee b', 'cat a\nrm b', 'cat "$(rm x)$"', '{ cat a; }', '; cat a', '"rm" a', 'r""m a']) {
+  for (const c of ['echo "it\'s `rm ~/v/a`" \'b\'', "cat ~/v/a \\' > b \\'", 'cat ~/v/a \\" > b \\"', 'cat =(rm ~/v/a)', "cat a; printf -v 'n[$(rm x)]' 1", "printf '%s' a", "ls *(e:'rm x':)", 'echo "a\\\\`rm x`"', 'cat "a" `rm x`', 'cat <a', 'cat a # b', 'cat "a', "cat 'a", 'cat a |& tee b', 'cat a\nrm b', 'cat "$(rm x)$"', '{ cat a; }', '; cat a', '"rm" a', 'r""m a']) {
     assert.equal(onlyReads([c]), false, c);
   }
   for (const c of ['grep "end$" a', 'grep "a\\|b \\"c\\"" x', "echo 'it `is` $(so) > b'", 'cat a >/dev/null 2>&1; ls', 'grep "it\'s" a']) assert.equal(onlyReads([c]), true, c);
