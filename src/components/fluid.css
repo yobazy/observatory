@@ -37,8 +37,10 @@
 .fluid-home {
   position: relative;
   isolation: isolate;
-  /* What the box below doesn't take: one screen, until there's too little of it. */
+  /* What the box below doesn't take: one screen, until there's too little of
+     it. A long list of projects scrolls in its own column and never adds to it. */
   flex: 1 0 430px;
+  min-height: 430px;
   box-sizing: border-box;
   width: 100%;
   display: flex;
@@ -52,8 +54,18 @@
   opacity: .7;
   pointer-events: none;
 }
-.home.is-fluid .home-in { flex-shrink: 0; }
-.home.is-fluid .home-form { position: sticky; top: 0; z-index: 2; }
+/* Always at the foot: in a short window the board scrolls behind it. */
+.home.is-fluid .home-in {
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  width: 100%;
+  padding-inline: max(clamp(16px, 3cqi, 36px), 50cqi - 524px);
+}
+@media (max-height: 680px) {
+  .home.is-fluid .home-in { background: linear-gradient(transparent, var(--panel) 24px); }
+}
 .home.is-fluid .home-box { min-height: 50px; max-height: 22vh; }
 .home.is-fluid .home-form {
   border-radius: 19px;
@@ -217,6 +229,8 @@
   position: relative;
   isolation: isolate;
 }
+.fluid-field.is-more { overflow-y: auto; scrollbar-width: thin; }
+.fluid-screen { position: relative; }
 .fluid-field > p { margin-top: 10%; color: var(--muted); text-align: center; }
 .fluid-object {
   position: absolute;
@@ -311,7 +325,7 @@
   .fluid-pager { gap: 2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .fluid-field:not(.is-list) .fluid-object:first-child .fluid-art { scale: 1.12; }
+  .fluid-screen > .fluid-object:first-child .fluid-art { scale: 1.12; }
   .fluid-object:is(:hover, :focus-visible) .fluid-art { transform: translateY(-3px) scale(1.06); }
 }
 @media (prefers-reduced-motion: reduce) {
