@@ -50,3 +50,14 @@ test('with the list hidden everywhere and no choice made there, Decisions has th
   await page.evaluate(() => window.go('inbox'));
   assert.equal(await page.locator('#app').innerText(), '[true,null]');
 });
+
+test("on Fluid Home, which lies over the list, ⌘B brings the list up instead of hiding it unseen", { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE.replace('=== "inbox");', '=== "inbox", useAppState().view === "home");'));
+  await ready(page.locator('#app'));
+  await page.evaluate(() => window.go('home'));
+  await page.evaluate(() => window.toggle());
+  assert.equal(await page.locator('#app').innerText(), '[false,"open"]');
+  // On the list's own page it hides it, as ever.
+  await page.evaluate(() => window.toggle());
+  assert.equal(await page.locator('#app').innerText(), '[true,"open"]');
+});

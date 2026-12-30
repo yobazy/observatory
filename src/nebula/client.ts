@@ -367,6 +367,14 @@ export function onExit(session: SessionRef, handler: (code: number | null) => vo
   };
 }
 
+const refusedHandlers = new Map<string, (why: string) => void>();
+/** Called when nebula couldn't open `session` for the pane showing it. */
+export function onRefused(session: SessionRef, handler: (why: string) => void) {
+  const key = sessionKey(session);
+  refusedHandlers.set(key, handler);
+  return () => void (refusedHandlers.get(key) === handler && refusedHandlers.delete(key));
+}
+
 export function decode(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -480,6 +488,11 @@ export function handle(event: ServerEvent, machine: string | null = null) {
     if ("Agent" in session) forgetKeys(session.Agent);
     exitHandlers.get(sessionKey(session))?.(exit_code);
     exitTaps.forEach((t) => t(session, exit_code));
+  } else if ("AttachRefused" in event) {
+    const { session, message } = event.AttachRefused;
+    // Nobody has it open after all: the next to want it opens it anew.
+    attached.delete(sessionKey(session));
+    refusedHandlers.get(sessionKey(session))?.(message);
   }
 }
 

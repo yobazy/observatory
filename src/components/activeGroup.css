@@ -182,3 +182,37 @@
     visibility: hidden;
   }
 }
+/* The project's line, and a way to another project's at its end. */
+.active-group:empty {
+  display: none;
+}
+.more-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.more-line > .more-head {
+  flex: 1;
+  min-width: 0;
+}
+.more-pick {
+  position: relative;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: 12px;
+}
+.more-pick:hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.more-pick:focus-within {
+  outline: 2px solid var(--accent);
+}
+.more-pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}

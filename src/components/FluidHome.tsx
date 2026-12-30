@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { listedProject, projectAgents, sortedProjects, useAppState } from "../nebula/store";
 import { openThreads } from "../nebula/threadsNav";
@@ -28,6 +28,17 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
   }
   const selected = s.selectedProject && listedProject(s, s.selectedProject);
   const project = projects.find((p) => p.id === where.project) ?? projects.find((p) => p.id === selected) ?? projects[0];
+  // Home opens with the project it's on in view, however long the list; only the list itself moves.
+  const list = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = list.current;
+    const row = nav?.querySelector('[aria-current="true"]');
+    if (!nav || !row) return;
+    const at = row.getBoundingClientRect();
+    const box = nav.getBoundingClientRect();
+    if (at.top < box.top || at.bottom > box.bottom) nav.scrollTop += at.top - box.top - (box.height - at.height) / 2;
+    if (at.left < box.left || at.right > box.right) nav.scrollLeft += at.left - box.left - (box.width - at.width) / 2;
+  }, [project?.id]);
   const workspaces = project && under.get(project.id);
   const ws = workspaces?.find((w) => w.id === where.workspace);
   const agents = project ? projectAgents(s, project.id) : [];
@@ -40,7 +51,7 @@ export function FluidHome({ add, task }: { add: () => void; task: (id: string) =
   return (
     <div className="fluid-home" data-quiet={quiet}>
       <div className="sky-dust" aria-hidden="true" />
-      <nav className="fluid-projects" aria-label="Fluid projects">
+      <nav ref={list} className="fluid-projects" aria-label="Fluid projects">
         <div className="fluid-project-head">Projects<button type="button" className="icon-btn" aria-label="Add project" onClick={add}>+</button></div>
         <MachineSwitch />
         {projects.map((p) => (
