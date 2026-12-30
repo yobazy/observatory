@@ -274,7 +274,7 @@ test("the board filters across pages and layouts without redirecting the draft",
   await oneRow();
   await press("Next objects");
   await until(() => pager.innerText(), "6–9 of 9");
-  await press("7 need you");
+  await press("7 here need you");
   await until(() => pager.innerText(), "1–5 of 7");
   await press("Next objects");
   await until(() => objects.count(), 2);
@@ -309,4 +309,55 @@ test("the board filters across pages and layouts without redirecting the draft",
   await oneRow();
   await press("List view");
   await until(() => objects.count(), 2);
+});
+
+test("Fluid Home fits one screen, and what needs you in another project opens from it", { timeout: 90000 }, async (t) => {
+  const other = STYLED.replace(`createRoot(document`, `{
+  const s = getState();
+  setState({ worktrees: { ...s.worktrees, t: { id: "t", project_id: "tools", branch: "main", path: "/r/tools", is_main: true } },
+    agents: { ...s.agents, far: { ...s.agents.a1, id: "far", session_id: "far", worktree_id: "t", name: "Sharpen the saw" } } });
+}
+createRoot(document`).replace("import { setState,", "import { getState, setState,");
+  const { page, ready } = await openPage(t, other);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  const now = page.getByRole("region", { name: "Across your projects" });
+  const card = now.getByRole("button", { name: /Sharpen the saw/ });
+  await ready(card);
+  // The old Home isn't under it.
+  assert.equal(await page.locator(".home-below").count(), 0);
+  // Its parts slide in from a little lower.
+  await still(page);
+  assert.ok(await page.locator(".home-body").evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+  await card.click();
+  await ready(page.getByRole("heading", { name: "Sharpen the saw" }));
+});
+
+test("what's carried into a thread goes when you leave early, or its flight is cut short", { timeout: 90000 }, async (t) => {
+  const code = PAGE.replace("<h1>{a.name}</h1>", '<div className="fluid-stage" data-studio="left" style={{position:"static"}}><h1>{a.name}</h1></div>');
+  const { page, ready } = await openPage(t, code, { before: [() => {
+    // Held in the air, so nothing here depends on how fast the machine is.
+    const animate = Element.prototype.animate;
+    window.held = [];
+    Element.prototype.animate = function (frames, timing) {
+      const run = animate.call(this, frames, timing);
+      if (this.matches(".fluid-carried")) (run.pause(), window.held.push(run));
+      return run;
+    };
+  }] });
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  const carried = page.locator(".fluid-carried");
+  await press("Fluid");
+  const item = page.locator(".fluid-object").first();
+  await ready(item);
+  await item.click();
+  await until(() => page.evaluate(() => window.held.length > 0), true);
+  assert.ok((await carried.count()) > 0);
+  await press("‹ Fluid Home");
+  await until(() => carried.count(), 0);
+  await page.evaluate(() => { window.held = []; });
+  await item.click();
+  await until(() => page.evaluate(() => window.held.length > 0), true);
+  await page.evaluate(() => window.held.forEach((run) => run.cancel()));
+  await until(() => carried.count(), 0);
 });

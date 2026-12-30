@@ -9,7 +9,7 @@ const FIX = { w1: { id: 'w1', project_id: 'p', path: '/r-wt/fix', branch: 'fix',
 const thread = (id, over = {}) => ({ [id]: { id, name: 'Fix', worktree_id: 'w1', kind: 'claude', session_id: `s${id}`, status: 'running', status_changed_at: 50, archived: false, alive: true, unseen: false, recent_prompts: [], ...over } });
 /** A task the lead started, so its PR's news wakes it. */
 /** It has had the desk's rules, so they don't go along. */
-const TOLD = ['observatory.leadDesk', JSON.stringify({ L: { told: true, rules: 2 } })];
+const TOLD = ['observatory.leadDesk', JSON.stringify({ L: { told: true, rules: 3 } })];
 const started = () => new Map([TOLD, ['observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 }, tasks: [{ leadId: 'L', projectId: 'p', batchId: 'b', taskId: 't', branch: 'fix', at: Date.now() - 900_000, told: true, agentId: 'a1' }] })]]);
 const pr = (state, checks, failing = []) => ({ w1: { kind: 'found', at: Date.now(), pr: { number: 12, url: 'https://github.com/acme/shop/pull/12', state, headOid: HEAD, checks, failing } } });
 /** How many messages it was typed. */

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dockSize, itemOfPreview, readItems, setItem, siteItem } from "../src/nebula/workspaceItems.ts";
+import { dockSize, itemOfPreview, readItems, redocked, setItem, siteItem } from "../src/nebula/workspaceItems.ts";
 import { workspacesIn, ungrouped, putBack } from "../src/nebula/workspaces.ts";
 
 const ws = { id: "room", machine: "pc", repo: "/dev/app", threads: ["a"], name: "Landing page", plan: [], at: 1 };
@@ -45,6 +45,15 @@ test("a preview yields to the plan or another workspace and recovers its size on
   assert.equal(dockSize(dock, undefined, false), "away");
   assert.equal(dockSize(dock, ws.id, false), "wide");
   assert.equal(dockSize({ ...dock, size: "away" }, ws.id, false), "away");
+});
+
+test("a docked preview follows the open thread to another workspace, and shows by itself when it's in none", () => {
+  const dock = { workspace: ws.id, size: "wide" };
+  assert.deepEqual(redocked(dock, ws.id, "other"), { workspace: "other", size: "wide" });
+  assert.equal(redocked(dock, ws.id, undefined), undefined);
+  assert.equal(redocked(dock, ws.id, ws.id), dock);
+  // Docked in a workspace the thread wasn't in: left for when you go back there.
+  assert.equal(redocked(dock, "elsewhere", undefined), dock);
 });
 
 test("a projectless sample chat keeps the user's messages and never inherits a project transcript", async () => {
