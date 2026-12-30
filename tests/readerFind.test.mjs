@@ -164,6 +164,27 @@ test('Find counts every match but draws only those near the view, and keeps up a
   await until(marked, { some: true, few: true, rows: [18, 19, 20, 21, 22] });
 });
 
+test('a scroll right as Find opens, before the browser has told of the unfolding, stays where it went', { timeout: 90_000 }, async (t) => {
+  const page = await openThread(t);
+  await drawn(page);
+  const heard = await page.evaluate(async () => {
+    const box = document.getElementById('box');
+    let events = 0;
+    box.addEventListener('scroll', () => events++);
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true }));
+    // Unfolded before the next frame, so its scroll event and this scroll's are one.
+    for (let i = 0; i < 50 && !box.querySelector('[data-n="0"]'); i++) await null;
+    const before = [!!box.querySelector('[data-n="0"]'), window.stick.current, events];
+    box.scrollTop = 20 * 200;
+    return before;
+  });
+  assert.deepEqual(heard, [true, true, 0]);
+  await drawn(page);
+  await drawn(page);
+  assert.deepEqual(await where(page), { n: 20, into: 0 });
+  assert.equal(await page.evaluate(() => window.stick.current), false);
+});
+
 test('Back to my place returns you after a jump to the latest, and × in Find offers it too', { timeout: 90_000 }, async (t) => {
   const page = await openThread(t);
   const back = backPill(page);
