@@ -37,11 +37,17 @@ function askedOf(card: AskCard): Asked {
   const app = card.app!;
   // "Notion create pages" in Notion says it twice.
   const title = card.title!.toLowerCase().startsWith(`${app.toLowerCase()} `) ? card.title!.slice(app.length + 1) : card.title!;
-  const known = KNOWN.find(([a, t]) => a.test(app) && t.test(title))?.[2];
-  if (known) return known;
+  // One told only to save a draft, or to try it out, doesn't send.
+  const holds = card.fields.some((f) => /^(?:is )?(?:draft|dry run)$/i.test(f.name ?? "") && /^(?:yes|true)$/i.test(f.value));
+  const known = !holds && KNOWN.find(([a, t]) => a.test(app) && t.test(title));
+  if (known) return known[2];
   const tool = title.toLowerCase();
-  if (/^send\b/.test(tool)) return { what: `${tool} with ${app}`, ...SEND };
-  if (/^(?:delete|trash)\b/.test(tool)) return { what: `${tool} in ${app}`, ...DELETE };
+  // Only a tool known to send says Send: "send message draft" may not.
+  if (/^send\b/.test(tool)) return { what: `${tool} with ${app}` };
+  // It can be taken out again, so it isn't Delete.
+  const trashed = /^trash (message|thread|file)$/.exec(tool)?.[1];
+  if (trashed) return { what: `move this ${trashed} to the trash in ${app}`, yes: "Move to trash", no: "Don't move" };
+  if (/^delete\b/.test(tool) && !holds) return { what: `${tool} in ${app}`, ...DELETE };
   return { what: VERB.test(tool) ? `${tool} in ${app}` : `use “${title}” in ${app}` };
 }
 
@@ -54,6 +60,13 @@ export const okayTo = (card: AskCard): string => `Okay to ${askedOf(card).what}?
 
 const PROCEED = /^do you want to proceed\?$/i;
 
+/** The connector's card that asks the prompt's question itself; null when the
+ *  prompt asks something else, which then has to be said. */
+export const askingCard = (q: Pick<Question, "prompt" | "panel">): AskCard | null => {
+  const card = PROCEED.test(q.prompt) ? cardOf(q) : null;
+  return card?.app ? card : null;
+};
+
 /** The question as the card asks it, or as it is. */
 export function askedAs(q: Pick<Question, "prompt" | "panel">): string {
   if (!PROCEED.test(q.prompt)) return q.prompt;
@@ -63,8 +76,8 @@ export function askedAs(q: Pick<Question, "prompt" | "panel">): string {
 
 /** What a choice of a connector's prompt says on its button. */
 export function choiceAs(q: Pick<Question, "prompt" | "panel">, c: Pick<Choice, "label">): string {
-  const card = PROCEED.test(q.prompt) ? cardOf(q) : null;
-  if (!card?.app) return c.label;
+  const card = askingCard(q);
+  if (!card) return c.label;
   const { yes = "Allow", no = "Don't allow" } = askedOf(card);
   if (/^yes$/i.test(c.label)) return yes;
   if (/^no$/i.test(c.label)) return no;

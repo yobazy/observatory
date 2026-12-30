@@ -13,34 +13,76 @@ export interface Call {
   /** What it runs inside its own words: `$(…)`, `<(…)`. `at` is the word whose
    *  start it is, FED when it's what the call reads, null anywhere else. */
   inner: { at: number | null; calls: Call[] }[];
-  /** A heredoc is what it reads. */
-  doc?: boolean;
+  /** Which heredoc it reads: its number among `heredocs`' bodies. */
+  held?: number;
+  /** What it prints goes to a file, not to the call after it. */
+  saves?: boolean;
+  /** Read past a quote that never closes, so its words may not be what they
+   *  seem. */
+  unsure?: boolean;
 }
 export const FED = -1;
 
 export const ROW_END = "\0";
 export const whole = (word: string) => (word.endsWith(ROW_END) ? word.slice(0, -1) : word);
 
-/** A heredoc's start: `<<EOF`, `<<-'EOF'`. Not `<<<`, nor a shift in a sum. */
-const HEREDOC = /(?:^|[^<])<<-?\s*(["']?)([A-Za-z_]\w*)\1/;
+/** A heredoc's start: `<<EOF`, `<<-'EOF'`, `<<\EOF`. Not `<<<`, nor a shift
+ *  in a sum. */
+const HEREDOC = /(?<!<)<<-?[ \t]*(?:(["'])([^"'\n]+)\1|\\?([A-Za-z_][\w.-]*))/g;
 const SUM = /\(\([^()]*\)\)/g;
+/** What a heredoc's start is swapped for: its body's number. */
+const HELD = /^\x01(\d+)\x01$/;
+/** An end that is nothing else, for a heredoc whose start is off the screen. */
+const LONE_END = /^\s*(?:[A-Z_]*EO[FTSLM]\d?[A-Z_]*|[A-Z]|PY|PYTHON|JS|TS|SQL|SH|BASH|MD|TXT|CSS|HTML|JSON|YAML|TOML|HEREDOC|SCRIPT|PATCH)\s*$/;
 
-/** `text` without what its heredocs hold, and each of those with the line
- *  that takes it. */
-export function heredocs(text: string): { shell: string; held: { by: string; body: string }[] } {
-  const shell: string[] = [];
-  const held: { by: string; body: string }[] = [];
+/** `text` without what its heredocs hold. Each of those goes on `held`, for
+ *  the call that reads it to name by number. `above` is what one held whose
+ *  start is off the screen: nothing says what it's for. */
+export function heredocs(text: string, held: string[]): { shell: string; above: string[] } {
+  let shell: string[] = [];
+  let above: string[] = [];
   const lines = text.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    shell.push(lines[i]);
-    const mark = HEREDOC.exec(lines[i].replace(SUM, " "))?.[2];
-    if (!mark) continue;
-    const end = lines.findIndex((l, n) => n > i && l.trim() === mark);
-    const to = end < 0 ? lines.length : end;
-    held.push({ by: lines[i], body: lines.slice(i + 1, to).join("\n") });
+    if (LONE_END.test(lines[i])) {
+      above = lines.slice(0, i);
+      shell = [];
+      // The end of the `"$(cat <<EOF` it was in.
+      if (i + 1 < lines.length) lines[i + 1] = lines[i + 1].replace(/^\s*\)"?/, "");
+      continue;
+    }
+    let line = "";
+    let from = 0;
+    let to = i;
+    for (const m of lines[i].replace(SUM, (sum) => " ".repeat(sum.length)).matchAll(HEREDOC)) {
+      const mark = m[2] ?? m[3];
+      // In a quoted command the quote can close right after it: `EOF"`.
+      const ends = (l: string) => l.trim() === mark || (l.trimStart().startsWith(mark) && /^["'`)]/.test(l.trimStart().slice(mark.length)));
+      const end = lines.findIndex((l, n) => n > to && ends(l));
+      line += `${lines[i].slice(from, m.index)}<<\x01${held.length}\x01`;
+      from = m.index + m[0].length;
+      held.push(lines.slice(to + 1, end < 0 ? lines.length : end).join("\n"));
+      to = end < 0 ? lines.length : end;
+      if (end >= 0 && lines[end].trim() !== mark) {
+        // What's after it is still the command's.
+        lines[end] = lines[end].trimStart().slice(mark.length);
+        to--;
+        break;
+      }
+    }
+    shell.push(line + lines[i].slice(from));
     i = to;
   }
-  return { shell: shell.join("\n"), held };
+  return { shell: shell.join("\n"), above };
+}
+
+/** Where the double quote opened before `from` closes. */
+function unquoted(text: string, from: number): number {
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === "\\") i++;
+    else if (text[i] === '"') return i;
+    else if (text[i] === "$" && text[i + 1] === "(") i = closing(text, i + 2);
+  }
+  return text.length;
 }
 
 /** Where the bracket opened before `from` closes. */
@@ -48,6 +90,7 @@ function closing(text: string, from: number): number {
   let depth = 1;
   for (let i = from; i < text.length; i++) {
     if (text[i] === "\\") i++;
+    else if (text[i] === '"') i = unquoted(text, i + 1);
     else if (text[i] === "'") {
       const end = text.indexOf("'", i + 1);
       if (end > 0) i = end;
@@ -57,16 +100,13 @@ function closing(text: string, from: number): number {
   return text.length;
 }
 
-/** An apostrophe, as in "it's", and no quote: nothing on its row closes it. */
-function isApostrophe(text: string, i: number): boolean {
-  if (!/[A-Za-z]/.test(text[i - 1] ?? "") || !/[A-Za-z]/.test(text[i + 1] ?? "")) return false;
-  const end = text.indexOf("'", i + 1);
-  const row = text.indexOf("\n", i);
-  return end < 0 || (row >= 0 && end > row);
-}
+/** Words a command can follow, so a bracket after one holds commands. */
+const BEFORE = /^(?:then|do|else|elif|if|while|until|!|time|\{)$/;
 
-/** The calls of `text`, or where a quote in it opens and never closes. */
-function read(text: string, depth: number): Call[] | number {
+/** The calls of `text`. When a quote in it never closes it's `open`, and the
+ *  calls are those before the quote. With `loose`, an apostrophe inside a word
+ *  ("it's") is a letter. */
+function read(text: string, depth: number, loose = false): { calls: Call[]; open: boolean } {
   const calls: Call[] = [];
   let call: Call = { words: [], piped: false, inner: [] };
   let word: string | null = null;
@@ -74,7 +114,11 @@ function read(text: string, depth: number): Call[] | number {
   let file = false;
   // That redirect is what it reads, not where it writes.
   let feeds = false;
+  // Brackets around commands, not yet closed.
+  let brackets = 0;
   const endWord = (row = false) => {
+    const held = file && word !== null ? HELD.exec(word) : null;
+    if (held) call.held = Number(held[1]);
     if (word !== null && !file) call.words.push(row ? word + ROW_END : word);
     if (word !== null) file = false;
     word = null;
@@ -92,41 +136,47 @@ function read(text: string, depth: number): Call[] | number {
     word = `${word ?? ""}$()`;
     return end;
   };
+  const cutShort = () => {
+    word = null;
+    endCall();
+    return { calls, open: true };
+  };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
-    if (ch === "'" && !isApostrophe(text, i)) {
-      const end = text.indexOf("'", i + 1);
-      if (end < 0) return i;
+    if (ch === "'" && !(loose && /[A-Za-z]/.test(text[i - 1] ?? "") && /[A-Za-z]/.test(text[i + 1] ?? ""))) {
+      let end = text.indexOf("'", i + 1);
+      // Only `$'…'` can hold a quote of its own.
+      if (text[i - 1] === "$") while (end > 0 && text[end - 1] === "\\") end = text.indexOf("'", end + 1);
+      if (end < 0) return cutShort();
       word = (word ?? "") + text.slice(i + 1, end);
       i = end;
       if (text[i + 1] === "\n") endWord();
     } else if (ch === '"') {
       word ??= "";
-      const from = i;
       for (i++; i < text.length && text[i] !== '"'; i++) {
         if (text[i] === "\\" && i + 1 < text.length) word += text[++i];
         else if (text[i] === "$" && text[i + 1] === "(") i = within(i + 2);
         else word += text[i];
       }
-      if (i >= text.length) return from;
+      if (i >= text.length) return cutShort();
       if (text[i + 1] === "\n") endWord();
     } else if (ch === "\\") word = (word ?? "") + (text[++i] ?? "");
     else if (ch === "$" && text[i + 1] === "(") i = within(i + 2);
     else if ((ch === "<" || ch === ">") && text[i + 1] === "(") i = within(i + 2);
     else if (ch === "`") {
       const end = text.indexOf("`", i + 1);
-      if (end < 0) return i;
+      if (end < 0) return cutShort();
       holds(shellCalls(text.slice(i + 1, end), depth + 1));
       word = `${word ?? ""}$()`;
       i = end;
     } else if (ch === ">" || ch === "<" || (ch === "&" && text[i + 1] === ">")) {
       // The number in `2>` is the redirect's.
+      const errors = word === "2";
       if (word !== null && /^\d$/.test(word)) word = null;
       endWord();
       feeds = ch === "<";
-      const from = i;
+      if (!feeds && !errors) call.saves = true;
       while (/[<>&|-]/.test(text[i + 1] ?? "")) i++;
-      if (/^<<-?$/.test(text.slice(from, i + 1))) call.doc = true;
       file = true;
     } else if (ch === "\n") {
       endWord(true);
@@ -135,10 +185,30 @@ function read(text: string, depth: number): Call[] | number {
     } else if (ch === "|" && text[i + 1] !== "|") {
       endCall(true);
       if (text[i + 1] === "&") i++;
-    } else if (ch === "(" && word && !call.words.length && /^\(\s*\)/.test(text.slice(i, i + 9))) {
-      // `rm() { …`: a name given to something, not a program run.
+    } else if (ch === "(") {
+      const last = word ?? call.words.at(-1);
+      if (last === undefined || (word === null && BEFORE.test(last))) {
+        endCall();
+        brackets++;
+        continue;
+      }
+      // After any other word it holds no commands: a list, a pattern, a
+      // function's name, another language's call.
+      const end = closing(text, i + 1);
+      if (!text.slice(i + 1, end).trim() && end < text.length) call.words = [];
+      else call.words.push(`${word ?? ""}(`);
       word = null;
-    } else if (/[;&|()]/.test(ch)) endCall();
+      if (end < text.length) i = end;
+      if (!last.endsWith("=")) endCall();
+    } else if (ch === ")") {
+      // One that closes nothing ends a `case` pattern: `stop|kill)`.
+      if (!brackets) {
+        word = null;
+        call.words = [];
+        for (let piped = call.piped; piped && calls.length; ) piped = calls.pop()!.piped;
+      } else brackets--;
+      endCall();
+    } else if (/[;&|]/.test(ch)) endCall();
     else if (/\s/.test(ch)) endWord();
     else if (ch === "#" && word === null) {
       const end = text.indexOf("\n", i);
@@ -146,34 +216,28 @@ function read(text: string, depth: number): Call[] | number {
     } else word = (word ?? "") + ch;
   }
   endCall();
-  return calls;
+  return { calls, open: false };
 }
 
 const DEEPEST = 5;
 
-/** The most rows a quote is followed over, looking for its end. */
-const FARTHEST = 40;
+const unsure = (calls: Call[]) => calls.map((c) => ({ ...c, unsure: true }));
 
 /** Every call in `text`, in order. A script that isn't shell, or has lost its
- *  top, can hold a quote that never closes. Then it's read a row at a time, a
- *  row whose quote ends further down together with those, and one whose quote
- *  has no end only up to it: what's in a quote is no command, and no address. */
+ *  top, can hold a quote that never closes. Then it's read with its apostrophes
+ *  as letters, or up to that quote, and never with a quote's own words as
+ *  commands. */
 export function shellCalls(text: string, depth = 0): Call[] {
-  // Each level can be read twice, so one nested without end would never finish.
   if (depth > DEEPEST) return [];
-  const all = read(text, depth);
-  if (typeof all !== "number") return all;
-  const rows = text.split("\n");
-  const calls: Call[] = [];
-  for (let i = 0; i < rows.length; i++) {
-    let got = read(rows[i], depth);
-    const open = got;
-    for (let n = i + 1; typeof got === "number" && n < Math.min(rows.length, i + FARTHEST); n++) {
-      got = read(rows.slice(i, n + 1).join("\n"), depth);
-      if (typeof got !== "number") i = n;
-    }
-    if (typeof got === "number") got = read(`${rows[i].slice(0, open as number)}\n`, depth);
-    if (typeof got !== "number") calls.push(...got);
+  const got = read(text, depth);
+  if (!got.open) return got.calls;
+  // Only at the top: each level read again would double the work under it.
+  if (!depth) {
+    const loose = read(text, depth, true);
+    if (!loose.open) return unsure(loose.calls);
+    // It may start inside a quote opened off the screen, so what looks like a
+    // command may be words, and nothing tells which.
+    if (text.includes("\n") && ['"', "'"].some((q) => !read(q + text, depth).open)) return [];
   }
-  return calls;
+  return unsure(got.calls);
 }
