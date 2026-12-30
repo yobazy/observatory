@@ -400,3 +400,16 @@
   .fluid-resume { flex-direction: row; padding: 0; }
   .fluid-resume button { max-width: 164px; }
 }
+
+/* What you opened, on its way into the workspace (fluidMotion.ts). */
+.fluid-carried {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.fluid-carried > .fluid-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
