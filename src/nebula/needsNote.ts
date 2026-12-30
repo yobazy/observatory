@@ -22,7 +22,7 @@ const AUTHOR = String.raw`(?:(?:the|its|#\d+'s|the pr's)\s+(?:author|builder)(?:
 const FIX = String.raw`(?:(?:the|this|both|these|all)\s+)?(?:(?:one|two|three)\s+)?(?:fix(?:es)?|changes?)`;
 const AGAIN = String.raw`(?:,?\s+(?:and\s+)?then\s+(?:it|the pr|#\d+|the new commit)\s+needs\s+(?:a\s+(?:fresh|new)|another|one more)\s+review)?`;
 /** What an author is doing about it, one part of "has them, and is editing the fix". */
-const AT_IT = String.raw`(?:asked for (?:my|the|these) (?:findings|review|notes)|(?:already\s+)?has\s+(?:them|it|(?:my|the)\s+(?:findings|review|notes))|is\s+(?:(?:already|now|still)\s+)*(?:(?:editing|making|writing|pushing|working on)\s+${FIX}|fixing\s+(?:it|them|this|these|both)))`;
+const AT_IT = String.raw`(?:asked for (?:my|the|these) (?:findings|review|notes)|(?:already\s+)?has\s+(?:them|it|(?:my|the)\s+(?:findings|review|notes))|is\s+(?:(?:already|now|still)\s+)?(?:(?:editing|making|writing|pushing|working on)\s+${FIX}|fixing\s+(?:it|them|this|these|both)))`;
 /** The sentences that say work gets on by itself, whole: someone or something
  *  named, what it does, and at most what sets it off. A list of what may be
  *  said, since one of what may not always misses some: a question hidden is
@@ -35,7 +35,7 @@ const BY_ITSELF = new RegExp(
     String.raw`|(?:it's|it is|#\d+ is)\s+on\s+(?:its|the)\s+way(?:\s+to\s+main)?` +
     String.raw`|(?:it|#\d+)\s+(?:merges|goes in)\s+by\s+itself` +
     String.raw`|(?:i'll|i will)\s+(?:merge\s+(?:it|them|#\d+)|carry\s+on)` +
-    String.raw`|${AUTHOR}\s+${AT_IT}(?:,?\s+(?:and\s+)?${AT_IT})*` +
+    String.raw`|${AUTHOR}\s+${AT_IT}(?:,?\s+(?:and\s+)?${AT_IT})?(?:,?\s+(?:and\s+)?${AT_IT})?` +
     String.raw`|${AUTHOR}\s+(?:can|will)\s+(?:make\s+${FIX}|fix\s+(?:it|them|this|these|both))${AGAIN}` +
     String.raw`|${FIX}\s+(?:is|are|goes|go)\s+(?:back\s+)?(?:for|to)\s+${AUTHOR}${AGAIN}` +
     String.raw`)(?:\s+(?:once|when|after)\s+(?:${PASSED}|ci))?[.!]?$`,
