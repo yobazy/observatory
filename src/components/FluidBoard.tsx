@@ -1,7 +1,7 @@
 // The things on the desk are handles on real conversations and saved
 // previews. Moving one never edits a workspace or starts an agent.
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { arrange, clamp, firstUp, geometry, readPositions, type Point, type Positions } from "../nebula/fluid";
+import { arrange, clamp, firstUp, geometry, give, readPositions, type Point, type Positions } from "../nebula/fluid";
 import { itemsHolding, itemsIn, useItemFacts } from "../nebula/itemsNow";
 import { harnessLabel } from "../nebula/status";
 import { speaker, standingNow } from "../nebula/standingNow";
@@ -100,6 +100,9 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
   const [filtered, filter] = useState(false);
   const [filteredPage, turnFiltered] = useState(0);
   const skip = useRef(false);
+  /** Where what's held is drawn. Moved straight on its element: drawing the
+   *  whole board for every move left it behind the pointer. */
+  const drawn = useRef<Point | null>(null);
   useLayoutEffect(() => {
     const el = box.current!;
     const measure = () => resize({ width: el.clientWidth, height: el.clientHeight });
@@ -162,19 +165,27 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
     if (!grab || grab.pointer !== e.pointerId || grab.id !== e.currentTarget.dataset.object) return;
     const dx = e.clientX - grab.from.x, dy = e.clientY - grab.from.y;
     if (!grab.now && Math.hypot(dx, dy) < 6) return;
+    const at = { x: grab.origin.x + dx, y: grab.origin.y + dy };
     const now = {
-      x: Math.max(0, Math.min(g.width - g.w, grab.origin.x + dx)),
-      y: Math.max(0, Math.min(g.height - g.h, grab.origin.y + dy)),
+      x: Math.max(0, Math.min(g.width - g.w, at.x)),
+      y: Math.max(0, Math.min(g.height - g.h, at.y)),
     };
+    drawn.current = { x: now.x + give(at.x - now.x), y: now.y + give(at.y - now.y) };
     const distance = (p: Point) => Math.hypot(p.x - (g.width - g.w) / 2, p.y - (g.height - g.h) / 2);
     const radius = Math.min(68, g.width / 9);
     const field = e.currentTarget.parentElement!.getBoundingClientRect();
     const toCenter = Math.hypot(e.clientX - field.x - field.width / 2, e.clientY - field.y - field.height / 2);
     return { ...grab, now, over: distance(grab.origin) > radius && Math.min(distance(now), toCenter) <= radius };
   }
+  /** React only knows where it last drew it, so where it goes is said here too. */
+  function letGo(el: HTMLElement, { x, y }: Point) {
+    el.style.transform = `translate(${x}px,${y}px)`;
+    drawn.current = null;
+    setGrab(undefined);
+  }
   function object(o: Thing, place: Point = { x: 0, y: 0 }, keys: string[] = []) {
     const held = grab?.id === o.id;
-    const point = (held && grab.now) || place;
+    const point = (held && drawn.current) || place;
     return (
       <button type="button" key={o.id} className="fluid-object" data-grab={held || undefined} data-object={o.id}
         style={list ? undefined : { width: g.w, height: g.h, transform: `translate(${point.x}px,${point.y}px)` }}
@@ -184,25 +195,29 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
         onPointerDown={(e) => {
           if (list || e.button !== 0 || !e.isPrimary) return;
           skip.current = false;
+          drawn.current = null;
           e.currentTarget.setPointerCapture(e.pointerId);
           setGrab({ pointer: e.pointerId, id: o.id, origin: point, from: { x: e.clientX, y: e.clientY } });
         }}
         onPointerMove={(e) => {
           const next = dragged(e);
-          if (next) setGrab(next);
+          if (!next) return;
+          const { x, y } = drawn.current!;
+          e.currentTarget.style.transform = `translate(${x}px,${y}px)`;
+          if (!grab!.now || next.over !== grab!.over) setGrab(next);
         }}
-        onPointerCancel={() => setGrab(undefined)}
+        onPointerCancel={(e) => { if (held) letGo(e.currentTarget, place); }}
         onPointerUp={(e) => {
           if (!held || grab.pointer !== e.pointerId) return;
           // WebKit can coalesce the last moves. Use the release point
           // even if the last frame still showed the object in transit.
           const drop = dragged(e);
-          setGrab(undefined);
+          letGo(e.currentTarget, drop?.now ?? place);
           skip.current = !!drop;
           if (drop?.over) openFrom(e.currentTarget, scope, o.thread, o.open);
           else if (drop) move(o.id, drop.now, keys);
         }}
-        onLostPointerCapture={() => { if (held) setGrab(undefined); }}
+        onLostPointerCapture={(e) => { if (held) letGo(e.currentTarget, place); }}
         onKeyDown={(e) => {
           if (list || !e.shiftKey || !e.key.startsWith("Arrow")) return;
           e.preventDefault();
