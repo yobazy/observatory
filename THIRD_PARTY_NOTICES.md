@@ -314,3 +314,7 @@ SOFTWARE.
 ## Agent icons
 
 The SVGs in `src/vendor/agent-icons` come from [Lobe Icons](https://github.com/lobehub/lobe-icons), @lobehub/icons-static-svg 1.107.0. [MIT license](src/vendor/agent-icons/LICENSE).
+
+## Connector icons
+
+The SVGs in `src/vendor/app-icons` come from [Simple Icons](https://github.com/simple-icons/simple-icons) 16.42.0, coloured with the brand colour it lists, but for Gmail's, which is drawn in its own colours. [CC0 1.0](src/vendor/app-icons/LICENSE.md). The logos are their owners' trademarks, shown only to say which app a connector uses.

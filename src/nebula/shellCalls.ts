@@ -13,6 +13,8 @@ export interface Call {
   /** What it runs inside its own words: `$(…)`, `<(…)`. `at` is the word whose
    *  start it is, FED when it's what the call reads, null anywhere else. */
   inner: { at: number | null; calls: Call[] }[];
+  /** A heredoc is what it reads. */
+  doc?: boolean;
 }
 export const FED = -1;
 
@@ -55,8 +57,16 @@ function closing(text: string, from: number): number {
   return text.length;
 }
 
-/** The calls of `text`; null when a quote in it never closes. */
-function read(text: string, depth: number): Call[] | null {
+/** An apostrophe, as in "it's", and no quote: nothing on its row closes it. */
+function isApostrophe(text: string, i: number): boolean {
+  if (!/[A-Za-z]/.test(text[i - 1] ?? "") || !/[A-Za-z]/.test(text[i + 1] ?? "")) return false;
+  const end = text.indexOf("'", i + 1);
+  const row = text.indexOf("\n", i);
+  return end < 0 || (row >= 0 && end > row);
+}
+
+/** The calls of `text`, or where a quote in it opens and never closes. */
+function read(text: string, depth: number): Call[] | number {
   const calls: Call[] = [];
   let call: Call = { words: [], piped: false, inner: [] };
   let word: string | null = null;
@@ -84,27 +94,28 @@ function read(text: string, depth: number): Call[] | null {
   };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
-    if (ch === "'") {
+    if (ch === "'" && !isApostrophe(text, i)) {
       const end = text.indexOf("'", i + 1);
-      if (end < 0) return null;
+      if (end < 0) return i;
       word = (word ?? "") + text.slice(i + 1, end);
       i = end;
       if (text[i + 1] === "\n") endWord();
     } else if (ch === '"') {
       word ??= "";
+      const from = i;
       for (i++; i < text.length && text[i] !== '"'; i++) {
         if (text[i] === "\\" && i + 1 < text.length) word += text[++i];
         else if (text[i] === "$" && text[i + 1] === "(") i = within(i + 2);
         else word += text[i];
       }
-      if (i >= text.length) return null;
+      if (i >= text.length) return from;
       if (text[i + 1] === "\n") endWord();
     } else if (ch === "\\") word = (word ?? "") + (text[++i] ?? "");
     else if (ch === "$" && text[i + 1] === "(") i = within(i + 2);
     else if ((ch === "<" || ch === ">") && text[i + 1] === "(") i = within(i + 2);
     else if (ch === "`") {
       const end = text.indexOf("`", i + 1);
-      if (end < 0) return null;
+      if (end < 0) return i;
       holds(shellCalls(text.slice(i + 1, end), depth + 1));
       word = `${word ?? ""}$()`;
       i = end;
@@ -113,7 +124,9 @@ function read(text: string, depth: number): Call[] | null {
       if (word !== null && /^\d$/.test(word)) word = null;
       endWord();
       feeds = ch === "<";
+      const from = i;
       while (/[<>&|-]/.test(text[i + 1] ?? "")) i++;
+      if (/^<<-?$/.test(text.slice(from, i + 1))) call.doc = true;
       file = true;
     } else if (ch === "\n") {
       endWord(true);
@@ -122,6 +135,9 @@ function read(text: string, depth: number): Call[] | null {
     } else if (ch === "|" && text[i + 1] !== "|") {
       endCall(true);
       if (text[i + 1] === "&") i++;
+    } else if (ch === "(" && word && !call.words.length && /^\(\s*\)/.test(text.slice(i, i + 9))) {
+      // `rm() { …`: a name given to something, not a program run.
+      word = null;
     } else if (/[;&|()]/.test(ch)) endCall();
     else if (/\s/.test(ch)) endWord();
     else if (ch === "#" && word === null) {
@@ -135,10 +151,29 @@ function read(text: string, depth: number): Call[] | null {
 
 const DEEPEST = 5;
 
+/** The most rows a quote is followed over, looking for its end. */
+const FARTHEST = 40;
+
 /** Every call in `text`, in order. A script that isn't shell, or has lost its
- *  top, can hold a quote that never closes: then each row is read alone. */
+ *  top, can hold a quote that never closes. Then it's read a row at a time, a
+ *  row whose quote ends further down together with those, and one whose quote
+ *  has no end only up to it: what's in a quote is no command, and no address. */
 export function shellCalls(text: string, depth = 0): Call[] {
   // Each level can be read twice, so one nested without end would never finish.
   if (depth > DEEPEST) return [];
-  return read(text, depth) ?? text.split("\n").flatMap((row) => read(row, depth) ?? read(row.replace(/["'`]/g, " "), depth) ?? []);
+  const all = read(text, depth);
+  if (typeof all !== "number") return all;
+  const rows = text.split("\n");
+  const calls: Call[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    let got = read(rows[i], depth);
+    const open = got;
+    for (let n = i + 1; typeof got === "number" && n < Math.min(rows.length, i + FARTHEST); n++) {
+      got = read(rows.slice(i, n + 1).join("\n"), depth);
+      if (typeof got !== "number") i = n;
+    }
+    if (typeof got === "number") got = read(`${rows[i].slice(0, open as number)}\n`, depth);
+    if (typeof got !== "number") calls.push(...got);
+  }
+  return calls;
 }

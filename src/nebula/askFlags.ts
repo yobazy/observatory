@@ -152,8 +152,6 @@ const codeSays = (text: string) => CODE.filter(([test]) => test.test(text)).map(
 /** The same where a script's own line is read as a command: its top is off the
  *  screen, so nothing says what it's for. */
 const codeStarts = (text: string) => CODE.filter(([test]) => test.exec(text)?.index === 0).map(([, says]) => says);
-/** Programs a heredoc gives only words to: a note that says "drop table". */
-const TALK = /^(?:git|gh|echo|printf|grep|rg|awk|sed|cat|tee)$/;
 /** Programs whose arguments can be SQL. */
 const SQL = /^(?:psql|mysql|mariadb|sqlite3|sqlcmd|duckdb|clickhouse-client)$/;
 const LANGUAGE = /^(?:python[\d.]*|node|perl|ruby)$/;
@@ -186,13 +184,61 @@ function programIn(name: string, args: string[]): { at: number; text: boolean } 
 
 const isFetch = (c: Call) => programOf(c.words).name in FETCHERS;
 
+/** What a heredoc is to the call it's given to: a script of its own, a
+ *  language's or SQL's, or null where it's only text. `held`: it comes inside a
+ *  word, `bash -c "$(cat <<EOF`. */
+function takesAs(call: Call, held = false): "shell" | "code" | null {
+  const { name, args: raw } = programOf(call.words);
+  const args = raw.map(whole);
+  if (SQL.test(name)) return "code";
+  if (name === "ssh") {
+    const [far] = shellCalls(remote(args));
+    return far ? takesAs(far) : "shell";
+  }
+  if (RUNS_IN.test(name)) {
+    const words = runIn(name, args);
+    return words ? takesAs({ words, piped: false, inner: [] }, held) : null;
+  }
+  const program = programIn(name, args);
+  if (!program?.text || (program.at === FED) === held) return null;
+  return LANGUAGE.test(name) ? "code" : "shell";
+}
+
+/** The same for the line a heredoc is on: whichever call has it, and what that
+ *  one writes into. What else is on the line has nothing to do with it. */
+function heldAs(calls: Call[]): "shell" | "code" | null {
+  for (let i = 0; i < calls.length; i++) {
+    const held = calls[i].inner.some((n) => n.calls.some((c) => c.doc));
+    if (!calls[i].doc && !held) continue;
+    let as = takesAs(calls[i], held);
+    for (let n = i + 1; !as && calls[n]?.piped; n++) as = takesAs(calls[n]);
+    return as;
+  }
+  return null;
+}
+
+/** What ssh runs on the other machine. */
+function remote(args: string[]): string {
+  let i = 0;
+  while (args[i]?.startsWith("-")) i += /^-[BbcDEeFIiJLlmOopQRSWw]$/.test(args[i]) ? 2 : 1;
+  return args.slice(i + 1).join(" ");
+}
+
+/** What a program that runs another one runs, when it can be told. */
+function runIn(name: string, words: string[]): string[] | null {
+  const dashes = name === "kubectl" ? words.indexOf("--") : -1;
+  const at = dashes >= 0 ? dashes + 1 : words.map(whole).findIndex((a) => SHELL.test(a) || LANGUAGE.test(a) || SQL.test(a));
+  return at >= 0 ? words.slice(at) : null;
+}
+
 function read(text: string, says: Set<string>, hosts: Set<string>) {
   const { shell, held } = heredocs(text);
   walk(shellCalls(shell), says, hosts);
   for (const { by, body } of held) {
-    const names = shellCalls(by).map((c) => programOf(c.words).name);
-    if (names.some((n) => SHELL.test(n) || n === "ssh")) read(body, says, hosts);
-    else if (!names.every((n) => TALK.test(n))) codeSays(body).forEach((s) => says.add(s));
+    // `bash -c "$(cat <<EOF`: the word it's in ends below it.
+    const as = heldAs(shellCalls(by)) ?? heldAs(shellCalls(`${by}\n)"`));
+    if (as === "shell") read(body, says, hosts);
+    else if (as) codeSays(body).forEach((s) => says.add(s));
   }
 }
 
@@ -213,6 +259,8 @@ function walk(calls: Call[], says: Set<string>, hosts: Set<string>) {
     else if (SQL.test(name)) add(...codeSays(args.join(" ")));
     else add(...codeStarts(call.words.map(whole).join(" ")));
 
+    // Only prints how it's used.
+    if (/^(?:rm|unlink|rmdir|git|gh|npm|pnpm|yarn|cargo)$/.test(name) && args.includes("--help")) continue;
     if (/^(?:rm|unlink|rmdir)$/.test(name)) add("Deletes files");
     else if (name === "find") {
       const run = args.findIndex((a) => /^-(?:exec|execdir|ok|okdir)$/.test(a));
@@ -227,10 +275,10 @@ function walk(calls: Call[], says: Set<string>, hosts: Set<string>) {
     }
     else if (name === "gh") {
       const [what, verb] = args;
-      if (what === "pr" && verb === "merge") add("Merges a pull request");
+      if (what === "pr" && verb === "merge" && !args.includes("--disable-auto")) add("Merges a pull request");
       if (what === "release" && verb === "create") add("Publishes a release");
       if (/^(?:pr|issue)$/.test(what) && /^(?:create|comment|review)$/.test(verb)) add("Posts on GitHub");
-    } else if (/^(?:npm|pnpm|yarn|cargo)$/.test(name) && args[0] === "publish" && !args.includes("--dry-run") && !(name === "cargo" && short(args, "n"))) add("Publishes a release");
+    } else if (/^(?:npm|pnpm|yarn|cargo)$/.test(name) && args[0] === "publish" && !args.some((a) => /^--dry-run(?:=true)?$/.test(a)) && !(name === "cargo" && short(args, "n"))) add("Publishes a release");
     else if (/^(?:sendmail|mail|msmtp)$/.test(name)) add("Sends email");
     else if (name in FETCHERS) sentTo(FETCHERS[name], raw)?.forEach((h) => hosts.add(h ?? ""));
 
@@ -238,14 +286,11 @@ function walk(calls: Call[], says: Set<string>, hosts: Set<string>) {
     if (SHELL.test(name)) {
       if (program?.text && program.at !== FED) read(args[program.at], says, hosts);
     } else if (name === "eval") read(args.join(" "), says, hosts);
-    else if (name === "ssh") {
-      let i = 0;
-      while (args[i]?.startsWith("-")) i += /^-[BbcDEeFIiJLlmOopQRSWw]$/.test(args[i]) ? 2 : 1;
-      read(args.slice(i + 1).join(" "), says, hosts);
-    }
+    else if (name === "ssh") read(remote(args), says, hosts);
+    else if (name === "trap") read(args[0] ?? "", says, hosts);
     else if (RUNS_IN.test(name)) {
-      const at = args.findIndex((a) => SHELL.test(a) || LANGUAGE.test(a) || SQL.test(a));
-      if (at >= 0) walk([{ words: raw.slice(at), piped: false, inner: [] }], says, hosts);
+      const words = runIn(name, raw);
+      if (words) walk([{ words, piped: false, inner: [] }], says, hosts);
     }
   }
 }

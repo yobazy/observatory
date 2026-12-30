@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { findQuestion } from '../src/nebula/question.ts';
 import { cardOf, needsWords } from '../src/nebula/askCard.ts';
 import { flagsOf } from '../src/nebula/askFlags.ts';
+import { askedAs, choiceAs, okayTo } from '../src/nebula/askWords.ts';
 import { askLine } from '../src/nebula/askLine.ts';
 import { toolOf } from '../src/nebula/approvals.ts';
 import { buildSummaryPrompt, readSummary } from '../src/nebula/askSummary.ts';
@@ -212,4 +213,58 @@ test('a long command goes to be summed up with its start and its end', () => {
   assert.match(p, /import first/);
   assert.match(p, /run_last\(\)/);
   assert.match(p, /make my resumes/);
+});
+
+test('a file being written is not code being run, whatever else is on its line', () => {
+  each([
+    ["cd /srv/app && cat > clean.py <<'EOF'\nimport os\nos.remove('a')\nEOF"],
+    ["mkdir -p db && cat > db/reset.sql <<'EOF'\nDROP TABLE users;\nEOF"],
+    ["cat > notes.md <<'EOF' && npm test\nWe drop table users later\nEOF"],
+    ["ssh host \"cat > reset.sql\" <<'EOF'\nDROP TABLE users;\nEOF"],
+    ["python3 load.py <<'EOF'\ndrop table users\nEOF"],
+    ["git commit -m \"$(cat <<'EOF'\nrm a, and drop table users\nEOF\n)\""],
+    ["cd app && psql <<'EOF'\nDROP TABLE users;\nEOF", '!Deletes data'],
+    ["cat <<'EOF' | psql\nDROP TABLE users;\nEOF", '!Deletes data'],
+    ["docker exec -i db psql <<'EOF'\nDROP TABLE users;\nEOF", '!Deletes data'],
+    ["cd app && python3 - <<'EOF'\nimport os\nos.remove('a')\nEOF", '!Deletes files'],
+    ["bash -c \"$(cat <<'EOF'\nrm a\nEOF\n)\"", '!Deletes files'],
+    ["ssh host <<'EOF'\nrm a\nEOF", '!Deletes files'],
+  ]);
+});
+
+test('a quote with no end gives no site and no command of its own', () => {
+  each([
+    [`- it's done\nEOF\ncurl -X POST -H "Content-Type: application/json" -d '{\n"text": "hi"\n}' https://hooks.example.com/x`, 'Sends to hooks.example.com'],
+    [`curl -X POST -H "Content-Type: application/json" -d '{"callback":"https://good.com/a",`, 'Sends data to a website'],
+    [`- it's done\nEOF\ngit commit -m "Fix it; rm the old file\n\nmore"`],
+    [`git commit -m "Fix it; rm the old file`],
+    [`- it's done\nrm a`, '!Deletes files'],
+  ]);
+});
+
+test('help, a dry run and a function\'s name are not the thing itself', () => {
+  each([
+    ['npm publish --dry-run=true'], ['rm --help'], ['git push --help'], ['gh pr merge --help'], ['gh pr merge 4 --disable-auto'], ['rm() { echo no; }'],
+    ['kubectl exec p -- rm a', '!Deletes files'], ["trap 'rm -f a' EXIT", '!Deletes files'],
+  ]);
+});
+
+test('a connector asks in its own words, and its buttons answer them', () => {
+  const q = asked('connector');
+  assert.equal(askedAs(q), 'Okay to send this email?');
+  const labels = ["Yes", "Yes, and don't ask again for this tool in this project", 'No', 'No, and tell Claude what to do differently (esc)'];
+  assert.deepEqual(labels.map((label) => choiceAs(q, { label })), ['Send', 'Always allow in this project', "Don't send", labels[3]]);
+  // One it has no words for says only what the tool's name says.
+  const as = (app, title) => okayTo({ app, title });
+  assert.equal(as('Notion', 'Notion Create Pages'), 'Okay to create pages in Notion?');
+  assert.equal(as('Asana', 'Delete Task'), 'Okay to delete task in Asana?');
+  assert.equal(as('Weather', 'Forecast'), 'Okay to use “Forecast” in Weather?');
+});
+
+test('a command\'s question is short, and its choices stay as they are', () => {
+  const q = asked('command');
+  assert.equal(askedAs(q), 'Okay to run this?');
+  assert.equal(choiceAs(q, { label: 'Yes' }), 'Yes');
+  // Any other question is not reworded.
+  assert.equal(askedAs({ ...q, prompt: 'Which one?' }), 'Which one?');
 });

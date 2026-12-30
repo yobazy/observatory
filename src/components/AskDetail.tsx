@@ -1,7 +1,9 @@
 import { useId, useState } from "react";
 import { cardOf, needsWords, SHORT as GLANCE, type AskCard } from "../nebula/askCard";
+import { askedAs, okayTo, saysAll } from "../nebula/askWords";
 import { askKey, type Question } from "../nebula/question";
 import type { Agent } from "../nebula/types";
+import { AppIcon } from "./AppIcon";
 import { useAskSummary } from "./askSummary";
 import "./askCard.css";
 import { stepLine, type Step } from "../nebula/claudeAsk";
@@ -33,19 +35,18 @@ const Raw = ({ lines, id }: { lines: string[]; id?: string }) => (
   </pre>
 );
 
-/** What a connector would do, and everything it would be given. */
+/** What a connector asks to do, and everything it would be given. The question
+ *  is its title, so the prompt's own isn't said again (AskPrompt). */
 function ConnectorCard({ card, app }: { card: AskCard; app: string }) {
   return (
     <div className="ask-card">
       <div className="ask-card-head">
-        <span className="ask-card-app" aria-hidden>
-          {app.charAt(0)}
-        </span>
+        <AppIcon app={app} />
         <div>
-          <p className="ask-card-title">{card.title}</p>
+          <p className="ask-card-title">{okayTo(card)}</p>
           <p className="ask-card-sub">
             {app}
-            {card.about && ` · ${card.about}`}
+            {card.about && !saysAll(card) && ` · ${card.about}`}
           </p>
         </div>
       </div>
@@ -62,6 +63,12 @@ function ConnectorCard({ card, app }: { card: AskCard; app: string }) {
       )}
     </div>
   );
+}
+
+/** The question over the choices, unless its card has asked it. */
+export function AskPrompt({ q, className }: { q: Question; className: string }) {
+  if (!q.prompt || cardOf(q)?.app) return null;
+  return <p className={className}>{askedAs(q)}</p>;
 }
 
 /** What a command is for and what stands out in it, with the command itself

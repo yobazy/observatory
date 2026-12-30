@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
-import { AskDetail, AskSteps } from "./AskDetail";
+import { AskDetail, AskPrompt, AskSteps } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
 import { looksLikeMenu } from "../nebula/limitGate";
 import { enqueue } from "../nebula/queue";
 import { flash } from "../nebula/store";
+import { askedAs, choiceAs } from "../nebula/askWords";
 import { askKey } from "../nebula/question";
 import { declineCopy, declineOf } from "../nebula/approvals";
 import { denyInWords, sendWords } from "../nebula/answerSend";
@@ -216,7 +217,7 @@ export function QuickAnswer({
         <div className="qa-line">
           {q.prompt && (
             <span className="qa-prompt" title={q.prompt}>
-              {q.prompt}
+              {askedAs(q)}
             </span>
           )}
           <div className="qa-choices">
@@ -229,7 +230,7 @@ export function QuickAnswer({
                 onClick={() => void pick(q, c)}
                 title={c.note ? `${c.label}: ${c.note}` : c.label}
               >
-                <ChoiceText choice={c} />
+                <ChoiceText choice={c} says={choiceAs(q, c)} />
               </button>
             ))}
           </div>
@@ -244,7 +245,7 @@ export function QuickAnswer({
         {q.steps && <AskSteps steps={q.steps} />}
         {/* What it asks about: the command, the file. */}
         {q.detail && <AskDetail q={q} agent={agent} />}
-        {q.prompt && <p className="qa-prompt">{q.prompt}</p>}
+        <AskPrompt q={q} className="qa-prompt" />
         <div className="qa-choices">
           {q.choices.map((c) => (
             <button
@@ -255,7 +256,7 @@ export function QuickAnswer({
               onClick={() => void pick(q, c)}
               title={c.note ? `${c.label}: ${c.note}` : c.label}
             >
-              <ChoiceText choice={c} />
+              <ChoiceText choice={c} says={choiceAs(q, c)} />
             </button>
           ))}
         </div>
