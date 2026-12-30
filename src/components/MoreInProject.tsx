@@ -14,6 +14,7 @@ import { onMachine } from "../nebula/remote";
 import { getSidebarPrefs, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { lastPrompt } from "../nebula/status";
 import { getState, listedProject, machineFilterOf, projectAgents, setState, sortedProjects, threadListedUnder, useAppState } from "../nebula/store";
+import { workspaceFor } from "../nebula/workspaceStore";
 import { Fold } from "./Fold";
 import { Group } from "./Group";
 import { PreviewArea } from "./HoverPreview";
@@ -58,7 +59,7 @@ export function MoreInProject({ folded, pick = false, onMenu }: { folded: boolea
   );
   const items = useItems(state, threads);
   const marks = state.prefs.activeThreads;
-  const rest = useMemo(() => restOf(items, marks), [items, marks]);
+  const rest = useMemo(() => restOf(items, marks, (t) => workspaceFor(state, t)?.active !== undefined), [items, marks, state]);
   const none = !project || isChats(project) || isAssistant(project);
   // No rows to take the keys now, so none takes them once a project opens.
   useLayoutEffect(() => {
@@ -172,7 +173,7 @@ function Rows({ id, items, onMenu }: { id: string; items: Item[]; onMenu: OpenMe
             ))
           }
         </Group>
-        {!items.length && <li className="more-none">Every thread here is marked active.</li>}
+        {!items.length && <li className="more-none">Every thread here is under Active.</li>}
       </ul>
     </PreviewArea>
   );

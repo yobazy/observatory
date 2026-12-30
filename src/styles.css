@@ -788,7 +788,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .slide-hl.is-off {
   transition: opacity var(--t-micro) var(--ease-smooth), transform 0s linear var(--t-micro);
 }
-.has-slide :is(:is(.row, .side-row, .feed-row).is-selected, .inbox-row.is-on):not(:focus-visible) {
+.has-slide :is(:is(.row, .side-row, .feed-row).is-selected, .inbox-row.is-on):not(:focus-visible, [data-own-fill]) {
   background: transparent;
 }
 /* Its edge is the fill's. A thread row keeps its own: active, or picked. */

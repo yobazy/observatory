@@ -11,6 +11,7 @@ import {
 import type { Project } from "../nebula/types";
 import { LooseRows } from "./LooseSand";
 import { useProjectMenu } from "./ProjectIcon";
+import { TaskDrafts } from "./PlanDraft";
 import { HomeThreads, ProjectWorkspaces, useProjectWorkspaces } from "./ProjectWorkspaces";
 import { ProjectRow } from "./ProjectRow";
 import { ParkNotice } from "./Park";
@@ -38,9 +39,10 @@ import { ListMotion } from "./ListMotion";
 import { ListPlace, useListQuery } from "./ListPlace";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
+import { SidebarRecent, useRecentWork } from "./SidebarRecent";
 import { ShowAllThreads } from "./ThreadsPage";
 import { PreviewArea } from "./HoverPreview";
-import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
+import { clickProject, foldAllProjects, isOpen, projectsShut, setOpen, setSidebarPrefs, showOnPick, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { PanelGlyph, RecentPanel, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
@@ -72,7 +74,6 @@ export function Sidebar({
   const [query, setQuery] = useListQuery();
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
   const [chip, setChip] = useListChip();
-  useShowInList(() => (setQuery(""), setNeedsOnly(false), setChip(null)));
   const search = useRef<HTMLInputElement>(null);
   const [inSearch, setInSearch] = useState(false);
   const projectMenu = useProjectMenu();
@@ -80,6 +81,15 @@ export function Sidebar({
   const searching = !!query.trim();
   // Dragging reorders the whole list, so not while it's filtered.
   const filtered = !!query || needsOnly || !!chip;
+  // What you ask the list for shows it, folded away or not.
+  const filteredNow = searching || needsOnly;
+  const recentWork = useRecentWork();
+  const projectsOpen = filteredNow || !projectsShut(side, recentWork.length);
+  useShowInList((passing) => {
+    if (passing && !projectsOpen) return;
+    (setQuery(""), setNeedsOnly(false), setChip(null));
+    if (!passing) setSidebarPrefs({ projectsFolded: false });
+  });
   // Hidden projects (S94) wait under Hidden at the foot, out of the rest.
   const list = useMemo(() => sidebarList(sortedProjects(state), state.prefs), [state]);
   const projects = list.shown;
@@ -150,6 +160,8 @@ export function Sidebar({
       onPick={() => {
         if (searching) fold(p.id !== state.selectedProject || !open);
         else if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
+        // One found while they're folded away is there once the filter goes.
+        if (filteredNow) setSidebarPrefs({ projectsFolded: false });
         setState({ selectedProject: p.id });
       }}
       project={p}
@@ -176,6 +188,7 @@ export function Sidebar({
       // A press on a task mustn't start dragging the project.
       <Fold open={open} id={tasksId} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
         {groupedWork && <ProjectWorkspaces project={p.id} items={groupedWork} />}
+        <TaskDrafts project={p.id} />
         <HomeThreads project={p.id} compact={state.view === "home" && !filtered && !state.missingProjects[p.id]}>
           <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => fold(false)} />
           <ShowAllThreads projectId={p.id} />
@@ -253,7 +266,7 @@ export function Sidebar({
         const p = onScreen[Number(e.key) - 1];
         if (p) {
           e.preventDefault();
-          setSidebarPrefs((s) => openOnPick(s, p.id));
+          setSidebarPrefs((s) => showOnPick(s, p.id));
           // It leaves the page over the threads (appHooks.ts): a field being
           // typed in there saves first, as it does when you click away.
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -265,6 +278,68 @@ export function Sidebar({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onScreen]);
+
+  const title = (
+    <>
+      Projects <span className="projects-count">{projects.length}</span>
+      {river && <span className="list-order">{searching ? "best match first" : chip === "recent" ? "last visited first" : "in your order"}</span>}
+    </>
+  );
+  const head = (
+    <div className="projects-head">
+      <h2 title="Every project nebula knows. Right-click one for folders, a name of your own, tags, its icon and color.">
+        {river ? (
+          <button
+            type="button"
+            className="projects-fold"
+            aria-expanded={projectsOpen}
+            disabled={searching}
+            onClick={() => {
+              setNeedsOnly(false);
+              setSidebarPrefs({ projectsFolded: projectsOpen });
+            }}
+          >
+            <span className="chev" aria-hidden>
+              ▸
+            </span>
+            {title}
+          </button>
+        ) : (
+          title
+        )}
+      </h2>
+      <button
+        className="icon-btn"
+        onClick={() =>
+          setFolderDialog({
+            kind: "text",
+            title: "New folder",
+            label: "Folder name",
+            initial: "",
+            submit: "Create folder",
+            note: "Put projects in it by dragging them onto it, or from their right-click menu: Move to folder.",
+            onSubmit: async (name) => void (await createFolder(name)),
+          })
+        }
+        title="New folder: group projects together"
+        aria-label="New folder"
+      >
+        <FolderGlyph plus />
+      </button>
+      <button
+        className="icon-btn"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setAddMenu({ x: r.left, y: r.bottom + 4 });
+        }}
+        title="Add a project: browse to a folder, clone one, or create one (⌘O for the dialog)"
+        aria-label="Add project"
+        aria-haspopup="menu"
+      >
+        +
+      </button>
+    </div>
+  );
 
   return (
     <nav
@@ -313,41 +388,7 @@ export function Sidebar({
           <>
         {!river && <RecentPanel projects={projects} onMenu={projectMenu.openFor} />}
 
-        <div className="projects-head">
-          <h2 title="Every project nebula knows. Right-click one for folders, a name of your own, tags, its icon and color.">
-            Projects <span className="projects-count">{projects.length}</span>
-          </h2>
-          <button
-            className="icon-btn"
-            onClick={() =>
-              setFolderDialog({
-                kind: "text",
-                title: "New folder",
-                label: "Folder name",
-                initial: "",
-                submit: "Create folder",
-                note: "Put projects in it by dragging them onto it, or from their right-click menu: Move to folder.",
-                onSubmit: async (name) => void (await createFolder(name)),
-              })
-            }
-            title="New folder: group projects together"
-            aria-label="New folder"
-          >
-            <FolderGlyph plus />
-          </button>
-          <button
-            className="icon-btn"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setAddMenu({ x: r.left, y: r.bottom + 4 });
-            }}
-            title="Add a project: browse to a folder, clone one, or create one (⌘O for the dialog)"
-            aria-label="Add project"
-            aria-haspopup="menu"
-          >
-            +
-          </button>
-        </div>
+        {!river && head}
 
         <TopLeadRow />
 
@@ -373,7 +414,7 @@ export function Sidebar({
                 openFound(found.first.row);
               } else if (e.key === "Enter" && found.first && "project" in found.first) {
                 const { id } = found.first.project;
-                setSidebarPrefs((s) => openOnPick(s, id));
+                setSidebarPrefs((s) => showOnPick(s, id));
                 setState({ selectedProject: id });
                 setQuery("");
                 e.currentTarget.blur();
@@ -397,7 +438,13 @@ export function Sidebar({
             Needs you
           </button>
         </div>
-        {inSearch && !query && <LastThreads onOpened={() => search.current?.blur()} onMenu={rowMenu.openFor} />}
+        {inSearch && !query ? (
+          <LastThreads onOpened={() => search.current?.blur()} onMenu={rowMenu.openFor} />
+        ) : (
+          river && !filteredNow && <SidebarRecent items={recentWork} onMenu={rowMenu.openFor} />
+        )}
+        {river && head}
+        <Fold open={projectsOpen} id="sidebar-projects">
         <ListChips waiting={searching} chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0 }} />
 
         {tags.length > 0 && (
@@ -487,6 +534,7 @@ export function Sidebar({
           <FoundRest search={found} onMenu={rowMenu.openFor} />
         )}
         {list.hidden.length > 0 && !searching && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
+        </Fold>
           </>
         )}
       </PreviewArea>

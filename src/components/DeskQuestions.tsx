@@ -1,18 +1,24 @@
 // What needs you on a lead's desk (S149): each open question by its name, one
 // of them open at a time, answered in place. A name is what the lead and you
 // both call it by, so it's the tab, the words you can say, and what your
-// answer carries. Asks to merge or archive (S28) are answered the same way.
+// answer carries. Asks to merge or archive (S28), and the bigger tasks it
+// suggests (S207), are answered the same way.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { answerWords, wordingOf, type DeskQuestion } from "../nebula/leadDesk";
 import { answerQuestions, askContext, sayToLead } from "../nebula/leadDeskActions";
+import type { AskAction } from "../nebula/leadActions";
 import type { OpenAsk } from "../nebula/leadOpenAsks";
+import { answerPlan, isPlan } from "../nebula/leadPlanRunner";
+import type { PlanAsk } from "../nebula/leadPlans";
 import { answerLeadAsk } from "../nebula/leadRunner";
 import { DECLINE, type Ask } from "../nebula/replycard";
 import { relativeTime } from "../nebula/status";
-import { flash, useAppState } from "../nebula/store";
+import { flash, getState, useAppState } from "../nebula/store";
 import { turnedDown, turnedDownWords } from "../nebula/turnDown";
 import type { Agent } from "../nebula/types";
+import { yours } from "../nebula/workspacePlan";
 import { AskRow, MoreContext } from "./CardAsks";
+import { changeDraft, DraftPlan } from "./PlanDraft";
 import { toHtml } from "./reader";
 
 /** One thing to answer: a question, or an ask to merge or archive. */
@@ -40,6 +46,10 @@ export function deskItems(open: DeskQuestion[], asks: OpenAsk[], agents: Record<
   const items: DeskItem[] = open.map((q) => ({ key: q.id, wording: wordingOf(q), name: q.name, q, askedAt: q.askedAt, question: q }));
   for (const a of asks) {
     const { ask } = a;
+    if (ask.kind === "plan") {
+      items.push(planItem(a, ask));
+      continue;
+    }
     const thread = ask.what === "archive" ? (agents[ask.agentId]?.name ?? ask.agentId) : "";
     const merge = ask.what === "merge";
     items.push({
@@ -60,6 +70,28 @@ export function deskItems(open: DeskQuestion[], asks: OpenAsk[], agents: Record<
     });
   }
   return items.sort((x, y) => x.askedAt - y.askedAt);
+}
+
+/** A bigger task it suggests, or a step for one (leadPlans.ts). */
+function planItem(a: OpenAsk, ask: PlanAsk): DeskItem {
+  const step = ask.plan === "step";
+  const what = step ? (yours({ id: "", ...ask.step }) ? "Your step" : "An agent's step") : "";
+  return {
+    key: a.key,
+    wording: a.key,
+    name: step ? `A step for ${ask.task}` : ask.name,
+    askedAt: a.at ?? 0,
+    ask: a,
+    q: {
+      text: step ? `Add a step to ${ask.task}: ${ask.step.text}` : `Start ${ask.name} as a bigger task?`,
+      ...(step ? { why: [what, ask.before ? `, before “${ask.before}”` : "", ". ", ask.why ?? ""].join("").trim() } : {}),
+      options: [
+        { letter: "A", label: "Add it", detail: step ? "It goes in the plan" : "It goes under its project, with this plan. Nothing is sent to an agent yet" },
+        { letter: "B", label: "Change…", detail: "Change it first, then add it" },
+        { letter: "C", label: "No thanks", detail: "Nothing changes, and the lead hears you said no" },
+      ],
+    },
+  };
 }
 
 /** What you've picked on each question, kept while the app runs so it
@@ -91,7 +123,12 @@ export async function answerItem(agent: Agent, it: DeskItem, pick: string, once 
     if (it.question) await answerQuestions(agent, [{ q: it.question, pick, note: "" }], { once });
     else if (it.ask) {
       const { n, ask, at } = it.ask;
-      await noWithWords(it.key, pick.length > 1 && pick !== DECLINE ? `${it.name}: ${pick}` : "", (text) => sayToLead(agent, text), () => answerLeadAsk(agent.id, n, ask, pick === "A", at));
+      const plan = isPlan(it.ask) ? it.ask : null;
+      // Asked still, until the dialog adds it.
+      if (plan && pick === "B") return picks.delete(it.key), changeDraft(agent.id, it.key), null;
+      const project = getState().worktrees[agent.worktree_id]?.project_id ?? null;
+      const answer = () => (plan ? answerPlan(agent.id, project, plan, pick === "A" ? plan.ask : null) : answerLeadAsk(agent.id, n, ask as AskAction, pick === "A", at));
+      await noWithWords(it.key, pick.length > 1 && pick !== DECLINE ? `${it.name}: ${pick}` : "", (text) => sayToLead(agent, text), answer);
     }
     picks.delete(it.key);
     return words;
@@ -225,6 +262,7 @@ export function DeskQuestions({
         </p>
         <h2 dangerouslySetInnerHTML={{ __html: toHtml(it.q.text, true) }} />
         {it.q.why && <p className="desk-why" dangerouslySetInnerHTML={{ __html: toHtml(it.q.why, true) }} />}
+        {it.ask?.ask.kind === "plan" && <DraftPlan ask={it.ask.ask} />}
         {it.q.options.length > 0 ? (
           <AskRow bare from={agent.id} ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p === pick ? "" : p)} onConfirm={() => void send()} onKept={focusPlate} noOwn={!!it.ask} onContext={onContext} asking={asking} />
         ) : (

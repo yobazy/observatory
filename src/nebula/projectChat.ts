@@ -8,7 +8,7 @@
 // plain Node; value imports name their .ts files for that.
 import { promptLeads, rosterChange, rosterNames, threadQuestion } from "./chatAside.ts";
 import { LINE_PREFIX, RULES_END, VOICE_END } from "./lead.ts";
-import { actionName, askKey, withoutActions, type AskAction, type Outcome, type StartedState } from "./leadActions.ts";
+import { actionName, askKey, withoutActions, type AskAction, type LeadAsk, type Outcome, type StartedState } from "./leadActions.ts";
 import { plainLine } from "./leadChat.ts";
 import { answerText, deskLines, withoutList } from "./leadDesk.ts";
 import { DESK_ON, DESK_RULES_END, isTopAsks } from "./leadDeskRules.ts";
@@ -142,7 +142,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   if ((m = body.match(/^held your (nudge|answer) to ([\w-]+), not sent: (.*?)(?:\. Don't send it again: .*)?$/))) return `Held the ${m[1]} to ${thread(m[2])}: ${m[3]}`;
   if ((m = body.match(/^cut off: ([\s\S]*)$/))) return `${oneLine(m[1].match(ABOUT)?.[1] ?? m[1])} closed while its subagents were still out`;
   if ((m = body.match(/^not taken: your message to (.*?) \(agent [\w-]+\): (.*?)(?:, so don't send it again)?$/))) return `${m[1]} didn't take the lead's message: ${m[2]}`;
-  if ((m = body.match(/^refused (START|NUDGE|REPLY|PASS|ASK merge|ASK archive|ARCHIVE|REMOVE|MERGE|RELEASE) (.+?): (.*)$/))) {
+  if ((m = body.match(/^refused (START|NUDGE|REPLY|PASS|ASK merge|ASK archive|ASK task|ASK step|ARCHIVE|REMOVE|MERGE|RELEASE) (.+?): (.*)$/))) {
     const [, what, target, why] = m;
     const verb = {
       START: "start",
@@ -151,6 +151,8 @@ export function eventText(line: string, name: (agentId: string) => string | unde
       PASS: "pass work to",
       "ASK merge": "ask to merge",
       "ASK archive": "ask to archive",
+      "ASK task": "suggest the bigger task",
+      "ASK step": "suggest a step for",
       ARCHIVE: "archive",
       REMOVE: "remove",
       MERGE: "merge",
@@ -169,6 +171,9 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   if ((m = body.match(/^your level is now (\d), ([^.]+)/))) return `Level ${m[1]}: ${m[2]}`;
   if ((m = body.match(/^the user (merged|archived) (\S+) \(your ASK\)$/))) return `You ${m[1]} ${m[1] === "archived" ? thread(m[2]) : m[2]}`;
   if ((m = body.match(/^the user said no to (merging|archiving) (\S+)$/))) return `You said no to ${m[1]} ${m[1] === "archiving" ? thread(m[2]) : m[2]}`;
+  if ((m = body.match(/^the user (added|said no to) your (.*?) \(your ASK\)(, with changes)?$/))) return `You ${m[1]} its ${m[2]}${m[3] ?? ""}`;
+  if (body.startsWith("bigger tasks: ")) return "Told where the bigger tasks stand";
+  if (body.startsWith("you can suggest bigger tasks now")) return "Told how to suggest a bigger task";
   if ((m = body.match(/^couldn't (merge|archive) (\S+): (.*)$/))) return `Couldn't ${m[1]} ${m[1] === "archive" ? thread(m[2]) : m[2]}: ${m[3]}`;
   if ((m = body.match(/^your personality changed to: (.*?)\. Talk this way/))) return `Personality: ${m[1]}`;
   if (body.startsWith("your personality was cleared")) return "Personality cleared";
@@ -243,6 +248,9 @@ const OLD_RULES_END = "Treat it as work I asked for: START it as usual.";
 /** Whether a line ends a rules message, from before levels or after. */
 const ended = (line: string) => line.trim().endsWith(RULES_END) || line.trim().endsWith(OLD_RULES_END);
 
+/** A bigger task it suggests is over the chat, not in it (leadPlans.ts). */
+const isAsk = (a: LeadAsk): a is AskAction => a.kind === "ask";
+
 export function chatItems(entries: readonly ChatEntry[], input: ChatInput): ChatItem[] {
   const { leadId, tasks = [], outcomes = [], answered = () => false, name, settled = () => null, noOpening = false } = input;
   const sorted = [...entries].sort((a, b) => a.n - b.n);
@@ -263,13 +271,13 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
   // restarted can't land on a new reply with the same number. One from
   // before S29 has no time and isn't placed.
   const replyKey = (n: number, at: number) => `${n}@${at}`;
-  const asksOf = new Map(outcomes.flatMap((o) => (o.at === undefined ? [] : [[replyKey(o.n, o.at), o.asks] as const])));
+  const asksOf = new Map(outcomes.flatMap((o) => (o.at === undefined ? [] : [[replyKey(o.n, o.at), o.asks.filter(isAsk)] as const])));
   // An ask is one question however often it's asked: answered once, every
   // row asking it is; asked again, only the latest row stands.
   const answeredNames = new Set<string>();
   const lastAsked = new Map<string, number>();
   for (const o of outcomes)
-    for (const a of o.asks) {
+    for (const a of o.asks.filter(isAsk)) {
       if (answered(askKey(leadId, o.n, a, o.at))) answeredNames.add(actionName(a));
       if (o.at !== undefined) lastAsked.set(actionName(a), Math.max(lastAsked.get(actionName(a)) ?? -1, o.at));
     }

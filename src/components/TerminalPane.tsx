@@ -28,6 +28,7 @@ import { currentWell, onWellChange } from "../nebula/sky";
 import { DEFAULT_LOOK, lookOf, mixHex, paletteOf, type Shade } from "../nebula/palettes";
 import { ThreadBand } from "./ThreadBand";
 import { ThreadTabs } from "./ThreadTabs";
+import { FluidPull } from "./FluidPull";
 import { WorkspaceBar } from "./WorkspaceBar";
 import { SessionEnded, useResume } from "./SessionEnded";
 import { QuickButton } from "./QuickMenu";
@@ -402,7 +403,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   const canRead = !!agent && (hasLog(agent) || !!standIn);
   const { arr } = useArrangement();
   const begun = useWaitsForLog(canRead ? undefined : agent);
-  const where = selfCards(narrow ? [focusedCard(arr)] : cardsOf(arr.root), focusedCard(arr), agent?.id ?? null, canRead, begun !== null);
+  const where = selfCards(narrow ? [focusedCard(arr)] : cardsOf(arr.root), focusedCard(arr), agent?.id ?? null, canRead, begun !== null, agent?.archived);
   termFocused.current = where.termFocused;
   const reading = !!where.read;
   const toTerminal = () => {
@@ -412,7 +413,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
 
   // Offered only while the session says it's waiting, so a menu left on
   // screen after it moved on isn't.
-  const asking = agent?.status === "needs_feedback" ? menu : null;
+  const asking = agent?.status === "needs_feedback" && !agent.archived ? menu : null;
   // The pick is read off this very screen, so unlike the sidebar's quick
   // answers there's no need to read it again first.
   const answer = (c: Choice) => {
@@ -491,6 +492,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
             </div>
           </>
         )}
+        <FluidPull agent={agent} phone={phone} />
       </div>
       {phone && exists && !reading && (
         <TermKeys

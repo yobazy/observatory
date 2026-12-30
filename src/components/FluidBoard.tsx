@@ -1,6 +1,6 @@
 // The things on the desk are handles on real conversations and saved
 // previews. Moving one never edits a workspace or starts an agent.
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { arrange, clamp, firstUp, geometry, readPositions, type Point, type Positions } from "../nebula/fluid";
 import { itemsHolding, itemsIn, useItemFacts } from "../nebula/itemsNow";
 import { harnessLabel } from "../nebula/status";
@@ -8,6 +8,7 @@ import { speaker, standingNow } from "../nebula/standingNow";
 import { getState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { useThreadIndex } from "../nebula/threadIndex";
+import { entersAt, leadOf } from "../nebula/workspaceLead";
 import { resumesAt, workspacesIn, type Workspace } from "../nebula/workspaces";
 import { showIn, arrangementOf } from "../nebula/splitsStore";
 import { cardsOf } from "../nebula/splits";
@@ -17,6 +18,7 @@ import { itemLabel, itemLocation, type WorkspaceItem } from "../nebula/workspace
 import { StateWord, UnreadDot } from "./StateWord";
 import { openFrom } from "./fluidMotion";
 import { useLook } from "./fluidDesign";
+import { reducedMotion } from "../nebula/reducedMotion";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { FluidArt } from "./FluidArt";
 import { FluidDoing } from "./FluidDoing";
@@ -27,6 +29,8 @@ type Thing = {
 type Grab = { pointer: number; id: string; from: Point; origin: Point; now?: Point; over?: boolean };
 
 const pages = new Map<string, number>();
+/** Which boards were left as a list, or on what needs you. */
+const looks = new Map<string, { list: boolean; filtered: boolean }>();
 const storageKey = (scope: string) => "observatory.fluid.place." + scope;
 function load(scope: string) {
   try {
@@ -40,12 +44,12 @@ export function openFluidThread(a: Agent) {
   if (cards.length === 1 && cards[0].view === "terminal" && !cards[0].thread) showIn(cards[0].id, "read");
 }
 
-/** Back in a workspace, on the thread you had open there; its page when it
- *  has none. Its work is in front as you left it (FluidDesk.tsx). */
+/** Into a workspace: to its lead, else the thread you had open there; its
+ *  page when it has none. Its work is in front as you left it (FluidDesk.tsx). */
 export function openFluidWorkspace(id: string) {
   const s = getState();
   const ws = workspacesIn(s.prefs).find((w) => w.id === id);
-  const a = ws && resumesAt(s, ws, openedNow(id));
+  const a = ws && entersAt(s, ws, openedNow(id));
   if (a && !a.archived) openFluidThread(a);
   else openWorkspace(id);
 }
@@ -64,6 +68,7 @@ export function FluidBoard({ scope, agents, ws, ...header }: BoardHeader & { sco
   useItemFacts();
   const last = ws && resumesAt(state, ws, opened[ws.id]?.thread);
   const items = ws ? itemsHolding(state, agents).map(({ item }) => item) : itemsIn(state, agents);
+  const lead = ws && leadOf(state, ws)?.id;
   const threads: Thing[] = items.map((item) => {
     const agent = speaker(item);
     const waiting = standingNow(agent) === "needs";
@@ -72,10 +77,10 @@ export function FluidBoard({ scope, agents, ws, ...header }: BoardHeader & { sco
     const hint = (line && line.at === a.status_changed_at && line.summary) || a.recent_prompts.at(-1)?.text || "";
     return {
       id: "thread-" + item.lead.id, name: item.lead.name, agent, waiting, thread: a.id,
-      hint: [a.name !== item.lead.name ? a.name : "", hint].filter(Boolean).join(" · "),
+      hint: [item.lead.id === lead ? "Lead" : "", a.name !== item.lead.name ? a.name : "", hint].filter(Boolean).join(" · "),
       open: () => openFluidThread(a),
     };
-  }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || firstUp(a.agent, b.agent));
+  }).sort((a, b) => Number(b.waiting) - Number(a.waiting) || Number(b.id === "thread-" + lead) - Number(a.id === "thread-" + lead) || firstUp(a.agent, b.agent));
   // Don't store file paths or URLs in placement preferences. A removed
   // preview simply gives its spot to the next preview in the workspace.
   const kept: Thing[] = ws && last ? (ws.items ?? []).map((item, i) => ({
@@ -93,8 +98,9 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
   const [grab, setGrab] = useState<Grab>();
   const [page, turn] = useState(pages.get(scope) ?? 0);
   const [hover, look] = useState<string>();
-  const [list, setList] = useState(false);
-  const [filtered, filter] = useState(false);
+  const [list, setList] = useState(looks.get(scope)?.list ?? false);
+  const [filtered, filter] = useState(looks.get(scope)?.filtered ?? false);
+  useEffect(() => void looks.set(scope, { list, filtered }), [scope, list, filtered]);
   const [filteredPage, turnFiltered] = useState(0);
   const skip = useRef(false);
   useLayoutEffect(() => {
@@ -114,21 +120,24 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
   const total = Math.ceil(visible.length / g.count);
   const at = Math.max(0, Math.min(total - 1, filtered ? filteredPage : page));
   const start = at * g.count;
-  const slice = visible.slice(start, start + g.count);
-  const keys = slice.map((o) => o.id);
-  const points = arrange(g, keys, saved);
-  const picked = slice.find((o) => o.id === hover);
+  // What doesn't fit goes on another screenful, further down the same field.
+  const screens = Array.from({ length: total }, (_, i) => visible.slice(i * g.count, (i + 1) * g.count));
+  const picked = visible.find((o) => o.id === hover);
+  useLayoutEffect(() => {
+    if (g.height) box.current!.scrollTop = list ? 0 : at * g.height;
+    // Only when what it's measured by changes: your own scrolling sets `at`.
+  }, [g.height, g.count, filtered, list]);
   const menu = [...actions];
   if (Object.keys(saved).length) menu.push({ label: "Reset positions", separated: !!menu.length, run: () => save({}) });
   function toggleFilter() {
-    if (box.current) box.current.scrollTop = 0;
     turnFiltered(0);
     filter(!filtered);
     look(undefined);
   }
-  function changePage(next: number) {
-    setGrab(undefined);
-    look(undefined);
+  function scrolled() {
+    if (list || !g.height) return;
+    const next = Math.round(box.current!.scrollTop / g.height);
+    if (next === (filtered ? filteredPage : page)) return;
     if (filtered) return turnFiltered(next);
     turn(next);
     pages.set(scope, next);
@@ -140,7 +149,10 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
       else localStorage.removeItem(storageKey(scope));
     } catch { /* Placement still works until leaving the desk. */ }
   }
-  function move(id: string, position: Point) {
+  function goTo(next: number) {
+    box.current!.scrollTo({ top: next * g.height, behavior: reducedMotion() ? "auto" : "smooth" });
+  }
+  function move(id: string, position: Point, keys: string[]) {
     const relative = (p: Point) => ({
       x: clamp(p.x / Math.max(1, g.width - g.w)), y: clamp(p.y / Math.max(1, g.height - g.h)),
     });
@@ -159,13 +171,13 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
     };
     const distance = (p: Point) => Math.hypot(p.x - (g.width - g.w) / 2, p.y - (g.height - g.h) / 2);
     const radius = Math.min(68, g.width / 9);
-    const field = box.current!.getBoundingClientRect();
+    const field = e.currentTarget.parentElement!.getBoundingClientRect();
     const toCenter = Math.hypot(e.clientX - field.x - field.width / 2, e.clientY - field.y - field.height / 2);
     return { ...grab, now, over: distance(grab.origin) > radius && Math.min(distance(now), toCenter) <= radius };
   }
-  function object(o: Thing, i: number) {
+  function object(o: Thing, place: Point = { x: 0, y: 0 }, keys: string[] = []) {
     const held = grab?.id === o.id;
-    const point = (held && grab.now) || points[i];
+    const point = (held && grab.now) || place;
     return (
       <button type="button" key={o.id} className="fluid-object" data-grab={held || undefined} data-object={o.id}
         style={list ? undefined : { width: g.w, height: g.h, transform: `translate(${point.x}px,${point.y}px)` }}
@@ -191,14 +203,14 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           setGrab(undefined);
           skip.current = !!drop;
           if (drop?.over) openFrom(e.currentTarget, scope, o.thread, o.open);
-          else if (drop) move(o.id, drop.now);
+          else if (drop) move(o.id, drop.now, keys);
         }}
         onLostPointerCapture={() => { if (held) setGrab(undefined); }}
         onKeyDown={(e) => {
           if (list || !e.shiftKey || !e.key.startsWith("Arrow")) return;
           e.preventDefault();
           move(o.id, { x: point.x + (e.key === "ArrowLeft" ? -24 : e.key === "ArrowRight" ? 24 : 0),
-            y: point.y + (e.key === "ArrowUp" ? -24 : e.key === "ArrowDown" ? 24 : 0) });
+            y: point.y + (e.key === "ArrowUp" ? -24 : e.key === "ArrowDown" ? 24 : 0) }, keys);
         }}
         onClick={(e) => {
           if (!e.detail || !skip.current) openFrom(e.currentTarget, scope, o.thread, o.open);
@@ -210,8 +222,18 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           <small>{o.agent ? <><UnreadDot agent={o.agent} /><StateWord agent={o.agent} /> · {harnessLabel(o.agent)}</> :
             o.item?.kind === "site" ? "Open website" : "Open file"}</small>
         </span>
-        {o.agent && <FluidDoing agent={o.agent} />}
+        {o.agent && <FluidDoing agent={o.agent} inView={list || !!screens[at]?.includes(o)} />}
       </button>
+    );
+  }
+  function screen(slice: Thing[], n: number) {
+    const keys = slice.map((o) => o.id);
+    const points = arrange(g, keys, saved);
+    return (
+      <div className="fluid-screen" key={n} data-on={n === at || undefined} style={{ height: g.height }}>
+        {slice.map((o, i) => object(o, points[i], keys))}
+        {grab?.over && keys.includes(grab.id) && <span className="fluid-drop">Release to open</span>}
+      </div>
     );
   }
   return (
@@ -223,7 +245,7 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           {(!!waiting.length || filtered) && (
             <button type="button" className="fluid-waiting" aria-pressed={filtered} onClick={toggleFilter}
               title={filtered ? "Show all work" : "Only threads that need you"}>
-              {waiting.length} {waiting.length === 1 ? "needs you" : "need you"}
+              {waiting.length} here {waiting.length === 1 ? "needs you" : "need you"}
               {filtered && <span aria-hidden="true"> ×</span>}
             </button>
           )}
@@ -238,19 +260,18 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           {!!menu.length && <More items={menu} />}
         </div>
       </div>
-      <div className={list ? "fluid-field is-list" : "fluid-field"} ref={box}>
+      <div className={list ? "fluid-field is-list" : total > 1 ? "fluid-field is-more" : "fluid-field"} ref={box} onScroll={scrolled}>
         {!visible.length ? <p>{filtered ? "Nothing needs you right now." : "No active threads here yet."}</p>
-          : list ? visible.map(object) : g.width > 0 && slice.map(object)}
-        {grab?.over && <span className="fluid-drop">Release to open</span>}
+          : list ? visible.map((o) => object(o)) : g.width > 0 && screens.map(screen)}
       </div>
       <div className="fluid-footer">
         {next && !picked?.hint ? next : <div className="fluid-tip">
           {list ? "Choose a thread or preview" : picked?.hint || "Click or pull to the center to open · Drag or Shift + arrows to move"}
         </div>}
         {!list && total > 1 && <div className="fluid-pager">
-          <button type="button" className="icon-btn" aria-label="Previous objects" disabled={!at} onClick={() => changePage(at - 1)}>‹</button>
-          <span aria-live="polite">{start + 1}–{start + slice.length} of {visible.length}</span>
-          <button type="button" className="icon-btn" aria-label="Next objects" disabled={at + 1 === total} onClick={() => changePage(at + 1)}>›</button>
+          <button type="button" className="icon-btn" aria-label="Previous objects" disabled={!at} onClick={() => goTo(at - 1)}>↑</button>
+          <span aria-live="polite">{start + 1}–{Math.min(start + g.count, visible.length)} of {visible.length}</span>
+          <button type="button" className="icon-btn" aria-label="Next objects" disabled={at + 1 === total} onClick={() => goTo(at + 1)}>↓</button>
         </div>}
       </div>
     </section>

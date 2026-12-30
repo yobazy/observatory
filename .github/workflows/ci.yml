@@ -156,9 +156,9 @@ jobs:
     needs: scope
     if: needs.scope.outputs.macos != 'false'
     runs-on: macos-latest
-    # A run takes about 5 minutes; this stops a hung one from burning runner
-    # time. Waiting for a runner doesn't count.
-    timeout-minutes: 20
+    # A run takes 14 to 20 minutes, most of it the frontend's tests; this stops
+    # a hung one from burning runner time. Waiting for a runner doesn't count.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:

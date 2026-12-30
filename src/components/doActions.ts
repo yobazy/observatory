@@ -11,7 +11,7 @@ import { enqueue } from "../nebula/queue";
 import { openWhenThere, startIn } from "../nebula/quickEntryBridge";
 import type { Card } from "../nebula/replycard";
 import { recordResolved } from "../nebula/resolvedStore";
-import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
+import { showOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { flash, getState, openSettings, setState } from "../nebula/store";
 import { openThreads } from "../nebula/threadsNav";
 import { NO_ANSWER } from "../nebula/inboxAnswers";
@@ -34,7 +34,7 @@ function need(id: string) {
 export function doDeps(showMap: () => void, say: typeof flash = flash): DoDeps<Card> {
   return {
     openProject: (id) => {
-      setSidebarPrefs((sp) => openOnPick(sp, id));
+      setSidebarPrefs((sp) => showOnPick(sp, id));
       setState({ selectedProject: id, view: "sessions" });
       turnList(id);
     },

@@ -6,10 +6,10 @@ import { withoutAdded } from "../src/nebula/addedLines.ts";
 import { CHAT_LINE } from "../src/nebula/chatLine.ts";
 import { progressIn } from "../src/nebula/workspaceProgress.ts";
 
-const say = (text, kind = "claude") => ({ kind, n: 1, steps: [], text });
+const say = (text, kind = "claude") => ({ kind, n: 1, steps: [], text, at: 5 });
 const list = (lines) => say("~~~obs-checklist\nLaunch\n" + lines + "\n~~~");
 const plan = (todos, ok = true) => ({
-  n: 4, kind: "steps", steps: [{ tool: "TodoWrite", ok, input: { todos } }],
+  n: 4, kind: "steps", at: 9, steps: [{ tool: "TodoWrite", ok, input: { todos } }],
 });
 
 test("the latest checklist survives conversation, respects sent ticks and can reopen", () => {
@@ -19,7 +19,7 @@ test("the latest checklist survives conversation, respects sent ticks and can re
     say("I've done these from “Launch”:\n- Film", "you"), ...Array(40).fill(say("Everything is done."))];
   assert.deepEqual(progressIn(entries), [{title:"Launch", tasks:[
     { content:"Price", status:"pending" }, { content:"Film", status:"completed" },
-  ]}]);
+  ], at: 5}]);
   assert.deepEqual(progressIn([say("All shipped."), say(a.text,"you")]), []);
   assert.equal(b.text.includes("[x]"), false);
 });
@@ -27,9 +27,9 @@ test("the latest checklist survives conversation, respects sent ticks and can re
 test("matching task updates advance the list once and unrelated turn plans expire", () => {
   const items = list("[ ] Film\n[ ] Price");
   const tasks = [{content:"Film",status:"in_progress"}, {content:"Price",status:"completed"}];
-  assert.deepEqual(progressIn([items,plan([...tasks].reverse())]), [{title:"Launch",tasks}]);
+  assert.deepEqual(progressIn([items,plan([...tasks].reverse())]), [{title:"Launch",tasks,at:5}]);
   assert.equal(progressIn([items,plan(tasks,false)])[0].tasks[1].status,"pending");
-  assert.equal(progressIn([items,plan([{content:"Audit"}])]).length,2);
+  assert.deepEqual(progressIn([items,plan([{content:"Audit"}])]).map((l)=>[l.title,l.at]),[["Launch",5],["Current turn",9]]);
   assert.deepEqual(progressIn([plan(tasks),say("Next?","you")]),[]);
 });
 
@@ -50,10 +50,11 @@ setState({agents,view:"sessions",worktrees:{w:{id:"w",project_id:"p",path:"/shop
 const question={agent:agents.b,n:12,earlier:[],card:{...readCard(""),asks:[{n:1,text:"Where should the delivery estimate appear?",options:[{letter:"A",label:"Below the price"},{letter:"B",label:"Beside the buy button"}]}]}};
 window.questions=[question,{...question,agent:agents.c}];
 window.reads=[];
-const entry=(title,items)=>({kind:"claude",n:1,steps:[],text:"~~~obs-checklist\\n"+title+"\\n"+items+"\\n~~~"});
+const entry=(title,items)=>({kind:"claude",n:1,steps:[],at:new Date().setHours(19,42,0,0)/1000,text:"~~~obs-checklist\\n"+title+"\\n"+items+"\\n~~~"});
 const checkout=mark=>({entries:[entry("Delivery",mark+" Check the shipping estimate\\n[ ] Test international addresses")]});
 window.read=a=>{
   window.reads.push(a.id);
+  if (a.id==="d") return {entries:[entry("Old plan","[x] Print\\n[ ] Post")]};
   return a.status_changed_at===100 ? new Promise(resolve=>window.release=()=>resolve(checkout("[ ]"))) : checkout("[x]");
 };
 window.advance=()=>{
@@ -89,11 +90,17 @@ test("Fluid Plan follows only its members, reuses the open chat and rejects a la
   await page.evaluate(()=>window.advance());
   await until(()=>page.locator(".ws-auto-title").allTextContents(),["Before launch · 1 of 2 done","Delivery · 1 of 2 done"]);
   await page.evaluate(()=>window.release());
-  await page.locator(".ws-auto summary").last().click();
+  await page.locator(".ws-auto-thread summary").last().click();
   assert.equal(await page.locator(".ws-auto-asks").count(),0);
   assert.match(await page.locator(".ws-auto").innerText(),/✓Check the shipping estimate|✓\s+Check the shipping estimate/);
   assert.equal(await page.locator(".ws-step-text").innerText(),"Review with Sam");
   assert.deepEqual(await reads(),["b","b"]);
+  // An archived thread's list is read once you open it, and says it's final.
+  assert.deepEqual(await page.locator(".ws-auto-age").allTextContents(),["Live, updated 7:42 PM","Live, updated 7:42 PM"]);
+  await page.getByText("Archived threads · 1").click();
+  await until(()=>page.locator(".ws-auto-age").allTextContents(),["Live, updated 7:42 PM","Live, updated 7:42 PM","Final, thread archived"]);
+  assert.equal(await page.locator(".ws-auto-title").last().innerText(),"Old plan · 1 of 2 done");
+  assert.deepEqual(await reads(),["b","b","d"]);
 });
 
 test("the agent gets one plan reminder without changing commands or chat-only sessions", () => {

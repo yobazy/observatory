@@ -48,9 +48,12 @@ export interface SelfCards {
   termFocused: boolean;
 }
 
-export function selfCards(cards: Card[], focus: Card, self: string | null, canRead: boolean, waits = false): SelfCards {
+/** `archived`: nebula keeps no terminal for it, so its terminal's card reads
+ *  instead, and is the terminal again for the next thread. */
+export function selfCards(cards: Card[], focus: Card, self: string | null, canRead: boolean, waits = false, archived = false): SelfCards {
   const mine = (c: Card) => !c.thread || c.thread === self;
   const readCard = cards.find((c) => mine(c) && c.view === "read");
+  if (archived && canRead) return { term: null, read: (readCard ?? cards.find((c) => mine(c) && c.view === "terminal"))?.id ?? null, termFocused: false };
   // A thread with nothing to read shows its terminal in the Read card's place,
   // unless its conversation is about to begin there.
   const term = cards.find((c) => mine(c) && c.view === "terminal") ?? (readCard && !canRead && !waits ? readCard : undefined);
@@ -85,7 +88,7 @@ export function PaneCanvas({
   const all = cardsOf(arr.root);
   const visible = narrow ? [focusedCard(arr)] : all;
   const begun = useWaitsForLog(canRead ? undefined : agent);
-  const where = selfCards(visible, focusedCard(arr), self, canRead, begun !== null);
+  const where = selfCards(visible, focusedCard(arr), self, canRead, begun !== null, agent?.archived);
   const studio = fluid && all.length === 1;
   const other = (c: Card): Agent | undefined => (c.thread && c.thread !== self ? state.agents[c.thread] : undefined);
   const toTerminal = () => {
@@ -118,6 +121,7 @@ export function PaneCanvas({
       case "read":
         if (card.id === where.term) return null;
         if (card.id === where.read && agent) return <Reader studio={studio} key={`${agent.id}:${agent.session_id}`} agent={agent} root={root} onTerminal={toTerminal} question={question} onPick={onPick} />;
+        if (agent?.archived && canRead) return <p className="card-note">Archived: its conversation is in another card.</p>;
         if (card.view === "read" && agent && begun !== null) return <ReadBegins agent={agent} text={begun} onTerminal={toTerminal} />;
         if (card.view === "read" && !canRead) return <CardNote text="This thread has no conversation to read." action="Terminal" run={() => pick(card.id, "terminal")} />;
         return <p className="card-note">{card.view === "read" ? "Read" : "The terminal"} is in another card.</p>;
@@ -139,7 +143,7 @@ export function PaneCanvas({
     return (
       <>
         {them && <AgentDot agent={them} />}
-        <span>{VIEW_LABEL[view]}</span>
+        <span>{VIEW_LABEL[card.id === where.read ? "read" : view]}</span>
         {them && <span className="card-thread">{them.name}</span>}
       </>
     );

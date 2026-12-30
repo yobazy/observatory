@@ -8,11 +8,18 @@ import { cardFor, draftCard, saveCard, type PermissionLevel, type CardSources } 
 import { addedCard } from "./permissions";
 import { addProjectOn, homeFolderOn, invokeOn } from "./hubs";
 import { flash, getState, setState, subscribe } from "./store";
+import { setSidebarPrefs, showOnPick } from "./sidebarLayout";
 import { track } from "./metricsDesktop";
 import { createFolder } from "./organize";
 import { baseName, defaultProjectsFolder, joinPath } from "./addSource";
 import type { Project } from "./types";
 import type { PickOptions } from "../web/folderPicker";
+
+/** Open a project with nothing of it picked, in the list however that's folded. */
+function open(id: string) {
+  setSidebarPrefs((p) => showOnPick(p, id));
+  setState({ selectedProject: id, selectedSession: null });
+}
 
 /** `inspect_folder`, with S88's `empty`. */
 type Folder = FolderInfo & { empty?: boolean };
@@ -122,7 +129,7 @@ export async function addAndOpen(machine: string | null, path: string, kind: str
   try {
     const id = await addProjectOn(machine, path, createMissing);
     await keepLevel(machine, id, path, level);
-    if (select) setState({ selectedProject: id, selectedSession: null });
+    if (select) open(id);
     else await arrived([id]);
     track("action", "project.add", { ok: true, kind });
     flash(`Added ${baseName(path)}`);
@@ -147,7 +154,7 @@ export async function browseFolder(machine: string | null, level: PermissionLeve
   if (!folder.exists) return { kind: "create", path: picked };
   const known = projectAt(machine, folder.path);
   if (known) {
-    setState({ selectedProject: known.id, selectedSession: null });
+    open(known.id);
     flash(`${known.name} is already a project, so it's open now`);
     return { kind: "done" };
   }
@@ -207,7 +214,7 @@ export async function importRepos(machine: string | null, repos: string[], folde
   const s = getState();
   const paths = ids.map((id) => s.projects[id]?.repo_path).filter((p): p is string => !!p);
   if (folder && paths.length) await createFolder(folder, paths);
-  setState({ selectedProject: ids[0], selectedSession: null });
+  open(ids[0]);
   const what = ids.length === 1 ? baseName(repos[0]) : `${ids.length} projects`;
   flash(folder ? `Added ${what} in ${folder}` : `Added ${what}`);
   return { added: ids.length, failed };
