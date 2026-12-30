@@ -15,13 +15,15 @@ import { useFind } from "${src}components/reader/useFind.ts";
 import { ReaderFind } from "${src}components/ReaderFind.tsx";
 import { BackToPlace } from "${src}components/reader/BackToPlace.tsx";
 import "${src}styles.css";
-const entries = Array.from({ length: 60 }, (_, n) => ({ n, kind: "claude", text: "x", at: 1, steps: [] }));
+const first = Array.from({ length: 60 }, (_, n) => ({ n, kind: "claude", text: "x", at: 1, steps: [] }));
 const block = { display: "block", margin: 0, padding: 0, maxWidth: "none", minHeight: 0 };
 const none = () => {};
 function Reader() {
   const reader = useRef(null);
   const reply = useRef(null);
   const [unfolded, setUnfolded] = useState(false);
+  const [entries, setEntries] = useState(first);
+  window.grow = () => setEntries((all) => [...all, { ...all[0], n: all.length }]);
   const scroll = useReaderScroll({ agentId: "a", thread: "a", entries, bubbles: true, away: useRef(false), place: null });
   window.stick = scroll.stick;
   const foldTo = unfolded ? null : 40;
@@ -94,6 +96,20 @@ test('with Find open, typing goes to it until you go to the reply box', { timeou
   assert.deepEqual(await typed(page), { find: 'mockup 5', reply: 'hi' });
 });
 
+test('a word replaced in Find while the thread keeps growing stays whole', { timeout: 90_000 }, async (t) => {
+  const page = await openThread(t);
+  await page.keyboard.press('Meta+f');
+  await page.keyboard.type('mockup');
+  await until(() => count(page), /of 60$/);
+  await page.keyboard.press('Meta+f');
+  for (const key of 'history') {
+    await page.keyboard.press(key);
+    await page.evaluate(() => window.grow());
+    await drawn(page);
+  }
+  assert.deepEqual(await typed(page), { find: 'history', reply: '' });
+});
+
 test('Find starts from where you are, and Esc goes back there', { timeout: 90_000 }, async (t) => {
   const page = await openThread(t);
   await readAt45(page);
@@ -146,6 +162,27 @@ test('Find counts every match but draws only those near the view, and keeps up a
   await until(marked, { some: true, few: true, rows: [57, 58, 59] });
   await page.evaluate(() => (document.getElementById('box').scrollTop = 20 * 200));
   await until(marked, { some: true, few: true, rows: [18, 19, 20, 21, 22] });
+});
+
+test('a scroll right as Find opens, before the browser has told of the unfolding, stays where it went', { timeout: 90_000 }, async (t) => {
+  const page = await openThread(t);
+  await drawn(page);
+  const heard = await page.evaluate(async () => {
+    const box = document.getElementById('box');
+    let events = 0;
+    box.addEventListener('scroll', () => events++);
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true }));
+    // Unfolded before the next frame, so its scroll event and this scroll's are one.
+    for (let i = 0; i < 50 && !box.querySelector('[data-n="0"]'); i++) await null;
+    const before = [!!box.querySelector('[data-n="0"]'), window.stick.current, events];
+    box.scrollTop = 20 * 200;
+    return before;
+  });
+  assert.deepEqual(heard, [true, true, 0]);
+  await drawn(page);
+  await drawn(page);
+  assert.deepEqual(await where(page), { n: 20, into: 0 });
+  assert.equal(await page.evaluate(() => window.stick.current), false);
 });
 
 test('Back to my place returns you after a jump to the latest, and × in Find offers it too', { timeout: 90_000 }, async (t) => {

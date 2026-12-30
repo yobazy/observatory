@@ -105,3 +105,27 @@ test('opened with no project, it takes no keys once there is one, nor back from 
   await page.evaluate(() => window.toggle());
   assert.equal(await focusedOn(page)(), 'other');
 });
+
+test("in the Inbox, any project's threads can be looked through, with nothing marked and none open", { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE);
+  await ready(page.locator('.more-head'));
+  assert.equal(await page.locator('.more-pick').count(), 0, 'the list of projects is there in Threads');
+  await page.evaluate(() => {
+    window.mark({});
+    window.set({
+      view: 'inbox',
+      selectedProject: null,
+      selectedSession: null,
+      projects: { p: { id: 'p', name: 'shop', repo_path: '/shop', sort_order: 0 }, q: { id: 'q', name: 'blog', repo_path: '/blog', sort_order: 1 } },
+      worktrees: { w: { id: 'w', project_id: 'p', path: '/shop', branch: 'main', is_main: true }, v: { id: 'v', project_id: 'q', path: '/blog', branch: 'main', is_main: true } },
+    });
+  });
+  await page.getByLabel('Show threads in').selectOption('p');
+  await until(focusedRows(page), ['a', 'b', 'c', 'd']);
+  await page.getByLabel('Show threads in').selectOption('q');
+  await until(() => page.locator('.more-head').innerText(), /More in blog\s*0/);
+  // Opening something in a project goes back to following it.
+  await page.evaluate(() => window.set({ selectedProject: 'p' }));
+  await until(() => page.locator('.more-head').innerText(), /More in shop\s*4/);
+});
+const focusedRows = (page) => () => page.locator('.more-rows [data-agent]').evaluateAll((all) => all.map((r) => r.dataset.agent));

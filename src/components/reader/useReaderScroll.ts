@@ -18,6 +18,8 @@ import { onPhone, reducedMotion } from "../ReaderArrival";
 /** A restored place holds through late layout (pictures, code coloring)
  *  this long once it's drawn, unless you move first. */
 const HOLD_MS = 1500;
+/** This close to a reply's start is at it: what scrolling to it leaves above. */
+const NEAR_START = 48;
 
 /** Where the thread is scrolled: the row at the view's top, and whether it
  *  was following the end. */
@@ -155,6 +157,9 @@ export function useReaderScroll(o: {
     const was = el.scrollTop;
     el.scrollTop = top;
     if (el.scrollTop !== was) marks.mark(el.scrollTop);
+    // Known now, not once its event comes: a scroll of yours before then
+    // takes that event's place, and would be judged from before this one.
+    prev.current = geometryOf(el);
     keepReading();
   };
   /** Something above what you're reading changed size (a picture loaded):
@@ -222,6 +227,18 @@ export function useReaderScroll(o: {
     // WebKit has no scrollend; reaching the bottom ends the glide, or this.
     window.setTimeout(() => (gliding.current = false), 700);
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  };
+
+  /** The latest reply, when at the end its start would be off the top and you
+   *  haven't reached it: where Jump to latest goes first, so it's read from
+   *  its beginning. Null for one that fits, or that you're already in. */
+  const latestStart = (): number | null => {
+    const el = scroller.current;
+    const rows = el && rowsOf(el);
+    const row = rows?.[rows.length - 1];
+    if (!el || !row?.matches(".rd-reply")) return null;
+    const top = contentTop(el, row);
+    return top < el.scrollHeight - el.clientHeight && el.scrollTop < top - NEAR_START ? Number(row.dataset.n) : null;
   };
 
   /** Back to `at`, by its row, or the first row after it. A reply still being
@@ -495,5 +512,5 @@ export function useReaderScroll(o: {
     lightTurn();
   };
 
-  return { scroller, stick, moved, behind, toBottom, onScroll, inputs, setTop, reading, pin, leaveEnd, follow, leaveForEnd, leavePlace, left, goBack, forgetPlace: () => setLeft(null), spot, goTo, activeTurn, findActiveTurn };
+  return { scroller, stick, moved, behind, toBottom, latestStart, onScroll, inputs, setTop, reading, pin, leaveEnd, follow, leaveForEnd, leavePlace, left, goBack, forgetPlace: () => setLeft(null), spot, goTo, activeTurn, findActiveTurn };
 }

@@ -139,3 +139,15 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* The workspace the thread joins, under the title. */
+.launch-into {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 0;
+  color: var(--muted);
+}
+.launch-into strong {
+  color: var(--text);
+  font-weight: 600;
+}
