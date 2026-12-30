@@ -70,8 +70,10 @@ fetches the newest and says what's in it. It runs in a worktree of its own, `liv
 stays as it is. `scripts/dev-app.sh live here` runs your checkout instead, with your edits as you
 make them.
 
-`scripts/live-branch.mjs` puts `live` together on pc, from a timer, within a couple of minutes of a
-change. Nothing merges from `live`: each PR still merges into main by itself once it's reviewed, and
+`scripts/live-branch.mjs` puts `live` together on pc, from a timer that looks every minute. It builds at
+most every 15 minutes, and its tests wait for a turn like a thread's. When pc is short of memory it
+leaves `live` as it was and tries again later. On pc the service is also held to 8 GB and four CPUs
+(`~/.config/systemd/user/live-branch.service.d/limits.conf`). Nothing merges from `live`: each PR still merges into main by itself once it's reviewed, and
 releases are cut from main. Left out, with the reason in the branch's commit message:
 
 - Drafts, PRs from forks or other people, and ones not based on main.
