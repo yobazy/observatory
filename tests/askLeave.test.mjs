@@ -13,10 +13,10 @@ const asks = (said, ...command) => leaveOf(foot(said), command)?.leave.ask;
 test("the project guard's ask is one question, with none of the hook's words", () => {
   const card = cardOf(findQuestion(guard));
   // It lists ~/Programming too, which the guard doesn't say.
-  assert.deepEqual(card.leave, { ask: 'Read baz-vault and more?', why: '~/Documents/obsidian/baz-vault is outside Chats.' });
+  assert.deepEqual(card.leave, { ask: 'Read big-vault and more?', why: '~/Documents/obsidian/big-vault is outside Chats.' });
   assert.equal(card.title, 'Look up Observatory, current priorities and voice features in the vault');
   assert.deepEqual(card.notes, []);
-  assert.equal(askedAs(findQuestion(guard)), 'Read baz-vault and more?');
+  assert.equal(askedAs(findQuestion(guard)), 'Read big-vault and more?');
 });
 
 test('it says Read only of a command that does nothing else', () => {

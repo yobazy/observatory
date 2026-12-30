@@ -1,13 +1,13 @@
 // What the project guard's ask (scope_guard.rs) says on its card: "Read
-// baz-vault?" and where that is, in place of the hook's own rows. The heading
+// big-vault?" and where that is, in place of the hook's own rows. The heading
 // says "Read" only of a command made of nothing but reading; any other is
 // asked as going outside the project.
 import { ROW_END, shellCalls } from "./shellCalls.ts";
 
 export interface Leave {
-  /** "Read baz-vault?" */
+  /** "Read big-vault?" */
   ask: string;
-  /** "~/Documents/obsidian/baz-vault is outside Chats." */
+  /** "~/Documents/obsidian/big-vault is outside Chats." */
   why: string;
 }
 
