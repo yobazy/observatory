@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { withoutAdded, withoutAddedLine } from '../src/nebula/addedLines.ts';
 import { CHAT_LINE_BEFORE, withChatLine } from '../src/nebula/chatLine.ts';
+import { NEEDS_YOU_REASONS, NEEDS_YOU_REASONS_BEFORE } from '../src/nebula/needsYouWhy.ts';
 import { askLine, withAskLine } from '../src/nebula/leadAsk.ts';
 import { sentParts } from '../src/nebula/sentParts.ts';
 import { buildStartingPrompt } from '../src/nebula/startingPrompt.ts';
@@ -29,6 +30,10 @@ test('a chat reads without its line, as it is now and as chats already going hav
     assert.equal(withoutAdded(sent), SAID);
     assert.equal(withoutAddedLine(kept(sent)), SAID);
   }
+});
+
+test('a message reads without the Needs you rule, as it is now and as it was sent before', () => {
+  for (const rule of [NEEDS_YOU_REASONS, NEEDS_YOU_REASONS_BEFORE]) assert.equal(withoutAdded(`${SAID}\n\n${rule}`), SAID);
 });
 
 test("a lead's task reads without the app's rules, and keeps its own paragraphs, details and plan line", () => {
