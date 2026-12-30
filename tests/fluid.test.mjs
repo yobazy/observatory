@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { arrange, geometry, readPositions } from "../src/nebula/fluid.ts";
-import { openPage, src, still, until } from "./support/page.mjs";
+import { openPage, pause, src, still, until } from "./support/page.mjs";
 
 test("a smaller window, overlapping drops and stale coordinates keep every object within reach", () => {
   assert.deepEqual(readPositions("no"), {});
@@ -376,6 +376,30 @@ test("a long list of projects never stretches the board, and the box stays at th
   assert.ok(await boxInView());
   await body.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   assert.ok(await boxInView());
+});
+
+test("only working threads in view are read for their step", { timeout: 90000 }, async (t) => {
+  // Built once per page's code, so this one has its own.
+  const { page, ready } = await openPage(t, STYLED + "\n// reads", {
+    swap: { "/components/FluidDoing.tsx": (s) => s.replace("await endOf(agent)", "await ((window.reads ??= new Set()).add(agent.id), endOf(agent))") },
+  });
+  await page.setViewportSize({ width: 1512, height: 889 });
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  const working = (n) => page.locator(".fluid-screen").nth(n).locator(".fluid-object:has(.fluid-doing)")
+    .evaluateAll((all) => all.map((el) => el.dataset.object.replace("thread-", "")).sort());
+  const reads = () => page.evaluate(() => [...window.reads ?? []].sort());
+  await ready(page.locator(".fluid-doing").first());
+  await until(async () => (await reads()).length, 4);
+  const [first, second] = [await working(0), await working(1)];
+  assert.equal(second.length, 4);
+  // Past the next round of reads.
+  await pause(page, 2700);
+  assert.deepEqual(await reads(), first);
+  await page.getByRole("button", { name: "Next objects" }).click();
+  await until(() => page.locator(".fluid-pager span").innerText(), "6–9 of 9");
+  await still(page);
+  await page.evaluate(() => window.reads.clear());
+  await until(reads, second);
 });
 
 test("what's carried into a thread goes when you leave early, or its flight is cut short", { timeout: 90000 }, async (t) => {

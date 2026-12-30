@@ -219,7 +219,7 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
           <small>{o.agent ? <><UnreadDot agent={o.agent} /><StateWord agent={o.agent} /> · {harnessLabel(o.agent)}</> :
             o.item?.kind === "site" ? "Open website" : "Open file"}</small>
         </span>
-        {o.agent && <FluidDoing agent={o.agent} />}
+        {o.agent && <FluidDoing agent={o.agent} inView={list || !!screens[at]?.includes(o)} />}
       </button>
     );
   }
