@@ -18,7 +18,7 @@ import { readSettings } from "../nebula/client";
 import { petLine, type CodexModel } from "../nebula/cornerPet";
 import { codexModels, petSend } from "../nebula/cornerPetSend";
 import { pasteList } from "../nebula/dispatch";
-import { homeAgent, type GeminiStart } from "../nebula/gemini";
+import { taskAgent, taskLabel, type GeminiStart } from "../nebula/gemini";
 import { settingsThere } from "../nebula/harnesses";
 import { setChatting, startChat, useChatting } from "../nebula/chatsStart";
 import { MOST_HELD } from "../nebula/heldAsks";
@@ -143,7 +143,7 @@ export function Home<C>({
   const claude = useModels("claude", runsOn, true);
   const asks = useMemo(() => saidStart(text, codex, claude), [text, codex, claude]);
   const on = startOn({ hand: byHand, said: asks, kinds: enabled, usual, settings: runs, models: (k) => modelsNow(k, runsOn) });
-  const { kind, model, kinds, task, preset, blocked } = homeAgent(
+  const { kind, model, kinds, task, preset, blocked } = taskAgent(
     runsOn ? there : settings, enabled, { kind: on.kind ?? usual, picked: on.picked }, byHand.kind, byHand.model?.kind === "custom" ? byHand.model.model : null,
   );
 
@@ -327,9 +327,9 @@ export function Home<C>({
       {kinds.length > 1 || blocked ? (
         <Part
           name="Agent"
-          words={kind === "custom" ? "Gemini" : KIND_LABEL[kind]}
+          words={taskLabel(kind)}
           changed={!!byHand.kind || asks?.kind === kind}
-          items={kinds.map((k) => ({ label: k === "custom" ? "Gemini" : KIND_LABEL[k], checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
+          items={kinds.map((k) => ({ label: taskLabel(k), checked: k === kind, run: () => setByHand((b) => ({ ...b, kind: k })) }))}
         />
       ) : (
         <span className="task-run-fixed">{KIND_LABEL[kind]}</span>

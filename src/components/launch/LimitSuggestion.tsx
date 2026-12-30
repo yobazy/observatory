@@ -10,7 +10,7 @@ const routed = (k: AgentKind): k is Routed => k === "claude" || k === "codex";
 /** Under New task's run line: its agent's plan is full or nearly, and the
  *  other one has room. One click starts this task there; the project's own
  *  agent stays as it is. */
-export function LimitSuggestion({ kind, enabled, busy, onPick }: { kind: AgentKind; enabled: AgentKind[]; busy: boolean; onPick: (agent: AgentKind) => void }) {
+export function LimitSuggestion({ kind, enabled, gemini, busy, onPick }: { kind: AgentKind; gemini: boolean; enabled: AgentKind[]; busy: boolean; onPick: (agent: AgentKind) => void }) {
   const limits = useLimits();
   const [tick, setTick] = useState(0);
   // The countdown moves on, and it goes once a reset has passed.
@@ -18,15 +18,15 @@ export function LimitSuggestion({ kind, enabled, busy, onPick }: { kind: AgentKi
     const timer = setTimeout(() => setTick((t) => t + 1), Math.min(60_000, nextTick(resetTimes(limits.report), Date.now())));
     return () => clearTimeout(timer);
   }, [limits.report, tick]);
-  if (limits.error || !routed(kind) || !enabled.includes("claude") || !enabled.includes("codex")) return null;
-  const advice = limitAdvice(limits.report, kind, Date.now());
+  if (limits.error || !routed(kind)) return null;
+  const advice = limitAdvice(limits.report, kind, Date.now(), [...enabled.filter(routed), ...(gemini ? ["gemini" as const] : [])]);
   if (!advice) return null;
   const { agent, text } = advice;
   return (
     <p className="dialog-note limit-suggestion" role="status">
       <span>{text}</span>
       {agent && (
-        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onPick(agent)}>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onPick(agent === "gemini" ? "custom" : agent)}>
           Use {providerName(agent)} for this task
         </button>
       )}

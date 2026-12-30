@@ -1,4 +1,4 @@
-// Which of Claude and Codex New task should offer when the one it opened on
+// Which agent New task should offer when the one it opened on
 // is short of its plan (planLimits.ts): said before the task starts, where
 // the limit card (limitCard.ts) speaks once a thread has stopped. It says
 // nothing while the picked agent has room, and nothing on a number it can't
@@ -7,15 +7,17 @@ import { LIMIT_HIGH, LIMIT_WARN, STALE_MS, providerName, resetDuration, rolled, 
 
 export type Routed = "claude" | "codex";
 
+type Destination = Routed | "gemini";
+
 export interface LimitAdvice {
-  /** The one to use instead; null when both plans are full. */
-  agent: Routed | null;
+  /** The one to use instead; null when all available plans are full. */
+  agent: Destination | null;
   /** "Claude 5-hour full, resets in 3h 12m · Codex weekly 60% left". */
   text: string;
 }
 
 /** The fullest of a plan's windows, or null when it wasn't read lately. */
-function capacity(report: LimitsReport, agent: Routed, now: number) {
+function capacity(report: LimitsReport, agent: Destination, now: number) {
   const p = report.providers.find((row) => row.provider === agent);
   if (!p || p.status !== "ok" || !p.updatedAt || now - p.updatedAt >= STALE_MS) return null;
   // Fable's own allowance doesn't hold back the other models.
@@ -34,14 +36,21 @@ function capacity(report: LimitsReport, agent: Routed, now: number) {
 /** What to say about starting on `kind` now, or null for nothing. Codex's
  *  plan runs by the week and Claude's mostly by five hours, so Codex is
  *  spared sooner. */
-export function limitAdvice(read: LimitsReport | null, kind: Routed, now: number): LimitAdvice | null {
+export function limitAdvice(
+  read: LimitsReport | null, kind: Routed, now: number, enabled: Destination[] = ["claude", "codex"],
+): LimitAdvice | null {
   const report = rolled(read, now);
-  const other: Routed = kind === "claude" ? "codex" : "claude";
-  const mine = report && capacity(report, kind, now);
-  const theirs = report && capacity(report, other, now);
-  if (!mine || !theirs) return null;
-  const text = `${mine.text} · ${theirs.text}`;
-  if (mine.used >= 100) return { agent: theirs.used < 100 ? other : null, text };
-  const short = mine.used >= (kind === "claude" ? LIMIT_HIGH : LIMIT_WARN);
-  return short && theirs.used < LIMIT_WARN ? { agent: other, text } : null;
+  if (!report || !enabled.includes(kind)) return null;
+  const mine = capacity(report, kind, now);
+  if (!mine || mine.used < (kind === "claude" ? LIMIT_HIGH : LIMIT_WARN)) return null;
+  // Keep the usual alternative when it has room. Gemini is opt-in and
+  // offered only when we have a fresh reading for the desktop account.
+  const alternatives = enabled.flatMap((agent) => {
+    const plan = agent !== kind && capacity(report, agent, now);
+    return plan ? [{ agent, ...plan }] : [];
+  });
+  const other = alternatives.find((p) => p.used < LIMIT_WARN)
+    ?? (mine.used >= 100 && (alternatives.find((p) => p.used < 100) ?? alternatives[0]));
+  if (!other) return null;
+  return { agent: other.used < 100 ? other.agent : null, text: `${mine.text} · ${other.text}` };
 }
