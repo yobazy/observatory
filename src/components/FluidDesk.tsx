@@ -12,6 +12,8 @@ import type { Agent } from "../nebula/types";
 import { LayoutSwitch } from "./FluidLayout";
 import { openFluidThread } from "./FluidBoard";
 import { FluidSpace, useBoard } from "./FluidSpace";
+import { useComparison } from "./FluidCompare";
+import { withSingles } from "../nebula/comparison";
 import { turnsOn, useSpaceItems } from "./useSpaceItems";
 import { useExit, type ExitSpec } from "./useExit";
 import { FluidMedia } from "./FluidMedia";
@@ -137,7 +139,8 @@ export function FluidDesk(p: Feed) {
   const away = !!held && held.uid !== uid;
   const wanted = choice || (held && !away ? idIn(held) : "");
   const turns = [...turnsOn(space.board, uid), Number(wanted.split("-")[1])].filter(Number.isFinite).join();
-  const works = useMemo(() => collectWork(entries, plans, changes, turns ? turns.split(",").map(Number) : []), [entries, plans, changes, turns]);
+  const made = useMemo(() => collectWork(entries, plans, changes, turns ? turns.split(",").map(Number) : []), [entries, plans, changes, turns]);
+  const works = useMemo(() => withSingles(made, space.board, uid), [made, space.board, uid]);
   // Back in the thread it's from: live again, once that has been read.
   if (held && !away && works.some((w) => matchesWork(w, idIn(held)))) {
     hold(undefined);
@@ -247,6 +250,7 @@ export function FluidDesk(p: Feed) {
       else bring(id);
     },
   });
+  const pair = useComparison({ feed: p, scope, uid, works: made, pieces: board.pieces, space });
   useEffect(() => {
     if (!pins) return;
     pins.current = (e, idea) => {
@@ -462,7 +466,9 @@ export function FluidDesk(p: Feed) {
       <Trial agent={agent} entries={entries} />
       {panel === "tune" && <Tune />}
       <div className="fs-space" hidden={fold}>
-        <FluidSpace {...space} items={board.items} noticed={board.noticed} under={front} foot={<LayoutSwitch />} />
+        <FluidSpace {...space} items={pair.dress(board.items)} previews={pair.previews} noticed={board.noticed} under={front || pair.looking}
+          foot={<><button type="button" title="Put two things side by side. Pick them on the board, or it takes the newest in the chat" onClick={pair.begin}>Compare{pair.picked ? " · " + pair.picked + " picked" : ""}</button><LayoutSwitch /></>} />
+        {pair.larger}{pair.says}
         {(front || preview) && <Front still={showing} hidden={!front} from={origin} close={close}>
       <div className="fs-label">
         <span>{covering ? "Find" : showing ? "Preview" : item && workTitle(item)}</span>

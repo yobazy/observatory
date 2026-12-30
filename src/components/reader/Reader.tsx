@@ -73,6 +73,7 @@ import { openedBySendNext, useOutbox, useSend } from "./useSend";
 import { ReadError, ReaderWhere } from "./ReadState";
 import { readerState } from "./readerState";
 import { OfflineCard, useSendGate } from "./OfflineCard";
+import { setChatPlace } from "../fluidBar";
 import { ARCHIVED_NOTE, ArchivedFoot } from "./ArchivedFoot";
 
 const NO_ENTRIES: Entry[] = [];
@@ -509,6 +510,7 @@ export function Reader({
             </div>
             {/* Over the foot of the thread, which scrolls on behind it. */}
             <div className="rd-dock" ref={dockEl}>
+              {studio && <div ref={setChatPlace} />}
               {ready && entries.length > 0 && <CatchUp hidden={waiting} agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
               {!waiting && docked && <DockedTodos todos={docked} />}
               {!waiting && <TeamRoster agent={agent} />}

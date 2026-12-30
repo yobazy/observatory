@@ -1,6 +1,6 @@
 // The things on the desk are handles on real conversations and saved
 // previews. Moving one never edits a workspace or starts an agent.
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { arrange, clamp, firstUp, geometry, readPositions, type Point, type Positions } from "../nebula/fluid";
 import { itemsHolding, itemsIn, useItemFacts } from "../nebula/itemsNow";
 import { harnessLabel } from "../nebula/status";
@@ -29,6 +29,8 @@ type Thing = {
 type Grab = { pointer: number; id: string; from: Point; origin: Point; now?: Point; over?: boolean };
 
 const pages = new Map<string, number>();
+/** Which boards were left as a list, or on what needs you. */
+const looks = new Map<string, { list: boolean; filtered: boolean }>();
 const storageKey = (scope: string) => "observatory.fluid.place." + scope;
 function load(scope: string) {
   try {
@@ -96,8 +98,9 @@ function Desk({ scope, things, trail, primary, actions = [], next }: BoardHeader
   const [grab, setGrab] = useState<Grab>();
   const [page, turn] = useState(pages.get(scope) ?? 0);
   const [hover, look] = useState<string>();
-  const [list, setList] = useState(false);
-  const [filtered, filter] = useState(false);
+  const [list, setList] = useState(looks.get(scope)?.list ?? false);
+  const [filtered, filter] = useState(looks.get(scope)?.filtered ?? false);
+  useEffect(() => void looks.set(scope, { list, filtered }), [scope, list, filtered]);
   const [filteredPage, turnFiltered] = useState(0);
   const skip = useRef(false);
   useLayoutEffect(() => {

@@ -1,16 +1,21 @@
-// The workspace bar over a Fluid thread has room for the work's own controls
-// (FluidRoom.tsx), which are drawn a long way under it: this is the place in
-// the bar they go to. With no bar, they keep a row of their own.
+// Places the work in Fluid puts its controls, though it's drawn a long way
+// from them: the bar over the thread (FluidRoom.tsx), which has room for the
+// work's own, and the chat, over its reply box (FluidCompare.tsx). With no
+// such place, they keep a row of their own.
 import { useSyncExternalStore } from "react";
 
-let place: HTMLElement | null = null;
-const listeners = new Set<() => void>();
-const listen = (fn: () => void) => {
-  listeners.add(fn);
-  return () => void listeners.delete(fn);
-};
-export function setBarPlace(el: HTMLElement | null) {
-  place = el;
-  listeners.forEach((fn) => fn());
+function place() {
+  let at: HTMLElement | null = null;
+  const listeners = new Set<() => void>();
+  const listen = (fn: () => void) => {
+    listeners.add(fn);
+    return () => void listeners.delete(fn);
+  };
+  const set = (el: HTMLElement | null) => {
+    at = el;
+    listeners.forEach((fn) => fn());
+  };
+  return { set, use: () => useSyncExternalStore(listen, () => at) };
 }
-export const useBarPlace = () => useSyncExternalStore(listen, () => place);
+export const { set: setBarPlace, use: useBarPlace } = place();
+export const { set: setChatPlace, use: useChatPlace } = place();

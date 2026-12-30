@@ -1,6 +1,6 @@
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sidebarList } from "../nebula/hiddenProjects";
-import { listedProject, projectAgents, sortedProjects, useAppState } from "../nebula/store";
+import { getState, listedProject, projectAgents, sortedProjects, useAppState } from "../nebula/store";
 import { openThreads } from "../nebula/threadsNav";
 import { askWorkspace, newThreadIn, openWorkspace, useOpened } from "../nebula/workspaceStore";
 import { entersAt, leadOf } from "../nebula/workspaceLead";
@@ -17,6 +17,18 @@ import { useProjectWorkspaces } from "./ProjectWorkspaces";
 // Browsing must never quietly redirect a draft. Only the explicit task
 // action in the menu changes the destination in Home's existing composer.
 let last = { project: "", workspace: "" };
+/** The workspace each project's board was left on. */
+const left = new Map<string, string>();
+/** The project the app was on while Home was last up. */
+let wasOn: string | null | undefined;
+/** Where Home opens: as you left it, or on the project you've gone to since,
+ *  that one as you left it. */
+function returning(): At {
+  const s = getState();
+  const now = s.selectedProject && listedProject(s, s.selectedProject);
+  if (!now || !last.project || s.selectedProject === wasOn || now === last.project) return last;
+  return (last = { project: now, workspace: left.get(now) ?? "" });
+}
 
 interface At { project: string; workspace: string }
 
@@ -27,9 +39,15 @@ export function FluidHome({ add, task, at }: { add?: () => void; task?: (id: str
   const quiet = useLook().header === "quiet";
   const projects = sidebarList(sortedProjects(s), s.prefs).shown;
   const under = useProjectWorkspaces();
-  const [where, setWhere] = useState(at ?? last);
+  const [where, setWhere] = useState(() => at ?? returning());
+  // Opening a thread changes the project and the view at once, so what counts
+  // is the one it was on before.
+  useEffect(() => {
+    if (!at && s.view === "home") wasOn = s.selectedProject;
+  }, [at, s.view, s.selectedProject]);
   function browse(project: string, workspace = "") {
     last = { project, workspace };
+    left.set(project, workspace);
     setWhere(last);
   }
   const selected = s.selectedProject && listedProject(s, s.selectedProject);

@@ -3565,7 +3565,7 @@ Notes:
 - `openBoard.ts` has the rules, `FluidSpace.tsx` the surface, `useSpaceItems.tsx` what's on it. `FluidDesk.tsx` still draws whatever you open.
 - A spot is given once and saved, so status, order and new things never change it. What a turn is still writing waits for the turn to end; a plan doesn't.
 - A thread in no workspace has a board of its own.
-- "Compare these two" from chat is still a mock and isn't part of this.
+- "Compare these two" is S216.
 
 Acceptance criteria:
 - Given something new from the chat, then nothing on the board moves or is covered, the view stays, and the reply keeps the keys (unit and browser tests).
@@ -3573,5 +3573,21 @@ Acceptance criteria:
 - Given things you moved, then they're there after a reload (browser test).
 - Given another thread of the workspace, then the board and what's open over it stay (browser test).
 - Given a pin, Put away or Tidy up, then a pinned thing doesn't move and the other two can be undone.
+
+Status: in review
+
+### S216: Compare two things from the chat
+Type: feature · Risk: medium · Blocked by: S215
+As a user, I want to say "Compare these two" and see which two and why, so that I can judge them together without my board being rearranged.
+
+Notes:
+- `comparison.ts` decides which two, `FluidCompare.tsx` runs it, `FluidPreviews.tsx` draws the outlines and the marker.
+- Only a message that asks for just this counts: "Compare these two and keep the cheaper" is for the agent alone.
+
+Acceptance criteria:
+- Given two it's sure of, then each says why it was chosen; given more, it asks (unit and browser tests).
+- Given one already on the board, then it stays and only the other is outlined, and nothing there moves on add, dismiss or undo (browser test).
+- Given no room in view, then a marker at the edge goes there and one press goes back (browser test).
+- Given both seen side by side, then closing leaves the view and the outlines as they were (browser test).
 
 Status: in review
