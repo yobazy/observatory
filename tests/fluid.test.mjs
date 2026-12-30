@@ -332,3 +332,32 @@ createRoot(document`).replace("import { setState,", "import { getState, setState
   await card.click();
   await ready(page.getByRole("heading", { name: "Sharpen the saw" }));
 });
+
+test("what's carried into a thread goes when you leave early, or its flight is cut short", { timeout: 90000 }, async (t) => {
+  const code = PAGE.replace("<h1>{a.name}</h1>", '<div className="fluid-stage" data-studio="left" style={{position:"static"}}><h1>{a.name}</h1></div>');
+  const { page, ready } = await openPage(t, code, { before: [() => {
+    // Held in the air, so nothing here depends on how fast the machine is.
+    const animate = Element.prototype.animate;
+    window.held = [];
+    Element.prototype.animate = function (frames, timing) {
+      const run = animate.call(this, frames, timing);
+      if (this.matches(".fluid-carried")) (run.pause(), window.held.push(run));
+      return run;
+    };
+  }] });
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  const carried = page.locator(".fluid-carried");
+  await press("Fluid");
+  const item = page.locator(".fluid-object").first();
+  await ready(item);
+  await item.click();
+  await until(() => page.evaluate(() => window.held.length > 0), true);
+  assert.ok((await carried.count()) > 0);
+  await press("‹ Fluid Home");
+  await until(() => carried.count(), 0);
+  await page.evaluate(() => { window.held = []; });
+  await item.click();
+  await until(() => page.evaluate(() => window.held.length > 0), true);
+  await page.evaluate(() => window.held.forEach((run) => run.cancel()));
+  await until(() => carried.count(), 0);
+});

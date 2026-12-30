@@ -37,7 +37,8 @@ function carry(copy: HTMLElement | undefined, to: DOMRect | undefined, name: boo
   const y = to.top + to.height / 2 - from.top - from.height / 2;
   const end = { opacity: 0, transform: `translate(${x}px,${y}px) scale(${name ? 1 : Math.min(3.2, to.height / from.height)})` };
   const run = copy.animate([{ opacity: 1, transform: "none" }, { opacity: name ? 1 : 0, offset: name ? .8 : .6 }, end], { duration: dur("view"), easing: ease("smooth"), fill: "forwards" });
-  run.onfinish = () => copy.remove();
+  // Cut short, it would stay where it was lifted from.
+  run.onfinish = run.oncancel = () => copy.remove();
 }
 
 function fly(node: HTMLElement, from: DOMRect, opening: boolean) {
