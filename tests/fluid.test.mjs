@@ -274,7 +274,7 @@ test("the board filters across pages and layouts without redirecting the draft",
   await oneRow();
   await press("Next objects");
   await until(() => pager.innerText(), "6–9 of 9");
-  await press("7 need you");
+  await press("7 here need you");
   await until(() => pager.innerText(), "1–5 of 7");
   await press("Next objects");
   await until(() => objects.count(), 2);
@@ -309,4 +309,26 @@ test("the board filters across pages and layouts without redirecting the draft",
   await oneRow();
   await press("List view");
   await until(() => objects.count(), 2);
+});
+
+test("Fluid Home fits one screen, and what needs you in another project opens from it", { timeout: 90000 }, async (t) => {
+  const other = STYLED.replace(`createRoot(document`, `{
+  const s = getState();
+  setState({ worktrees: { ...s.worktrees, t: { id: "t", project_id: "tools", branch: "main", path: "/r/tools", is_main: true } },
+    agents: { ...s.agents, far: { ...s.agents.a1, id: "far", session_id: "far", worktree_id: "t", name: "Sharpen the saw" } } });
+}
+createRoot(document`).replace("import { setState,", "import { getState, setState,");
+  const { page, ready } = await openPage(t, other);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.getByRole("button", { name: "Fluid", exact: true }).click();
+  const now = page.getByRole("region", { name: "Across your projects" });
+  const card = now.getByRole("button", { name: /Sharpen the saw/ });
+  await ready(card);
+  // The old Home isn't under it.
+  assert.equal(await page.locator(".home-below").count(), 0);
+  // Its parts slide in from a little lower.
+  await still(page);
+  assert.ok(await page.locator(".home-body").evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+  await card.click();
+  await ready(page.getByRole("heading", { name: "Sharpen the saw" }));
 });

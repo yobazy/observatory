@@ -5,6 +5,7 @@ import { goToThread, heldAs, newThreadIn, openWorkspace, workspaceFor } from "..
 import { WorkspaceTools } from "./WorkspaceTools";
 import { OWN_THREAD } from "../nebula/ownThread";
 import { returnHome } from "./fluidMotion";
+import { setBarPlace } from "./fluidBar";
 import { useFluid } from "./FluidLayout";
 import { setState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
@@ -17,12 +18,13 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
   const ws = workspaceFor(state, agent);
   const fluid = useFluid() && !OWN_THREAD;
   const back = fluid && <button type="button" className="ws-bar-name" onClick={() => returnHome(agent.id, () => setState({ view: "home" }))}>‹ Fluid Home</button>;
-  if (!ws) return back ? <nav className="ws-bar" aria-label="Thread navigation">{back}</nav> : null;
+  const place = fluid && <div className="ws-bar-room" ref={setBarPlace} />;
+  if (!ws) return back ? <nav className="ws-bar is-fluid" aria-label="Thread navigation">{back}{place}</nav> : null;
   const here = heldAs(state, agent).id;
   // A thread's own window is for that one.
   const threads = OWN_THREAD ? [] : ws.threads.map((t) => state.agents[t]).filter((a): a is Agent => !!a && (!a.archived || a.id === here));
   return (
-    <nav className="ws-bar" aria-label={`Workspace: ${ws.name}`}>
+    <nav className={fluid ? "ws-bar is-fluid" : "ws-bar"} aria-label={`Workspace: ${ws.name}`}>
       {back}
       <button type="button" className="ws-bar-name" onClick={() => openWorkspace(ws.id)} title={`${ws.name}: its whole plan and every thread`}>
         <WorkspaceGlyph />
@@ -41,6 +43,7 @@ export function WorkspaceBar({ agent, canRead }: { agent: Agent; canRead: boolea
           </button>
         )}
       </div>
+      {place}
       <WorkspaceTools ws={ws} agent={agent} canRead={canRead} />
     </nav>
   );
