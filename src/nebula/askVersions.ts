@@ -11,7 +11,7 @@ import { optionText } from "./askOptions.ts";
 const BOLD_LEAD = /^\s*(?:\*\*|__)(.+?)(?:\*\*|__)/;
 const afterLead = (text: string) => text.replace(BOLD_LEAD, "");
 
-function askKey(text: string): string {
+export function askKey(text: string): string {
   const bold = BOLD_LEAD.exec(text);
   const lead = bold ? bold[1] : (/^.*?[?.!:](?=\s|$)/.exec(text.trim())?.[0] ?? text);
   return lead.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

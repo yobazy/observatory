@@ -8,6 +8,7 @@
 import { readItems, type WorkspaceItem } from "./workspaceItems.ts";
 import type { Todo } from "./readerTodos";
 import { isChats } from "./chats.ts";
+import { owners, type Owner } from "./sharedTasks.ts";
 import type { Agent, Project, Worktree } from "./types";
 
 export interface PlanStep {
@@ -16,6 +17,23 @@ export interface PlanStep {
   done?: boolean;
   /** The workspace's threads this step is about. */
   threads?: string[];
+  /** Whose it is (sharedTasks.ts); yours when unset. */
+  owner?: Owner;
+  /** What came of it, once it's done. */
+  note?: string;
+  /** The thread it was sent to, and why that says it failed. */
+  thread?: string;
+  failed?: string;
+}
+
+/** The turn sent for the steps `ids`, numbered in its prompt from `from` on
+ *  (0 the first), whose reports carry `token` (workspacePlan.ts). */
+export interface PlanRun {
+  thread: string;
+  token: string;
+  from: number;
+  ids: string[];
+  at: number;
 }
 
 export interface Workspace {
@@ -26,7 +44,12 @@ export interface Workspace {
   /** The project's main checkout there. */
   repo: string;
   threads: string[];
+  /** What it's all for, in a line. */
+  goal?: string;
   plan: PlanStep[];
+  run?: PlanRun;
+  /** In the Active group since then (activeGroup.ts), while it's going. */
+  active?: number;
   items?: WorkspaceItem[];
   /** When it was made or last changed (ms). */
   at: number;
@@ -41,10 +64,12 @@ export type Place = Pick<Workspace, "machine" | "repo">;
 
 export const NAME_MAX = 80;
 export const STEP_MAX = 500;
+const NOTE_MAX = 2000;
 
 const oneLine = (text: string, max: number) => text.replace(/\s+/g, " ").trim().slice(0, max).trim();
 export const cleanName = (name: string) => oneLine(name, NAME_MAX);
 export const cleanStep = (text: string) => oneLine(text, STEP_MAX);
+export const cleanNote = (text: string) => oneLine(text, NOTE_MAX);
 
 export const samePlace = (a: Place, b: Place) => a.machine === b.machine && a.repo === b.repo;
 
@@ -69,9 +94,20 @@ function readPlan(raw: unknown, threads: readonly string[]): PlanStep[] {
     if (!r || typeof r.id !== "string" || !r.id || seen.has(r.id) || !text) return [];
     seen.add(r.id);
     const about = strings(r.threads).filter((t) => threads.includes(t));
-    return [{ id: r.id, text, ...(r.done === true ? { done: true } : {}), ...(about.length ? { threads: about } : {}) }];
+    const said = (key: string) => (typeof r[key] === "string" && cleanNote(r[key]) ? { [key]: cleanNote(r[key]) } : {});
+    const owner = typeof r.owner === "string" && Object.hasOwn(owners, r.owner) ? { owner: r.owner as Owner } : {};
+    return [{ id: r.id, text, ...(r.done === true ? { done: true } : {}), ...(about.length ? { threads: about } : {}), ...owner, ...said("note"), ...said("thread"), ...said("failed") }];
   });
 }
+
+/** A turn under way: one with a step of the plan still open. */
+function readRun(raw: unknown, plan: readonly PlanStep[]): { run?: PlanRun } {
+  const r = record(raw);
+  if (!r || typeof r.thread !== "string" || !r.thread || typeof r.token !== "string" || !r.token || typeof r.at !== "number") return {};
+  if (!Number.isInteger(r.from) || (r.from as number) < 0) return {};
+  return goingOn({ thread: r.thread, token: r.token, from: r.from as number, ids: strings(r.ids), at: r.at }, plan);
+}
+const goingOn = (run: PlanRun | undefined, plan: readonly PlanStep[]): { run?: PlanRun } => (run && plan.some((s) => !s.done && run.ids.includes(s.id)) ? { run } : {});
 
 let last: { raw: unknown; read: Workspace[] } | null = null;
 
@@ -92,7 +128,9 @@ export function workspacesIn(prefs: { workspaces?: unknown }): Workspace[] {
     const machine = typeof r.machine === "string" && r.machine ? r.machine : null;
     const at = typeof r.at === "number" && Number.isFinite(r.at) ? r.at : 0;
     const items = readItems(r.items, machine);
-    return [{ id: r.id, name, machine, repo: r.repo, threads, plan: readPlan(r.plan, threads), at, ...(items.length && { items }) }];
+    const plan = readPlan(r.plan, threads);
+    const goal = typeof r.goal === "string" ? cleanStep(r.goal) : "";
+    return [{ id: r.id, name, machine, repo: r.repo, threads, plan, at, ...(goal && { goal }), ...readRun(r.run, plan), ...(typeof r.active === "number" && { active: r.active }), ...(items.length && { items }) }];
   });
   last = { raw, read };
   return read;
@@ -134,6 +172,10 @@ export function made(list: Workspace[], w: Place & { id: string; name: string; t
 export const renamed = (list: Workspace[], id: string, name: string, at: number) =>
   edit(list, id, at, (w) => (cleanName(name) && cleanName(name) !== w.name ? { ...w, name: cleanName(name) } : w));
 
+/** What it's for; blank takes the goal away. */
+export const goalSaid = (list: Workspace[], id: string, text: string, at: number) =>
+  edit(list, id, at, ({ goal, ...w }) => (cleanStep(text) ? { ...w, goal: cleanStep(text) } : w));
+
 /** `threads` in `id`, and in no other. */
 export function joined(list: Workspace[], id: string, threads: readonly string[], at: number): Workspace[] {
   if (!list.some((w) => w.id === id)) return list;
@@ -165,18 +207,44 @@ export function putBack(list: Workspace[], w: Workspace): Workspace[] {
 const inPlan = (list: Workspace[], id: string, at: number, change: (plan: PlanStep[]) => PlanStep[]) =>
   edit(list, id, at, (w) => {
     const plan = change(w.plan);
-    return plan === w.plan ? w : { ...w, plan };
+    return plan === w.plan ? w : withPlan(w, plan);
   });
+
+/** `w` with another plan; the turn sent for its steps is over with the last of
+ *  them, and it leaves Active when the plan's last step gets done. */
+export function withPlan({ run, active, ...w }: Workspace, plan: PlanStep[]): Workspace {
+  const open = (s: PlanStep) => !s.done;
+  const finished = w.plan.some(open) && !plan.some(open);
+  return { ...w, plan, ...goingOn(run, plan), ...(active !== undefined && !finished && { active }) };
+}
+
+/** In the Active group from now on, or out of it; no newer for that. */
+export const setActive = (list: Workspace[], id: string, on: number | null): Workspace[] =>
+  list.some((w) => w.id === id && (w.active !== undefined) !== (on !== null))
+    ? list.map((w) => {
+        if (w.id !== id) return w;
+        const { active: _, ...rest } = w;
+        return on === null ? rest : { ...rest, active: on };
+      })
+    : list;
+
+/** Whether a thread is at work on a step: until it's done, or you stop
+ *  following that turn, it stays where it is and as it's worded. */
+export const beingDone = (w: Pick<Workspace, "run">, s: PlanStep) => !s.done && !!w.run?.ids.includes(s.id);
+const locked = (list: Workspace[], id: string, step: string) => {
+  const w = list.find((x) => x.id === id);
+  return !!w?.plan.some((s) => s.id === step && beingDone(w, s));
+};
 
 const inStep = (list: Workspace[], id: string, step: string, at: number, change: (s: PlanStep) => PlanStep) =>
   inPlan(list, id, at, (plan) => (plan.some((s) => s.id === step) ? plan.map((s) => (s.id === step ? change(s) : s)) : plan));
 
-export function stepAdded(list: Workspace[], id: string, text: string, at: number, threads: readonly string[] = []): Workspace[] {
+export function stepAdded(list: Workspace[], id: string, text: string, at: number, threads: readonly string[] = [], owner?: Owner): Workspace[] {
   const said = cleanStep(text);
   if (!said) return list;
   return edit(list, id, at, (w) => ({
     ...w,
-    plan: [...w.plan, about({ id: newId("s", at, w.plan.map((s) => s.id)), text: said }, threads.filter((t) => w.threads.includes(t)))],
+    plan: [...w.plan, about({ id: newId("s", at, w.plan.map((s) => s.id)), text: said, ...(owner && { owner }) }, threads.filter((t) => w.threads.includes(t)))],
   }));
 }
 
@@ -201,19 +269,23 @@ export function keepTasks(list: Workspace[], id: string, thread: string, tasks: 
 }
 
 export const stepSaid = (list: Workspace[], id: string, step: string, text: string, at: number) =>
-  cleanStep(text) ? inStep(list, id, step, at, (s) => ({ ...s, text: cleanStep(text) })) : list;
+  cleanStep(text) && !locked(list, id, step) ? inStep(list, id, step, at, (s) => ({ ...s, text: cleanStep(text) })) : list;
 
 export const stepDone = (list: Workspace[], id: string, step: string, done: boolean, at: number) =>
-  inStep(list, id, step, at, ({ done: _, ...s }) => (done ? { ...s, done: true } : s));
+  inStep(list, id, step, at, ({ done: _, failed, ...s }) => (done ? { ...s, done: true } : { ...s, ...(failed && { failed }) }));
+
+/** Whose step it is; another's hasn't been sent to anyone. */
+export const stepOwned = (list: Workspace[], id: string, step: string, owner: Owner, at: number) =>
+  locked(list, id, step) ? list : inStep(list, id, step, at, ({ thread: _, failed: __, ...s }) => ({ ...s, owner }));
 
 export const stepGone = (list: Workspace[], id: string, step: string, at: number) =>
-  inPlan(list, id, at, (plan) => (plan.some((s) => s.id === step) ? plan.filter((s) => s.id !== step) : plan));
+  locked(list, id, step) ? list : inPlan(list, id, at, (plan) => (plan.some((s) => s.id === step) ? plan.filter((s) => s.id !== step) : plan));
 
 /** A step one place up (-1) or down (1). */
 export const stepMoved = (list: Workspace[], id: string, step: string, by: -1 | 1, at: number) =>
   inPlan(list, id, at, (plan) => {
     const i = plan.findIndex((s) => s.id === step);
-    if (i < 0 || !plan[i + by]) return plan;
+    if (i < 0 || !plan[i + by] || locked(list, id, step) || locked(list, id, plan[i + by].id)) return plan;
     const next = [...plan];
     [next[i], next[i + by]] = [next[i + by], next[i]];
     return next;
