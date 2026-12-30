@@ -27,24 +27,33 @@ A workspace can have a **lead**: one thread you talk to about all of it. Click *
 
 ## Move between a workspace's threads
 
-A thread opens inside its workspace. Pick another from the bar above it, from Active or from any list, and only the conversation changes: the work in front stays as it is, with its scroll and its place in a film. Each thread keeps its own unsent reply and its own place in the conversation.
+A thread opens inside its workspace. Pick another from the bar above it, from Active or from any list, and only the conversation changes: the board stays as it is, and so does anything open over it, with its scroll and its place in a film. Each thread keeps its own unsent reply and its own place in the conversation.
 
-- Work from another thread says which one. Click the name to go to it. **Follow this chat** shows the open thread's work instead.
-- A plan or checklist left in front keeps up with the thread it's from. Tick it from that thread.
-- Go to another workspace and back, and the work you left in front is there again until the app quits.
+- Work from another thread says which one. With one open, click the name to go to it.
+- A plan or checklist on the board keeps up with the thread it's from. Tick it from that thread.
+- Go to another workspace and back, and what you left open is there again until the app quits. What another thread made is back on the board after a restart once you open that thread. Its spot is kept.
 - **Active** lists what you marked under each workspace's name. Click the name to go back in on the thread you had open there.
 - Working notes, and the conversations you brought in, belong to the workspace.
 
-## Keep something open while you talk
+## Work on the board, with the chat beside it
 
-The conversation, unsent reply and agent controls stay available. **Work** lists recent replies, media, changes, interactive parts, sites and your working notes. Pick something to keep it in front. On an older message use **⋯ → Keep beside chat**. **Follow latest** lets new work take its place. Drag the dotted handle or click it to put the work aside. Pick a small object to bring it back.
+In a thread the board has most of the window and the chat is pinned at its side. The workspace's plan and threads are on it, with what its chats make: checklists, pictures, comparisons, sites and changed files. Replies stay in the chat.
+
+- **Move anything.** Drag it, or press Shift and an arrow key. Drag its corner to resize it. It stays where you put it, on this device.
+- **Look around.** Drag the empty board or scroll to pan. Pinch, or hold ⌘ or Ctrl and scroll, to zoom. **Fit** shows everything. A board with a few things on it opens with them large.
+- **Open something** with a click. It opens over the board. **Close** or **Esc** goes back to the board as it was. A thread changes the chat to that thread.
+- **New things from the chat** take a free spot and are marked **New**. Nothing already there moves, and neither does your view. When there's no room in view, a marker at that edge names it. Click it to go there, then **Back to where I was**.
+- **Name something** on the board in your message and it lights up where it lies.
+- **Put away** takes a thing off the board, with **Undo**. It stays in **Work**. **Pin** holds it in its spot. **Tidy up** brings everything but pinned things close together, also with **Undo**.
+
+**Work** lists all of it, with recent replies. Pick one to open it. On an older message use **⋯ → Keep beside chat** to put it on the board. Click the dotted handle to fold the board away and give the chat the room.
 
 - **Plan** opens a workspace plan, an agent's task list or a checklist. Workspace steps update the shared plan. Click an agent step to draft a question about it. Your checklist answers go in the reply box.
 - **Pictures** open together. Choose two, click **Compare** and slide across them. **Use in reply** names the selected image in your draft.
 - **Video** lets you comment at the current time. For several clips, move them earlier or later and draft the proposed order. The agent receives that instruction when you send it. The player does no video encoding.
 - **Sites** open on request. **Open here** uses the Mac browser in Observatory. **Phone** narrows the preview. The browser's existing selection and comment tools can point to an element for the agent to change.
 - **Changes** shows the thread's diffs. Open a file to inspect its changes.
-- **Working notes** is a separate local draft for the workspace, or for the thread when it has none. **Edit in notes** copies a reply there. **Add to reply** puts your version in the composer.
+- **Notes** is a separate local draft for the workspace, or for the thread when it has none. **Edit in notes** copies a reply there. **Add to reply** puts your version in the composer.
 - **+ Bring in** lets you read a guest thread beside yours, quote an individual message into your draft, or send a question directly to that guest. The guest receives only what you explicitly send. Starting a new agent opens the normal new-task flow.
 
 ## Try a layout change

@@ -1,6 +1,6 @@
 /* The work stays mounted. Only the conversation side changes hands. */
 .fluid-stage[data-studio]:has(> [data-room]) {
-  --flow-span: clamp(338px, var(--fs-work), calc(100% - 380px));
+  --flow-span: clamp(338px, var(--fs-work), calc(100% - 360px));
   --flow-head: 0px;
 }
 /* No workspace bar to hold the controls (fluidBar.ts). */

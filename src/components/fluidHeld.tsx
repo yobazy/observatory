@@ -26,7 +26,7 @@ export const idIn = (h: Held) => h.key.slice(h.uid.length + 1);
 export const shared = (w: Work) => w.kind === "notes" || w.kind === "workspace";
 
 const left = new Map<string, Held>();
-export const leave = (scope: string, held: Held) => void left.set(scope, held);
+export const leave = (scope: string, held: Held | null) => void (held ? left.set(scope, held) : left.delete(scope));
 /** What was in front here last, if it's another thread's. */
 export function leftIn(scope: string, uid: string) {
   const held = left.get(scope);
@@ -44,7 +44,7 @@ function Follow({ agent, held, update }: { agent: Agent; held: Held; update: (wo
   const entries = useTranscript(agent)?.entries;
   useEffect(() => {
     if (!entries) return;
-    const now = collectWork(entries, replayPlans(entries), new Map(), held.work.source?.n).find((w) => matchesWork(w, held.work.id));
+    const now = collectWork(entries, replayPlans(entries), new Map(), held.work.source ? [held.work.source.n] : []).find((w) => matchesWork(w, held.work.id));
     // Its id moves on with a newer list, which knows the ones it replaces.
     if (now && words(now) !== words(held.work)) update(now);
   }, [entries, held.work]);
