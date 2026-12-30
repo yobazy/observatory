@@ -11,6 +11,7 @@ import { askKey } from "../nebula/question";
 import { declineCopy, declineOf } from "../nebula/approvals";
 import { denyInWords, sendWords } from "../nebula/answerSend";
 import { promptLeft } from "../nebula/promptLeft";
+import { goToThread } from "../nebula/workspaceStore";
 import { sayInstead, whoReads } from "./reader/Answered";
 import type { Agent } from "../nebula/types";
 
@@ -83,6 +84,10 @@ export function QuickAnswer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent.id, agent.alive]);
 
+  /** An answer that didn't go, with a way to its thread: the notice may be
+   *  all that's left of the question on screen. */
+  const notGone = (e: unknown) => flash(e instanceof Error ? e.message : String(e), 8000, { label: "Open thread", run: () => goToThread(agent.id) });
+
   const pick = async (q: Question, c: Choice) => {
     setBusy(true);
     setGoing(c.key);
@@ -91,12 +96,12 @@ export function QuickAnswer({
       if (c.typed) onOpen();
       else {
         // A box ticked or a step forward leaves it waiting on you still.
-        if (!c.stays && !(await promptLeft(agent, q, { unwrap: compact }))) throw new Error(`${agent.name} still shows the question, so your pick may not have gone. Open its terminal to check`);
+        if (!c.stays && !(await promptLeft(agent, q, { unwrap: compact }))) throw new Error(`${agent.name} still shows the question, so your pick may not have gone`);
         flash(`Answered ${agent.name}: ${c.label}`);
         if (!c.stays) onPicked?.();
       }
     } catch (e) {
-      flash(e instanceof Error ? e.message : String(e));
+      notGone(e);
     } finally {
       setTimeout(() => (setBusy(false), setGoing(null)), 800);
     }
@@ -115,7 +120,7 @@ export function QuickAnswer({
       await denyInWords(agent.id, words, async () => void (await deny()), closed, () => sayInstead(agent, words));
       flash(`Told ${agent.name} what to do instead`);
     } catch (e) {
-      flash(e instanceof Error ? e.message : String(e), 8000);
+      notGone(e);
     } finally {
       setBusy(false);
     }
@@ -151,7 +156,7 @@ export function QuickAnswer({
     } catch (e) {
       const next = unsent.get(at);
       setReply(next ? `${text} ${next}` : text);
-      flash(e instanceof Error ? e.message : String(e));
+      notGone(e);
     } finally {
       setBusy(false);
     }
