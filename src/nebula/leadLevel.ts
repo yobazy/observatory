@@ -19,7 +19,7 @@ export interface LevelInfo {
 
 export const LEVELS: readonly LevelInfo[] = [
   { level: 1, name: "Watch", what: "Keeps notes and answers questions. Starts and sends nothing." },
-  { level: 2, name: "Suggest", what: "Fills in new tasks and follow-ups for you to send, drafts bigger tasks, and asks before it merges or archives." },
+  { level: 2, name: "Suggest", what: "Fills in new tasks and follow-ups for you to send, and asks before it merges or archives." },
   {
     level: 3,
     name: "Act on safe things",
@@ -42,7 +42,6 @@ export function levelOf(lead: { level?: unknown; acts?: unknown } | undefined | 
 export type LeadPower =
   | "link" // an observatory:// new-task or follow-up link, prefilled for you
   | "ask" // ASK merge / ASK archive, answered by you
-  | "plan" // ASK task / ASK step, a draft you add (leadPlans.ts)
   | "start"
   | "nudge"
   | "reply" // REPLY to a task's ASK LEAD question (workerReport.ts)
@@ -55,7 +54,6 @@ export type LeadPower =
 export const NEEDS: Record<LeadPower, LeadLevel> = {
   link: 2,
   ask: 2,
-  plan: 2,
   start: 3,
   nudge: 3,
   reply: 3,
@@ -68,7 +66,6 @@ export const NEEDS: Record<LeadPower, LeadLevel> = {
 const DOING: Record<LeadPower, string> = {
   link: "suggesting tasks and follow-ups",
   ask: "asking you to merge or archive",
-  plan: "suggesting bigger tasks",
   start: "starting tasks",
   nudge: "sending follow-ups",
   reply: "answering your tasks' questions",

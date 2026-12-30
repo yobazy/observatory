@@ -11,7 +11,7 @@ const ABOUT = /^About your reply that starts "(.+)": ([^\n]+)$/gm;
 
 /** How each reply with decisions is named to answer it later: how it starts,
  *  and when an earlier one starts the same, what it asks. */
-export function quotesOf(entries: Lines): Map<string, number> {
+function quotesOf(entries: Lines): Map<string, number> {
   const out = new Map<string, number>();
   for (const e of entries) {
     if (e.kind !== "claude") continue;

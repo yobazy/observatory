@@ -6,7 +6,7 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "observatory",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "backgroundColor": "#0f1320",
     "runtimeVersion": {
       "policy": "fingerprint"
@@ -50,11 +50,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#eceae4",
-          "dark": {
-            "image": "./assets/splash-icon.png",
-            "backgroundColor": "#0f1320"
-          }
+          "backgroundColor": "#0f1320"
         }
       ],
       [

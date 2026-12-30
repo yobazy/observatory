@@ -4,7 +4,6 @@
 // leadActions.ts, which re-exports it, and free of the app so its tests run
 // under plain Node.
 import type { LeadAction } from "./leadActions.ts";
-import { meantPlan, readPlanAsk } from "./leadPlans.ts";
 
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
 
@@ -61,7 +60,6 @@ function readLine(line: string): LeadAction | null {
   if ((m = line.match(REPLY))) return { kind: "reply", agentId: m[1], answer: m[2].trim() };
   if ((m = line.match(ASK_MERGE))) return pr(m[1]) ? { kind: "ask", what: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
   if ((m = line.match(ASK_ARCHIVE))) return { kind: "ask", what: "archive", agentId: m[1], why: m[2].trim() };
-  if (/^ASK (?:task|step) /.test(line)) return readPlanAsk(line);
   if ((m = line.match(PASS))) return { kind: "pass", project: m[1].trim(), brief: m[2].trim() };
   if ((m = line.match(ARCHIVE))) return { kind: "archive", agentId: m[1], why: m[2].trim() };
   if ((m = line.match(REMOVE))) return validBranch(m[1]) || isPath(m[1]) ? { kind: "remove", branch: m[1], why: m[2].trim() } : null;
@@ -147,8 +145,6 @@ const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+(?:[-â€“â
 /** How a line meant as an action should have been written, or null for
  *  plain words. */
 function unreadable(line: string): string | null {
-  const plan = meantPlan(line);
-  if (plan) return plan;
   // A list in every other way, but for a colon in its reason.
   const m = line.match(SEVERAL);
   const clean = m && `${m[1]} ${m[2]}: x`;
@@ -200,7 +196,7 @@ export function parseActions(text: string): LeadAction[] {
 /** Whether a line (outside a code fence) is an action line parseActions()
  *  would read, well-formed or not: the chat (S29) leaves them out of the
  *  lead's words. */
-const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|ASK (?:task|step) [^:]+|PASS [^:]+|ARCHIVE \S+|REMOVE (?:\S+|~?\/[^:]+)|MERGE \S+|RELEASE \S+):|REPORT:?\s+\S|NOW: |SETTLED \S)/;
+const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+|REMOVE (?:\S+|~?\/[^:]+)|MERGE \S+|RELEASE \S+):|REPORT:?\s+\S|NOW: |SETTLED \S)/;
 
 /** A reply without its action lines, for the chat's bubble: the lines a
  *  code fence holds stay, as parseActions() leaves them too. */
@@ -217,4 +213,4 @@ export function withoutActions(text: string): string {
 }
 
 /** How many of a reply's lines ask you something (for the pet's call). */
-export const askLines = (text: string) => parseActions(text).filter((a) => a.kind === "ask" || a.kind === "plan").length;
+export const askLines = (text: string) => parseActions(text).filter((a) => a.kind === "ask").length;

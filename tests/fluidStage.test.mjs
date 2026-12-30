@@ -106,24 +106,6 @@ test("notes kept by thread come together in the workspace, once", { timeout: 900
   assert.deepEqual(await kept(), ["From the gallery\n\nFrom checkout", null, null]);
 });
 
-test("the work's controls sit in the workspace bar, and in a row of their own without one", { timeout: 90000 }, async (t) => {
-  const barred = PAGE.replace('import { FluidStage,', `import { WorkspaceBar } from "${src}components/WorkspaceBar.tsx";\nimport { FluidStage,`)
-    .replace('<FluidStage on={on}>', '{window.bar&&<WorkspaceBar agent={getState().agents[id]} canRead/>}<div style={{position:"relative",height:600}}><FluidStage on={on}>').replace('</FluidStage>', '</FluidStage></div>');
-  const { page, ready } = await openPage(t, barred, { swap });
-  await ready(page.locator(".fluid-stage > .flow-band"));
-  await page.evaluate(() => { localStorage.setItem("observatory.homeLayout", "fluid"); });
-  await page.reload();
-  await ready(page.locator(".fluid-stage > .flow-band"));
-  await page.evaluate(() => { window.bar = true; window.go("a"); });
-  await ready(page.locator(".ws-bar .flow-band"));
-  assert.equal(await page.locator(".flow-band").count(), 1);
-  // Still the same controls: Ideas opens over the conversation.
-  await page.locator(".ws-bar").getByRole("button", { name: "Ideas", exact: true }).click();
-  await ready(page.locator(".flow-panel"));
-  await page.evaluate(() => window.go("b"));
-  await ready(page.locator(".ws-bar .flow-band"));
-});
-
 test("over the work, dropped files and the keys mean what they do over the conversation", { timeout: 90000 }, async (t) => {
   const code = PAGE
     .replace("import { useMemo }", "import { useMemo, useRef }")
