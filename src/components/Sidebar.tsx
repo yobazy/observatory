@@ -41,7 +41,7 @@ import { Sessions } from "./Sessions";
 import { SidebarRecent, useRecentWork } from "./SidebarRecent";
 import { ShowAllThreads } from "./ThreadsPage";
 import { PreviewArea } from "./HoverPreview";
-import { clickProject, foldAllProjects, isOpen, openOnPick, projectsShut, setOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
+import { clickProject, foldAllProjects, isOpen, projectsShut, setOpen, setSidebarPrefs, showOnPick, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { PanelGlyph, RecentPanel, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
@@ -86,7 +86,8 @@ export function Sidebar({
   const projectsOpen = filteredNow || !projectsShut(side, recentWork.length);
   useShowInList((passing) => {
     if (passing && !projectsOpen) return;
-    (setQuery(""), setNeedsOnly(false), setChip(null), setSidebarPrefs({ projectsFolded: false }));
+    (setQuery(""), setNeedsOnly(false), setChip(null));
+    if (!passing) setSidebarPrefs({ projectsFolded: false });
   });
   // Hidden projects (S94) wait under Hidden at the foot, out of the rest.
   const list = useMemo(() => sidebarList(sortedProjects(state), state.prefs), [state]);
@@ -158,6 +159,8 @@ export function Sidebar({
       onPick={() => {
         if (searching) fold(p.id !== state.selectedProject || !open);
         else if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
+        // One found while they're folded away is there once the filter goes.
+        if (filteredNow) setSidebarPrefs({ projectsFolded: false });
         setState({ selectedProject: p.id });
       }}
       project={p}
@@ -259,7 +262,7 @@ export function Sidebar({
         const p = onScreen[Number(e.key) - 1];
         if (p) {
           e.preventDefault();
-          setSidebarPrefs((s) => ({ ...openOnPick(s, p.id), projectsFolded: false }));
+          setSidebarPrefs((s) => showOnPick(s, p.id));
           // It leaves the page over the threads (appHooks.ts): a field being
           // typed in there saves first, as it does when you click away.
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -407,7 +410,7 @@ export function Sidebar({
                 openFound(found.first.row);
               } else if (e.key === "Enter" && found.first && "project" in found.first) {
                 const { id } = found.first.project;
-                setSidebarPrefs((s) => openOnPick(s, id));
+                setSidebarPrefs((s) => showOnPick(s, id));
                 setState({ selectedProject: id });
                 setQuery("");
                 e.currentTarget.blur();

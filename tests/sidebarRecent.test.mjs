@@ -2,7 +2,7 @@
 // project, the one you last wrote to first.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { openPage, src, until } from './support/page.mjs';
+import { openPage, src, still, until } from './support/page.mjs';
 
 const PAGE = `
 import { createRoot } from "react-dom/client";
@@ -43,4 +43,70 @@ test('Recent lists every project’s unmarked threads, and only your writing to 
   await until(rows, ['marked', 'a', 'b']);
   await page.locator('[data-agent="b"]').click();
   assert.equal(await page.evaluate(() => window.opened()), 'b');
+});
+
+const LIST = `
+import "${src}styles.css";
+import { createRoot } from "react-dom/client";
+import { createElement as h } from "react";
+import { getState, setState, useAppState } from "${src}nebula/store.ts";
+import { Sidebar } from "${src}components/Sidebar.tsx";
+import { GoToButton } from "${src}web/GoTo.tsx";
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+const by = (all) => Object.fromEntries(all.map((x) => [x.id, x]));
+setState({
+  loaded: true, view: "sessions", selectedProject: "p0", selectedSession: { Agent: "a0" },
+  projects: by(range(30).map((i) => ({ id: "p" + i, name: "Shop " + i, repo_path: "/shop" + i, sort_order: i }))),
+  worktrees: by(range(30).map((i) => ({ id: "w" + i, project_id: "p" + i, path: "/shop" + i, branch: "main", is_main: true }))),
+  agents: by(range(9).map((i) => ({ id: "a" + i, name: "Task " + i, worktree_id: "w" + i, kind: "claude", status: "finished", unseen: false, archived: false, alive: true, status_changed_at: 100, recent_prompts: [{ text: "go", submitted_at: 50 - i }] }))),
+});
+window.picked = () => getState().selectedProject;
+const none = () => {};
+function Page() {
+  useAppState();
+  return h("div", { className: "column column-sidebar", style: { height: "700px", width: "390px" } },
+    h(Sidebar, new Proxy({}, { get: (_, k) => (/^on[A-Z]/.test(String(k)) ? none : undefined) })),
+    h(GoToButton));
+}
+createRoot(document.getElementById("root")).render(h(Page));
+`;
+
+test('a project you go to shows in the list, though Projects was folded away', { timeout: 90_000 }, async (t) => {
+  const { page, ready } = await openPage(t, LIST);
+  await page.setViewportSize({ width: 390, height: 700 });
+  const fold = page.locator('.projects-fold');
+  const open = () => fold.getAttribute('aria-expanded');
+  const row = page.locator('.project-row.is-selected');
+  const inView = () => row.evaluateAll((all) => all.some((r) => { const b = r.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }));
+  await ready(fold);
+  // Nine recent threads: folded until asked for.
+  assert.equal(await open(), 'false');
+  assert.equal(await row.count(), 0);
+
+  // The phone's Go to.
+  await page.getByRole('button', { name: /^Go to/ }).click();
+  await page.locator('.goto-input').fill('Shop 27');
+  await page.getByRole('button', { name: /Shop 27/ }).first().click();
+  await until(open, 'true');
+  assert.equal(await page.evaluate(() => window.picked()), 'p27');
+  await until(inView, true);
+
+  // Return on one the filter found.
+  await fold.click();
+  await until(open, 'false');
+  const filter = page.getByLabel('Filter projects');
+  await filter.fill('Shop 25');
+  await page.locator('.project-row').first().waitFor();
+  await filter.press('Enter');
+  await until(() => page.evaluate(() => window.picked()), 'p25');
+  await still(page);
+  assert.equal(await open(), 'true');
+  assert.equal(await row.count(), 1);
+
+  // The open thread is lit in Recent and under its project.
+  await page.locator('.recent-work [data-agent="a0"]').click();
+  await until(() => page.evaluate(() => window.picked()), 'p0');
+  await still(page);
+  const lit = await page.locator('[data-agent="a0"].is-selected').evaluateAll((all) => all.map((r) => r.hasAttribute('data-own-fill') === (getComputedStyle(r).backgroundColor !== 'rgba(0, 0, 0, 0)')));
+  assert.deepEqual(lit, [true, true]);
 });

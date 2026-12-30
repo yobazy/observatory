@@ -153,7 +153,13 @@ export function clickProject(p: SidebarPrefs, projectId: string, selected: strin
   return setOpen(p, projectId, selected, !isOpen(p, projectId, selected));
 }
 
-/** Going to a project from elsewhere (⌘1–9, Go to, the hidden list): it opens. */
+/** Going to a thread, or a hidden project: the project it's in opens. */
 export function openOnPick(p: SidebarPrefs, projectId: string): Partial<SidebarPrefs> {
   return { collapsed: without(p.collapsed, projectId) };
+}
+
+/** Going to a project itself (⌘1–9, ⌘K, Go to, one just added): it opens, and
+ *  so does the list it's in, folded away or not. */
+export function showOnPick(p: SidebarPrefs, projectId: string): Partial<SidebarPrefs> {
+  return { ...openOnPick(p, projectId), projectsFolded: false };
 }

@@ -1,7 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  clickProject, foldAllInSearch, foldAllProjects, getSidebarPrefs, isOpen, openOnPick, parseSidebarPrefs, pinChange, projectsShut, setAllOpen, setOpen } from '../src/nebula/sidebarLayout.ts';
+  clickProject,
+  foldAllInSearch,
+  foldAllProjects,
+  getSidebarPrefs,
+  isOpen,
+  openOnPick,
+  parseSidebarPrefs,
+  pinChange,
+  projectsShut,
+  setAllOpen,
+  setOpen,
+  showOnPick,
+} from '../src/nebula/sidebarLayout.ts';
 
 const DEFAULTS = { layout: 'river', page: 'threads', pinned: [], collapsed: [], expanded: [] };
 
@@ -99,4 +111,10 @@ test('projects fold away under Recent once it has enough, and stay as you leave 
   assert.deepEqual(kept('yes'), DEFAULTS);
   // Beside a tasks column there's no Recent to stand in for them.
   assert.equal(projectsShut({ ...kept(true), layout: 'columns' }, 30), false);
+});
+
+test('going to a project itself opens the list it is in; going to a thread leaves that folded', () => {
+  const folded = parseSidebarPrefs(JSON.stringify({ projectsFolded: true, collapsed: ['p1', 'p2'] }));
+  assert.deepEqual(showOnPick(folded, 'p1'), { collapsed: ['p2'], projectsFolded: false });
+  assert.deepEqual(openOnPick(folded, 'p1'), { collapsed: ['p2'] });
 });
