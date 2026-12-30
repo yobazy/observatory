@@ -64,6 +64,12 @@ function ConnectorCard({ card, app }: { card: AskCard; app: string }) {
   );
 }
 
+/** The question over the choices, unless its card has asked it. */
+export function AskPrompt({ q, className }: { q: Question; className: string }) {
+  if (!q.prompt || cardOf(q)?.leave) return null;
+  return <p className={className}>{q.prompt}</p>;
+}
+
 /** What a command is for and what stands out in it, with the command itself
  *  put away when it's long, unless a tag says it does something you can't
  *  take back. */
@@ -78,11 +84,13 @@ function CommandCard({ card, q, agent }: { card: AskCard; q: Question; agent: Ag
   const id = useId();
   return (
     <div className="ask-card">
+      {card.leave && <p className="ask-card-title">{card.leave.ask}</p>}
       <div aria-live="polite">
-        <p className={`ask-card-title${title ? "" : " is-plain"}`}>{title ?? (summary.asking ? "Reading what this does…" : long ? "Run a long command" : "Run a command")}</p>
+        <p className={`${card.leave ? "ask-card-what" : "ask-card-title"}${title ? "" : " is-plain"}`}>{title ?? (summary.asking ? "Reading what this does…" : long ? "Run a long command" : "Run a command")}</p>
         {card.title && long && <p className="ask-card-sub">In the thread&apos;s own words</p>}
         {!card.title && summary.text && <p className="ask-card-sub">A small model&apos;s summary of the command</p>}
       </div>
+      {card.leave && <p className="ask-card-why">{card.leave.why}</p>}
       {card.flags.length > 0 && (
         <ul className="ask-card-flags" aria-label="Stands out in the command">
           {card.flags.map((f) => (

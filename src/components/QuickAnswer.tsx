@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { answer, findQuestion, lastRows, looksLikePicker, readScreen, type Choice, type Question } from "../nebula/screen";
 import { deliverPrompt } from "../nebula/actions";
-import { AskDetail, AskSteps } from "./AskDetail";
+import { AskDetail, AskPrompt, AskSteps } from "./AskDetail";
 import { ChoiceText } from "./AskStrip";
 import { looksLikeMenu } from "../nebula/limitGate";
 import { enqueue } from "../nebula/queue";
@@ -249,7 +249,7 @@ export function QuickAnswer({
         {q.steps && <AskSteps steps={q.steps} />}
         {/* What it asks about: the command, the file. */}
         {q.detail && <AskDetail q={q} agent={agent} />}
-        {q.prompt && <p className="qa-prompt">{q.prompt}</p>}
+        <AskPrompt q={q} className="qa-prompt" />
         <div className="qa-choices">
           {q.choices.map((c) => (
             <button

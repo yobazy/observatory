@@ -18,11 +18,12 @@ import { flash } from "../../nebula/store";
 import { declineOf } from "../../nebula/approvals";
 import { onEdgeLine, recallStep, type Recall } from "../../nebula/promptHistory";
 import { LABEL, chordAction, chordPreview, isCommand, sendModes, sendTitle, type SendHow, type SendState } from "../../nebula/steer";
+import { cardOf } from "../../nebula/askCard";
 import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
 import type { TContext } from "../../nebula/contextGauge";
 import type { Gate } from "../../nebula/offlineThread";
-import { AskDetail, AskSteps } from "../AskDetail";
+import { AskDetail, AskPrompt, AskSteps } from "../AskDetail";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
 import { QuickButton } from "../QuickMenu";
@@ -185,10 +186,10 @@ export function Composer(p: {
     <div className="rd-compose" ref={root}>
       {waiting && question ? (
         <div className="rd-ask">
-          {p.leaving && <h4 className="rd-ask-leaving">Leaving {p.leaving}</h4>}
+          {p.leaving && !cardOf(question)?.leave && <h4 className="rd-ask-leaving">Leaving {p.leaving}</h4>}
           {question.steps && <AskSteps steps={question.steps} />}
           {question.detail && <AskDetail q={question} agent={agent} />}
-          {question.prompt && <p className="rd-wait">{question.prompt}</p>}
+          <AskPrompt q={question} className="rd-wait" />
           <AskWithWords key={question.prompt} question={question} decline={decline} agent={agent} onPick={p.onChoice} onDecline={p.onDecline} />
         </div>
       ) : null}
