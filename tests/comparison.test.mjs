@@ -168,7 +168,7 @@ test("three in one reply, and it asks which; two picked on the board are taken a
 
   for (const name of ["photo.example", "split.example"]) {
     await item(page, name).hover();
-    await item(page, name).getByRole("button", { name: "Compare", exact: true }).click();
+    await item(page, name).getByRole("button", { name: "Compare " + name, exact: true }).click();
   }
   await ready(page.locator(".fc-says", { hasText: "You picked this" }));
   assert.equal(await page.locator(".fo-ghost").count(), 0);

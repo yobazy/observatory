@@ -467,7 +467,7 @@ export function FluidDesk(p: Feed) {
       {panel === "tune" && <Tune />}
       <div className="fs-space" hidden={fold}>
         <FluidSpace {...space} items={pair.dress(board.items)} previews={pair.previews} noticed={board.noticed} under={front || pair.looking}
-          foot={<><button type="button" title="Put two things side by side. Pick them on the board, or it takes the newest in the chat" onClick={pair.begin}>Compare{pair.picked ? " · " + pair.picked + " picked" : ""}</button><LayoutSwitch /></>} />
+          foot={<><button type="button" aria-label={pair.picked ? `Compare two things, ${pair.picked} picked` : "Compare two things"} title="Put two things side by side. Pick them on the board, or it takes the newest in the chat" onClick={pair.begin}>Compare{pair.picked ? " · " + pair.picked + " picked" : ""}</button><LayoutSwitch /></>} />
         {pair.larger}{pair.says}
         {(front || preview) && <Front still={showing} hidden={!front} from={origin} close={close}>
       <div className="fs-label">

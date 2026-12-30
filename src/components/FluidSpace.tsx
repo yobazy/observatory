@@ -235,7 +235,7 @@ export function FluidSpace({ board, change, view, shape, items, previews = [], n
                 </button>
                 {item.flag === "new" && <i className="fo-new">New</i>}
                 <span className="fo-tools" onPointerDown={(e) => e.stopPropagation()}>
-                  {item.pick && <button type="button" aria-pressed={item.pick.on} title="Put it side by side with another" onClick={item.pick.toggle}>Compare</button>}
+                  {item.pick && <button type="button" aria-pressed={item.pick.on} aria-label={"Compare " + item.title} title="Put it side by side with another" onClick={item.pick.toggle}>Compare</button>}
                   <button type="button" aria-pressed={!!pin} title={pin ? "Let it move again" : "Hold it in this spot"} onClick={() => yours((b) => place(b, item.key, { pin: !pin }))}>{pin ? "Pinned" : "Pin"}</button>
                   {!pin && <button type="button" title="Off the board. It stays in Work." onClick={() => away(item)}>Put away</button>}
                 </span>
