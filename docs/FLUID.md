@@ -34,7 +34,7 @@ A thread opens inside its workspace. Pick another from the bar above it, from Ac
 - Go to another workspace and back, and what you left open is there again until the app quits. What another thread made is back on the board after a restart once you open that thread. Its spot is kept.
 - **Active** lists what you marked under each workspace's name. Click the name to go back in on the thread you had open there.
 - Working notes, and the conversations you brought in, belong to the workspace.
-- The bar says where the thread is: its project, then its workspace. **+** starts a thread in that workspace, and New task's title says so. A new thread goes by the first words of its task until it names itself.
+- The bar says where the thread is: its project, then its workspace. **+** starts a thread in that workspace, and New task says so. A new thread goes by the first words of its task until it names itself.
 
 ## What's live and what's a record
 
