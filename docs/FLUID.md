@@ -2,6 +2,8 @@
 
 Choose **Fluid** on Home or in a workspace. Open a thread in **Read** with a single pane. Terminal, custom splits, separate thread windows and the phone keep their own layouts. Choose **Classic** below the work or back on Home to return to the original reader. The layout choice applies on this device.
 
+On Home and a workspace's page, a working thread has a small bubble under it with the step it's on: "Editing sync.ts", "Running npm test", or "Thinking" between steps. The app looks every few seconds.
+
 ## Move between a workspace's threads
 
 A thread opens inside its workspace. Pick another from the bar above it, from Active or from any list, and only the conversation changes: the work in front stays as it is, with its scroll and its place in a film. Each thread keeps its own unsent reply and its own place in the conversation.

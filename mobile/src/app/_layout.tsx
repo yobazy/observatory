@@ -17,6 +17,7 @@ import { ThreadSettings } from "@/components/ThreadSettings";
 import { BugReport } from "@/components/BugReport";
 import { useMetricsNav } from "@/metrics/phone";
 import { useStatusHaptics } from "@/lib/motion";
+import { useFollowSystem } from "@/lib/followSystem";
 import { C, isLight } from "@/theme";
 
 const base = isLight ? DefaultTheme : DarkTheme;
@@ -29,6 +30,7 @@ export default function Layout() {
   useMetricsNav();
   useStatusHaptics();
   useAutocleanNote();
+  useFollowSystem();
   useEffect(() => {
     void boot();
   }, []);
