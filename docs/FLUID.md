@@ -4,7 +4,7 @@ Choose **Fluid** on Home or in a workspace. Open a thread in **Read** with a sin
 
 ## Home on one screen
 
-Home in Fluid fits the window: your projects, the board, and the box to start something, which stays at the foot. Threads that don't fit are further down the board: scroll it, or use the arrows under it. A long list of projects scrolls on its own. Over the board, **Needs you** has a card for each lead or thread waiting on you, from every project, with what it asks. Click one to go to it. **Finished** shows what ended in the last seven days instead. **Open Inbox** has the full list. The board's own count, **4 here need you**, is only for the project or workspace on it. Classic keeps the longer Home.
+Home in Fluid fits the window: your projects, the board, and the box to start something, which stays at the foot. Threads that don't fit are further down the board: scroll it, or use the arrows under it. A long list of projects scrolls on its own. Home comes back on the project and workspace you left it on, or on the project you've opened a thread in since, with that board on the page and in the view you left it. Over the board, **Needs you** has a card for each lead or thread waiting on you, from every project, with what it asks. Click one to go to it. **Finished** shows what ended in the last seven days instead. **Open Inbox** has the full list. The board's own count, **4 here need you**, is only for the project or workspace on it. Classic keeps the longer Home.
 
 On the board, at Home, over a thread and on a workspace's page, a working thread has a small bubble under it with the step it's on: "Editing sync.ts", "Running npm test", or "Thinking" between steps. The app looks every few seconds.
 
@@ -62,6 +62,16 @@ In a thread the board has most of the window and the chat is pinned at its side.
 - **Changes** shows the thread's diffs. Open a file to inspect its changes.
 - **Notes** is a separate local draft for the workspace, or for the thread when it has none. **Edit in notes** copies a reply there. **Add to reply** puts your version in the composer.
 - **+ Bring in** lets you read a guest thread beside yours, quote an individual message into your draft, or send a question directly to that guest. The guest receives only what you explicitly send. Starting a new agent opens the normal new-task flow.
+
+## Compare two things
+
+Say **Compare these two** in the chat, or click **Compare** under the board. It takes what you picked on the board, else the newest two pictures or sites in the chat, and says over the reply box which is A, which is B and why. With more than two it could be, it asks which. Your message still goes to the thread as you wrote it.
+
+- **Pick them yourself.** Point at a thing on the board and click **Compare**, then the same on another.
+- **What's on the board stays where it is.** Anything that isn't is outlined in the nearest free space. **Add** or **Dismiss** it, or drag the outline first. Both can be undone.
+- **No room in view?** That edge lights up, with a solid marker showing pictures of what's waiting. Click it to go there, then **Back to where I was**.
+- **See side by side** opens both large before you add either. **Back to the board** or **Esc** leaves the board and the outlines as they were.
+- Once both are on the board, the second has **Compare with …** under it to open the pair again.
 
 ## Try a layout change
 

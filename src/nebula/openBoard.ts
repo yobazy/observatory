@@ -19,6 +19,8 @@ export interface Board {
   /** The view you chose; until then it's the first things laid out, fitted. */
   cam?: Camera;
   first?: string[];
+  /** Two compared, the first of them first (comparison.ts). */
+  pairs?: [string, string][];
 }
 export type Want = Size & { key: string };
 
@@ -34,7 +36,8 @@ export function readBoard(raw: string | null): Board {
     const at = Object.fromEntries(Object.entries<Spot>(b.at).filter(([, s]) => s && num(s.x, s.y, s.w, s.h) && s.w > 0 && s.h > 0));
     const words = (v: unknown) => (Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : []);
     const cam = b.cam && num(b.cam.x, b.cam.y, b.cam.z) ? { x: b.cam.x, y: b.cam.y, z: between(b.cam.z, FAR, NEAR) } : undefined;
-    return { at, away: words(b.away), seen: Object.fromEntries(Object.entries<number>(b.seen ?? {}).filter(([, n]) => num(n))), cam, first: words(b.first) };
+    return { at, away: words(b.away), seen: Object.fromEntries(Object.entries<number>(b.seen ?? {}).filter(([, n]) => num(n))), cam, first: words(b.first),
+      ...(Array.isArray(b.pairs) && { pairs: b.pairs.map(words).filter((p: string[]): p is [string, string] => p.length === 2) }) };
   } catch {
     return empty();
   }

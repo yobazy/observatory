@@ -3,6 +3,7 @@
 // of sight, a marker at that edge says so and takes you there and back.
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { edgeOf, empty, fit, opening, place, putAway, readBoard, shapeOf, tidy, viewOf, zoom, type Board, type Box, type Camera, type Edge, type Point, type Size } from "../nebula/openBoard";
+import { PreviewCard, PreviewEdge, type Preview } from "./FluidPreviews";
 import "./fluidSpace.css";
 
 /** Whether what's drawn in an item can be seen: false out of view, and under what you opened. */
@@ -19,6 +20,10 @@ export interface SpaceItem {
   /** New here, named in what you're saying, or waiting on you. */
   flag?: "new" | "lit" | "needs";
   open: () => void;
+  /** Choose it to compare. */
+  pick?: { on: boolean; toggle: () => void };
+  /** The one it was compared with, to see both again. */
+  beside?: { title: string; open: () => void };
 }
 type Grab = { pointer: number; key: string; size?: boolean; from: Point; was: Box; now?: Box };
 
@@ -68,6 +73,8 @@ const STEP: Record<string, Point> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { 
 
 interface Props extends ReturnType<typeof useBoard> {
   items: SpaceItem[];
+  /** Offered, and not on it yet. */
+  previews?: Preview[];
   /** You've been at this one: it isn't news any more. */
   noticed: (key: string) => void;
   /** Something is open over it. */
@@ -75,7 +82,7 @@ interface Props extends ReturnType<typeof useBoard> {
   foot: ReactNode;
 }
 
-export function FluidSpace({ board, change, view, shape, items, noticed, under, foot }: Props) {
+export function FluidSpace({ board, change, view, shape, items, previews = [], noticed, under, foot }: Props) {
   const field = useRef<HTMLDivElement>(null);
   const [size, measure] = useState<Size>({ w: 0, h: 0 });
   const [grab, hold] = useState<Grab>();
@@ -190,6 +197,12 @@ export function FluidSpace({ board, change, view, shape, items, noticed, under, 
     const edge = i.flag && edgeOf(board.at[i.key], seen);
     if (edge) edges.set(edge, [...(edges.get(edge) ?? []), i]);
   }
+  const offered = previews.length ? previews.map((p) => p.box).reduce((a, b) => {
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+    return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  }) : undefined;
+  const beyond = size.w ? previews.filter((p) => edgeOf(p.box, seen)) : [];
+  const toOffered = beyond.length ? edgeOf(beyond[0].box, seen) : null;
   const plane = { transform: `translate(${size.w / 2}px,${size.h / 2}px) scale(${cam.z}) translate(${-cam.x}px,${-cam.y}px)`, "--z": cam.z } as CSSProperties;
   return (
     <div className="fo" inert={under} data-under={under || undefined}>
@@ -222,15 +235,24 @@ export function FluidSpace({ board, change, view, shape, items, noticed, under, 
                 </button>
                 {item.flag === "new" && <i className="fo-new">New</i>}
                 <span className="fo-tools" onPointerDown={(e) => e.stopPropagation()}>
+                  {item.pick && <button type="button" aria-pressed={item.pick.on} aria-label={"Compare " + item.title} title="Put it side by side with another" onClick={item.pick.toggle}>Compare</button>}
                   <button type="button" aria-pressed={!!pin} title={pin ? "Let it move again" : "Hold it in this spot"} onClick={() => yours((b) => place(b, item.key, { pin: !pin }))}>{pin ? "Pinned" : "Pin"}</button>
                   {!pin && <button type="button" title="Off the board. It stays in Work." onClick={() => away(item)}>Put away</button>}
                 </span>
+                {item.beside && <button type="button" className="fo-pair" title="See both side by side" onPointerDown={(e) => e.stopPropagation()} onClick={item.beside.open}>Compare with {item.beside.title}</button>}
                 {!pin && <span className="fo-size" aria-hidden="true" onPointerDown={(e) => take(e, item.key, true)} {...drag} />}
               </div>
             );
           })}
+          {size.w > 0 && previews.map((p) => <PreviewCard key={p.key} p={p} z={cam.z} />)}
         </div>
         {!here.length && size.w > 0 && <p className="fo-empty">Plans, pictures and pages from this chat land here. Move them anywhere.</p>}
+        {toOffered && offered && <PreviewEdge edge={toOffered} previews={beyond} go={() => {
+          if (!before) remember(cam);
+          // As close as now, unless both wouldn't fit.
+          const to = fit([offered], size);
+          look({ ...to, z: Math.min(cam.z, to.z) }, true);
+        }} />}
         {[...edges].map(([edge, there]) => (
           <button type="button" className="fo-edge" key={edge} data-edge={edge} title={there.map((i) => i.title).join(", ")}
             onPointerDown={(e) => e.stopPropagation()}
