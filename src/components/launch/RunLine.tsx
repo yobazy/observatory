@@ -202,11 +202,12 @@ export function RunLine(p: {
 }
 
 /** Antigravity models already include the effort in their id. */
-export function GeminiModel({ task, picked, onPick, disabled }: {
+export function GeminiModel({ task, picked, onPick, disabled, over }: {
   task: GeminiTask;
   picked?: string | null;
   onPick: (id: string | null) => void;
   disabled: boolean;
+  over?: boolean;
 }) {
   if (!task.models.length) return null;
   const base = task.agent?.model;
@@ -220,6 +221,7 @@ export function GeminiModel({ task, picked, onPick, disabled }: {
       words={task.models.find((m) => m.id === selected)?.label ?? base ?? "Default model"}
       changed={!!picked && picked !== base}
       disabled={disabled}
+      over={over}
       items={rows.map(({ id, label }) => ({
         label, checked: id === (selected ?? "") || (!id && !picked), run: () => onPick(id === base ? null : id || null),
       }))}

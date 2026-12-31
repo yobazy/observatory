@@ -13,8 +13,28 @@ impl Reading {
         Reading {
             log,
             codex: kind == Some("codex"),
+            gemini: kind == Some("gemini"),
             opencode: (kind == Some("open_code")).then(|| Source::new(session)),
             ..Reading::default()
+        }
+    }
+
+    /// Feed one raw log line to the Claude-format parser, translating Codex or
+    /// Gemini lines first.
+    pub(super) fn feed_line(&mut self, text: &str) {
+        if self.codex {
+            for l in crate::codex_log::as_claude(text) {
+                self.read_line(&l);
+            }
+        } else if self.gemini {
+            for l in crate::gemini_log::as_claude(text) {
+                self.read_line(&l);
+            }
+        } else if text.contains("\"message\"")
+            || text.contains("\"subtype\"")
+            || text.contains("<task-notification>")
+        {
+            self.read_line(text);
         }
     }
 

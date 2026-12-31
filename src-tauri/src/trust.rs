@@ -212,6 +212,45 @@ fn trust_cursor(projects: &Path, folder: &str) -> Result<bool, String> {
     Ok(true)
 }
 
+pub(crate) fn gemini_config() -> PathBuf {
+    match std::env::var_os("AGY_DIR") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir).join("settings.json"),
+        _ => home().join(".gemini/antigravity-cli/settings.json"),
+    }
+}
+
+/// `config` (Antigravity CLI's `settings.json`) with each of `keys` in
+/// `trustedWorkspaces`. None when all are already trusted.
+pub fn gemini_trusted(
+    mut config: Map<String, Value>,
+    keys: &[String],
+) -> Result<Option<Map<String, Value>>, String> {
+    let list = config
+        .entry("trustedWorkspaces")
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(list) = list.as_array_mut() else {
+        return Err("its trustedWorkspaces isn't a list".into());
+    };
+    let mut changed = false;
+    for key in keys {
+        if !list.iter().any(|v| v.as_str() == Some(key.as_str())) {
+            list.push(Value::String(key.clone()));
+            changed = true;
+        }
+    }
+    Ok(changed.then_some(config))
+}
+
+fn trust_gemini(config: &Path, folder: &str) -> Result<bool, String> {
+    let keys = claude_keys(folder);
+    update_file(config, |text| {
+        let Some(now) = json_object(config, text)? else {
+            return Ok(None);
+        };
+        gemini_trusted(now, &keys)?.map(json_text).transpose()
+    })
+}
+
 /// The step for one CLI, against its config file (or, for Cursor, its
 /// projects folder) at `config`.
 pub fn apply(step: &str, config: &Path, folder: &str) -> Result<bool, String> {
@@ -223,6 +262,7 @@ pub fn apply(step: &str, config: &Path, folder: &str) -> Result<bool, String> {
         "claude-json" => trust_claude(config, folder),
         "codex-toml" => trust_codex(config, folder),
         "cursor-file" => trust_cursor(config, folder),
+        "gemini-json" => trust_gemini(config, folder),
         other => Err(format!("no trust step called {other}")),
     }
 }
@@ -244,6 +284,7 @@ pub async fn trust_folder(
             "claude-json" => claude_config(),
             "codex-toml" => codex_config(),
             "cursor-file" => cursor_projects(),
+            "gemini-json" => gemini_config(),
             other => return Err(format!("no trust step called {other}")),
         };
         apply(&step, &config, &folder)

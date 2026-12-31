@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::codex_log;
+use crate::gemini_log;
 use crate::opencode_log::Source;
 use crate::thread_edits::{log_for, plain_id};
 use crate::usage::parse_time;
@@ -31,6 +32,8 @@ struct Reading {
     log: PathBuf,
     /// A Codex rollout, read through `codex_log`.
     codex: bool,
+    /// An Antigravity (Gemini) transcript, read through `gemini_log`.
+    gemini: bool,
     /// An OpenCode conversation, read through `opencode_log`.
     opencode: Option<Source>,
     /// Bytes of the log already read (always up to a line break).
@@ -410,6 +413,7 @@ impl Reading {
             *self = Reading {
                 log: self.log.clone(),
                 codex: self.codex,
+                gemini: self.gemini,
                 ..Reading::default()
             };
         }
@@ -442,6 +446,10 @@ impl Reading {
                 for l in codex_log::as_claude(text) {
                     self.read_line(&l);
                 }
+            } else if self.gemini {
+                for l in gemini_log::as_claude(text) {
+                    self.read_line(&l);
+                }
             } else if text.contains("\"message\"") {
                 self.read_line(text);
             }
@@ -472,6 +480,7 @@ pub async fn thread_turn(
                 Reading {
                     log,
                     codex: kind.as_deref() == Some("codex"),
+                    gemini: kind.as_deref() == Some("gemini"),
                     opencode: (kind.as_deref() == Some("open_code")).then(|| Source::new(&session)),
                     ..Reading::default()
                 },

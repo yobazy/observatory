@@ -11,11 +11,11 @@ export function AgentModel({ kinds, onKind, label = "Agent", hint, ...model }: C
   return (
     <span className="agent-model">
       <span className="agent-model-kind">
-        <AgentIcon agent={{ kind: model.kind, custom_harness: null }} size={14} />
+        <AgentIcon agent={{ kind: model.kind, custom_harness: model.kind === "custom" ? "gemini" : null }} size={14} />
         <select aria-label={label} title={hint} value={model.kind} onChange={(e) => onKind(e.target.value as AgentKind)} disabled={model.disabled}>
           {kinds.map((k) => (
             <option key={k} value={k}>
-              {KIND_LABEL[k]}
+              {k === "custom" ? "Gemini" : KIND_LABEL[k]}
             </option>
           ))}
         </select>

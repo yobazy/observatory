@@ -26,13 +26,11 @@ and model IDs listed for your account.
 }
 ```
 
-On **Home**, choose a project and computer, click the current agent (for example, **Codex**) and choose **Gemini**. Click **Start** or open **More options** to continue in **New task** with the same machine and model. You can also choose Gemini directly in **New task**.
-Choose a model beside the agent name for this task. Omit `models` and `model_default` to use
-Antigravity's own choice. The list comes from this file, so update it when Google
-changes the models on your account.
+On **Home**, **New task**, **Mark moment**, and **Leads**, choose **Gemini** and pick a model (for example **Neon (Medium)** or **Carbon (High)**). Omit `models` and `model_default` to use Antigravity's own choice. The list comes from `config.local.json`, so update it when Google changes the models on your account.
 
-The task opens an interactive terminal. Check it for folder trust and approval
-prompts. Use `agy usage` for limits. Observatory doesn't capture an Antigravity
-transcript or automatically resume its conversation after the process exits.
+Observatory wraps the configured `agy` binary with `gemini-launch` so:
+- Projects in **Run free** mode launch with `--dangerously-skip-permissions` and pre-trust their checkouts in `~/.gemini/antigravity-cli/settings.json`.
+- A `SessionStart` hook in `~/.gemini/config/hooks.json` records each thread's conversation ID so sleeping threads resume with `--resume <id>` and the **Read** view, turn summaries, **Mark moment** context, and **Lead** replies work automatically.
+- The bottom status bar reads 5-hour and weekly quota limits from `agy usage --json`.
 
 ![Choosing a Gemini model for a demo task](pr-shots/1230-gemini/models.png)

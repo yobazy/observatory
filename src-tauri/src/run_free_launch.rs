@@ -127,9 +127,10 @@ exec {claude} "$@"
 }
 
 /// The harnesses nebula starts through a launcher of ours, and its name.
-const LAUNCHERS: [(&str, &str); 2] = [
+const LAUNCHERS: [(&str, &str); 3] = [
     ("claude", LAUNCHER),
     ("codex", crate::codex_launch::LAUNCHER),
+    ("gemini", crate::gemini_launch::LAUNCHER),
 ];
 /// A program per harness: the launchers wanted, or yours they stand in for.
 pub type Programs = BTreeMap<String, String>;
@@ -332,11 +333,26 @@ pub fn sync(at: &Files, free: bool) -> Result<(), String> {
     let base = state.remove("base");
     let mut kept = Programs::new();
     let mut wanted = Programs::new();
+    let local_now = read_object(&path)?;
+    let has_gemini = local_now
+        .get("harnesses")
+        .and_then(|h| h.get("gemini"))
+        .is_some()
+        || shared
+            .get("harnesses")
+            .and_then(|h| h.get("gemini"))
+            .is_some();
     for (harness, name) in LAUNCHERS {
         if let Some(Value::String(p)) = state.remove(&kept_key(harness)) {
             kept.insert(harness.into(), p);
         }
-        if if harness == "claude" { free } else { at.codex } {
+        let want = match harness {
+            "claude" => free,
+            "codex" => at.codex,
+            "gemini" => at.gemini && has_gemini,
+            _ => false,
+        };
+        if want {
             let launcher = at.config.with_file_name(name);
             wanted.insert(harness.into(), launcher.to_string_lossy().into_owned());
         }
@@ -354,14 +370,26 @@ pub fn sync(at: &Files, free: bool) -> Result<(), String> {
     })?;
     for (harness, launcher) in &wanted {
         let inner = inner_program(&shared, &next.1, harness);
-        let text = if harness == "claude" {
-            script(&at.exe, &at.config, &settings, LIMIT, &inner)
-        } else {
-            crate::codex_launch::script(&crate::codex_launch::found_dir(&at.config), &inner)
+        let text = match harness.as_str() {
+            "claude" => script(&at.exe, &at.config, &settings, LIMIT, &inner),
+            "gemini" => crate::gemini_launch::script(
+                &at.exe,
+                &at.config,
+                &crate::gemini_launch::found_dir(&at.config),
+                LIMIT,
+                &inner,
+            ),
+            _ => crate::codex_launch::script(&crate::codex_launch::found_dir(&at.config), &inner),
         };
         let launcher = Path::new(launcher);
         if std::fs::read_to_string(launcher).ok().as_deref() != Some(text.as_str()) {
             write_executable(launcher, &text)?;
+        }
+        if harness == "gemini" {
+            let _ = crate::gemini_launch::sync_session_hook(
+                &at.exe,
+                &crate::gemini_launch::found_dir(&at.config),
+            );
         }
     }
     if free {
@@ -476,6 +504,11 @@ pub fn run_cli(args: &[String]) -> i32 {
         return 1;
     };
     let _ = trust(&crate::trust::claude_config(), &top, &home());
+    let _ = crate::trust::apply(
+        "gemini-json",
+        &crate::trust::gemini_config(),
+        &top.to_string_lossy(),
+    );
     println!("{YES} {}", top.display());
     0
 }

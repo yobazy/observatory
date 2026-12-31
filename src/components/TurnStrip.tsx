@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
 import { openReview } from "../nebula/diff";
+import { isGeminiAgent, transcriptKind } from "../nebula/gemini";
 import { getState, useAppState } from "../nebula/store";
 import { changedFiles } from "../nebula/git";
 import { relativeTime } from "../nebula/status";
@@ -61,10 +62,10 @@ export function setTurnLineHidden(next: boolean) {
   hiddenListeners.forEach((l) => l());
 }
 
-/** Whether the thread keeps a log this app reads: Claude Code's, Codex's or
- *  OpenCode's (all in turns.rs). */
+/** Whether the thread keeps a log this app reads: Claude Code's, Codex's,
+ *  OpenCode's or Gemini's (all in turns.rs). */
 export function hasLog(agent: Agent): boolean {
-  return (agent.kind === "claude" || agent.kind === "codex" || agent.kind === "open_code") && !!agent.session_id;
+  return (agent.kind === "claude" || agent.kind === "codex" || agent.kind === "open_code" || isGeminiAgent(agent)) && !!agent.session_id;
 }
 
 /** The thread's latest turn, read again as it moves. */
@@ -79,7 +80,7 @@ export function useTurn(agent: Agent): Turn | null {
       try {
         const t = isPreview()
           ? (await import("../nebula/mock")).mockTurn(getState(), agent.id)
-          : await invoke<Turn | null>("thread_turn", { session, kind: agent.kind });
+          : await invoke<Turn | null>("thread_turn", { session, kind: transcriptKind(agent) });
         if (live) {
           setTurn(t);
           noteTurn(getState().agents[agent.id] ?? agent, t);

@@ -6,7 +6,14 @@ import type { AgentKind, AgentPreset } from "./types";
 type Settings = Record<string, unknown>;
 type Model = { id: string; label: string };
 
-const isGemini = (p?: AgentPreset) => p?.kind === "custom" && p.custom_harness === "gemini";
+export const isGeminiAgent = (a?: { kind?: string; custom_harness?: string | null } | null): boolean =>
+  a?.kind === "custom" && a.custom_harness === "gemini";
+
+/** The transcript/turn kind string passed to Rust commands ("gemini" for Antigravity). */
+export const transcriptKind = (a?: { kind: AgentKind; custom_harness?: string | null } | null): string | undefined =>
+  a ? (isGeminiAgent(a) ? "gemini" : a.kind) : undefined;
+
+const isGemini = (p?: AgentPreset) => isGeminiAgent(p);
 
 const object = (v: unknown): Settings =>
   v && typeof v === "object" && !Array.isArray(v) ? v as Settings : {};

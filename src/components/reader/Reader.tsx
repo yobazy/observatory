@@ -10,6 +10,7 @@ import { actOf, doingLine, failedStep, heldAtPrompt, liveStep, type Entry } from
 import { turnWork, workedLine } from "../../nebula/readerTurns";
 import { readDetailOf, readOpens, workShown } from "../../nebula/readDetail";
 import { dividers } from "../../nebula/chatTime";
+import { transcriptKind } from "../../nebula/gemini";
 import { colorOf, hueOf } from "../../nebula/projectIcons";
 import { entryPlan, openTodos, replayPlans } from "../../nebula/readerTodos";
 import { subagentsRunning, turnStart } from "../../nebula/subagents";
@@ -206,7 +207,7 @@ export function Reader({
   // And the PRs it opened, after those.
   useFeed(studio, { agent, root: rootPath, entries, plans, changes: turnFiles, draft, where });
   const turnPrs = useMemo(() => new Map([...work.values()].filter((w) => w.ended && w.prs.length).map((w) => [w.reply, w.prs])), [work]);
-  const stepSource = useMemo(() => ({ session: agent.session_id ?? "", kind: agent.kind }), [agent.session_id, agent.kind]);
+  const stepSource = useMemo(() => ({ session: agent.session_id ?? "", kind: transcriptKind(agent) ?? agent.kind }), [agent]);
   const unread = plan.current?.unread ?? null;
   const folded = useMemo(() => {
     const out = new Set<number>();

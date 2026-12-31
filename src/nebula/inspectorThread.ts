@@ -77,7 +77,14 @@ export function mcpRows(mcp: TMcp | null | undefined): McpRow[] | null {
 /** "Opus 5.5" for "claude-opus-5-5" or "claude-opus-4-5-20251101"; "Opus"
  *  for "opus"; anything else as it is. */
 export function modelWord(id: string): string {
-  const m = /^(?:claude-)?(opus|sonnet|haiku|fable)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{8})?(\[1m\])?$/i.exec(id.trim());
+  const raw = id.trim();
+  const gem = /^gemini-(?:\d+-)?(neon|carbon|helium|hydrogen)-(low|medium|high|xhigh)$/i.exec(raw);
+  if (gem) {
+    const fam = gem[1][0].toUpperCase() + gem[1].slice(1).toLowerCase();
+    const eff = gem[2].toLowerCase() === "xhigh" ? "XHigh" : gem[2][0].toUpperCase() + gem[2].slice(1).toLowerCase();
+    return `${fam} (${eff})`;
+  }
+  const m = /^(?:claude-)?(opus|sonnet|haiku|fable)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{8})?(\[1m\])?$/i.exec(raw);
   if (!m) return id.trim();
   const name = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
   const version = m[2] ? ` ${m[2]}${m[3] ? `.${m[3]}` : ""}` : "";

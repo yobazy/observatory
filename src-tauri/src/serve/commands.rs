@@ -126,6 +126,14 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "current")?,
         )
         .await),
+        "gemini_session_for" => res(crate::gemini_find::gemini_session_for(
+            arg(a, "cwd")?,
+            arg(a, "since")?,
+            arg(a, "taken")?,
+            arg(a, "agent")?,
+            arg(a, "current")?,
+        )
+        .await),
         "step_output" => res(crate::step_output::step_output(
             arg(a, "session")?,
             arg(a, "kind")?,

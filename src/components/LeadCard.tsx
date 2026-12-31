@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { type CardLead } from "../nebula/cards";
 import { readSettings } from "../nebula/client";
+import { geminiTask } from "../nebula/gemini";
 import { KIND_LABEL, settingsThere } from "../nebula/harnesses";
 import { leadName, leadState, MAX_INSTRUCTIONS, MAX_PERSONALITY } from "../nebula/lead";
 import { defaultLeadModel, LEAD_AGENTS, leadAgents, type LeadRun } from "../nebula/leadModel";
@@ -9,6 +10,7 @@ import { LEVELS, type LeadLevel } from "../nebula/leadLevel";
 import { flash, useAppState } from "../nebula/store";
 import { PET_CHOICES, personalityPresets, petFromKey, petKey, petOf, type LeadPet } from "../nebula/leadChat";
 import { AgentModel } from "./AgentModel";
+import { GeminiModel } from "./launch/RunLine";
 import { LeadAvatar } from "./LeadAvatar";
 import { useSettingsOn } from "./RunOnField";
 
@@ -51,6 +53,7 @@ export function useLeadSettings(machine: string | null): Record<string, unknown>
 export function RunPicker({ run, settings, machine, label, cap = "model", onPick }: { run: LeadRun; settings: Record<string, unknown>; machine: string | null; label: string; cap?: string; onPick: (run: LeadRun) => void }) {
   const { kind } = run;
   const usual = defaultLeadModel(kind);
+  const gem = useMemo(() => geminiTask(settings, []), [settings]);
   return (
     <>
       <div className="card-cap lead-model-pick" role="group" aria-label={label}>
@@ -60,18 +63,21 @@ export function RunPicker({ run, settings, machine, label, cap = "model", onPick
           kind={kind}
           kinds={LEAD_AGENTS.filter((k) => k === kind || leadAgents(settings).includes(k))}
           label="The lead's agent"
-          hint="A lead can run on Claude or Codex, the agents whose replies Observatory can act on. Settings › Agents turns them on."
-          onKind={(k) => onPick({ kind: k, model: defaultLeadModel(k) })}
+          hint="A lead can run on Claude, Codex or Gemini, the agents whose replies Observatory can act on. Settings › Agents turns them on."
+          onKind={(k) => onPick({ kind: k, model: k === "custom" ? (gem.agent?.model ?? "") : defaultLeadModel(k) })}
           settings={settings}
           preset={{ model: usual || null }}
           picked={{ model: run.model === usual ? null : run.model, effort: run.effort }}
           onPick={(p) => onPick({ kind, model: p.model || usual, ...(p.effort ? { effort: p.effort } : {}) })}
           machine={machine}
         />
+        {kind === "custom" && gem.agent && (
+          <GeminiModel task={gem} picked={run.model || null} onPick={(m) => onPick({ kind: "custom", model: m ?? "" })} disabled={false} />
+        )}
       </div>
       {kind !== "claude" && (
         <span className="dialog-note lead-run-note">
-          Its own commands and edits go by {KIND_LABEL[kind]}&apos;s permissions, not the check that keeps a Claude lead to its limits. What it asks Observatory to do is
+          Its own commands and edits go by {kind === "custom" ? "Gemini" : KIND_LABEL[kind]}&apos;s permissions, not the check that keeps a Claude lead to its limits. What it asks Observatory to do is
           still checked.
         </span>
       )}

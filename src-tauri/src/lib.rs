@@ -29,6 +29,9 @@ mod drafting;
 mod editor;
 mod file_watch;
 mod files;
+mod gemini_find;
+mod gemini_launch;
+mod gemini_log;
 mod gh;
 mod git;
 mod health;
@@ -204,6 +207,10 @@ pub fn run() {
     // And bypass mode's launcher asks it whether a thread runs free.
     if args.first().map(String::as_str) == Some(run_free_launch::FLAG) {
         std::process::exit(run_free_launch::run_cli(&args[1..]));
+    }
+    // Antigravity's SessionStart hook notes a Gemini thread's conversation id.
+    if args.first().map(String::as_str) == Some(gemini_launch::SESSION_HOOK_FLAG) {
+        std::process::exit(gemini_launch::run_session_hook_cli(&args[1..]));
     }
     // A thread starting one on another machine (spawn_on/), and the hook
     // that hands threads its token.
@@ -476,6 +483,7 @@ pub fn run() {
             state_commands::thread_transcript,
             screen_history::screen_history,
             codex_find::codex_session_for,
+            gemini_find::gemini_session_for,
             state_commands::thread_log_path,
             state_commands::subagent_transcript,
             step_output::step_output,

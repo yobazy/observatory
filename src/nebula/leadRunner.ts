@@ -142,7 +142,20 @@ async function starter(worktree: string, { kind: picked, model, effort }: StartO
   return {
     on: { kind, model, effort },
     create: (prompt: string, model: string) =>
-      createAgent({ worktree, kind, settings, prompt, preset: { name: "Lead", kind, model: model || null, effort: effort || null }, select: false }),
+      createAgent({
+        worktree,
+        kind,
+        settings,
+        prompt,
+        preset: {
+          name: "Lead",
+          kind,
+          ...(kind === "custom" ? { custom_harness: "gemini" } : {}),
+          model: model || null,
+          effort: kind === "custom" ? null : (effort || null),
+        },
+        select: false,
+      }),
   };
 }
 

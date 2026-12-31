@@ -169,6 +169,8 @@ pub struct Files {
     pub exe: PathBuf,
     /// Whether Codex is used here, so it gets its launcher (codex_launch.rs).
     pub codex: bool,
+    /// Whether Antigravity CLI (Gemini) is used here, so it gets its launcher.
+    pub gemini: bool,
 }
 
 impl Files {
@@ -182,6 +184,7 @@ impl Files {
             nebula_shared: nebula_core::paths::config_path(),
             exe: std::env::current_exe().map_err(|e| e.to_string())?,
             codex: crate::codex_launch::used(),
+            gemini: crate::gemini_launch::used(),
         })
     }
 }
@@ -206,6 +209,15 @@ pub fn apply(config: &Config, at: &Files) -> Result<(), String> {
         let home = crate::scope_guard::home();
         for e in crate::run_free_launch::trust_free(config, &at.claude_json, &home) {
             eprintln!("permissions: {e}");
+        }
+        if at.gemini {
+            let gemini_json = crate::trust::gemini_config();
+            for rule in config.projects.iter().filter(|r| r.level == LEVEL_FREE) {
+                for folder in crate::run_free_launch::checkouts(Path::new(&rule.root)) {
+                    let _ =
+                        crate::trust::apply("gemini-json", &gemini_json, &folder.to_string_lossy());
+                }
+            }
         }
     }
     Ok(())

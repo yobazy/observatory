@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geminiTask, homeAgent } from '../src/nebula/gemini.ts';
+import { geminiTask, homeAgent, isGeminiAgent, transcriptKind } from '../src/nebula/gemini.ts';
 import { launchFor } from '../src/nebula/startModel.ts';
 import { createAgentFields } from '../src/nebula/launch.ts';
+import { modelName } from '../src/nebula/composerStrip.ts';
+import { leadAgents, leadRunWords } from '../src/nebula/leadModel.ts';
+import { kept } from '../src/nebula/newTask.ts';
+import { providerName } from '../src/nebula/planLimits.ts';
 
 const row = { program: 'agy', prompt_flag: '--prompt-interactive', model_flag: '--model',
   model_default: 'neon', models: [{ id: 'neon', hint: 'Gemini Neon' }, { id: 'carbon' }] };
@@ -59,4 +63,25 @@ test('Home offers Gemini next to built-ins and carries the target harness and mo
   const away = homeAgent(null, ['codex'], builtin, 'custom');
   assert.equal(away.blocked, true);
   assert.deepEqual(away.kinds, ['codex']);
+});
+
+test('Gemini helpers identify Antigravity threads, format models, enable leads, queue presets and name usage', () => {
+  const gem = { kind: 'custom', custom_harness: 'gemini' };
+  const other = { kind: 'custom', custom_harness: 'other' };
+  assert.equal(isGeminiAgent(gem), true);
+  assert.equal(isGeminiAgent(other), false);
+  assert.equal(transcriptKind(gem), 'gemini');
+  assert.equal(transcriptKind({ kind: 'claude', custom_harness: null }), 'claude');
+
+  assert.equal(modelName('gemini-4-neon-medium'), 'Neon (Medium)');
+  assert.equal(modelName('gemini-4-carbon-xhigh'), 'Carbon (XHigh)');
+  assert.equal(modelName('gemini-pro-orchestrator-neon'), 'Orchestrator (Neon)');
+
+  assert.deepEqual(leadAgents(settings()), ['claude', 'custom']);
+  assert.deepEqual(leadAgents({}), ['claude']);
+  assert.equal(leadRunWords({ kind: 'custom', model: 'gemini-4-neon-medium' }), 'Gemini · Neon (Medium)');
+
+  const queued = kept({ text: 'Fix', projectId: 'p1', kind: 'custom', preset });
+  assert.deepEqual(queued.preset, preset);
+  assert.equal(providerName('gemini'), 'Gemini');
 });

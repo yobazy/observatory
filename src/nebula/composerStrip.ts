@@ -50,6 +50,10 @@ export function modelName(id: string): string {
   if (old) return `${cap(old[3])} ${old[1]}${old[2] ? `.${old[2]}` : ""}${tail}`;
   if (new RegExp(`^(${FAMILY})$`).test(bare)) return `${cap(bare)}${tail}`;
   if (bare.startsWith("gpt-")) return bare.split("-").map((w, i) => (i === 0 ? "GPT" : /^[a-z]/.test(w) ? cap(w) : w)).join("-") + tail;
+  const gem = /^gemini-(?:\d+-)?(neon|carbon|helium|hydrogen)-(low|medium|high|xhigh)$/.exec(bare);
+  if (gem) return `${cap(gem[1])} (${gem[2] === "xhigh" ? "XHigh" : cap(gem[2])})${tail}`;
+  if (bare === "gemini-pro-orchestrator-neon") return `Orchestrator (Neon)${tail}`;
+  if (bare === "gemini-pro-orchestrator") return `Orchestrator (Carbon)${tail}`;
   return raw;
 }
 

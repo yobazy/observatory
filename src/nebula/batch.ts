@@ -14,7 +14,7 @@ import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
 import type { Origin } from "./lineage";
 import type { Picked } from "./startModel";
-import type { Agent, AgentKind } from "./types";
+import type { Agent, AgentKind, AgentPreset } from "./types";
 import { kept, type NewTask } from "./newTask.ts";
 import { occupies } from "./launchOrder.ts";
 import { ideasOf } from "./ideaDispatch.ts";
@@ -69,6 +69,7 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice">, StartsIdeas, P
    *  harness, model and branch picked there, used in place of the defaults. */
   kind?: AgentKind;
   launch?: Picked;
+  preset?: AgentPreset;
   branch?: string;
   /** "Start anyway" on a row a budget held (budgetHold.ts): it launches
    *  despite the hold. */
@@ -281,7 +282,7 @@ export interface LaunchDeps {
   /** Start a session without selecting it; resolves with its id. `kind`
    *  is the task's own harness, when it was picked (New task), and `launch`
    *  its model and effort; `origin` is the task's, for the lineage record. */
-  createAgent(worktreeId: string, prompt: string, kind?: AgentKind, origin?: Origin, launch?: Picked): Promise<string | null>;
+  createAgent(worktreeId: string, prompt: string, kind?: AgentKind, origin?: Origin, launch?: Picked, preset?: AgentPreset): Promise<string | null>;
   createWorktree(projectId: string, branch: string): Promise<string>;
   takenBranches(projectId: string): Promise<Set<string>>;
   /** Add a folder as a nebula project; resolves with its id. */
@@ -376,7 +377,7 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
       }
       const prompt = promptFor(t.kind ?? deps.kind, worktreeId, where.how === "new_worktree" ? where.projectId : undefined, true);
       deps.progress({ prompt });
-      const id = await deps.createAgent(worktreeId, prompt, t.kind, t.origin, t.launch);
+      const id = await deps.createAgent(worktreeId, prompt, t.kind, t.origin, t.launch, t.preset);
       if (!id) return { state: "failed", note: "The daemon didn't return the new session." };
       return where.note ? { state: "launched", agentId: id, note: where.note } : { state: "launched", agentId: id };
     }

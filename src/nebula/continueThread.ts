@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, readSettings } from "./client";
 import { createAgent, defaultKind, enabledKinds } from "./actions";
+import { isGeminiAgent, transcriptKind } from "./gemini";
 import { continuationPrompt, continueChoices, firstChoice, type ContinueChoice, type ContinueWhy } from "./continuation";
 import { settingsFor } from "./settingsFor";
 import type { Picked } from "./startModel";
@@ -42,10 +43,10 @@ export async function choicesFor(a: Agent): Promise<{ choices: ContinueChoice[];
 }
 
 async function logPath(a: Agent): Promise<string | null> {
-  if (!(a.kind === "claude" || a.kind === "codex") || !a.session_id) return null;
+  if (!(a.kind === "claude" || a.kind === "codex" || isGeminiAgent(a)) || !a.session_id) return null;
   if (isPreview())
     return a.kind === "codex" ? `~/.codex/sessions/2026/12/11/rollout-demo-${a.session_id}.jsonl` : `~/.claude/projects/-demo/${a.session_id}.jsonl`;
-  return invoke<string | null>("thread_log_path", { session: a.session_id, kind: a.kind }).catch(() => null);
+  return invoke<string | null>("thread_log_path", { session: a.session_id, kind: transcriptKind(a) }).catch(() => null);
 }
 
 /** Resolves once the store has the agent (or after `ms`), so the link isn't

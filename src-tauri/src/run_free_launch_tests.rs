@@ -321,6 +321,7 @@ fn files(d: &Path) -> Files {
         nebula_shared: d.join("nebula/config.json"),
         exe: PathBuf::from("/opt/observatory/observatory"),
         codex: false,
+        gemini: false,
     }
 }
 

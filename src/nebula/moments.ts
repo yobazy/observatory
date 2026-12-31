@@ -12,7 +12,8 @@ import { MOMENTS_LANE } from "./newTask.ts";
 import { clip, recentEvents, type UseEvent } from "./uselog.ts";
 import { shownMode } from "./pane.ts";
 import type { Picked } from "./startModel.ts";
-import type { AgentKind } from "./types";
+import { isGeminiAgent, transcriptKind } from "./gemini.ts";
+import type { AgentKind, AgentPreset } from "./types";
 import type { Transcript } from "./transcript.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 import { boxOf, type Shape } from "./markup.ts";
@@ -116,8 +117,8 @@ const THREAD_ENTRIES = 12;
 async function openThread(s: State): Promise<Transcript | null> {
   const sel = s.selectedSession;
   const agent = sel && "Agent" in sel ? s.agents[sel.Agent] : undefined;
-  if (!agent?.session_id || (agent.kind !== "claude" && agent.kind !== "codex")) return null;
-  const t = await invoke<Transcript | null>("thread_transcript", { session: agent.session_id, from: null, kind: agent.kind }).catch(() => null);
+  if (!agent?.session_id || (agent.kind !== "claude" && agent.kind !== "codex" && !isGeminiAgent(agent))) return null;
+  const t = await invoke<Transcript | null>("thread_transcript", { session: agent.session_id, from: null, kind: transcriptKind(agent) }).catch(() => null);
   return t && t.entries.length ? { entries: t.entries.slice(-THREAD_ENTRIES), dropped: 0 } : null;
 }
 
@@ -291,7 +292,7 @@ export interface MomentRun {
 
 /** The agent picked for a moment's task, and its model and effort. Unset,
  *  Settings' as the task starts. */
-export type MomentAgent = Picked & { kind: AgentKind };
+export type MomentAgent = Picked & { kind: AgentKind; preset?: AgentPreset };
 
 /** Queue a task on the moment just saved, in `projectId`'s main checkout
  *  (or on `run`'s machine, with the moment copied there), without leaving
@@ -324,8 +325,8 @@ export async function taskMoment(projectId: string, note: string, marks?: Moment
     const { allCards } = await import("./cards.ts");
     const { kickBatches } = await import("./batchRunner.ts");
     const text = momentPrompt(dir, note, drew(marks), machine, !m.noScreenshot);
-    const { kind, ...launch } = on ?? {};
-    const queued = queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE, workspaceId: run?.workspaceId, ...(kind && { kind, launch }) }, allCards());
+    const { kind, preset, ...launch } = on ?? {};
+    const queued = queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE, workspaceId: run?.workspaceId, ...(kind && { kind, launch }), ...(preset && { preset }) }, allCards());
     // Its own "Started" notice follows as soon as a slot is free.
     flash(`Queued for ${project.name}${where}: it starts when there's room`, 3000);
     kickBatches();
