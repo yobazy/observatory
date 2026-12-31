@@ -41,7 +41,7 @@ import { noteOf } from "../nebula/branchNotes";
 import { isDetached } from "../nebula/branches";
 import { askWorkspace, canLinkThread, workspaceFor } from "../nebula/workspaceStore";
 
-export type Seed = { task: string; kind: AgentKind };
+export type Seed = { task: string; kind: AgentKind; gemini?: { model: string | null } };
 
 type Dialog =
   | TextDialogSpec
@@ -213,7 +213,10 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void, 
           // notice line says what it was named.
           alt: { label: "Name it for me", title: "A name from what it was asked and what it last said", free: true, onSubmit: async () => void attempt(autoRename(a)) },
         }),
-      duplicate: () => onDuplicate(a.worktree_id, { task: withoutAddedLine(a.recent_prompts[0]?.text ?? ""), kind: a.kind }),
+      duplicate: () => onDuplicate(a.worktree_id, {
+        task: withoutAddedLine(a.recent_prompts[0]?.text ?? ""), kind: a.kind,
+        ...(a.custom_harness === "gemini" && { gemini: { model: a.model } }),
+      }),
       move: () => void attempt(moveThread(a)),
       workspace: () => askWorkspace({ kind: "pick", thread: a.id }),
       color: () => setDialog({ kind: "task-color", agent: a }),

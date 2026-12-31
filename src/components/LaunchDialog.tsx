@@ -70,7 +70,7 @@ export function LaunchDialog({
   /** Let the project be picked here, as quick capture does from anywhere. */
   pickProject?: boolean;
   /** Duplicate's starting point: the task and harness to begin from. */
-  seed?: { task: string; kind: AgentKind } | null;
+  seed?: import("./RowMenu").Seed | null;
   onClose: () => void;
   /** Offer Dispatch instead, as quick capture does: what's typed so far goes with it. */
   onDispatch?: (text: string) => void;
@@ -140,9 +140,10 @@ export function LaunchDialog({
   // One picked for another machine and off on this one falls back to the default.
   const offHere = (k: AgentKind) => loaded && k !== seed?.kind && k !== defaultKind(settings) && !enabled.includes(k);
   const kind = offHere(kindRaw) ? defaultKind(settings) : kindRaw;
-  const kinds = kindsRaw.filter((k) => !offHere(k));
+  const kinds = kindsRaw.filter((k) => k === "custom" ? !!gemini.agent : !offHere(k));
   const [copies, setCopies] = useState(1);
-  const [preset, setPreset] = useState(initial?.gemini ? "Gemini" : "");
+  const openingGemini = initial?.gemini ?? seed?.gemini;
+  const [preset, setPreset] = useState(openingGemini ? "Gemini" : "");
   // Typed here before and closed unstarted: it's kept for this project.
   const [task, setTask] = useState(seed?.task ?? handoff?.prompt ?? initial?.task ?? (projectId && !moving ? draftFor(projectId) : ""));
   const ownWords = !seed && !handoff && !initial && !moving;
@@ -163,7 +164,7 @@ export function LaunchDialog({
   // A moved thread keeps its care level.
   const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
   // This thread's own model and effort (S139), for the kind it was picked for.
-  const [picked, setPicked] = useState<Picked & { kind?: AgentKind }>(initial?.gemini ? { kind: "custom", model: initial.gemini.model } : {});
+  const [picked, setPicked] = useState<Picked & { kind?: AgentKind }>(openingGemini ? { kind: "custom", model: openingGemini.model } : {});
   const [error, setError] = useState<string | null>(null);
   const taskBox = useRef<HTMLTextAreaElement>(null);
   useGrow(taskBox, task);
@@ -174,7 +175,6 @@ export function LaunchDialog({
     setWhere((w) => (w === FAN_OUT ? w : NEW_WORKTREE));
     taskBox.current?.focus();
   });
-
   useEffect(() => {
     void readSettings()
       .then((s) => {
@@ -187,13 +187,11 @@ export function LaunchDialog({
       .catch(() => {});
     taskBox.current?.focus();
   }, [initialWorktree]);
-
   // The project now, which quick capture's picker may have changed meanwhile.
   useEffect(() => void (loaded && openOn(now.current, runSettings)), [loaded]);
   // Once the machine's own agents are read, the agent alone, which may be one
   // of them; where it starts stays as it is by now.
   useEffect(() => void (loaded && openOn(now.current, runSettings, true)), [there]);
-
   /** Start where the project's last task did (taskDefaults.ts): its agent,
    *  and a new worktree or not. A duplicate keeps its agent, and a task
    *  opened from a checkout stays in it. */
@@ -253,7 +251,7 @@ export function LaunchDialog({
     if (!extras.another) return onClose();
     setTask("");
     // Back to the agent it was on before the offer, once: a later pick here stays.
-    if (routedFrom.current && !byHand.kind) (setKind(routedFrom.current), setPicked({}), (routedFrom.current = undefined));
+    if (routedFrom.current && !byHand.kind) (setKind(routedFrom.current), setPreset(""), setPicked({}), (routedFrom.current = undefined));
     // The next one isn't about this one's issue, nor on its pull request.
     issue.unlink();
     from.field.pick("base");
@@ -266,7 +264,7 @@ export function LaunchDialog({
     taskBox.current?.focus();
   }
 
-  const chosenPreset = gemini.presets.find((p) => p.name === preset);
+  const chosenPreset = preset === "Gemini" && openingGemini ? gemini.agent ?? undefined : gemini.presets.find((p) => p.name === preset);
   const startKind = chosenPreset?.kind ?? kind;
   const modelHere = !chosenPreset || chosenPreset !== gemini.agent || gemini.models.some((m) => m.id === picked.model);
   const launchPick: Picked = picked.kind === startKind && modelHere ? picked : {};
@@ -342,6 +340,7 @@ export function LaunchDialog({
           baseBranch: start.via === "worktree" ? start.base : null,
           setup: !extras.skipSetup,
           settings: runSettings,
+          gemini: gemini.agent && chosenPreset === gemini.agent && launchPick.model ? { ...gemini.agent, model: launchPick.model } : gemini.agent,
           issueUrl: issue.linked?.url ?? null,
         });
         step = "agent";
@@ -498,6 +497,7 @@ export function LaunchDialog({
           worktrees={worktrees}
           where={where}
           onWhere={(w) => {
+            if (w === FAN_OUT && chosenPreset && chosenPreset === gemini.agent) setKinds(["custom"]);
             setWhere(w);
             setByHand((b) => ({ ...b, where: true }));
             // A checkout picked by hand keeps its machine, even if another comes online.
@@ -507,7 +507,7 @@ export function LaunchDialog({
           kind={kind}
           kindPicked={byHand.kind}
           onKind={(k) => (setKind(k), setByHand((b) => ({ ...b, kind: true })))}
-          onRoute={loaded && !seed && !moving && !picked.kind ? (k) => (setKind(k), (routedFrom.current ??= kind), taskBox.current?.focus()) : undefined}
+          onRoute={loaded && !seed && !moving && !picked.kind ? (k) => (k === "custom" ? setPreset("Gemini") : setKind(k), (routedFrom.current ??= kind), taskBox.current?.focus()) : undefined}
           gemini={gemini}
           preset={preset}
           onPreset={(name) => { if (name !== preset) setPicked({}); setPreset(name); }}
@@ -545,7 +545,7 @@ export function LaunchDialog({
 
         {runProject && fanning && (
           <FanOutFields
-            enabled={enabled}
+            enabled={gemini.agent ? [...enabled, "custom"] : enabled}
             kinds={kinds}
             setKinds={setKinds}
             copies={copies}

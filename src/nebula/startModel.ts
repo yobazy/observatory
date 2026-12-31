@@ -17,6 +17,7 @@ type Settings = Record<string, unknown>;
 /** A model and effort picked for one new thread; an unset one is left to
  *  its preset, else Settings. */
 export interface Picked {
+  custom_harness?: string | null;
   model?: string | null;
   effort?: string | null;
 }

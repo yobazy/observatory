@@ -4,6 +4,7 @@ import { FluidFeedback } from "./FluidFeedback";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { byName } from "../nebula/byName";
 import { useGrow } from "./launch/useGrow";
+import { taskAgent, taskLabel } from "../nebula/gemini";
 import { GeminiModel, Part, useMachineItems } from "./launch/RunLine";
 import {
   dismissMoment,
@@ -23,8 +24,7 @@ import { getState, sortedProjects, useAppState } from "../nebula/store";
 import { readSettings } from "../nebula/client";
 import { useOpened, useWorkspaces } from "../nebula/workspaceStore";
 import { lastWorkspace, rememberWorkspace, workspaceAt, workspaceChoices } from "../nebula/workspaceStarts";
-import { homeAgent } from "../nebula/gemini";
-import { defaultKind, enabledKinds, KIND_LABEL, settingsThere } from "../nebula/harnesses";
+import { defaultKind, enabledKinds, settingsThere } from "../nebula/harnesses";
 import { MomentMarks, markedPng } from "./MomentMarks";
 import { StartModel } from "./StartModel";
 import { usePresence } from "./usePresence";
@@ -85,29 +85,27 @@ export function MomentCard() {
   // Where the task runs, as New task picks it (RunOnField.tsx): where the
   // project's last task ran, else Settings' "New tasks run on".
   const runOn = useRunOn(state, state.projects[project], null);
-  const there = useSettingsOn(runOn.machine);
-  const targetSettings = settingsThere(settings, there);
-  const enabled = enabledKinds(targetSettings);
-  const usual = defaultKind(targetSettings);
-  const gem = homeAgent(runOn.machine ? there : settings, enabled, { kind: agent?.kind ?? usual, picked: agent ?? {} }, agent?.kind, agent?.kind === "custom" ? agent.model : null);
-  const kind = gem.kind;
-  const kinds = [...new Set([...gem.kinds, kind])];
+  const there = useSettingsOn(open ? runOn.machine : null);
+  const runs = settingsThere(settings, there);
+  const usual = { kind: agent?.kind ?? defaultKind(settings), picked: agent ?? {} };
+  const enabled = new Set(enabledKinds(runs));
+  if (usual.kind !== "custom") enabled.add(usual.kind);
+  const { kind, kinds, launch, task, preset, blocked } = taskAgent(
+    runOn.machine ? there : settings, [...enabled], usual, agent?.kind, agent?.model,
+  );
   const machines = useMachineItems(runOn.choices, runOn.machine, runOn.pick);
   // The workspace its thread joins: the one the last moment's went in, until
   // picked. One on another machine moves the task there.
   const [group, setGroup] = useState<string | null>(null);
   const groups = workspaceChoices(state, useWorkspaces(), runOn.choices, useOpened());
   const workspace = workspaceAt(groups, group, runOn.machine);
-  const canStart = !!project && !runOn.cantRun && !gem.blocked;
+  const canStart = !!project && !runOn.cantRun && !blocked;
   const start = () => {
     if (!canStart) return;
     runOn.remember();
     // With none to pick from, there was no saying no to the last one.
     if (groups.length) rememberWorkspace(workspace?.id ?? null);
-    const picked: MomentAgent | undefined = gem.preset
-      ? { kind: "custom", model: gem.model.model ?? undefined, preset: { ...gem.preset, model: gem.model.model ?? null } }
-      : agent ?? undefined;
-    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject, workspaceId: workspace?.id } : undefined, picked);
+    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject, workspaceId: workspace?.id } : undefined, preset ? { kind, ...launch, preset } : agent ?? undefined);
   };
 
   // The saved moment stays on screen while it leaves.
@@ -360,27 +358,21 @@ export function MomentCard() {
           )}
           <span className="task-run-pair">
             <span className="task-run-word">with</span>
-            {kinds.length > 1 ? (
-              <Part
-                name="Agent"
-                words={kind === "custom" ? "Gemini" : KIND_LABEL[kind]}
-                items={kinds.map((k) => ({ label: k === "custom" ? "Gemini" : KIND_LABEL[k], checked: k === kind, run: () => setAgent({ kind: k }) }))}
-                changed={kind !== usual}
-                over
-              />
+            {kinds.length > 1 || blocked ? (
+              <Part name="Agent" words={taskLabel(kind)} items={kinds.map((k) => ({ label: taskLabel(k), checked: k === kind, run: () => setAgent({ kind: k }) }))} changed={kind !== defaultKind(settings)} over />
             ) : (
-              <span className="task-run-fixed">{kind === "custom" ? "Gemini" : KIND_LABEL[kind]}</span>
+              <span className="task-run-fixed">{taskLabel(kind)}</span>
             )}
           </span>
-          {kind === "custom" ? (
-            gem.preset && <GeminiModel task={gem.task} picked={gem.model.model ?? null} onPick={(m) => setAgent({ kind: "custom", model: m ?? undefined })} disabled={false} over />
-          ) : (
-            <StartModel kind={kind} settings={targetSettings} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} over apart />
+          {preset ? (
+            <GeminiModel task={task} picked={launch.model} onPick={(model) => setAgent({ kind, model })} disabled={false} over />
+          ) : !blocked && (
+            <StartModel kind={kind} settings={runs} picked={agent ?? {}} onPick={(p) => setAgent({ ...p, kind })} machine={runOn.machine} over apart />
           )}
         </div>}
         <div className="moment-foot">
           {feedback ? <button type="button" className="link-btn" onClick={() => setTarget("")}>Separate task…</button> : <span className="moment-foot-note" role="status">
-            {project ? runOn.cantRun : ""}
+            {blocked ? "Gemini is unavailable here. Choose another machine or agent." : project ? runOn.cantRun : ""}
           </span>}
           {drawing ? (
             <button type="button" className="btn" onClick={() => setDrawing(false)} title="Back to the app, keeping the boxes (Esc)">

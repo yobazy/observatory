@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { geminiTask, homeAgent, isGeminiAgent, transcriptKind } from '../src/nebula/gemini.ts';
+import { geminiTask, isGeminiAgent, taskAgent, transcriptKind } from '../src/nebula/gemini.ts';
 import { launchFor } from '../src/nebula/startModel.ts';
 import { createAgentFields } from '../src/nebula/launch.ts';
 import { modelName } from '../src/nebula/composerStrip.ts';
@@ -50,17 +50,17 @@ test('ignore malformed and duplicate models and leave the CLI in charge with no 
 test('Home offers Gemini next to built-ins and carries the target harness and model to Start', () => {
   const builtin = { kind: 'codex', picked: { model: 'gpt', effort: 'high' } };
   const args = [['codex'], builtin, 'codex'];
-  const menu = homeAgent(settings(), ...args);
+  const menu = taskAgent(settings(), ...args);
   assert.deepEqual(menu.kinds, ['codex', 'custom']);
   assert.equal(menu.preset, undefined);
   assert.deepEqual(menu.model, builtin.picked);
-  const gemini = homeAgent(settings(), ['codex'], builtin, 'custom', 'carbon');
+  const gemini = taskAgent(settings(), ['codex'], builtin, 'custom', 'carbon');
   assert.equal(gemini.kind, 'custom');
   assert.equal(gemini.preset.custom_harness, 'gemini');
   assert.deepEqual(gemini.model, { model: 'carbon' });
-  const changed = homeAgent(settings({ models: [{ id: 'neon' }] }), ['codex'], builtin, 'custom', 'carbon');
+  const changed = taskAgent(settings({ models: [{ id: 'neon' }] }), ['codex'], builtin, 'custom', 'carbon');
   assert.deepEqual(changed.model, { model: 'neon' });
-  const away = homeAgent(null, ['codex'], builtin, 'custom');
+  const away = taskAgent(null, ['codex'], builtin, 'custom');
   assert.equal(away.blocked, true);
   assert.deepEqual(away.kinds, ['codex']);
 });
@@ -84,4 +84,36 @@ test('Gemini helpers identify Antigravity threads, format models, enable leads, 
   const queued = kept({ text: 'Fix', projectId: 'p1', kind: 'custom', preset });
   assert.deepEqual(queued.preset, preset);
   assert.equal(providerName('gemini'), 'Gemini');
+});
+
+test('a queued marked moment retains the explicit Gemini harness and selected model after reload', async () => {
+  const { taskAgent, taskPreset } = await import('../src/nebula/gemini.ts');
+  const { newTaskBatch, launchTask } = await import('../src/nebula/batch.ts');
+  const { kind, launch } = taskAgent(settings(), ['codex'], { kind:'codex', picked:{} }, 'custom', 'carbon');
+  const batch = newTaskBatch({ text:'Fix the screenshot', projectId:'shop', branch:'fix', kind, launch }, {});
+  const task = JSON.parse(JSON.stringify(batch)).tasks[0];
+  let sent;
+  await launchTask(task, {
+    world: () => ({ projects: { shop: { id:'shop', repo_path:'/code/shop' } }, worktrees:{}, agents:{}, cards:{} }),
+    kind:'claude', createWorktree: async () => 'wt', takenBranches: async () => new Set(), progress: () => {},
+    createAgent: async (_wt, _prompt, kind, _origin, pick) => {
+      sent = [kind, pick, taskPreset(settings(), kind, pick)];
+      return 'agent';
+    },
+  });
+  assert.deepEqual(sent, ['custom', {custom_harness:'gemini', model:'carbon'}, {...preset, model:'neon'}]);
+  assert.throws(() => taskPreset({}, kind, launch), /Gemini/);
+  assert.equal(taskPreset(settings(), 'codex', launch), undefined);
+  assert.equal(taskPreset(settings(), 'custom', {}), undefined);
+});
+
+test('Continue offers only a configured Gemini destination, with no repeat on the same CLI', async () => {
+  const { continueChoices } = await import('../src/nebula/continuation.ts');
+  const { agentRows, continueWords } = await import('../src/nebula/stripMenus.ts');
+  const kinds = ['claude', 'custom'];
+  assert.deepEqual(continueChoices('claude', kinds, []), []);
+  const choices = continueChoices('claude', kinds, [], true);
+  assert.equal(agentRows(choices)[0].label, 'Gemini');
+  assert.match(continueWords('Checkout', choices[0].kind, false).title, /Gemini/);
+  assert.deepEqual(continueChoices('custom', kinds, [], true).map((c) => c.kind), ['claude']);
 });

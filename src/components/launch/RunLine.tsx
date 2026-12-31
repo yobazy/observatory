@@ -195,7 +195,7 @@ export function RunLine(p: {
       </div>
       {/* The limits read are this machine's, and a pick by hand stands. */}
       {p.onRoute && !p.machine && !fanning && !p.preset && !p.kindPicked && (
-        <LimitSuggestion kind={p.kind} enabled={p.enabled} busy={p.busy} onPick={p.onRoute} />
+        <LimitSuggestion gemini={!!p.gemini.agent} kind={p.kind} enabled={p.enabled} busy={p.busy} onPick={p.onRoute} />
       )}
     </>
   );
@@ -203,11 +203,11 @@ export function RunLine(p: {
 
 /** Antigravity models already include the effort in their id. */
 export function GeminiModel({ task, picked, onPick, disabled, over }: {
+  over?: boolean;
   task: GeminiTask;
   picked?: string | null;
   onPick: (id: string | null) => void;
   disabled: boolean;
-  over?: boolean;
 }) {
   if (!task.models.length) return null;
   const base = task.agent?.model;
@@ -218,10 +218,10 @@ export function GeminiModel({ task, picked, onPick, disabled, over }: {
   return (
     <Part
       name="Model"
+      over={over}
       words={task.models.find((m) => m.id === selected)?.label ?? base ?? "Default model"}
       changed={!!picked && picked !== base}
       disabled={disabled}
-      over={over}
       items={rows.map(({ id, label }) => ({
         label, checked: id === (selected ?? "") || (!id && !picked), run: () => onPick(id === base ? null : id || null),
       }))}

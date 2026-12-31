@@ -35,6 +35,7 @@ import { nextTick } from "../nebula/resets";
 import { setState, type State } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { compact, money } from "../nebula/usageData";
+import { GeminiMark } from "./AgentIcon";
 import { Item, ItemContext, PopHead } from "./StatusParts";
 import "../limits.css";
 
@@ -247,17 +248,12 @@ const G = { width: 12, height: 12, viewBox: "0 0 16 16", fill: "none", stroke: "
 
 /** A plain mark per provider, not its logo: Claude a spark, Codex a hexagon, Gemini a 4-point star. */
 export function ProviderMark({ provider }: { provider: string }) {
+  if (provider === "gemini") return <GeminiMark size={12} className="limit-mark" />;
   if (provider === "codex")
     return (
       <svg {...G} className="limit-mark" aria-label="Codex">
         <path d="M8 2.2 13 5.1v5.8L8 13.8 3 10.9V5.1Z" />
         <path d="M6.3 6.6 8 8l-1.7 1.4M8.8 9.6h1.6" />
-      </svg>
-    );
-  if (provider === "gemini")
-    return (
-      <svg {...G} className="limit-mark" aria-label="Gemini">
-        <path d="M8 1.8c.7 3.5 2.7 5.5 6.2 6.2-3.5.7-5.5 2.7-6.2 6.2-.7-3.5-2.7-5.5-6.2-6.2 3.5-.7 5.5-2.7 6.2-6.2Z" />
       </svg>
     );
   return (

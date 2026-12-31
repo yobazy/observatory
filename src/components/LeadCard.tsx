@@ -10,7 +10,6 @@ import { LEVELS, type LeadLevel } from "../nebula/leadLevel";
 import { flash, useAppState } from "../nebula/store";
 import { PET_CHOICES, personalityPresets, petFromKey, petKey, petOf, type LeadPet } from "../nebula/leadChat";
 import { AgentModel } from "./AgentModel";
-import { GeminiModel } from "./launch/RunLine";
 import { LeadAvatar } from "./LeadAvatar";
 import { useSettingsOn } from "./RunOnField";
 
@@ -60,6 +59,7 @@ export function RunPicker({ run, settings, machine, label, cap = "model", onPick
         {cap}
         <AgentModel
           lead
+          gemini={gem.agent ? gem : undefined}
           kind={kind}
           kinds={LEAD_AGENTS.filter((k) => k === kind || leadAgents(settings).includes(k))}
           label="The lead's agent"
@@ -71,9 +71,6 @@ export function RunPicker({ run, settings, machine, label, cap = "model", onPick
           onPick={(p) => onPick({ kind, model: p.model || usual, ...(p.effort ? { effort: p.effort } : {}) })}
           machine={machine}
         />
-        {kind === "custom" && gem.agent && (
-          <GeminiModel task={gem} picked={run.model || null} onPick={(m) => onPick({ kind: "custom", model: m ?? "" })} disabled={false} />
-        )}
       </div>
       {kind !== "claude" && (
         <span className="dialog-note lead-run-note">
