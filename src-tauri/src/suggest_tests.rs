@@ -377,6 +377,7 @@ fn an_agent_nebula_starts_through_another_program_isnt_asked() {
         nebula_shared: b.0.join("config.json"),
         exe: "/opt/observatory".into(),
         codex: false,
+        gemini: false,
     };
     let asked = |program: Option<&str>| {
         let program = program.map_or("{}".into(), |p| format!(r#"{{"program":"{p}"}}"#));

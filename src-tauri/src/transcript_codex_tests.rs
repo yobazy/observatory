@@ -1,4 +1,5 @@
 use super::*;
+use crate::codex_log;
 
 #[test]
 fn a_codex_thread_reads_as_a_conversation() {

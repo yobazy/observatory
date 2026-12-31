@@ -10,6 +10,7 @@ import { moveBrief } from "./movebrief";
 import { mainOnly } from "./mainOnly";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 import { flash, getState } from "./store";
+import { isGeminiAgent, transcriptKind } from "./gemini";
 import type { Transcript } from "./transcript";
 import type { Origin } from "./lineage";
 import type { Agent } from "./types";
@@ -52,11 +53,11 @@ export function useMoveRequests(open: (m: MoveRequest) => void) {
 
 /** A Claude Code or Codex thread's conversation, or null when there's none to read. */
 export async function readTranscript(agent: Agent): Promise<Transcript | null> {
-  if (!(agent.kind === "claude" || agent.kind === "codex") || !agent.session_id) return null;
+  if (!(agent.kind === "claude" || agent.kind === "codex" || isGeminiAgent(agent)) || !agent.session_id) return null;
   try {
     return isPreview()
       ? (await import("./mock")).mockTranscript(getState(), agent.id)
-      : await invoke<Transcript | null>("thread_transcript", { session: agent.session_id, from: null, kind: agent.kind });
+      : await invoke<Transcript | null>("thread_transcript", { session: agent.session_id, from: null, kind: transcriptKind(agent) });
   } catch {
     return null;
   }

@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getState, setState } from "./store";
 import { mayHaveMoved, needsSession, sessionFound, ulidMs } from "./codexSession";
+import { useGeminiSessionWatch } from "./geminiSessionWatch";
 import type { Agent } from "./types";
 
 const POLL_MS = 5_000;
@@ -39,6 +40,7 @@ async function look(a: Agent) {
 
 /** Mount once. */
 export function useCodexSessionWatch() {
+  useGeminiSessionWatch();
   useEffect(() => {
     let beat = 0;
     const t = setInterval(() => {

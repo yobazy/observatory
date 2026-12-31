@@ -2,14 +2,15 @@
 // in Settings › Leads and kept on its card. Kept free of the app so its tests
 // run under plain Node.
 import type { CardLead } from "./cards";
+import { geminiTask } from "./gemini.ts";
 import { defaultKind, enabledKinds, KIND_LABEL } from "./harnesses.ts";
 import type { ModelOption } from "./modelCatalog.ts";
 import { startWords } from "./startModel.ts";
 import type { AgentKind } from "./types";
 
 /** The agents a lead can run on: the ones whose replies the app reads for
- *  its action lines (leadCalls.ts readLog()). */
-export const LEAD_AGENTS: readonly AgentKind[] = ["claude", "codex"];
+ *  its action lines (leadCalls.ts readLog()). "custom" represents Gemini. */
+export const LEAD_AGENTS: readonly AgentKind[] = ["claude", "codex", "custom"];
 export const canLead = (kind: unknown): kind is AgentKind => LEAD_AGENTS.includes(kind as AgentKind);
 
 /** A lead decides what merges, so a new one starts on Claude's strongest
@@ -26,8 +27,11 @@ export interface LeadRun {
   effort?: string;
 }
 
-/** Those of LEAD_AGENTS that Settings › Agents has on. */
-export const leadAgents = (settings: Record<string, unknown>) => enabledKinds(settings).filter(canLead);
+/** Those of LEAD_AGENTS that Settings › Agents has on (plus Gemini when configured). */
+export const leadAgents = (settings: Record<string, unknown>): AgentKind[] => {
+  const base = enabledKinds(settings).filter((k) => k === "claude" || k === "codex");
+  return geminiTask(settings, []).agent ? [...base, "custom"] : base;
+};
 
 /** What a new lead runs on until something is picked. */
 export function newLeadRun(settings: Record<string, unknown>): LeadRun {
@@ -48,7 +52,7 @@ export const sameRun = (a: LeadRun, b: LeadRun) => a.kind === b.kind && a.model 
 
 /** "Codex · gpt-6.3-astra · high", for a notice or a button. */
 export const leadRunWords = (r: LeadRun, offered: readonly ModelOption[] = []) =>
-  `${KIND_LABEL[r.kind]} · ${startWords({ model: r.model || null, effort: r.effort ?? null }, offered)}`;
+  `${r.kind === "custom" ? "Gemini" : KIND_LABEL[r.kind]} · ${startWords({ model: r.model || null, effort: r.effort ?? null }, offered)}`;
 
 /** A lead with what it runs on changed, the rest as it was. */
 export function withRun<T extends CardLead>(lead: T, run: LeadRun): T {

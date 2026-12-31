@@ -3,7 +3,7 @@
 // a marked moment.
 import type { Origin } from "./lineage";
 import type { Picked } from "./startModel";
-import type { AgentKind } from "./types";
+import type { AgentKind, AgentPreset } from "./types";
 
 /** Tasks started from marked moments (moments.ts). Two at once, so marking
  *  ten things doesn't start ten sessions, and one waiting on you doesn't
@@ -22,6 +22,8 @@ export interface NewTask {
   kind?: AgentKind;
   /** The model and effort picked for it, over Settings' (startModel.ts). */
   launch?: Picked;
+  /** Custom harness preset (e.g. Gemini via Antigravity CLI). */
+  preset?: AgentPreset;
   /** A lead's START: the task ends with a DONE report. */
   report?: boolean;
   /** Who it's started for (lineage.ts); unset is you. */
@@ -35,9 +37,10 @@ export interface NewTask {
 }
 
 /** What a queued task keeps of these as they are, those that are set. */
-export const kept = (t: NewTask): Pick<NewTask, "kind" | "launch" | "report" | "origin" | "ideaId" | "workspaceId"> => ({
+export const kept = (t: NewTask): Pick<NewTask, "kind" | "launch" | "preset" | "report" | "origin" | "ideaId" | "workspaceId"> => ({
   ...(t.kind ? { kind: t.kind } : {}),
   ...(t.launch ? { launch: t.launch } : {}),
+  ...(t.preset ? { preset: t.preset } : {}),
   ...(t.report ? { report: true } : {}),
   ...(t.origin ? { origin: t.origin } : {}),
   ...(t.ideaId ? { ideaId: t.ideaId } : {}),

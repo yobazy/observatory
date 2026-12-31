@@ -3,6 +3,7 @@
 // or two and then changing. Only for so long, and not once the terminal has
 // something to tell you: a prompt to answer, or that it ended.
 import { useEffect, useSyncExternalStore } from "react";
+import { isGeminiAgent } from "./gemini.ts";
 import type { Agent } from "./types";
 
 /** How long the log gets to begin. */
@@ -24,7 +25,7 @@ export function waitsForLog(agent: Agent | undefined, now = Date.now()): string 
   const b = agent && begun.get(agent.id);
   if (!b || agent.session_id || agent.archived || !agent.alive || agent.status === "needs_feedback") return null;
   // The agents whose log the app reads (TurnStrip.tsx `hasLog`).
-  if (agent.kind !== "claude" && agent.kind !== "codex" && agent.kind !== "open_code") return null;
+  if (agent.kind !== "claude" && agent.kind !== "codex" && agent.kind !== "open_code" && !isGeminiAgent(agent)) return null;
   return now - b.at < LOG_MS ? b.text : null;
 }
 

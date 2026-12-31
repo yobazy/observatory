@@ -18,6 +18,7 @@ mod claude;
 mod codex;
 mod codex_live;
 pub(crate) mod full;
+mod gemini;
 #[cfg(test)]
 mod tests;
 
@@ -222,6 +223,8 @@ struct Cache {
     codex_gate: Gate,
     /// Codex's last answer, live or from its logs.
     codex_said: Option<Provider>,
+    gemini: Option<Provider>,
+    gemini_gate: Gate,
 }
 
 /// The last read of each provider, shared by every window and phone, and by
@@ -276,6 +279,7 @@ pub async fn plan_limits(refresh: bool, state: &LimitsState) -> Result<Report, S
         providers: vec![
             claude_limits(refresh, state).await?,
             codex_limits(refresh, state).await?,
+            gemini_limits(refresh, state).await?,
         ],
     })
 }
@@ -338,12 +342,31 @@ async fn codex_limits(refresh: bool, state: &LimitsState) -> Result<Provider, St
     Ok(codex)
 }
 
+async fn gemini_limits(refresh: bool, state: &LimitsState) -> Result<Provider, String> {
+    let mut cache = state.0.lock().await;
+    if refresh || cache.gemini.is_none() {
+        let (last, gate) = (cache.gemini.take(), std::mem::take(&mut cache.gemini_gate));
+        let path_env = crate::router::login_path().to_string();
+        let (next, gate) = tauri::async_runtime::spawn_blocking(move || {
+            gemini::refresh(last, gate, now_ms(), &path_env)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        cache.gemini = Some(next);
+        cache.gemini_gate = gate;
+    }
+    let mut gem = cache.gemini.clone().expect("read above");
+    gem.windows = gem.windows.rolled(now_ms());
+    Ok(gem)
+}
+
 /// `provider`'s limits, read afresh where its gate allows (session health's
 /// look for a stopped thread). None for one with no limits to read.
 pub(crate) async fn look(provider: &str, state: &LimitsState) -> Option<Provider> {
     match provider {
         "claude" => claude_limits(true, state).await.ok(),
         "codex" => codex_limits(true, state).await.ok(),
+        "gemini" => gemini_limits(true, state).await.ok(),
         _ => None,
     }
 }
@@ -355,6 +378,7 @@ pub(crate) fn known(provider: &str, state: &LimitsState) -> Option<Provider> {
     let mut last = match provider {
         "claude" => cache.claude.clone(),
         "codex" => cache.codex_said.clone(),
+        "gemini" => cache.gemini.clone(),
         _ => None,
     }?;
     last.windows = last.windows.rolled(now_ms());

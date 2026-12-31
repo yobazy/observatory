@@ -10,7 +10,6 @@ use std::io::{BufRead, BufReader, ErrorKind, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use crate::codex_log;
 use crate::opencode_log::Source;
 use crate::step_output::opened_pr;
 use crate::thread_edits::{log_for, plain_id};
@@ -71,6 +70,8 @@ struct Reading {
     log: PathBuf,
     /// A Codex rollout, read through `codex_log`.
     codex: bool,
+    /// An Antigravity (Gemini) transcript, read through `gemini_log`.
+    gemini: bool,
     /// An OpenCode conversation, read through `opencode_log`.
     opencode: Option<Source>,
     offset: u64,
@@ -805,6 +806,7 @@ impl Reading {
             *self = Reading {
                 log: self.log.clone(),
                 codex: self.codex,
+                gemini: self.gemini,
                 sidechain: self.sidechain,
                 ..Reading::default()
             };
@@ -826,16 +828,7 @@ impl Reading {
             }
             self.offset += n as u64;
             if let Ok(text) = std::str::from_utf8(&line) {
-                if self.codex {
-                    for l in codex_log::as_claude(text) {
-                        self.read_line(&l);
-                    }
-                } else if text.contains("\"message\"")
-                    || text.contains("\"subtype\"")
-                    || text.contains("<task-notification>")
-                {
-                    self.read_line(text);
-                }
+                self.feed_line(text);
             }
         }
         Ok(())

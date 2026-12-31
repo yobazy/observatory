@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, readSettings } from "./client";
 import { createAgent, defaultKind, enabledKinds } from "./actions";
+import { isGeminiAgent, transcriptKind } from "./gemini";
 import { continuationPrompt, continueChoices, firstChoice, type ContinueChoice, type ContinueWhy } from "./continuation";
 import { settingsFor } from "./settingsFor";
 import type { Picked } from "./startModel";
@@ -12,7 +13,8 @@ import { readTranscript } from "./moveThread";
 import { linkContinued } from "./organize";
 import { readScreen } from "./screen";
 import { limitOf } from "./limitShown";
-import { harnessLabel, KIND_LABEL } from "./status";
+import { geminiTask, taskLabel, taskPreset } from "./gemini";
+import { harnessLabel } from "./status";
 import { putDownStuck, stuckNeed, type StuckEntries } from "./stuck";
 import { flash, getState, subscribe, type State } from "./store";
 import type { Agent, AgentKind } from "./types";
@@ -36,16 +38,16 @@ export function continueReason(s: Pick<State, "limits">, stuckFlags: StuckEntrie
  *  settings they'd start with. */
 export async function choicesFor(a: Agent): Promise<{ choices: ContinueChoice[]; first: AgentKind | null; preferred: AgentKind; settings: Record<string, unknown> }> {
   const settings = await settingsFor(a.worktree_id, await readSettings().catch(() => ({})));
-  const choices = continueChoices(a.kind, enabledKinds(settings), limitedKinds(getState()));
+  const choices = continueChoices(a.kind, enabledKinds(settings), limitedKinds(getState()), !!geminiTask(settings, []).agent);
   const preferred = defaultKind(settings);
   return { choices, first: firstChoice(choices, preferred), preferred, settings };
 }
 
 async function logPath(a: Agent): Promise<string | null> {
-  if (!(a.kind === "claude" || a.kind === "codex") || !a.session_id) return null;
+  if (!(a.kind === "claude" || a.kind === "codex" || isGeminiAgent(a)) || !a.session_id) return null;
   if (isPreview())
     return a.kind === "codex" ? `~/.codex/sessions/2026/12/11/rollout-demo-${a.session_id}.jsonl` : `~/.claude/projects/-demo/${a.session_id}.jsonl`;
-  return invoke<string | null>("thread_log_path", { session: a.session_id, kind: a.kind }).catch(() => null);
+  return invoke<string | null>("thread_log_path", { session: a.session_id, kind: transcriptKind(a) }).catch(() => null);
 }
 
 /** Resolves once the store has the agent (or after `ms`), so the link isn't
@@ -93,15 +95,16 @@ export async function continueThread(a: Agent, kind: AgentKind, why: ContinueWhy
     logPath: path,
   });
   const settings = await settingsFor(wt.id, await readSettings().catch(() => ({})));
-  const id = await createAgent({ worktree: wt.id, kind, settings, prompt, launch });
+  const preset = taskPreset(settings, kind, { custom_harness: "gemini" });
+  const id = await createAgent({ worktree: wt.id, kind, settings, prompt, launch, preset });
   if (!id) {
-    flash(`Couldn't start ${KIND_LABEL[kind]}.`);
+    flash(`Couldn't start ${taskLabel(kind)}.`);
     return null;
   }
   await arrival(id);
   await linkContinued(a.id, id);
   // Its stuck flag has been dealt with; a usage limit clears on its own.
   if (why === "stuck") putDownStuck(a.id);
-  flash(`Continuing ${a.name} in ${KIND_LABEL[kind]}`);
+  flash(`Continuing ${a.name} in ${taskLabel(kind)}`);
   return id;
 }

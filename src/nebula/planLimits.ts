@@ -60,7 +60,7 @@ export function level(usedPercent: number): Level {
   return p >= LIMIT_HIGH ? "high" : p >= LIMIT_WARN ? "warn" : "ok";
 }
 
-const NAMES: Record<string, string> = { claude: "Claude", codex: "Codex" };
+const NAMES: Record<string, string> = { claude: "Claude", codex: "Codex", gemini: "Gemini" };
 
 export const providerName = (id: string) => NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1);
 

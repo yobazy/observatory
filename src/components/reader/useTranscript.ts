@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../../nebula/client";
+import { transcriptKind } from "../../nebula/gemini";
 import { useStandIn } from "../../nebula/pane";
 import { merge, type Transcript } from "../../nebula/transcript";
 import { keepMeter } from "../../nebula/contextGauge";
@@ -64,7 +65,7 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
       try {
         t = isPreview()
           ? (await import("../../nebula/mockReads")).mockRead(agent.id, from)
-          : await invoke<Transcript | null>("thread_transcript", { session, from, kind: agent.kind });
+          : await invoke<Transcript | null>("thread_transcript", { session, from, kind: transcriptKind(agent) });
       } catch (e) {
         if (live) setReads((r) => ({ ...(r.session === session ? r : NONE(session)), error: readError(e) }));
         return;

@@ -112,6 +112,7 @@ pub(crate) fn log_for(session: &str, kind: Option<&str>) -> Result<Option<PathBu
     Ok(match kind {
         Some("codex") => crate::codex_log::find_log(session),
         Some("open_code") => crate::opencode_log::database(),
+        Some("gemini") => crate::gemini_log::find_log(session),
         _ => {
             let root = logs_root().ok_or("no home folder to find Claude Code's logs in")?;
             find_log(&root, session)
@@ -126,10 +127,10 @@ pub(crate) fn log_path_in(claude_root: &Path, session: &str, kind: Option<&str>)
     if !plain_id(session) {
         return None;
     }
-    let log = if kind == Some("codex") {
-        crate::codex_log::find_log(session)
-    } else {
-        find_log(claude_root, session)
+    let log = match kind {
+        Some("codex") => crate::codex_log::find_log(session),
+        Some("gemini") => crate::gemini_log::find_log(session),
+        _ => find_log(claude_root, session),
     };
     log.map(|p| p.to_string_lossy().into_owned())
 }
