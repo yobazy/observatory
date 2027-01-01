@@ -69,6 +69,8 @@ async function homeWithDefaults(t, effort = "high") {
       "/nebula/homeDesk.ts": (s) => s.replace("await startIn(how.projectId, how.text, how.how)", '{ agentId: null, note: "Queued" }'),
     },
   });
+  // Match the demo height so scrolling the footer into view cannot close its menu.
+  await page.setViewportSize({ width: 1280, height: 850 });
   const button = (name) => page.getByRole("button", { name });
   await ready(button(/^Model: Opus/));
   return { page, ready, button, box: page.locator(".home-box") };
@@ -91,7 +93,6 @@ test("choosing the default effort on Home overrides the written effort and keeps
 
 test("choosing the default effort alone keeps the draft's agent when picking a project", { timeout: 90000 }, async (t) => {
   const { page, ready, button, box } = await homeWithDefaults(t);
-  await page.setViewportSize({ width: 1280, height: 850 });
   await button("Fluid").click();
   await ready(button("Effort: High effort"));
   await box.fill("Fix widgets on low effort");
@@ -134,6 +135,7 @@ test("resetting the model restores the project's usual agent on either side of E
   for (const enterFirst of [true, false]) {
     await box.fill("Fix widgets");
     await ready(shop);
+    await still(page);
     await button(/^Model: Opus/).click();
     await page.getByRole("menuitemradio", { name: /Sonnet/ }).first().click();
     await page.keyboard.press("Escape");
@@ -178,6 +180,8 @@ test("an explicit agent choice is remembered whether Enter or the project came f
   const { page, ready, button, box } = await homeWithDefaults(t);
   for (const [project, enterFirst] of [["tools", true], ["shop", false]]) {
     await page.evaluate(() => localStorage.removeItem("observatory.taskDefaults"));
+    await ready(button("Agent: Claude"));
+    await still(page);
     await button("Agent: Claude").click();
     await page.getByRole("menuitemradio", { name: "Codex" }).click();
     await box.fill("Fix widgets");
@@ -197,7 +201,6 @@ test("an explicit agent choice is remembered whether Enter or the project came f
 
 test("a model and effort chosen on empty Home follow the draft into a project with a different usual agent", { timeout: 90000 }, async (t) => {
   const { page, ready, button, box } = await homeWithDefaults(t);
-  await page.setViewportSize({ width: 1280, height: 850 });
   await button("Fluid").click();
   await ready(button("Where it goes: Any project"));
   await button(/^Model: Opus/).click();
