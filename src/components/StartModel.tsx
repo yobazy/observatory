@@ -16,7 +16,7 @@ export function StartModel(p: {
   settings: Record<string, unknown>;
   preset?: Picked | null;
   picked: Picked;
-  onPick: (picked: Picked) => void;
+  onPick: (picked: Picked, field: "model" | "effort" | "reset") => void;
   /** The machine it starts on; here when left out. */
   machine?: string | null;
   disabled?: boolean;
@@ -66,7 +66,7 @@ export function StartModel(p: {
         <Part
           name="Effort"
           words={(effort.choices.find((c) => c.value === effort.value)?.label ?? "").replace(" (default)", "")}
-          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || null }) }))}
+          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || null }, "effort") }))}
           changed={!!effort.value}
           disabled={p.disabled}
           note="How hard it thinks before it acts. It doesn't change your default."
@@ -77,7 +77,7 @@ export function StartModel(p: {
         <button
           type="button"
           className="start-model-reset"
-          onClick={() => p.onPick({})}
+          onClick={() => p.onPick({}, "reset")}
           disabled={p.disabled}
           title={p.lead ? `Back to ${base}` : `Back to ${base}, as Settings has it`}
           aria-label={`Back to ${base}`}

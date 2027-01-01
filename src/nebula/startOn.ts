@@ -16,6 +16,14 @@ export interface Hand {
   model?: Picked & { kind: AgentKind; /** Back on Settings' own, whatever the words ask for. */ own?: boolean };
 }
 
+/** Record only the field selected in the menu. The other may have come
+ *  from the words, which can still change before the task starts. */
+export function manualPick(previous: Hand["model"], kind: AgentKind, picked: Picked, field: "model" | "effort" | "reset"): Hand["model"] {
+  if (field === "reset") return { kind, own: true };
+  const keep = previous?.kind === kind && !previous.own ? previous : {};
+  return { ...keep, kind, [field]: picked[field] };
+}
+
 export interface StartOn {
   /** null until its machine has said which agents it has. */
   kind: AgentKind | null;

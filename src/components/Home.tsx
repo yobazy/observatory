@@ -25,7 +25,7 @@ import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import { modelsNow, useModels } from "../nebula/models";
 import { saidStart } from "../nebula/saidStart";
-import { startOn, type Hand } from "../nebula/startOn";
+import { manualPick, startOn, type Hand } from "../nebula/startOn";
 import { KIND_LABEL } from "../nebula/status";
 import { openSettings, setState, useAppState } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
@@ -183,7 +183,7 @@ export function Home<C>({
         projectId: id,
         text: words,
         how: mine ? { launch: { ...model, kind }, machine: runOn.machine, fresh, settings: runs } : startsOn(id),
-        used: mine ? { kind: byHand.kind && kind, fresh: byHand.fresh } : {},
+        used: { kind: byHand.kind && kind, fresh: mine ? byHand.fresh : undefined },
         defaults: { kind: defaultKind(settings), fresh: settings.quick_prompt_new_worktree === true },
       },
     });
@@ -317,7 +317,7 @@ export function Home<C>({
       ) : (
         <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
       )}
-      <StartModel apart kind={kind} settings={runs} picked={model} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !p.model && p.effort === undefined } }))} machine={runsOn} />
+      <StartModel apart kind={kind} settings={runs} picked={model} onPick={(p, field) => setByHand((b) => ({ ...b, model: manualPick(b.model, kind, p, field) }))} machine={runsOn} />
     </>
   );
   const anyProject = route.to === "pick" || (route.to === "nothing" && byHand.where?.to !== "assistant");
