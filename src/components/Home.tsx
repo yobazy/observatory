@@ -33,8 +33,7 @@ import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import { modelsNow, useModels } from "../nebula/models";
 import { saidStart } from "../nebula/saidStart";
-import { isPicked } from "../nebula/startModel";
-import { asksFor, startOn, type Hand } from "../nebula/startOn";
+import { manualPick, startOn, type Hand } from "../nebula/startOn";
 import { KIND_LABEL } from "../nebula/status";
 import { useWaitingNow } from "../nebula/laterStore";
 import { openSettings, setState, useAppState, waitingAgents } from "../nebula/store";
@@ -141,7 +140,11 @@ export function Home<C>({
   const fresh = byHand.fresh ?? usualFresh;
   const claude = useModels("claude", runsOn, true);
   const asks = useMemo(() => saidStart(text, codex, claude), [text, codex, claude]);
-  const on = startOn({ hand: byHand, said: asks, kinds: enabled, usual, settings: runs, models: (k) => modelsNow(k, runsOn) });
+  // Even a pick of the default effort belongs to this draft's agent.
+  // Only a full reset (own) lets the project's usual agent take over.
+  const hand = byHand.kind || !byHand.model || byHand.model.own ? byHand : { ...byHand, kind: byHand.model.kind };
+  const startFor = (base: typeof usual) => startOn({ hand, said: asks, kinds: enabled, usual: base, settings: runs, models: (k) => modelsNow(k, runsOn) });
+  const on = startFor(usual);
   const kind = on.kind ?? usual;
   const model = on.picked;
 
@@ -196,7 +199,7 @@ export function Home<C>({
         projectId: id,
         text: words,
         how: mine ? { launch: { ...model, kind }, machine: runOn.machine, fresh, settings: runs } : startsOn(id),
-        used: mine ? { kind: byHand.kind && kind, fresh: byHand.fresh } : {},
+        used: { kind: byHand.kind && kind, fresh: mine ? byHand.fresh : undefined },
         defaults: { kind: defaultKind(settings), fresh: settings.quick_prompt_new_worktree === true },
       },
     });
@@ -207,10 +210,10 @@ export function Home<C>({
   function startsOn(id: string) {
     const p = state.projects[id];
     const used = p ? lastUsed(repoKey(p.repo_path)) : null;
-    const has = enabledKinds(settings);
-    // What was asked for goes along, as it was shown, on an agent that's on.
-    const asked = asksFor(byHand, asks) && has.includes(kind);
-    return { launch: asked ? { ...on.launch, kind } : { kind: openingKind(used, has, defaultKind(settings)) }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
+    // Enter before choosing a project uses the same picks and resets as choosing it first.
+    const base = openingKind(used, enabled, defaultKind(settings));
+    const next = startFor(base);
+    return { launch: { ...next.picked, kind: next.kind ?? base }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
   }
 
   async function talk() {
@@ -330,9 +333,10 @@ export function Home<C>({
       ) : (
         <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
       )}
-      <StartModel kind={kind} settings={runs} picked={model ?? {}} onPick={(p) => setByHand((b) => ({ ...b, model: { ...p, kind, own: !isPicked(p) } }))} machine={runsOn} />
+      <StartModel apart pickCurrent kind={kind} settings={runs} picked={model} onPick={(p, field) => setByHand((b) => ({ ...b, model: manualPick(b.model, kind, p, field) }))} machine={runsOn} />
     </>
   );
+  const anyProject = route.to === "pick" || (route.to === "nothing" && byHand.where?.to !== "assistant");
   const label = chat ? (busy ? "Starting…" : said && !said.ok ? "Try again" : "Start chat") : route.to === "projectLead" && route.open ? "Open" : (SEND[route.to] ?? "Send");
 
   return (
@@ -394,6 +398,12 @@ export function Home<C>({
                     <RunOnParts runOn={runOn} fresh={fresh} freshPicked={byHand.fresh !== undefined} onFresh={(v) => setByHand((b) => ({ ...b, fresh: v }))} />
                     {agentParts}
                   </span>
+                ) : anyProject ? (
+                  <span className="task-run home-run">
+                    <Part name="Where it goes" words="Any project" items={whereItems} note={route.to === "nothing" ? lineOf(route, targets) : undefined} />
+                    {agentParts}
+                    {route.to === "pick" && <span>{lineOf(route, targets)}</span>}
+                  </span>
                 ) : (
                   <span className="home-says">
                     {route.to !== "empty" && <Part name="Where it goes" words={byHand.where?.to === "assistant" ? "The assistant" : "Any project"} items={whereItems} changed={!!byHand.where} />}
@@ -436,14 +446,14 @@ export function Home<C>({
           )}
           {route.to === "pick" && (
             <div className="home-pick" ref={options} role="group" aria-label="Which project is it for?">
-              <span>Which project?</span>
+              <span>{on.missing ? `${KIND_LABEL[on.missing]} isn't available. Which project?` : "Which project?"}</span>
               {route.options.map((o) => (
                 <button key={o.id} type="button" className="btn btn-sm" onClick={() => choose(o.id)}>
-                  {o.name}
+                  {o.name}{on.missing && ` · ${KIND_LABEL[startsOn(o.id).launch.kind]}`}
                 </button>
               ))}
               <button type="button" className="btn btn-sm" onClick={justChat} title="Think it through, in no project">
-                Just chat
+                Just chat{on.missing && ` · ${KIND_LABEL[kind]}`}
               </button>
               {asked && <span className="home-hint">Pick one to start it</span>}
             </div>
