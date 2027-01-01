@@ -1,7 +1,7 @@
 // New task's fan-out fields (LaunchDialog.tsx): which agents, how many times
 // each, and the worktrees that makes (fanout.ts).
 import type { Dispatch, SetStateAction } from "react";
-import { KIND_LABEL } from "../nebula/status";
+import { taskLabel } from "../nebula/gemini";
 import type { AgentKind } from "../nebula/types";
 
 export function FanOutFields({
@@ -39,7 +39,7 @@ export function FanOutFields({
                 className={`chip${on ? " is-on" : ""}`}
                 onClick={() => setKinds((ks) => (on ? ks.filter((x) => x !== k) : [...ks, k]))}
               >
-                {KIND_LABEL[k]}
+                {taskLabel(k)}
               </button>
             );
           })}

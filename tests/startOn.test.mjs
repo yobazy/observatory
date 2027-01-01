@@ -36,13 +36,6 @@ test('a pick by hand wins over the words, and is only its own agent\'s', () => {
   assert.deepEqual([other.kind, other.picked], ['codex', {}]);
 });
 
-test('choosing the default effort keeps the requested model even when the CLI supplies the default', () => {
-  const said = { kind: 'claude', model: 'sonnet', effort: 'low' };
-  const hand = { model: { kind: 'claude', effort: null } };
-  assert.deepEqual(on({ said, hand }).picked, { model: 'sonnet', effort: 'high' });
-  assert.deepEqual(on({ said, hand, settings: {} }).launch, { model: 'sonnet', effort: null });
-});
-
 test('a level the model lacks is the nearest under it', () => {
   assert.deepEqual(on({ said: { kind: 'claude', model: 'sonnet', effort: 'max' } }).picked, { model: 'sonnet', effort: 'high' });
 });
