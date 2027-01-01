@@ -16,14 +16,6 @@ export interface Hand {
   model?: Picked & { kind: AgentKind; /** Back on Settings' own, whatever the words ask for. */ own?: boolean };
 }
 
-/** Record only the field selected in the menu. The other may have come
- *  from the words, which can still change before the task starts. */
-export function manualPick(previous: Hand["model"], kind: AgentKind, picked: Picked, field: "model" | "effort" | "reset"): Hand["model"] {
-  if (field === "reset") return { kind, own: true };
-  const keep = previous?.kind === kind && !previous.own ? previous : {};
-  return { ...keep, kind, [field]: picked[field] };
-}
-
 export interface StartOn {
   /** null until its machine has said which agents it has. */
   kind: AgentKind | null;
@@ -46,16 +38,14 @@ export function startOn(i: { hand: Hand; said: SaidStart | null; kinds: readonly
   const byHand = hand.model?.kind === kind ? hand.model : undefined;
   const inWords = !byHand?.own && !missing && (!said?.kind || said.kind === kind) ? said : null;
   const model = byHand?.model ?? inWords?.model;
-  // A null effort means the default row was picked. Only an untouched
-  // effort can come from the words. launchFor resolves the default below.
-  const effort = byHand?.effort === undefined ? inWords?.effort : byHand.effort;
+  const effort = byHand?.effort ?? inWords?.effort;
   const launch = launchFor(kind, i.settings ?? {}, null, { model, effort });
   // Settings' own, untouched, when nothing was asked for.
-  if (!model && effort === undefined) return { kind, picked: {}, launch, missing };
+  if (!model && !effort) return { kind, picked: {}, launch, missing };
   // A level the model doesn't take is the nearest one under it that it does.
   const offered = i.models(kind);
   const fits = fitEffort((launch.model ? currentModel(offered, null, launch.model) : offered[0])?.efforts ?? [], launch.effort);
-  const picked: Picked = { ...(model ? { model } : {}), ...(effort !== undefined || fits !== launch.effort ? { effort: fits } : {}) };
+  const picked: Picked = { ...(model ? { model } : {}), ...(effort || fits !== launch.effort ? { effort: fits } : {}) };
   return { kind, picked, launch: { ...launch, effort: fits }, missing };
 }
 

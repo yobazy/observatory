@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cardOffers } from "../nebula/cardOffers";
 import { choicesFor, continueReason, continueThread } from "../nebula/continueThread";
 import { continuedFrom, continuedIn, type ContinueChoice, type ContinueWhy } from "../nebula/continuation";
-import { KIND_LABEL } from "../nebula/status";
+import { taskLabel } from "../nebula/gemini";
 import { flash, openSettings, useAppState } from "../nebula/store";
 import { useStuck } from "../nebula/stuck";
 import type { Agent, AgentKind } from "../nebula/types";
@@ -79,9 +79,9 @@ export function ContinueDialog({ agent, why, reason, onClose }: ContinueAsk & { 
                 className={`continue-choice${c.kind === list.first ? " is-on" : ""}`}
                 disabled={!!c.unavailable || busy !== null}
                 onClick={() => void start(c.kind)}
-                title={c.unavailable ?? `Start ${KIND_LABEL[c.kind]} on this checkout`}
+                title={c.unavailable ?? `Start ${taskLabel(c.kind)} on this checkout`}
               >
-                <span className="continue-name">{KIND_LABEL[c.kind]}</span>
+                <span className="continue-name">{taskLabel(c.kind)}</span>
                 <span className="continue-note">{busy === c.kind ? "Starting…" : (c.unavailable ?? (c.kind === list.preferred ? "Your default agent" : ""))}</span>
               </button>
             ))}

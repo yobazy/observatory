@@ -12,7 +12,8 @@ import type { RunOnChoice } from "../../nebula/runOn";
 import { writeSetting } from "../../nebula/settings";
 import { KIND_LABEL, settingsStem } from "../../nebula/status";
 import { flash } from "../../nebula/store";
-import type { AgentKind, AgentPreset, Worktree } from "../../nebula/types";
+import type { GeminiTask } from "../../nebula/gemini";
+import type { AgentKind, Worktree } from "../../nebula/types";
 import { AttachMenu } from "../AttachMenu";
 import { ContextMenu, type MenuItem } from "../Menu";
 import { retryMachine, useMachineWord } from "../RunOnField";
@@ -104,7 +105,7 @@ export function RunLine(p: {
   /** Takes the agent offered when this one's plan is short, for this task
    *  only; absent when the agent isn't the box's to suggest. */
   onRoute?: (k: AgentKind) => void;
-  presets: AgentPreset[];
+  gemini: GeminiTask;
   preset: string;
   onPreset: (name: string) => void;
   settings: Settings;
@@ -145,7 +146,13 @@ export function RunLine(p: {
       checked: !p.preset && k === p.kind,
       run: () => (p.onPreset(""), p.onKind(k)),
     })),
-    ...p.presets.map((x, i) => ({ label: `Preset: ${x.name}`, separated: i === 0, checked: x.name === p.preset, run: () => p.onPreset(x.name) })),
+    ...p.gemini.presets.map((x, i) => ({
+      label: x === p.gemini.agent ? x.name : `Preset: ${x.name}`,
+      hint: x === p.gemini.agent ? "Google Antigravity" : undefined,
+      separated: i === (p.gemini.agent ? 1 : 0),
+      checked: x.name === p.preset,
+      run: () => p.onPreset(x.name),
+    })),
     ...(!p.preset && canDefault ? [{ label: `Make ${KIND_LABEL[p.kind]} the default`, separated: true, run: () => void makeDefault() }] : []),
   ];
 
@@ -172,7 +179,7 @@ export function RunLine(p: {
           <>
             <span className="task-run-pair">
               <span className="task-run-word">with</span>
-              {p.enabled.length > 1 || p.presets.length > 0 ? (
+              {p.enabled.length > 1 || p.gemini.presets.length > 0 || !!p.preset ? (
                 <Part name="Agent" words={p.preset || KIND_LABEL[p.kind]} items={agents} changed={!!p.preset || p.kindPicked} disabled={p.busy} />
               ) : (
                 <span className="task-run-fixed">{KIND_LABEL[p.kind]}</span>
@@ -188,8 +195,36 @@ export function RunLine(p: {
       </div>
       {/* The limits read are this machine's, and a pick by hand stands. */}
       {p.onRoute && !p.machine && !fanning && !p.preset && !p.kindPicked && (
-        <LimitSuggestion kind={p.kind} enabled={p.enabled} busy={p.busy} onPick={p.onRoute} />
+        <LimitSuggestion gemini={!!p.gemini.agent} kind={p.kind} enabled={p.enabled} busy={p.busy} onPick={p.onRoute} />
       )}
     </>
+  );
+}
+
+/** Antigravity models already include the effort in their id. */
+export function GeminiModel({ task, picked, onPick, disabled, over }: {
+  over?: boolean;
+  task: GeminiTask;
+  picked?: string | null;
+  onPick: (id: string | null) => void;
+  disabled: boolean;
+}) {
+  if (!task.models.length) return null;
+  const base = task.agent?.model;
+  const selected = picked || base;
+  const rows = base && task.models.some((m) => m.id === base)
+    ? task.models
+    : [{ id: "", label: base || "Default model" }, ...task.models];
+  return (
+    <Part
+      name="Model"
+      over={over}
+      words={task.models.find((m) => m.id === selected)?.label ?? base ?? "Default model"}
+      changed={!!picked && picked !== base}
+      disabled={disabled}
+      items={rows.map(({ id, label }) => ({
+        label, checked: id === (selected ?? "") || (!id && !picked), run: () => onPick(id === base ? null : id || null),
+      }))}
+    />
   );
 }

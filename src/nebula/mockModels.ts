@@ -31,3 +31,13 @@ export function mockModels(kind: AgentKind): ModelOption[] {
     { slug: "gpt-6-luna", name: "GPT-6-Luna", line: "Fast and affordable model for easier tasks.", efforts: CODEX.slice(0, 5), defaultEffort: "medium" },
   ]);
 }
+
+export function mockSettings() {
+  return {
+    codex_enabled: true, cursor_enabled: true, claude_model: "claude-opus-5-5", claude_effort: "high",
+    harnesses: { gemini: {
+      program: "agy", prompt_flag: "-i", model_flag: "--model", model_default: "gemini-4-neon-medium",
+      models: [{ id: "gemini-4-neon-medium", hint: "Neon (Medium)" }, { id: "gemini-4-carbon-high", hint: "Carbon (High)" }],
+    } },
+  };
+}

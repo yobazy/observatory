@@ -7,7 +7,8 @@ import { addProjectOn } from "./hubs";
 import { createProjectOn, isFreeOn, projectAt, projectsFolderOn } from "./addProjectOps";
 import { joinPath } from "./addSource";
 import { isPreview } from "./client";
-import { IDEA_NOTE, type CodexModel, type PetRoute, type SaidLaunch } from "./cornerPet";
+import type { StartWith } from "./quickEntryBridge";
+import { IDEA_NOTE, type CodexModel, type PetRoute } from "./cornerPet";
 import { sayToLead } from "./leadDeskActions";
 import { assistantAgent, openAssistant, quickSend, startIn, topLeadAgent, waitsFor, type QuickApp } from "./quickEntryBridge";
 import { ASSISTANT } from "./quickEntry";
@@ -84,7 +85,7 @@ export async function answerThread(agentId: string, words: string): Promise<PetR
   }
 }
 
-export async function petSend<C>(route: PetRoute, said: string, launch: SaidLaunch | undefined, app: QuickApp<C>): Promise<PetResult> {
+export async function petSend<C>(route: PetRoute, said: string, launch: StartWith["launch"], app: QuickApp<C>): Promise<PetResult> {
   const quick = (over: Partial<Parameters<typeof quickSend>[0]>) => quickSend({ id: "", text: said, target: ASSISTANT, open: false, ...over }, app);
   try {
     switch (route.to) {
