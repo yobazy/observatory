@@ -16,7 +16,7 @@ export function StartModel(p: {
   settings: Record<string, unknown>;
   preset?: Picked | null;
   picked: Picked;
-  onPick: (picked: Picked) => void;
+  onPick: (picked: Picked, field: "model" | "effort" | "reset") => void;
   /** The machine it starts on; here when left out. */
   machine?: string | null;
   disabled?: boolean;
@@ -51,8 +51,8 @@ export function StartModel(p: {
         aria-haspopup="menu"
         aria-expanded={!!at}
         aria-label={`${p.apart ? "Model" : "Model and effort"}: ${startWords(said)}`}
-        disabled={p.disabled}
-        title={`The ${p.apart ? "model" : "model and effort"} ${p.lead ? "the lead runs" : "this thread starts"} on. It doesn't change your default.`}
+        disabled={p.disabled || !groups.length}
+        title={!groups.length ? "No models available to choose from" : `The ${p.apart ? "model" : "model and effort"} ${p.lead ? "the lead runs" : "this thread starts"} on. It doesn't change your default.`}
         onClick={(e) => {
           const on = document.activeElement;
           from.current = on instanceof HTMLElement && on !== document.body ? on : e.currentTarget;
@@ -60,26 +60,24 @@ export function StartModel(p: {
         }}
       >
         {startWords(said, offered)}
-        <span className="start-model-caret" aria-hidden>
-          ▾
-        </span>
+        {groups.length > 0 && <span className="start-model-caret" aria-hidden>▾</span>}
       </button>
       {effort && (
         <Part
           name="Effort"
           words={(effort.choices.find((c) => c.value === effort.value)?.label ?? "").replace(" (default)", "")}
-          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || undefined }) }))}
+          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || null }, "effort") }))}
           changed={!!effort.value}
           disabled={p.disabled}
           note="How hard it thinks before it acts. It doesn't change your default."
           over={p.over}
         />
       )}
-      {isPicked(p.picked) && (
+      {(isPicked(p.picked) || (p.apart && p.picked.effort === null)) && (
         <button
           type="button"
           className="start-model-reset"
-          onClick={() => p.onPick({})}
+          onClick={() => p.onPick({}, "reset")}
           disabled={p.disabled}
           title={p.lead ? `Back to ${base}` : `Back to ${base}, as Settings has it`}
           aria-label={`Back to ${base}`}

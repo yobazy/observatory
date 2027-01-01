@@ -25,7 +25,6 @@
 //   checkout that's handed this one's conversation (continueThread.ts).
 import { LAUNCH } from "./launch.ts";
 import { currentModel, fallbackModels, matchesModel, type ModelOption } from "./modelCatalog.ts";
-import { taskLabel } from "./gemini.ts";
 import { KIND_LABEL, HARNESSES, settingsStem } from "./harnesses.ts";
 import { PERMISSION_CHOICES, PERMISSION_LINES } from "./settingsPages.ts";
 import type { PermissionLevel } from "./cards.ts";
@@ -167,7 +166,7 @@ export function agentRows(choices: ContinueChoice[]): MenuRow<AgentKind>[] {
   return choices.map((c) => ({
     id: c.kind,
     key: "",
-    label: taskLabel(c.kind),
+    label: KIND_LABEL[c.kind],
     line: c.unavailable ?? "",
     current: false,
     note: null,
@@ -179,7 +178,7 @@ export function agentRows(choices: ContinueChoice[]): MenuRow<AgentKind>[] {
 export function continueWords(thread: string, kind: AgentKind, working: boolean): { title: string; body: string; yes: string } {
   const still = working ? " It still shows as working, so stop it first if both could change the same files." : "";
   return {
-    title: `Continue ${thread} in ${taskLabel(kind)}?`,
+    title: `Continue ${thread} in ${KIND_LABEL[kind]}?`,
     body: `A new thread starts in the same checkout with this one's last turns and where its whole transcript is. This one stays as it is.${still}`,
     yes: "Continue",
   };

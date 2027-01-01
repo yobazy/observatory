@@ -12,8 +12,7 @@ import { readTranscript } from "./moveThread";
 import { linkContinued } from "./organize";
 import { readScreen } from "./screen";
 import { limitOf } from "./limitShown";
-import { geminiTask, taskLabel, taskPreset } from "./gemini";
-import { harnessLabel } from "./status";
+import { harnessLabel, KIND_LABEL } from "./status";
 import { putDownStuck, stuckNeed, type StuckEntries } from "./stuck";
 import { flash, getState, subscribe, type State } from "./store";
 import type { Agent, AgentKind } from "./types";
@@ -37,7 +36,7 @@ export function continueReason(s: Pick<State, "limits">, stuckFlags: StuckEntrie
  *  settings they'd start with. */
 export async function choicesFor(a: Agent): Promise<{ choices: ContinueChoice[]; first: AgentKind | null; preferred: AgentKind; settings: Record<string, unknown> }> {
   const settings = await settingsFor(a.worktree_id, await readSettings().catch(() => ({})));
-  const choices = continueChoices(a.kind, enabledKinds(settings), limitedKinds(getState()), !!geminiTask(settings, []).agent);
+  const choices = continueChoices(a.kind, enabledKinds(settings), limitedKinds(getState()));
   const preferred = defaultKind(settings);
   return { choices, first: firstChoice(choices, preferred), preferred, settings };
 }
@@ -94,16 +93,15 @@ export async function continueThread(a: Agent, kind: AgentKind, why: ContinueWhy
     logPath: path,
   });
   const settings = await settingsFor(wt.id, await readSettings().catch(() => ({})));
-  const preset = taskPreset(settings, kind, { custom_harness: "gemini" });
-  const id = await createAgent({ worktree: wt.id, kind, settings, prompt, launch, preset });
+  const id = await createAgent({ worktree: wt.id, kind, settings, prompt, launch });
   if (!id) {
-    flash(`Couldn't start ${taskLabel(kind)}.`);
+    flash(`Couldn't start ${KIND_LABEL[kind]}.`);
     return null;
   }
   await arrival(id);
   await linkContinued(a.id, id);
   // Its stuck flag has been dealt with; a usage limit clears on its own.
   if (why === "stuck") putDownStuck(a.id);
-  flash(`Continuing ${a.name} in ${taskLabel(kind)}`);
+  flash(`Continuing ${a.name} in ${KIND_LABEL[kind]}`);
   return id;
 }

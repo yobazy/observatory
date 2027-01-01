@@ -7,10 +7,8 @@
 // limits instead.
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { geminiTask } from "./gemini";
-import { geminiLimits } from "./geminiLimits";
-import { IS_WEB, isPreview, readSettings } from "./client";
-import { nextReset, type LimitsReport, type ProviderLimits } from "./planLimits.ts";
+import { isPreview } from "./client";
+import { nextReset, type LimitsReport } from "./planLimits.ts";
 
 const EVERY_MS = 15 * 60_000;
 /** After a reset, before asking: the provider's clock may run a little behind. */
@@ -33,28 +31,6 @@ const set = (next: Partial<Limits>) => {
 
 let lastAsked = 0;
 
-// Desktop only. The user opts in by registering this exact status command.
-// Reuse recent readings across focus changes until a window resets.
-let lastGemini: ProviderLimits | undefined;
-let due = 0;
-async function readGemini() {
-  const now = Date.now();
-  if (IS_WEB || isPreview()) return;
-  if (now < due) return lastGemini;
-  due = now + 5 * 60_000;
-  try {
-    if (!geminiTask(await readSettings(), []).agent) return (lastGemini = undefined);
-    const text = await invoke<string>("automations_status", { label: "observatory.gemini.usage" });
-    lastGemini = geminiLimits(text, now, lastGemini);
-    const reset = nextReset({ providers: [lastGemini] }, now);
-    if (reset) due = Math.min(due, reset);
-  } catch (e) {
-    if (/automations\.json:|has no statusCommand|command .* not found/i.test(String(e))) return (lastGemini = undefined);
-    lastGemini = geminiLimits("", now, lastGemini);
-  }
-  return lastGemini;
-}
-
 /** Ask for the limits; `refresh` reads afresh where the server allows. */
 export async function refreshLimits(refresh = true): Promise<void> {
   if (state.busy) return;
@@ -62,13 +38,8 @@ export async function refreshLimits(refresh = true): Promise<void> {
   set({ busy: true });
   try {
     const report = isPreview() ? (await import("./mockLimits")).mockLimits(Date.now()) : await invoke<LimitsReport>("plan_limits", { refresh });
-    const native = report.providers.some((p) => p.provider === "gemini");
-    const withGemini = (p?: ProviderLimits) => p ? { providers: [...report.providers, p] } : report;
-    // Show the other providers immediately while the local command runs.
-    if (!native) set({ report: withGemini(lastGemini), error: null });
-    const combined = native ? report : withGemini(await readGemini());
-    set({ report: combined, error: null, busy: false });
-    askAtReset(combined);
+    set({ report, error: null, busy: false });
+    askAtReset(report);
   } catch (e) {
     set({ error: String(e), busy: false });
   }

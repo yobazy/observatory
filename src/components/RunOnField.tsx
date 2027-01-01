@@ -44,9 +44,9 @@ import "./addProject.css";
  *  project just made, that very one where it is, not another copy of it; else where
  *  the project ran last, or Settings' "New tasks run on" (runOn.ts). With it,
  *  the project there (the listed one or its twin) and its checkouts. */
-export function useRunOn(state: State, project: Project | undefined, initialWorktree: string | null, made?: string, initialMachine?: string | null) {
+export function useRunOn(state: State, project: Project | undefined, initialWorktree: string | null, made?: string) {
   const [picked, pick] = useState<string | null | undefined>(
-    initialWorktree && state.worktrees[initialWorktree] ? (state.machineOf[initialWorktree] ?? null) : initialMachine,
+    initialWorktree && state.worktrees[initialWorktree] ? (state.machineOf[initialWorktree] ?? null) : undefined,
   );
   const machines = useMemo(() => (IS_WEB ? [] : machineList(state.prefs).map((p) => p.name)), [state.prefs]);
   const choices = useMemo(() => (project ? runOnChoices(state, project.id, machines) : []), [state, project, machines]);

@@ -97,10 +97,15 @@ export function useShowInList(clear: (passing: boolean) => void) {
     }
     const folder = prefs.projectFolders?.find((f) => f.collapsed && f.projects.includes(project.repo_path));
     if (folder) void toggleFolder(folder.id).catch((e) => flash(String(e)));
-    // Once what opens has opened, so the rows are where they'll stay.
-    const timer = window.setTimeout(() => {
-      set(null);
+    // A busy window may only have started opening Projects when the
+    // usual layout delay ends. Scrolling before it grows stops short.
+    let live = true;
+    const timer = window.setTimeout(async () => {
       const list = document.querySelector<HTMLElement>(".column-sidebar .sidebar-scroll");
+      const fold = list?.querySelector("#sidebar-projects")?.closest(".fold.is-shown");
+      if (fold) await Promise.allSettled(fold.getAnimations().map((a) => a.finished));
+      if (!live || ask !== asked) return;
+      set(null);
       const row = list?.querySelector<HTMLElement>(".project-row.is-selected");
       if (!list || !row) return;
       const thread = asked.agent && row.closest("li")?.querySelector<HTMLElement>(`[data-agent="${CSS.escape(asked.agent)}"]`);
@@ -114,6 +119,9 @@ export function useShowInList(clear: (passing: boolean) => void) {
       if (foot - top >= tall) list.scrollTo({ top: (from + foot - tall) / 2, behavior });
       else if (top < list.scrollTop || foot > list.scrollTop + tall) list.scrollTo({ top: top - 8, behavior });
     }, T.layout + 60);
-    return () => clearTimeout(timer);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [asked]);
 }
