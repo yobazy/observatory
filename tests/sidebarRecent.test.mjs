@@ -83,9 +83,6 @@ test('a project you go to shows in the list, though Projects was folded away', {
   assert.equal(await open(), 'false');
   assert.equal(await row.count(), 0);
 
-  // On a busy machine the fold may start after the usual scroll delay.
-  await page.addStyleTag({ content: '.fold.is-shown:has(> #sidebar-projects) { transition-delay: 500ms; }' });
-
   // The phone's Go to.
   await page.getByRole('button', { name: /^Go to/ }).click();
   await page.locator('.goto-input').fill('Shop 27');

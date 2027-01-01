@@ -317,7 +317,7 @@ export function Home<C>({
       ) : (
         <span className="task-run-fixed">{KIND_LABEL[kind]}</span>
       )}
-      <StartModel apart kind={kind} settings={runs} picked={model} onPick={(p, field) => setByHand((b) => ({ ...b, model: manualPick(b.model, kind, p, field) }))} machine={runsOn} />
+      <StartModel apart pickCurrent kind={kind} settings={runs} picked={model} onPick={(p, field) => setByHand((b) => ({ ...b, model: manualPick(b.model, kind, p, field) }))} machine={runsOn} />
     </>
   );
   const anyProject = route.to === "pick" || (route.to === "nothing" && byHand.where?.to !== "assistant");
@@ -430,14 +430,14 @@ export function Home<C>({
           )}
           {route.to === "pick" && (
             <div className="home-pick" ref={options} role="group" aria-label="Which project is it for?">
-              <span>Which project?</span>
+              <span>{on.missing ? `${KIND_LABEL[on.missing]} isn't available. Which project?` : "Which project?"}</span>
               {route.options.map((o) => (
                 <button key={o.id} type="button" className="btn btn-sm" onClick={() => choose(o.id)}>
-                  {o.name}
+                  {o.name}{on.missing && ` · ${KIND_LABEL[startsOn(o.id).launch.kind]}`}
                 </button>
               ))}
               <button type="button" className="btn btn-sm" onClick={justChat} title="Think it through, in no project">
-                Just chat
+                Just chat{on.missing && ` · ${KIND_LABEL[kind]}`}
               </button>
               {asked && <span className="home-hint">Pick one to start it</span>}
             </div>
