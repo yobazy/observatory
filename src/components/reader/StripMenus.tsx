@@ -50,10 +50,10 @@ export type Pickable = MenuRow & { pick: () => void; /** The menu stays open for
 export type Group = { head: string | null; aside?: string; rows: Pickable[]; tight?: boolean; search?: boolean; scale?: boolean; none?: string | null; apart?: boolean };
 
 /** The rows a new thread's model and effort are picked from (startModel.ts). */
-export function startGroups(menu: NonNullable<ReturnType<typeof startMenu>>, offered: ModelOption[], now: Launch, picked: Picked, onPick: (p: Picked) => void): Group[] {
+export function startGroups(menu: NonNullable<ReturnType<typeof startMenu>>, offered: ModelOption[], now: Launch, picked: Picked, onPick: (p: Picked, field: "model" | "effort") => void): Group[] {
   return [
-    { head: "Model", tight: true, search: true, rows: menu.models.map((r) => ({ ...r, stay: true, pick: () => onPick(pickModel(offered.find((m) => m.id === r.id)!, now, picked)) })) },
-    { head: "Effort", scale: true, none: menu.noEffort, rows: menu.efforts.map((r) => ({ ...r, stay: true, pick: () => onPick({ ...picked, effort: r.id }) })) },
+    { head: "Model", tight: true, search: true, rows: menu.models.map((r) => ({ ...r, stay: true, pick: () => onPick(pickModel(offered.find((m) => m.id === r.id)!, now, picked), "model") })) },
+    { head: "Effort", scale: true, none: menu.noEffort, rows: menu.efforts.map((r) => ({ ...r, stay: true, pick: () => onPick({ ...picked, effort: r.id }, "effort") })) },
   ].filter((g) => g.rows.length || g.none);
 }
 
