@@ -4,6 +4,7 @@
 // a message you sent it is on its way, or didn't go. S85: a short bar once
 // its context is 80% used. Calm-down round 1: why it needs you is one
 // muted line in place of what it was last asked (its dot is the loud part).
+import { AgentModel, useAgentModel } from "./AgentModel";
 import { stageLine, type OfItem } from "@shared/nebula/hostItems";
 import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -55,6 +56,7 @@ export const ThreadRow = memo(function ThreadRow({
   swipes?: RowSwipes;
 }) {
   const { agent, project, worktree } = row;
+  const model = useAgentModel(hostId, agent);
   // Its question or its limit goes before where its work stands, whichever of its threads has it.
   const loud = useLoudest(hostId, of?.members ?? [agent]);
   const word = useThreadWord(hostId ?? "", agent);
@@ -75,7 +77,7 @@ export const ThreadRow = memo(function ThreadRow({
       delayLongPress={350}
       unstable_pressDelay={PRESS_DELAY}
       accessibilityRole="button"
-      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${says ?? word}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
+      accessibilityLabel={`${agent.name}, ${model}${machine ? ` on ${machine}` : ""}, ${says ?? word}${delivery ? `, ${delivery}` : ""}${stage ? `: ${stage}` : why ? `: ${why}` : ""}`}
       {...rowActions(swipes, onLongPress)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
@@ -102,6 +104,7 @@ export const ThreadRow = memo(function ThreadRow({
             {relativeTime(agent.status_changed_at, now)}
           </Text>
         </View>
+        <AgentModel words={model} />
         {why ? (
           <Text style={styles.why} numberOfLines={1}>
             {why}

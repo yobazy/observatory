@@ -131,6 +131,12 @@ describe("sending", () => {
     expect(agent[1].starting_prompt).toContain("Send jumps");
   });
 
+  it("starts a screenshot report with its selected model and effort", async () => {
+    const { asked, deps } = machine();
+    await sendBugReport({ comment: "", shot: "file:///shot.jpg", meta, run: { kind: "claude", picked: { model: "opus", effort: "high" } } }, to, deps);
+    expect(asked).toContainEqual(["CreateAgent", expect.objectContaining({ kind: "claude", model: "opus", effort: "high" })]);
+  });
+
   it("without a picture, uploads nothing", async () => {
     const { asked, deps } = machine();
     const filed = await sendBugReport({ comment: "", shot: null, meta }, to, deps);

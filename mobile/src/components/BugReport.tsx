@@ -6,7 +6,7 @@
 // iOS and Android 14 on (expo-screen-capture); the picture is the app's own
 // window (react-native-view-shot), so no photo access is asked for.
 import { useEffect, useRef, useState } from "react";
-import { Image, Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, Keyboard, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 import * as ScreenCapture from "expo-screen-capture";
 import * as Updates from "expo-updates";
@@ -25,7 +25,12 @@ import { screenOf, threadOn } from "@/metrics/screens";
 import { describeRunning } from "@/lib/appUpdate";
 import { updatesOn } from "@/lib/updater";
 import { haptic } from "@/lib/haptics";
-import { Sheet } from "./Sheet";
+import { startOn, onWords, type Hand } from "@shared/nebula/startOn";
+import { KIND_LABEL } from "@shared/nebula/harnesses";
+import { useAgents } from "@/nebula/models";
+import { StartOnOptions } from "./StartOnSheet";
+import { PickGroup, PickRow } from "./PickRow";
+import { Sheet, SheetScroll } from "./Sheet";
 import { C, LH, R, T } from "@/theme";
 import { Button } from "@/components/Button";
 
@@ -91,6 +96,11 @@ function BugSheet() {
   const groups = useProjectGroups();
   const lastHost = getApp().lastHost;
   const to = bugTarget(groups, lastHost);
+  const agents = useAgents(to?.hostId, !!draft);
+  const [hand, setHand] = useState<Hand>({});
+  const [picking, setPicking] = useState(false);
+  const on = startOn({ hand, said: null, usual: undefined, ...agents });
+  const words = on.kind ? onWords(on, agents.models(on.kind)) : "";
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -100,6 +110,8 @@ function BugSheet() {
   const opened = draft?.meta.at.getTime();
   useEffect(() => {
     if (!opened) return;
+    setPicking(false);
+    setHand({});
     setComment("");
     setError("");
     left.current = { hostId: "" };
@@ -113,7 +125,7 @@ function BugSheet() {
     if (left.current.hostId !== to.hostId) left.current = { hostId: to.hostId };
     try {
       const filed = await sendBugReport(
-        { comment, shot: draft.shot, meta: draft.meta },
+        { comment, shot: draft.shot, meta: draft.meta, run: on.kind ? { kind: on.kind, picked: on.picked } : undefined },
         to,
         {
           whenReady: (id) => whenReady(id),
@@ -145,28 +157,49 @@ function BugSheet() {
     }
   };
 
+  if (picking && draft) {
+    return (
+      <Sheet open above title="Start on" lift={false} onClose={() => setPicking(false)}>
+        <StartOnOptions on={on} models={agents.models} kinds={agents.kinds} hand={hand} onHand={setHand} onClose={() => setPicking(false)} />
+      </Sheet>
+    );
+  }
+
+  const chooseModel = () => {
+    Keyboard.dismiss();
+    setPicking(true);
+  };
   const where = to ? `A new thread in ${to.name} on ${to.hostName}` : "No machine with the observatory project is reached.";
   return (
     <Sheet open={!!draft} title="Report a bug" above held={busy} onClose={() => !busy && closeBugReport()}>
-      {draft?.shot ? <Image source={{ uri: draft.shot }} style={styles.shot} resizeMode="contain" accessibilityLabel="The screenshot" /> : null}
-      <TextInput
-        selectionColor={C.accent}
-        style={styles.box}
-        value={comment}
-        onChangeText={setComment}
-        placeholder="What went wrong?"
-        placeholderTextColor={C.faint}
-        multiline
-        autoFocus={!draft?.shot}
-        editable={!busy}
-        accessibilityLabel="What went wrong"
-      />
-      <Text style={[styles.where, !to && { color: C.error }]}>{where}</Text>
-      {error ? (
-        <Text style={styles.error} accessibilityLiveRegion="polite">
-          {error}
-        </Text>
-      ) : null}
+      <SheetScroll style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled">
+        {draft?.shot ? <Image source={{ uri: draft.shot }} style={styles.shot} resizeMode="contain" accessibilityLabel="The screenshot" /> : null}
+        <TextInput
+          selectionColor={C.accent}
+          style={styles.box}
+          value={comment}
+          onChangeText={setComment}
+          placeholder="What went wrong?"
+          placeholderTextColor={C.faint}
+          multiline
+          autoFocus={!draft?.shot && !comment}
+          editable={!busy}
+          accessibilityLabel="What went wrong"
+        />
+        {on.kind ? (
+          <View style={{ marginTop: 10 }}>
+            <PickGroup>
+              <PickRow first label={KIND_LABEL[on.kind]} value={on.launch.model ? words : words.replace(KIND_LABEL[on.kind], "Default model")} open={false} onPress={busy ? undefined : chooseModel} />
+            </PickGroup>
+          </View>
+        ) : null}
+        <Text style={[styles.where, !to && { color: C.error }]}>{where}</Text>
+        {error ? (
+          <Text style={styles.error} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
+      </SheetScroll>
       <View style={styles.buttons}>
         <Button kind="plain" label="Dismiss" onPress={() => closeBugReport()} disabled={busy} style={styles.button} />
         <Button label="Send" onPress={() => void send()} disabled={!to} busy={busy} busyLabel="Sending…" style={styles.button} />

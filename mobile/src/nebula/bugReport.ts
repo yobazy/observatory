@@ -7,7 +7,8 @@
 // is the comment, the picture's path and the metadata. Free of React Native:
 // the uploader and the machine come in as deps, so the tests run it in Node.
 import { useSyncExternalStore } from "react";
-import type { Worktree } from "@shared/nebula/types";
+import type { Picked } from "@shared/nebula/startModel";
+import type { AgentKind, Worktree } from "@shared/nebula/types";
 import { freeBranch, baseFor, kindsOffered } from "./newTask";
 import { startTask, type StartDeps, type Started } from "./startTask";
 import type { Location, ProjectGroup } from "./projectGroups";
@@ -30,6 +31,7 @@ export interface BugMeta {
 }
 
 export interface BugReport {
+  run?: { kind: AgentKind; picked: Picked };
   comment: string;
   /** The screenshot on this phone (a file: URI), or null without one. */
   shot: string | null;
@@ -142,7 +144,7 @@ export async function sendBugReport(report: BugReport, to: Location, deps: BugDe
       what: (settings, local) => ({
         project: to.projectId,
         where: kept ? { worktree: kept } : { branch: freeBranch(bugBranch(report.comment), deps.worktrees(), to.projectId, local), base: baseFor(settings, null) },
-        run: { kind: kindsOffered(settings)[0] },
+        run: report.run ?? { kind: kindsOffered(settings)[0] },
         prompt,
       }),
     },

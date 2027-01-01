@@ -50,7 +50,8 @@ vi.mock("@/lib/haptics", () => ({ haptic: {} }));
 vi.mock("@/lib/keyboard", () => ({ useKeyboardHeight: () => 0 }));
 vi.mock("@/lib/motion", () => ({ native: true, useAt: () => () => 0, stillNow: () => true, useReduceMotion: () => true }));
 vi.mock("@/lib/joy", () => ({ DUR: {}, SPRING: {}, PRESS_SCALE: 0.97, releaseVelocity: () => 0 }));
-vi.mock("@/theme", () => ({ C: {}, LH: {}, R: {}, T: {}, TAP: 44 }));
+vi.mock("@/components/SettingRows", () => ({ Segments: () => null }));
+vi.mock("@/theme", () => ({ SECTION: {}, C: {}, LH: {}, R: {}, T: {}, TAP: 44 }));
 
 import { BugReport } from "@/components/BugReport";
 import { Sheet } from "@/components/Sheet";

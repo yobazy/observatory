@@ -48,12 +48,12 @@ interface Props {
 export function StartOnSheet({ open, onClose, ...rest }: Props) {
   return (
     <Sheet open={open} title="Start on" lift={false} onClose={onClose}>
-      <Body {...rest} onClose={onClose} />
+      <StartOnOptions {...rest} onClose={onClose} />
     </Sheet>
   );
 }
 
-function Body({ on, models, kinds, hand, onHand, onClose }: Omit<Props, "open">) {
+export function StartOnOptions({ on, models, kinds, hand, onHand, onClose }: Omit<Props, "open">) {
   const [older, setOlder] = useState(false);
   const { kind, launch } = on;
   const offered = kind ? models(kind) : [];

@@ -10,6 +10,7 @@
 // S105: your messages in the project's tint, its replies in grey bubbles,
 // and the time only where time has passed. S106: a reply arrives in steps
 // (ThreadChat): Seen, the pill's word, then the reply landing with a tap.
+import { AgentModel, useAgentModel } from "@/components/AgentModel";
 import { useTreeNames } from "@/nebula/copies";
 import { notePr, useThreadWork } from "@/nebula/items";
 import { Reaching } from "@/components/Reaching";
@@ -104,6 +105,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
   const headerOffset = useHeaderOffset();
+  const model = useAgentModel(hostId, agent ?? GONE);
   // Read at once, shown once the screen has slid in (settled.ts); one read a
   // while ago slides in with it.
   const read = useTranscriptRead(hostId, agent);
@@ -215,6 +217,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
       <MediaHost.Provider value={media}>
       <DropZone hostId={hostId} agentId={agent.id} off={agent.archived}>
       <OfflineBar hosts={[hostId]} />
+      <View style={{ alignItems: "center", paddingVertical: 3 }}><AgentModel words={model} /></View>
       <WorkBar hostId={hostId} work={work} agent={agent} />
       <Progress hostId={hostId} agent={agent} worktree={wt} entries={transcript?.entries} pr={pr} up={up} stage={work.stage} />
       {files.all.length ? (

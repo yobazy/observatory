@@ -1,6 +1,7 @@
 // At the top of a thread that's part of a bigger piece of work (S161): its
 // other threads a tap away, the builder first. Where that work stands is
 // the Progress strip's to say, under it. Nothing for a thread on its own.
+import { AgentModel, useAgentModel } from "./AgentModel";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
@@ -30,6 +31,7 @@ export function WorkBar({ hostId, work, agent }: { hostId: string; work: ReturnT
 }
 
 function Tab({ hostId, t, label, here }: { hostId: string; t: Agent; label: string; here: boolean }) {
+  const model = useAgentModel(hostId, t);
   const word = useThreadWord(hostId, t);
   return (
     <Pressable
@@ -40,11 +42,14 @@ function Tab({ hostId, t, label, here }: { hostId: string; t: Agent; label: stri
       }}
       accessibilityRole="tab"
       accessibilityState={{ selected: here }}
-      accessibilityLabel={`${label}: ${t.name}, ${word}${t.unseen ? ", not read" : ""}`}
+      accessibilityLabel={`${label}: ${t.name}, ${model}, ${word}${t.unseen ? ", not read" : ""}`}
       style={({ pressed }) => [styles.tab, here && styles.here, pressed && { opacity: 0.7 }]}
     >
       <ThreadMark hostId={hostId} agent={t} size={13} />
-      <Text style={[styles.label, here && { color: C.text }, t.unseen && styles.unread]}>{label}</Text>
+      <View>
+        <Text style={[styles.label, here && { color: C.text }, t.unseen && styles.unread]}>{label}</Text>
+        <AgentModel words={model} />
+      </View>
     </Pressable>
   );
 }

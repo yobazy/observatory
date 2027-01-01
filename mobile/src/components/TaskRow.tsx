@@ -5,6 +5,7 @@
 // unread, working, a limit; icons/), not a red word; one line, never red;
 // no project line, since the project's mark says it. And Up next's idea,
 // with its score, its project and Start.
+import { AgentModel, useAgentModel } from "./AgentModel";
 import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
@@ -52,6 +53,7 @@ export const TaskRow = memo(function TaskRow({
   swipes?: RowSwipes;
 }) {
   const { agent } = task;
+  const model = useAgentModel(task.hostId, agent);
   const sending = useSendMark(task.hostId, agent.id);
   // Large text: a second line, so the preview says something before it's cut.
   const big = useWindowDimensions().fontScale >= 1.2;
@@ -76,7 +78,7 @@ export const TaskRow = memo(function TaskRow({
       delayLongPress={350}
       unstable_pressDelay={PRESS_DELAY}
       accessibilityRole="button"
-      accessibilityLabel={`${agent.name}${project ? `, ${project}` : ""}${machine ? ` on ${machine}` : ""}, ${word ?? rest}: ${line}. ${relativeTime(task.since, now)}`}
+      accessibilityLabel={`${agent.name}, ${model}${project ? `, ${project}` : ""}${machine ? ` on ${machine}` : ""}, ${word ?? rest}: ${line}. ${relativeTime(task.since, now)}`}
       {...rowActions(swipes, onLongPress)}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
@@ -96,6 +98,7 @@ export const TaskRow = memo(function TaskRow({
           <RowMeter hostId={task.hostId} agentId={agent.id} />
           <Text style={styles.age} maxFontSizeMultiplier={SMALL}>{relativeTime(task.since, now)}</Text>
         </View>
+        <AgentModel words={model} />
         <Text style={styles.line} numberOfLines={big ? 2 : 1}>
           {line}
         </Text>
