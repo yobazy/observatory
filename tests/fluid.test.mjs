@@ -106,11 +106,14 @@ createRoot(document.getElementById("root")).render(<div style={{height: "850px",
 // Shared styles keep the context menu pinned to the viewport.
 const STYLED = `import "${src}styles.css";\n` + PAGE;
 
-async function homeWithDefaults(t) {
+async function homeWithDefaults(t, effort = "high") {
   const code = STYLED + `\nimport { homeOut } from "${src}nebula/homeDesk.ts"; window.out = homeOut;`;
   const { page, ready } = await openPage(t, code, {
-    before: [() => localStorage.setItem("observatory.taskDefaults", JSON.stringify({ shop: { kind: "codex", kindOver: "claude", at: 1 } }))],
-    swap: { "/nebula/client.ts": (s) => s.replace('return invoke("read_settings");', 'return Promise.resolve({ codex_enabled: true, claude_model: "opus", claude_effort: "high" });') },
+    before: [(value) => {
+      window.claudeEffort = value;
+      localStorage.setItem("observatory.taskDefaults", JSON.stringify({ shop: { kind: "codex", kindOver: "claude", at: 1 } }));
+    }, effort],
+    swap: { "/nebula/client.ts": (s) => s.replace('return invoke("read_settings");', 'return Promise.resolve({ codex_enabled: true, claude_model: "opus", claude_effort: window.claudeEffort });') },
   });
   const button = (name) => page.getByRole("button", { name });
   return { page, ready, button, box: page.locator(".home-box") };
@@ -129,6 +132,63 @@ test("choosing the default effort on Home overrides the written effort and keeps
   assert.deepEqual(launch, { kind: "claude", model: "sonnet", effort: "high" });
   assert.match(footer, /Sonnet/);
   assert.match(footer, /High effort/);
+});
+
+test("choosing the default effort alone keeps the draft's agent when picking a project", { timeout: 90000 }, async (t) => {
+  const { page, ready, button, box } = await homeWithDefaults(t);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await button("Fluid").click();
+  await ready(button("Effort: High effort"));
+  await box.fill("Fix widgets on low effort");
+  await button("Effort: Low effort").click();
+  await page.getByRole("menuitemradio", { name: "High effort (default)" }).click();
+  await page.locator(".home-pick").getByRole("button", { name: "shop" }).click();
+  await ready(button("Project: shop"));
+  await box.press("Enter");
+  const sent = await page.evaluate(() => window.out.current[0].how);
+  assert.deepEqual(sent.how.launch, { kind: "claude", effort: "high" });
+  assert.equal(sent.used.kind, undefined);
+  await box.fill("Another fix in shop");
+  await ready(button("Agent: Codex"));
+});
+
+test("Home can reset an explicit default even when the agent supplies its own effort", { timeout: 90000 }, async (t) => {
+  const { page, ready, button, box } = await homeWithDefaults(t, "default");
+  await ready(button("Effort: Default effort"));
+  const reset = button(/^Back to Opus/);
+  assert.equal(await reset.count(), 0);
+  await box.fill("Fix widgets on low effort");
+  await button("Effort: Low effort").click();
+  await page.getByRole("menuitemradio", { name: "Default effort" }).click();
+  await box.fill("Fix widgets");
+  await page.locator(".home-pick").getByRole("button", { name: "shop" }).click();
+  await ready(button("Project: shop"));
+  await ready(button("Agent: Claude"));
+  assert.equal(await reset.count(), 1);
+  await reset.click();
+  await ready(button("Agent: Codex"));
+  await box.press("Enter");
+  assert.deepEqual(await page.evaluate(() => window.out.current[0].how.how.launch), { kind: "codex" });
+});
+
+test("resetting the model restores the project's usual agent on either side of Enter", { timeout: 90000 }, async (t) => {
+  const { page, ready, button, box } = await homeWithDefaults(t);
+  const shop = page.locator(".home-pick").getByRole("button", { name: "shop" });
+  for (const enterFirst of [true, false]) {
+    await box.fill("Fix widgets");
+    await ready(shop);
+    await button(/^Model: Opus/).click();
+    await page.getByRole("menuitemradio", { name: /Sonnet/ }).first().click();
+    await page.keyboard.press("Escape");
+    await button(/^Back to Opus/).click();
+    if (enterFirst) await box.press("Enter");
+    await shop.click();
+    if (!enterFirst) await box.press("Enter");
+    await until(() => box.inputValue(), "");
+    const sent = await page.evaluate(() => window.out.current[0].how);
+    assert.deepEqual(sent.how.launch, { kind: "codex" });
+    assert.equal(sent.used.kind, undefined);
+  }
 });
 
 test("a model and effort chosen on empty Home follow the draft into a project with a different usual agent", { timeout: 90000 }, async (t) => {

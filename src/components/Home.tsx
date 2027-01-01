@@ -25,8 +25,7 @@ import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import { modelsNow, useModels } from "../nebula/models";
 import { saidStart } from "../nebula/saidStart";
-import { isPicked } from "../nebula/startModel";
-import { asksFor, startOn, type Hand } from "../nebula/startOn";
+import { startOn, type Hand } from "../nebula/startOn";
 import { KIND_LABEL } from "../nebula/status";
 import { openSettings, setState, useAppState } from "../nebula/store";
 import { lastUsed, openingKind, opensFresh } from "../nebula/taskDefaults";
@@ -125,10 +124,11 @@ export function Home<C>({
   const fresh = byHand.fresh ?? usualFresh;
   const claude = useModels("claude", runsOn, true);
   const asks = useMemo(() => saidStart(text, codex, claude), [text, codex, claude]);
-  // Keep a model or effort picked before the project on its own agent,
-  // without remembering that agent as the project's new usual.
-  const hand = byHand.kind || !isPicked(byHand.model) ? byHand : { ...byHand, kind: byHand.model?.kind };
-  const on = startOn({ hand, said: asks, kinds: enabled, usual, settings: runs, models: (k) => modelsNow(k, runsOn) });
+  // Even a pick of the default effort belongs to this draft's agent.
+  // Only a full reset (own) lets the project's usual agent take over.
+  const hand = byHand.kind || !byHand.model || byHand.model.own ? byHand : { ...byHand, kind: byHand.model.kind };
+  const startFor = (base: typeof usual) => startOn({ hand, said: asks, kinds: enabled, usual: base, settings: runs, models: (k) => modelsNow(k, runsOn) });
+  const on = startFor(usual);
   const kind = on.kind ?? usual;
   const model = on.picked;
 
@@ -194,10 +194,10 @@ export function Home<C>({
   function startsOn(id: string) {
     const p = state.projects[id];
     const used = p ? lastUsed(repoKey(p.repo_path)) : null;
-    const has = enabledKinds(settings);
-    // What was asked for goes along, as it was shown, on an agent that's on.
-    const asked = asksFor(byHand, asks) && has.includes(kind);
-    return { launch: asked ? { ...on.launch, kind } : { kind: openingKind(used, has, defaultKind(settings)) }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
+    // Enter before choosing a project uses the same picks and resets as choosing it first.
+    const base = openingKind(used, enabled, defaultKind(settings));
+    const next = startFor(base);
+    return { launch: { ...next.picked, kind: next.kind ?? base }, fresh: opensFresh(used, settings.quick_prompt_new_worktree) };
   }
 
   async function talk() {

@@ -73,7 +73,7 @@ export function StartModel(p: {
           over={p.over}
         />
       )}
-      {isPicked(p.picked) && (
+      {(isPicked(p.picked) || (p.apart && p.picked.effort === null)) && (
         <button
           type="button"
           className="start-model-reset"
