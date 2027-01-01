@@ -203,6 +203,8 @@ export function StripMenu(p: {
   footer: string[];
   hint?: string | null;
   go?: Go;
+  /** The checked row can still be an explicit choice over a default. */
+  pickCurrent?: boolean;
   onClose: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -256,7 +258,11 @@ export function StripMenu(p: {
 
   const choose = (r: Pickable | undefined) => {
     if (!r || r.off) return;
-    if (r.current) return go ? undefined : onClose();
+    if (r.current) {
+      if (go) return;
+      if (p.pickCurrent) r.pick();
+      return onClose();
+    }
     if (r.ask && asking !== r) return setAsking(r);
     if (r.stay) setAsking(null);
     else onClose();

@@ -24,6 +24,8 @@ export function StartModel(p: {
   over?: boolean;
   /** The effort as a control of its own beside the model, not in its menu. */
   apart?: boolean;
+  /** Home can still change projects after the model is chosen. */
+  pickCurrent?: boolean;
   /** A lead's (LeadCard.tsx), which may be running already. */
   lead?: boolean;
 }) {
@@ -87,6 +89,7 @@ export function StartModel(p: {
       )}
       {at && (
         <StripMenu
+          pickCurrent={p.pickCurrent}
           below={menuBelow(at, window.innerHeight)}
           over={!!p.over}
           at={at}

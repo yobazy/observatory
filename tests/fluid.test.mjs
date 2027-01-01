@@ -176,6 +176,48 @@ for (const field of ["model", "effort"]) {
   });
 }
 
+test("choosing the checked model on Home keeps it for this task in either send order", { timeout: 90000 }, async (t) => {
+  const { page, ready, button, box } = await homeWithDefaults(t);
+  for (const enterFirst of [true, false]) {
+    await ready(button(/^Model: Opus/));
+    await still(page);
+    await button(/^Model: Opus/).click();
+    await page.getByRole("menuitemradio", { name: /Opus/, checked: true }).click();
+    await box.fill("Fix widgets");
+    if (enterFirst) await box.press("Enter");
+    await page.locator(".home-pick").getByRole("button", { name: "shop" }).click();
+    if (!enterFirst) await box.press("Enter");
+    await until(() => box.inputValue(), "");
+    const sent = await page.evaluate(() => window.out.current[0].how);
+    assert.deepEqual(sent.how.launch, { kind: "claude", model: "opus" });
+    assert.equal(sent.used.kind, undefined);
+    await page.evaluate(() => window.out.go(window.out.current[0].id));
+  }
+  await box.fill("Another fix in shop");
+  await ready(button("Agent: Codex"));
+});
+
+test("Home shows each project's fallback before picking a project can send the task", { timeout: 90000 }, async (t) => {
+  const { page, ready, button, box } = await homeWithDefaults(t);
+  await button("Fluid").click();
+  for (const enterFirst of [true, false]) {
+    await box.fill("Fix widgets with Cursor");
+    if (enterFirst) await box.press("Enter");
+    const options = page.locator(".home-pick");
+    await ready(options);
+    assert.match(await options.innerText(), /Cursor isn't available/);
+    assert.match(await options.innerText(), /tools · Claude/);
+    await options.getByRole("button", { name: "shop · Codex" }).click();
+    if (!enterFirst) {
+      await ready(page.getByText("Cursor isn't on there, so it starts on Codex."));
+      await box.press("Enter");
+    }
+    await until(() => box.inputValue(), "");
+    assert.equal(await page.evaluate(() => window.out.current[0].how.how.launch.kind), "codex");
+    await page.evaluate(() => window.out.go(window.out.current[0].id));
+  }
+});
+
 test("an explicit agent choice is remembered whether Enter or the project came first", { timeout: 90000 }, async (t) => {
   const { page, ready, button, box } = await homeWithDefaults(t);
   for (const [project, enterFirst] of [["tools", true], ["shop", false]]) {
