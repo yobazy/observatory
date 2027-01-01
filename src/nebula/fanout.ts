@@ -10,7 +10,7 @@ import { newWorktree } from "./worktrees";
 import { freeName } from "./branches";
 import { useEffect } from "react";
 import { getState, setState, subscribe, type State } from "./store";
-import type { AgentKind, AgentPreset } from "./types";
+import type { AgentKind } from "./types";
 
 export interface FanOut {
   id: string;
@@ -43,7 +43,7 @@ export function fanOutOf(s: State, worktreeId: string): FanOut | null {
 }
 
 /** Short, branch-safe names for harnesses. */
-const SHORT: Partial<Record<AgentKind, string>> = { open_code: "opencode", custom: "gemini" };
+const SHORT: Partial<Record<AgentKind, string>> = { open_code: "opencode" };
 
 /** The attempts' branch names: `base-claude`, `base-codex`, and numbered
  *  when one harness runs more than once. */
@@ -80,7 +80,6 @@ export async function fanOut(opts: {
   prompt: string;
   base: string;
   kinds: AgentKind[];
-  gemini?: AgentPreset | null;
   copies: number;
   baseBranch: string | null;
   /** Run the project's setup script in each new worktree (the default). */
@@ -96,11 +95,9 @@ export async function fanOut(opts: {
     const branch = freeName(attempt.branch, taken);
     taken.add(branch);
     try {
-      const preset = attempt.kind === "custom" ? opts.gemini ?? undefined : undefined;
-      if (attempt.kind === "custom" && !preset) throw new Error("Gemini is unavailable on this machine.");
       const worktree = await newWorktree(opts.project, branch, opts.baseBranch, { setup: opts.setup });
       group.worktrees.push(worktree);
-      await createAgent({ worktree, preset, kind: attempt.kind, settings: opts.settings, prompt: opts.prompt, issueUrl: opts.issueUrl });
+      await createAgent({ worktree, kind: attempt.kind, settings: opts.settings, prompt: opts.prompt, issueUrl: opts.issueUrl });
     } catch (e) {
       failed.push(`${branch}: ${e instanceof Error ? e.message : String(e)}`);
     }

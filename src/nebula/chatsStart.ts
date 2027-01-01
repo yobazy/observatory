@@ -14,7 +14,7 @@ import { focusedCard, setCard } from "./splits";
 import { updateArrangement } from "./splitsStore";
 import type { Picked } from "./startModel";
 import { getState, setState, subscribe, type State } from "./store";
-import type { AgentKind, AgentPreset, Project, Worktree } from "./types";
+import type { AgentKind, Project, Worktree } from "./types";
 import { isPreview } from "./client";
 
 /** The machine a new chat runs on; null for this Mac. */
@@ -60,16 +60,16 @@ async function placeOn(machine: string | null): Promise<Worktree> {
 }
 
 /** Start a chat on `text` and open it. */
-export async function startChat(text: string, how: { machine: string | null; kind: AgentKind; preset?: AgentPreset; model?: Picked; settings: Record<string, unknown> }): Promise<void> {
+export async function startChat(text: string, how: { machine: string | null; kind: AgentKind; model?: Picked; settings: Record<string, unknown> }): Promise<void> {
   const at = await placeOn(how.machine);
   // The app's own folder: its trust question would hold up the first words.
   const step = LAUNCH[how.kind].preflightTrust;
   if (step && !isPreview()) await invokeOn(how.machine, "trust_folder", { step, folder: at.path, roots: [at.path] }).catch((e) => console.warn(`[trust] ${at.path}: ${e}`));
-  const id = await createAgent({ worktree: at.id, kind: how.kind, preset: how.preset, settings: how.settings, launch: how.model, prompt: withChatLine(text), care: "standard", select: false });
+  const id = await createAgent({ worktree: at.id, kind: how.kind, settings: how.settings, launch: how.model, prompt: withChatLine(text), care: "standard", select: false });
   if (!id) throw new Error("The daemon didn't return the new chat.");
   setSidebarPrefs({ page: "chats" });
-  // Custom agents handle replies in the terminal. Other chats open for reading.
-  updateArrangement(at.id, (a) => setCard(a, focusedCard(a).id, { view: how.kind === "custom" ? "terminal" : "read" }));
+  // It's for reading, wherever your projects' threads open.
+  updateArrangement(at.id, (a) => setCard(a, focusedCard(a).id, { view: "read" }));
   openWhenThere(id);
 }
 

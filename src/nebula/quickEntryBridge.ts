@@ -15,7 +15,6 @@
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
-import { settingsFor } from "./settingsFor";
 import { createAgent, defaultKind } from "./actions";
 import { pressedSend } from "./appSaid";
 import { placeOf } from "./appDrive.ts";
@@ -50,7 +49,7 @@ import { runAction, type DoDeps } from "./intentRun";
 import type { Action } from "./intent";
 import { openThread } from "./miniBoardBridge";
 import { savePrefs } from "./theme";
-import type { Agent, AgentKind, AgentPreset } from "./types";
+import type { Agent, AgentKind } from "./types";
 import { newWorktree } from "./worktrees";
 import { fallbackProject, LAST_KEY, quickNote, resolveDo, routeOf, type QuickResult, type QuickSend, type QuickTargets } from "./quickEntry";
 
@@ -115,7 +114,6 @@ export function quickTargets(): QuickTargets {
 export interface StartWith {
   /** The agent, model and effort, for this thread only. */
   launch?: Picked & { kind: AgentKind };
-  preset?: AgentPreset;
   /** In its main checkout, whatever Settings say: an idea's has no branch. */
   inMain?: boolean;
   /** Home's picks (S172): the machine (null: this Mac), a new worktree or
@@ -143,7 +141,7 @@ export async function startIn(projectId: string, text: string, how: StartWith = 
   if (!chosen.ready) throw new Error(`${chosen.label} can't be reached, so nothing can start there now.`);
   const fresh = !how.inMain && (how.fresh ?? settings.quick_prompt_new_worktree === true);
   // No room there: it waits in Dispatch's line, as New task's Enter has it.
-  const canWait = !how.inMain && !how.preset && !how.launch?.custom_harness && !isPicked(how.launch);
+  const canWait = !how.inMain && !isPicked(how.launch);
   if (canWait) await readLoad(s.machineOf[runProject] ?? null, 10_000);
   const why = canWait ? waitFor(runProject) : null;
   if (why) {
@@ -161,8 +159,7 @@ export async function startIn(projectId: string, text: string, how: StartWith = 
     worktree = (trees.find((w) => w.is_main) ?? trees.sort((a, b) => a.sort_order - b.sort_order)[0])?.id;
   }
   if (!worktree) throw new Error(`${project.name} has no checkout to start in.`);
-  const runs = how.launch?.custom_harness ? await settingsFor(worktree, settings) : settings;
-  const agentId = await createAgent({ worktree, kind, settings: runs, preset: how.preset, launch: how.launch, prompt: withAskLine(text, askLineNow(projectId)), select: false });
+  const agentId = await createAgent({ worktree, kind, settings, launch: how.launch, prompt: withAskLine(text, askLineNow(projectId)), select: false });
   trackStart(agentId, kind);
   if (!agentId) throw new Error("The daemon didn't return the new task.");
   const remembered = rememberMachine(getState().prefs, project.repo_path, machine);

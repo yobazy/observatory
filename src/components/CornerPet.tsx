@@ -30,8 +30,6 @@ import { openSettings, useAppState } from "../nebula/store";
 import type { Agent, AgentKind } from "../nebula/types";
 import { usePetAsks } from "../nebula/usePetAsks";
 import { nameOf, useCurrent, usePetQuestion, useQuestion } from "../nebula/usePetQuestion";
-import { taskAgent } from "../nebula/gemini";
-import { useRunOn, useSettingsOn } from "./RunOnField";
 import { AgentModel } from "./AgentModel";
 import { LeadAvatar } from "./LeadAvatar";
 import { paletteOf, PixelSprite } from "./Pet";
@@ -227,17 +225,11 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
   const route: PetRoute = useMemo(() => petRoute(text, targets, target, codex, talking, asking, !!answering), [text, targets, target, codex, talking, asking, !!answering]);
   const said = useMemo(() => saidLaunch(text, codex)?.launch, [text, codex]);
   const launch: SaidLaunch | (Picked & { kind: AgentKind }) | undefined = byHand ?? said;
-  const { machine } = useRunOn(state, route.to === "project" ? state.projects[route.id] : undefined, null);
-  const there = useSettingsOn(machine);
-  const usual = { kind: launch?.kind ?? defaultKind(settings), picked: launch ?? {} };
-  const enabled = new Set(enabledKinds(settings));
-  if (usual.kind !== "custom") enabled.add(usual.kind);
-  const pick = taskAgent(machine ? there : settings, [...enabled], usual, launch?.kind, launch?.model);
-  const { kind, kinds } = pick;
+  const kind = launch?.kind ?? defaultKind(settings);
   // Kept, to go when the assistant's machine is back.
   const later = route.to === "away" && !!route.keep && held.length < MOST_HELD;
   const starts = route.to === "idea" || route.to === "project";
-  const unavailable = starts && pick.blocked;
+  const kinds = [...new Set([...enabledKinds(settings), kind])];
   const here = targets.projects.find((p) => p.id === state.selectedProject);
 
   const type = (next: string) => {
@@ -249,7 +241,7 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
   const send = async (chosen?: { asked: Asked; picks: string; about: string }) => {
     const on = chosen ?? (answering && (route.to === "assistant" || route.to === "lead") ? { asked: answering, picks: pickIn(answering, text) ?? text.trim(), about: pickedWords(answering, picked) || text.trim() } : undefined);
     const to = route;
-    if (busy || unavailable || (!chosen && wrong) || (!on && (to.to === "nothing" || (to.to === "away" && !later) || to.to === "nobody"))) return;
+    if (busy || (!chosen && wrong) || (!on && (to.to === "nothing" || (to.to === "away" && !later) || to.to === "nobody"))) return;
     if (!on && later) {
       if (holdAsk(text.trim())) (type(""), setTarget(null), setByHand(null));
       return box.current?.focus();
@@ -261,7 +253,7 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
     const log = who ? await readLog(who).catch(() => null) : null;
     const words = on ? picksFor(log?.entries ?? [], on.asked, on.picks) : text.trim();
     const asked = who ? { agentId: who.id, machine: state.machineOf[who.id] ?? null, text: words, at: Date.now(), after: log?.entries[log.entries.length - 1]?.n ?? -1, ...(on ? { about: on.about } : {}) } : null;
-    const r = on ? await answerThread(on.asked.agentId, words) : await petSend(to, words, pick.preset ? { kind, ...pick.launch } : launch, app);
+    const r = on ? await answerThread(on.asked.agentId, words) : await petSend(to, words, launch as SaidLaunch | undefined, app);
     setBusy(false);
     if (r.ok) {
       if (asked) onAsk(asked, on);
@@ -371,11 +363,11 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
         <div className="cpet-foot">
           <span className="cpet-line" id="cpet-line" role="status">
             {(route.to === "assistant" || route.to === "lead") && <LeadAvatar pet={route.to === "lead" || targets.assistant === TOP_LEAD ? petOf(state.prefs.topLead, null) : ASSISTANT_PET} size={16} />}
-            {busy ? (route.to === "assistant" || route.to === "lead" || route.to === "projectLead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : wrong ? wrong : answering && (route.to === "assistant" || route.to === "lead") ? `Answers: ${pickedWords(answering, picked)}${noteIn(answering, text) ? " + your note" : ""}` : route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : unavailable ? "Gemini is unavailable here. Choose another agent." : petLine(route, targets, true)}
+            {busy ? (route.to === "assistant" || route.to === "lead" || route.to === "projectLead" ? "Sending…" : "Starting…") : stopped ? "Stopped. Your question waits until it restarts" : wrong ? wrong : answering && (route.to === "assistant" || route.to === "lead") ? `Answers: ${pickedWords(answering, picked)}${noteIn(answering, text) ? " + your note" : ""}` : route.to === "away" && route.keep && !later ? `${MOST_HELD} already wait for ${route.machine}` : petLine(route, targets, true)}
             {route.to === "assistant" && answers && !stopped && !answering && !wrong ? ` · ${runsOn(answers.agent)}` : ""}
           </span>
           {starts && (
-            <AgentModel gemini={pick.task} machine={machine} kind={kind} kinds={kinds} onKind={(k) => setByHand({ kind: k })} settings={settings} picked={pick.model} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
+            <AgentModel kind={kind} kinds={kinds} onKind={(k) => setByHand({ kind: k })} settings={settings} picked={launch ?? {}} onPick={(p) => setByHand({ ...p, kind })} disabled={busy} />
           )}
           {stopped && (
             <button type="button" className="btn" onClick={() => void restartAssistant(stopped.id)}>
@@ -387,7 +379,7 @@ function PetBox<C>({ app, asks, held, question, onHide, onAsk, onDrop, onClose, 
               {route.to === "away" ? "Check again" : targets.starting || (route.to === "nobody" && route.settings) ? "Its settings" : "Turn it on"}
             </button>
           )}
-          <button type="submit" className="btn btn-primary" disabled={busy || unavailable || !!wrong || route.to === "nothing" || (route.to === "away" && !later) || route.to === "nobody"}>
+          <button type="submit" className="btn btn-primary" disabled={busy || !!wrong || route.to === "nothing" || (route.to === "away" && !later) || route.to === "nobody"}>
             {later ? "Send later" : "Send"}
           </button>
         </div>

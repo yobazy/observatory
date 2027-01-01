@@ -85,6 +85,10 @@
   flex: 1;
   min-width: 0;
 }
+.home-run .start-model {
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .home-run .run-part,
 .home-run .start-model-btn,
 .home-says .run-part {

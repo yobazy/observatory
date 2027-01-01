@@ -51,8 +51,8 @@ export function StartModel(p: {
         aria-haspopup="menu"
         aria-expanded={!!at}
         aria-label={`${p.apart ? "Model" : "Model and effort"}: ${startWords(said)}`}
-        disabled={p.disabled}
-        title={`The ${p.apart ? "model" : "model and effort"} ${p.lead ? "the lead runs" : "this thread starts"} on. It doesn't change your default.`}
+        disabled={p.disabled || !groups.length}
+        title={!groups.length ? "No models available to choose from" : `The ${p.apart ? "model" : "model and effort"} ${p.lead ? "the lead runs" : "this thread starts"} on. It doesn't change your default.`}
         onClick={(e) => {
           const on = document.activeElement;
           from.current = on instanceof HTMLElement && on !== document.body ? on : e.currentTarget;
@@ -60,15 +60,13 @@ export function StartModel(p: {
         }}
       >
         {startWords(said, offered)}
-        <span className="start-model-caret" aria-hidden>
-          ▾
-        </span>
+        {groups.length > 0 && <span className="start-model-caret" aria-hidden>▾</span>}
       </button>
       {effort && (
         <Part
           name="Effort"
           words={(effort.choices.find((c) => c.value === effort.value)?.label ?? "").replace(" (default)", "")}
-          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || undefined }) }))}
+          items={effort.choices.map((c) => ({ label: c.label, checked: c.value === effort.value, run: () => p.onPick({ ...p.picked, effort: c.value || null }) }))}
           changed={!!effort.value}
           disabled={p.disabled}
           note="How hard it thinks before it acts. It doesn't change your default."
