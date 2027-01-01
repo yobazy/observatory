@@ -33,7 +33,6 @@ import { modalOpen } from "../nebula/reducedMotion";
 import { repoKey } from "../nebula/remote";
 import { modelsNow, useModels } from "../nebula/models";
 import { saidStart } from "../nebula/saidStart";
-import { isPicked } from "../nebula/startModel";
 import { asksFor, startOn, type Hand } from "../nebula/startOn";
 import { KIND_LABEL } from "../nebula/status";
 import { useWaitingNow } from "../nebula/laterStore";
@@ -141,9 +140,9 @@ export function Home<C>({
   const fresh = byHand.fresh ?? usualFresh;
   const claude = useModels("claude", runsOn, true);
   const asks = useMemo(() => saidStart(text, codex, claude), [text, codex, claude]);
-  // Keep a model or effort picked before the project on its own agent,
-  // without remembering that agent as the project's new usual.
-  const hand = byHand.kind || !isPicked(byHand.model) ? byHand : { ...byHand, kind: byHand.model?.kind };
+  // Even a pick of the default effort belongs to this draft's agent.
+  // Only a full reset (own) lets the project's usual agent take over.
+  const hand = byHand.kind || !byHand.model || byHand.model.own ? byHand : { ...byHand, kind: byHand.model.kind };
   const on = startOn({ hand, said: asks, kinds: enabled, usual, settings: runs, models: (k) => modelsNow(k, runsOn) });
   const kind = on.kind ?? usual;
   const model = on.picked;

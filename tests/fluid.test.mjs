@@ -82,6 +82,24 @@ test("choosing the default effort on Home overrides the written effort and keeps
   assert.match(footer, /High effort/);
 });
 
+test("choosing the default effort alone keeps the draft's agent when picking a project", { timeout: 90000 }, async (t) => {
+  const { page, ready, button, box } = await homeWithDefaults(t);
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await button("Fluid").click();
+  await ready(button("Effort: High effort"));
+  await box.fill("Fix widgets on low effort");
+  await button("Effort: Low effort").click();
+  await page.getByRole("menuitemradio", { name: "High effort (default)" }).click();
+  await page.locator(".home-pick").getByRole("button", { name: "shop" }).click();
+  await ready(button("Project: shop"));
+  await box.press("Enter");
+  const sent = await page.evaluate(() => window.out.current[0].how);
+  assert.deepEqual(sent.how.launch, { kind: "claude", effort: "high" });
+  assert.equal(sent.used.kind, undefined);
+  await box.fill("Another fix in shop");
+  await ready(button("Agent: Codex"));
+});
+
 test("a model and effort chosen on empty Home follow the draft into a project with a different usual agent", { timeout: 90000 }, async (t) => {
   const { page, ready, button, box } = await homeWithDefaults(t);
   await page.setViewportSize({ width: 1280, height: 850 });
