@@ -180,6 +180,7 @@ function AttachButton({ agent }: { agent: string }) {
         }}
       />
       <button
+        type="button"
         className={`rd-attach${sending ? " is-sending" : ""}`}
         onClick={() => input.current?.click()}
         disabled={sending > 0}

@@ -75,7 +75,8 @@ export function dropFiles(x: number, y: number, paths: string[]) {
   }
   // On a thread's Read view, into the reply you're writing there, where you
   // can see it and say why; its terminal is hidden behind.
-  const reading = "Agent" in at && inReading(document.elementFromPoint(x, y));
+  const target = document.elementFromPoint(x, y);
+  const reading = "Agent" in at && (inReading(target) || !!target?.closest(".chat.talk"));
   const machine = getState().machineOf["Agent" in at ? at.Agent : at.Terminal];
   if (machine) void dropOver(at, machine, paths, reading);
   else void putFiles(at, paths, reading).then((said) => said && flash(said));
