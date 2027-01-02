@@ -14,6 +14,7 @@ import { createElement } from "react";
 import { LeadTalk } from "${src}components/LeadTalk.tsx";
 import { standIn } from "${src}nebula/pane.ts";
 import { setState } from "${src}nebula/store.ts";
+window.queueSwitch = () => setState({ queue: { lead: [{ id: "switch", text: "/model sonnet" }, { id: "level", text: "/effort low" }] } });
 const agent = { id: "lead", worktree_id: "w", name: "Lead", kind: "claude", status: "finished", archived: false, archived_at: 0, alive: true, unseen: false, session_id: "s", claude_session_id: "s", status_changed_at: 1000, model: null, effort: null, recent_prompts: [] };
 setState({ agents: { lead: agent }, link: { state: "connected" } });
 const lines = [];
@@ -178,4 +179,15 @@ test('More context asks about one question only, and leaves what you picked and 
   await page.getByText('They stopped halfway').waitFor();
   assert.equal(await more.count(), 3, 'the new one, and the two that were left alone');
   assert.equal(await page.getByRole('radio', { checked: true }).count(), 1);
+});
+
+test('a model and effort waiting in the queue leave the top lead’s question open', async (t) => {
+  const page = await open(t, true);
+  await page.evaluate(() => window.say(['claude', 'ASK_USER: Ship today?']));
+  await page.getByText('Asks you', { exact: true }).waitFor();
+  await page.evaluate(() => window.queueSwitch());
+  await page.locator('.rd-strip-model').click();
+  await page.getByRole('menuitemradio', { name: /Sonnet/, checked: true }).first().waitFor({ timeout: 4500 });
+  assert.equal(await page.getByText('Asks you', { exact: true }).count(), 1);
+  assert.equal(await page.locator('.rd-next').count(), 0);
 });
