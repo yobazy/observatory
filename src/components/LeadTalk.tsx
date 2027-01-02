@@ -10,8 +10,9 @@ import { systemRows, withSystemRows } from "../nebula/assistant";
 import { restartAssistant } from "../nebula/assistantSync";
 import { isOpening } from "../nebula/chatAside";
 import { commandOf } from "../nebula/command";
-import { useSends } from "../nebula/talkSends";
-import { draftFor, filesFor, withoutToken } from "../nebula/drafts";
+import { changeIn } from "../nebula/stripMenus";
+import { inOrder, useSends } from "../nebula/talkSends";
+import { draftFor, filesFor } from "../nebula/drafts";
 import { keptPicks } from "../nebula/keptPicks";
 import { holdLines } from "../nebula/leadBook";
 import { chatThread, markLeadSeen, noteReply, openLeadTerminal } from "../nebula/leadCalls";
@@ -22,7 +23,7 @@ import { goPlainly } from "../nebula/appMove";
 import { PlaceButton } from "./PlaceButton";
 import { useDeskRecord } from "../nebula/leadDeskStore";
 import { splitHeld } from "../nebula/leadWake";
-import { MISSING, pastesBlock, withPastes } from "../nebula/pastes";
+import { MISSING, checkingPastes, pastesBlock, pastesFor, withPastes } from "../nebula/pastes";
 import { chatItems, leadActivity, liveReply, readsScreen, runStarts, splitAsks } from "../nebula/projectChat";
 import { putAwayIn } from "../nebula/putAway";
 import { moveInQueue, unqueue, type Queued } from "../nebula/queue";
@@ -45,9 +46,9 @@ import { TalkHello } from "./TalkHello";
 import { TalkBody, TalkLatest, TalkSteps, Typing, useDots } from "./TalkParts";
 import { TalkSide } from "./TalkSide";
 import { ThreadTabs } from "./ThreadTabs";
-import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, ReplyBox, SentBody, useDecisions, useDraft, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
-import { Attached } from "./ReaderAttach";
-import { StopButton } from "./ReaderArrival";
+import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, SentBody, useDecisions, useDraft, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
+import { useFileWait } from "./ReaderAttach";
+import { LeadComposer } from "./LeadComposer";
 import { useChanging } from "./useChanging";
 import { useCarried } from "./useCarried";
 import { useInView } from "./useInView";
@@ -57,16 +58,8 @@ import { useTalkFollow } from "./useTalkFollow";
 
 import "./leadTalk.css";
 
-/** Each thread's sends one after another, in the order you made them. */
-const lines = new Map<string, Promise<unknown>>();
 /** Picks on earlier replies you haven't sent, kept while you look elsewhere. */
 const backs = keptPicks<Back>("observatory.picks.earlier", (b) => !Object.values(b).some((x) => Object.keys(x).length));
-function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
-  const next = (lines.get(thread) ?? Promise.resolve()).then(go, go);
-  lines.set(thread, next);
-  return next;
-}
-
 /** The queued message each chat is changing, kept while you look elsewhere. */
 type Edit = { text: string; was: number; draft: string; files: string[] };
 const edits = new Map<string, Edit>();
@@ -107,9 +100,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const log = useRef<HTMLDivElement>(null);
   const { items, hidden, showAll, reveal } = useTalkFold(all, !!t, log);
 
-  // The queue as you wrote it: the lines held for it went along underneath.
+  // Model switches stay in line for delivery but answer no questions.
   const line = state.queue[agent.id];
-  const queue = useMemo(() => (line ?? []).map((q) => ({ ...q, text: splitHeld(q.text).words.trim() })).filter((q) => q.text), [line]);
+  const queue = useMemo(() => (line ?? []).map((q) => ({ ...q, text: splitHeld(q.text).words.trim() })).filter((q) => q.text && !changeIn(q.text)), [line]);
   const talk = useMemo(() => talkOf(entries ?? []), [entries]);
   const changing = useChanging(thread, talk);
   const draft = yourPicks(talk, d.draft);
@@ -225,7 +218,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // The question on its screen, to answer here: the prompt it waits on, or
   // before its first turn one its hooks can't report.
   const screenAsk = useScreenAsk(agent, readsScreen({ status: agent.status, replied: items.some((it) => it.kind === "pet") }));
-  const gate = useSendGate(agent, false, queue.length);
+  const gate = useSendGate(agent, false, line?.length ?? 0);
   const down = state.link.state !== "connected";
   const activity = leadActivity({ status: agent.status, queued: 0, sending: going.length, onScreen: !!screenAsk });
   const working = activity === "working" && !gate.lost && !down;
@@ -248,8 +241,10 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const oneCard = Object.values(pickedBack).filter((x) => Object.values(x).some(Boolean)).length === 1;
   const drafted = (typedBack?.rest.trim() && oneCard && inYourWords(behindIt, draft.trim())) || [pickedBack === back ? draft.trim() : left, behindIt].filter(Boolean).join("\n");
   const said = withPastes(answerText(dec.picks, drafted), pastes.list);
+  const latestSaid = useRef(said);
+  latestSaid.current = said;
   // Its turn may end on another card before this gets there: what waits says which one it answers.
-  const waitsForIt = agent.status === "running" || agent.status === "terminated" || prompted || state.link.state !== "connected" || queue.length > 0;
+  const waitsForIt = agent.status === "running" || agent.status === "terminated" || prompted || state.link.state !== "connected" || !!line?.length;
   const named = () => {
     const quote = waitsForIt && Object.keys(dec.shown).length ? quoteOf(talk, dec.latest) : null;
     if (!quote || !dec.latestCard) return said;
@@ -260,13 +255,13 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const whole = more ? inYourWords(its, draft.trim()) : null;
     return withPastes([whole ? "" : typed.rest.trim(), whole ?? its, behindIt].filter(Boolean).join("\n"), pastes.list);
   };
-  const blocked = gate.blocked;
-  const busy = useRef(false);
+  const fileWait = useFileWait(agent.id);
+  const blocked = gate.blocked ?? fileWait;
   /** The queued message being edited, and what goes back if you don't. */
   const edited = useMemo(() => ({ get current() { return edits.get(thread) ?? null; }, set current(e: Edit | null) { e ? edits.set(thread, e) : edits.delete(thread); } }), [thread]);
   const send = async (given?: string) => {
     const words = (given ?? named()).trim();
-    if (!words || blocked || busy.current) return;
+    if (!words || blocked || checkingPastes(agent.id) || draftFor(agent.id) !== d.draft) return;
     // "Open the login thread": there at once, with nothing to ask (S175).
     if (assistant && !d.files.length && !pastes.list.length && words === d.draft.trim() && goPlainly(words)) return d.setDraft("");
     // Something to ask first leaves what you were writing where it was.
@@ -280,10 +275,11 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     }
     const wait = pastesBlock(pastes.list) ?? copyingBlock(agent.id);
     if (wait) return flash(wait, 4000);
-    busy.current = true;
-    if (pastes.list.length && !(await pastes.check())) {
-      busy.current = false;
-      return flash(MISSING, 6000);
+    if (pastes.list.length) {
+      const saved = await pastes.check();
+      if (!saved) return flash(MISSING, 6000);
+      // A drop or edit during the read belongs to the draft still on screen.
+      if (latestSaid.current !== said || draftFor(agent.id) !== d.draft || pastesFor(agent.id) !== pastes.list || copyingBlock(agent.id)) return;
     }
     const place = edited.current?.was ?? -1;
     edited.current = null;
@@ -302,8 +298,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     // A command leaves no words of yours in the log to wait for.
     if (!/^\/[\w:-]+(\s|$)/.test(words) && commandOf(words) === null) setPending((s) => [...s, mine]);
     setAnsweringQ(null);
-    // The next can be written and sent meanwhile; it goes after this one.
-    busy.current = false;
     try {
       const how = await inOrder(agent.id, () => sayToLead(agent, words, t?.turnEndedAt));
       dec.setQueued((q) => (q.text === words ? { ...q, how } : q));
@@ -354,12 +348,10 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     d.setDraft([rest, before].filter((x) => x.trim()).join("\n\n"));
   };
 
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>, picking: boolean) => {
-    if (picking || e.nativeEvent.isComposing) return;
-    if (e.key === "Escape" && (pastes.peek || edited.current || answeringQ || behindIt || changing.list.length > 0 || answerText(dec.picks, ""))) {
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Escape" && (edited.current || answeringQ || behindIt || changing.list.length > 0 || answerText(dec.picks, ""))) {
       e.preventDefault();
       e.stopPropagation();
-      if (pastes.peek) return pastes.closePeek();
       // The message you were editing goes back as it was.
       const was = edited.current;
       edited.current = null;
@@ -372,9 +364,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       // Up to the newest decision, whose arrows and letters pick.
       const first = [...(log.current?.querySelectorAll<HTMLElement>(`[data-n="${own.some((a) => !answeredNow[a.n]) ? dec.latest : earlier[earlier.length - 1]?.entry}"] .rd-pick:not(:disabled)`) ?? [])].find((x) => x.tabIndex === 0);
       if (first) (e.preventDefault(), first.focus());
-    } else if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
-      e.preventDefault();
-      if (!e.repeat) void send();
     }
   };
 
@@ -406,7 +395,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const sendsWhen = stopped ? "Queued. It sends once it's running again" : down ? "Not connected. It sends once you're back" : working || agent.status === "running" ? "Queued. It sends when this turn ends" : prompted ? "Queued. It sends once the prompt is answered" : "Queued. It goes in a moment";
 
   return (
-    <section className="chat talk" style={tintVars(lead.pet)} aria-label={assistant ? "Chat with the assistant" : "Chat with every project's top lead"}>
+    <section className="chat talk" data-drop-session={`a:${agent.id}`} style={tintVars(lead.pet)} aria-label={assistant ? "Chat with the assistant" : "Chat with every project's top lead"}>
       <ThreadTabs />
       <LeadHead lead={lead} agent={agent} status={status} state={gate.lost ? "Out of reach" : down ? "Reconnecting" : stopped ? "Stopped" : activity === "prompt" ? "Waiting on a prompt" : working ? "Working" : waits ? "Needs your answer" : "Ready"} />
       <TalkBody asked={asked} ready={!!t || view.kind === "empty"}>
@@ -434,7 +423,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   </button>
                 </p>
               )}
-              {(t || view.kind === "empty") && <TalkHello lead={lead} blocked={!!blocked} onAsk={screenAsk || items.length || sent.length || queue.length ? undefined : (q) => void send(q)} />}
+              {(t || view.kind === "empty") && <TalkHello lead={lead} empty={!screenAsk && !items.length && !sent.length && !queue.length} />}
               {hidden > 0 && (
                 <button type="button" className="link-btn talk-earlier" onClick={showAll}>
                   {hidden} earlier {hidden === 1 ? "message" : "messages"}
@@ -543,23 +532,15 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 onKept={toBox}
               />
             )}
-            <form
-              className="chat-compose"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void send();
-              }}
-            >
-              <Attached draft={d.draft} files={d.files} from={agent.id} onRemove={(token) => (d.setDraft(withoutToken(d.draft, token)), box.current?.focus())} />
-              <ReplyBox box={box} root={root} text={d.words} caret={d.caret} composer label={`Message ${assistant ? "the assistant" : "the top lead"}`} onType={d.type} onCaret={d.setCaret} onPaste={pastes.onPaste} onKeyDown={onKey} placeholder={placeholder} />
-              {agent.status === "running" && !said && !gate.lost ? (
-                <StopButton agent={agent} />
-              ) : (
-                <button type="submit" className="btn chat-send" disabled={!said || !!blocked} title={blocked ?? "↵ sends, ⇧↵ starts a new line"}>
-                  {agent.status === "running" || down || stopped || prompted ? "Queue" : "Send"}
-                </button>
-              )}
-            </form>
+            <LeadComposer
+              agent={agent} root={root} context={t?.context} talk={all}
+              asked={asked || !!tapped || !!answerOne} pending={!!mine.length}
+              box={box} d={d} pastes={pastes}
+              label={`Message ${assistant ? "the assistant" : "the top lead"}`} placeholder={placeholder}
+              blocked={blocked} outgoing={said}
+              action={agent.status === "running" || down || stopped || prompted ? "Queue" : "Send"}
+              onSend={() => void send()} onKey={onKey}
+            />
           </div>
         </div>
         <TalkSide lead={lead} entries={entries} />

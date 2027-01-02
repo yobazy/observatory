@@ -427,3 +427,10 @@ test('a numbered no reaches the older card its number is on', () => {
   assert.deepEqual(answersGiven(log(older, newer, ['you', '2 no'])), { 0: { 2: 'B' } });
   assert.deepEqual(answersGiven(log(older, newer, ['you', 'yes'])), { 1: { 1: 'A' } });
 });
+
+test('switching models or effort leaves the top lead’s question in the count', () => {
+  const entries = log(['you', START], ['claude', 'ASK_USER: Ship today?']);
+  const switches = ['/model sonnet', '/effort low', '/model gpt-6-luna --reasoning=low'];
+  assert.equal(openCount(withSends(entries, switches, NOW), none, NOW), 1);
+  assert.equal(openCount(withSends(entries, [...switches, 'Yes'], NOW), none, NOW), 0);
+});

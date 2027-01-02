@@ -11,12 +11,12 @@ import { KIND_LABEL } from "./harnesses";
 import { setLevel } from "./machineLevelRunner";
 import type { TContext } from "./contextGauge";
 import { modelsNow, useModels } from "./models";
-import { effortOn, versionOf, type ModelOption } from "./modelCatalog";
-import { enqueue, onTyped, unqueue } from "./queue";
+import { currentModel, effortOn, fitEffort, versionOf, type ModelOption } from "./modelCatalog";
+import { enqueue, onTyped, unqueue, type Queued } from "./queue";
 import { findQuestion, readScreen, sendChoice, stillAsked } from "./screen";
 import { writeSetting } from "./settings";
 import { flash, getState, useAppState } from "./store";
-import { afterSwitch, changeIn, codexAnswer, goAhead, settingFor, switchAnswered, switchCommand, waitingSwitch, type Change, type Switched } from "./stripMenus";
+import { afterSwitch, changeIn, codexAnswer, goAhead, settingFor, switchAnswered, switchCommand, switchPlan, waitingSwitch, type Change, type Switched } from "./stripMenus";
 import type { Agent, Project } from "./types";
 
 // ---- switches typed in, by agent ----
@@ -58,9 +58,13 @@ export function useSwitched(agent: Pick<Agent, "id" | "alive">): Switched | unde
 export function useRunsOn(agent: Agent, context: TContext | undefined, open = false): { model: string | null; ran: string | null; effort: string | null; asked: string | null; offered: ModelOption[] } {
   const state = useAppState();
   const offered = useModels(agent.kind, state.machineOf[agent.id] ?? null, open);
+  return runsOn(agent, context, offered, useSwitched(agent));
+}
+
+function runsOn(agent: Agent, context: TContext | undefined, offered: ModelOption[], last: Switched | undefined) {
   const now = afterSwitch(
     { model: agent.model, effort: agent.effort, ran: context?.model ?? null, ranAt: context?.at ?? null, ranEffort: context?.effort },
-    useSwitched(agent),
+    last,
   );
   return { ...now, effort: effortOn(offered, now), asked: now.effort === "default" ? null : now.effort, offered };
 }
@@ -127,12 +131,28 @@ export async function setMode(project: Project, level: PermissionLevel) {
   flash(`${project.name}${machine ? ` on ${machine}` : ""}: ${PERMISSION_LABELS[level]}`, 2500);
 }
 
-/** Switch `agent`'s model or effort: its CLI's command typed in now when
- *  it's idle with nothing queued ahead, else queued for when its turn ends;
- *  or nebula's launch setting, for a CLI with no command for it. `label` is
- *  the choice as the menu says it. One already waiting for the turn to end
- *  gives way to it; `back` is the one the thread is on, so that's all. */
-export async function switchThread(agent: Agent, c: Change, label: string, back = false) {
+/** The warning and the command use the same plan. A return to the live
+ *  model may cancel a switch, or need a new one after a queued message. */
+export function planChoice(kind: Agent["kind"], choice: Change, now: ReturnType<typeof runsOn>, queue: readonly Pick<Queued, "id" | "text" | "sending" | "editing">[]) {
+  const model = currentModel(now.offered, now.ran, now.model);
+  const back = choice.value === (choice.what === "model" ? model?.id : now.effort);
+  // Codex drops the effort with the model unless it's told it again.
+  const effort = kind === "codex" && choice.what === "model"
+    ? fitEffort(now.offered.find((m) => m.id === choice.value)?.efforts ?? [], waitingSwitch(queue).effort ?? now.asked)
+    : null;
+  const change = effort ? { ...choice, effort } : choice;
+  return { change, ...switchPlan(queue, change, back) };
+}
+
+/** Resolve the pick when its turn comes. A preceding effort pick may
+ *  have reached the queue or the running CLI since the menu was drawn. */
+export async function switchThread(agent: Agent, choice: Change, label: string, context?: TContext) {
+  const s = getState();
+  const now = s.agents[agent.id] ?? agent;
+  const offered = modelsNow(now.kind, s.machineOf[now.id] ?? null);
+  const live = runsOn(now, context, offered, now.alive ? switched[now.id] : undefined);
+  const plan = planChoice(now.kind, choice, live, s.queue[now.id] ?? []);
+  const c = plan.change;
   const command = switchCommand(agent.kind, c);
   if (!command) {
     const { key, value } = settingFor(agent.kind, c);
@@ -140,11 +160,8 @@ export async function switchThread(agent: Agent, c: Change, label: string, back 
     flash(`New ${KIND_LABEL[agent.kind]} threads start ${c.what === "model" ? "on" : "at"} ${label}`, 3000);
     return;
   }
-  const s = getState();
-  const now = s.agents[agent.id] ?? agent;
-  for (const q of s.queue[agent.id] ?? []) if (!q.sending && changeIn(q.text)?.what === c.what) unqueue(agent.id, q.id);
-  // Another one waiting may set the effort too, so going back needs saying.
-  if (back && !(c.what === "effort" && waitingSwitch(getState().queue[agent.id] ?? []).effort)) return flash(`${agent.name} stays on ${label}`, 2500);
+  for (const id of plan.replace) unqueue(agent.id, id);
+  if (plan.stays) return flash(`${agent.name} stays on ${label}`, 2500);
   const what = c.what === "model" ? `to ${label}` : `to ${label} effort`;
   try {
     const how = await enqueue(now, command, { stay: true });

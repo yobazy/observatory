@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyOver, copyingBlock, copyingFor, dropCopying, failedWords, onCopying } from '../src/nebula/sendFiles.ts';
+import { copyOver, copyingBlock, copyingFor, dropCopying, failedWords, onCopying, whileAttaching } from '../src/nebula/sendFiles.ts';
 
 test('dropped files are copied in order, and the reply waits for them', async () => {
   const landed = [];
@@ -42,4 +42,15 @@ test('what could not be copied is said by name, with why', () => {
   assert.equal(failedWords([{ name: 'dir', why: "it's a folder" }], 'linux'), "Couldn't copy dir to linux: it's a folder.");
   assert.equal(failedWords([{ name: 'a', why: 'No answer.' }, { name: 'b', why: 'No answer.' }], 'linux'), "Couldn't copy a, b to linux: No answer.");
   assert.equal(failedWords([{ name: 'a', why: "it's a folder" }, { name: 'b', why: "it's over 1 GB" }], 'linux'), "Couldn't copy 2 files to linux: a (it's a folder), b (it's over 1 GB).");
+});
+
+test('concurrent saves hold just their own reply, including when one fails', async () => {
+  const first = Promise.withResolvers();
+  const a = whileAttaching('a', () => first.promise);
+  await assert.rejects(whileAttaching('a', async () => { throw new Error('failed'); }), /failed/);
+  assert.match(copyingBlock('a'), /attaching/);
+  assert.equal(copyingBlock('b'), null);
+  first.resolve();
+  await a;
+  assert.equal(copyingBlock('a'), null);
 });

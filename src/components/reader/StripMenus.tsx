@@ -23,13 +23,14 @@ import { choicesFor, continueReason, continueThread } from "../../nebula/continu
 import type { Gauge, TContext } from "../../nebula/contextGauge";
 import { leadIds } from "../../nebula/lead";
 import { modelName } from "../../nebula/composerStrip";
-import { fitEffort, type ModelOption } from "../../nebula/modelCatalog";
+import type { ModelOption } from "../../nebula/modelCatalog";
 import { useModels } from "../../nebula/models";
-import { ELSEWHERE, SAME_CHECKOUT, agentRows, confirmWords, continueWords, listedRows, modeRows, modelMenu, moveHover, needsConfirm, waitingSwitch, waitingWords, type Change, type MenuRow } from "../../nebula/stripMenus";
-import { setMode, switchThread, useRunsOn } from "../../nebula/stripSwitch";
+import { ELSEWHERE, SAME_CHECKOUT, agentRows, confirmWords, continueWords, listedRows, modeRows, modelMenu, moveHover, needsConfirm, switchCommand, waitingSwitch, waitingWords, type Change, type MenuRow } from "../../nebula/stripMenus";
+import { planChoice, setMode, switchThread, useRunsOn } from "../../nebula/stripSwitch";
 import { launchFor, menuBelow, pickModel, startMenu, startWords, type Launch, type Picked } from "../../nebula/startModel";
 import { flash, useAppState } from "../../nebula/store";
 import { loadStuck } from "../../nebula/stuck";
+import { inOrder, usePendingSends } from "../../nebula/talkSends";
 import { projectOfAgent } from "../../nebula/threadCare";
 import type { Agent, AgentKind } from "../../nebula/types";
 import { ComposerStrip } from "./ComposerStrip";
@@ -61,7 +62,7 @@ export function startGroups(menu: NonNullable<ReturnType<typeof startMenu>>, off
 const SEARCH_FROM = 5;
 const MORE = "more-models";
 
-export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject<HTMLTextAreaElement | null>; blocked: boolean }) {
+export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject<HTMLTextAreaElement | null>; blocked: boolean; lead?: boolean }) {
   const { agent, context } = p;
   const state = useAppState();
   const cards = useCards();
@@ -71,12 +72,15 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
   const [to, setTo] = useState<{ kind: AgentKind; picked: Picked } | null>(null);
   const project = projectOfAgent(state, agent.id);
   const level = projectPermissions(project ? cards[project.id] : null, state.prefs.permissionsDefault).level;
-  const lead = leadIds(cards, state.prefs.topLead).has(agent.id);
+  const lead = p.lead || leadIds(cards, state.prefs.topLead).has(agent.id);
   const now = useRunsOn(agent, context, open?.which === "model");
   const { offered } = now;
   const toModels = useModels(to?.kind ?? agent.kind, state.machineOf[agent.id] ?? null, !!to);
   // What's waiting for the turn to end is what it will be on.
-  const waiting = waitingSwitch(state.queue[agent.id] ?? []);
+  const pending = usePendingSends(agent.id);
+  const queued = state.queue[agent.id] ?? [];
+  const queue = pending ? [...queued, ...pending] : queued;
+  const waiting = waitingSwitch(queue);
   const menu = modelMenu({
     kind: agent.kind,
     offered,
@@ -84,7 +88,6 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
     ran: waiting.model ? null : now.ran,
     effort: waiting.effort ?? now.effort,
   });
-  const isOn = modelMenu({ kind: agent.kind, ...now });
   const close = () => {
     setOpen(null);
     setTo(null);
@@ -101,12 +104,15 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
   // again as it does: a CLI may have reached its limit since.
   const opened = open?.which === "model";
   useEffect(() => {
+    // A lead can switch its own model, but continuing in another agent
+    // would create an ordinary thread outside its desk.
+    if (lead) return;
     let on = true;
     void choicesFor(agent).then((c) => on && setOthers(c));
     return () => {
       on = false;
     };
-  }, [agent.id, agent.kind, opened]);
+  }, [agent.id, agent.kind, opened, lead]);
 
   let title = "";
   let sub: string | null = null;
@@ -134,29 +140,28 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
       },
     };
   } else if (open?.which === "model") {
-    const on = [...(isOn?.models ?? []), ...(isOn?.efforts ?? [])].filter((r) => r.current).map((r) => r.id);
-    // Codex drops the effort with the model unless it's told it again.
-    const keep = (id: string) => {
-      const effort = agent.kind === "codex" ? fitEffort(offered.find((m) => m.id === id)?.efforts ?? [], waiting.effort ?? now.asked) : null;
-      return effort ? { effort } : {};
-    };
     const pick = (c: Change, label: string, r: MenuRow): Pickable => ({
       ...r,
       // A setting for new threads isn't this thread's, so no tick would move.
       stay: !!menu?.live,
-      pick: () => void switchThread(agent, c, label, on.includes(r.id)),
-      ask: on.includes(r.id) ? undefined : needsConfirm(c, !!menu?.live, open.g?.pct ?? null) ? confirmWords(agent.name, label, open.g!.pct!) : undefined,
+      pick: () => {
+        const run = () => switchThread(agent, c, label, context);
+        if (!lead) return void run();
+        const command = switchCommand(agent.kind, planChoice(agent.kind, c, now, queue).change);
+        void inOrder(agent.id, run, command ?? "");
+      },
+      ask: needsConfirm(c, !!menu?.live, open.g?.pct ?? null) && !planChoice(agent.kind, c, now, queue).stays ? confirmWords(agent.name, label, open.g!.pct!) : undefined,
     });
     title = `${agent.name} runs on ${now.ran || now.model ? modelName(now.ran ?? now.model!) : "the default model"}`;
     groups = [
-      { head: "Model", tight: true, search: true, rows: (menu?.models ?? []).map((r) => pick({ what: "model", value: r.id, ...keep(r.id) }, r.label, r)) },
+      { head: "Model", tight: true, search: true, rows: (menu?.models ?? []).map((r) => pick({ what: "model", value: r.id }, r.label, r)) },
       { head: "Effort", scale: true, none: menu?.noEffort, rows: (menu?.efforts ?? []).map((r) => pick({ what: "effort", value: r.id }, r.id, r)) },
       {
         head: ELSEWHERE,
         aside: SAME_CHECKOUT,
         tight: true,
         apart: true,
-        rows: agentRows(others.choices).map((r) => ({
+        rows: agentRows(lead ? [] : others.choices).map((r) => ({
           ...r,
           agent: r.id,
           stay: true,
@@ -173,6 +178,7 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
       <ComposerStrip
         agent={agent}
         context={context}
+        lead={lead}
         onMode={project && !lead ? (at) => setOpen({ which: "mode", at: at.getBoundingClientRect(), g: null }) : undefined}
         onModel={(menu || others.choices.length > 0) && !p.blocked ? (at, g) => setOpen({ which: "model", at: at.getBoundingClientRect(), g }) : undefined}
       />

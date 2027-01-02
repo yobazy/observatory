@@ -1,9 +1,9 @@
 // The Read view's draft: what's in its reply box, kept per thread
 // (drafts.ts) as you type. What you typed in the terminal and didn't send
 // comes over into it; a file sent from the Files list lands in it.
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import { sendInput } from "../../nebula/client";
-import { draftFor, filesFor, joinDraft, keepDraft, onDraftAdded, splitDraft } from "../../nebula/drafts";
+import { draftFor, filesFor, joinDraft, keepDraft, onDraftAdded, restoreDraft, splitDraft } from "../../nebula/drafts";
 import { rubOut, unsentLine } from "../../nebula/typed";
 import { LEFT_IN_TERMINAL, canPickUp } from "../../nebula/termDraft";
 import { readScreen } from "../../nebula/screen";
@@ -47,9 +47,8 @@ export function useDraft(agent: Agent, box: RefObject<HTMLTextAreaElement | null
   // Text set from elsewhere leaves the caret at its end, so a picker
   // doesn't open on where it used to be. Typing sets it right after.
   const setDraft = (text: string, has?: string[]) => {
-    keepDraft(agent.id, text, has);
+    restoreDraft(agent.id, text, { files: has, focus: false });
     const now = read();
-    setState(now);
     setCaret(splitDraft(now.draft, now.files).words.length);
   };
   // What you typed in the terminal and didn't send comes over into the box,
@@ -79,8 +78,8 @@ export function useDraft(agent: Agent, box: RefObject<HTMLTextAreaElement | null
       live = false;
     };
   }, []);
-  // A file sent here from the Files list lands in the box, ready to say why.
-  useEffect(
+  // Pick up files and changes from an earlier box without stealing focus.
+  useLayoutEffect(
     () =>
       onDraftAdded((id, focus) => {
         if (id !== agent.id) return;

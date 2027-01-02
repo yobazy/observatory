@@ -13,7 +13,13 @@ import { createRoot } from "react-dom/client";
 import { createElement } from "react";
 import { LeadTalk } from "${src}components/LeadTalk.tsx";
 import { standIn } from "${src}nebula/pane.ts";
+import { dropFiles } from "${src}nebula/dropfiles.ts";
+window.dropNext = () => {
+  const r = document.querySelector(".chat-compose").getBoundingClientRect();
+  dropFiles(r.left + 10, r.top + 10, ["/tmp/next.txt"]);
+};
 import { setState } from "${src}nebula/store.ts";
+window.queueSwitch = () => setState({ queue: { lead: [{ id: "switch", text: "/model sonnet" }, { id: "level", text: "/effort low" }] } });
 const agent = { id: "lead", worktree_id: "w", name: "Lead", kind: "claude", status: "finished", archived: false, archived_at: 0, alive: true, unseen: false, session_id: "s", claude_session_id: "s", status_changed_at: 1000, model: null, effort: null, recent_prompts: [] };
 setState({ agents: { lead: agent }, link: { state: "connected" } });
 const lines = [];
@@ -35,7 +41,7 @@ const hello = (page, there) =>
     .catch(() => assert.fail(there ? 'the hello never showed with nothing open' : 'the hello is still over the question'));
 
 const open = async (t, reduced = false, more = {}) => {
-  const { page, ready } = await openPage(t, more.swap ? `${PAGE}\n// swapped` : PAGE, more);
+  const { page, ready } = await openPage(t, more.swap ? `${PAGE}\n// ${Object.keys(more.swap).join(',')}` : PAGE, more);
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page.getByText('All well.'));
   // The app's own styles, under the parts' as the app has them.
@@ -178,4 +184,42 @@ test('More context asks about one question only, and leaves what you picked and 
   await page.getByText('They stopped halfway').waitFor();
   assert.equal(await more.count(), 3, 'the new one, and the two that were left alone');
   assert.equal(await page.getByRole('radio', { checked: true }).count(), 1);
+});
+
+test('a model and effort waiting in the queue leave the top lead’s question open', async (t) => {
+  const page = await open(t, true);
+  await page.evaluate(() => window.say(['claude', 'ASK_USER: Ship today?']));
+  await page.getByText('Asks you', { exact: true }).waitFor();
+  await page.evaluate(() => window.queueSwitch());
+  await page.locator('.rd-strip-model').click();
+  await page.getByRole('menuitemradio', { name: /Sonnet/, checked: true }).first().waitFor({ timeout: 4500 });
+  assert.equal(await page.getByText('Asks you', { exact: true }).count(), 1);
+  assert.equal(await page.locator('.rd-next').count(), 0);
+});
+
+test('a drop while the top lead checks a paste keeps the whole draft for the next send', async (t) => {
+  const page = await open(t, true, { swap: { 'reader/Pastes.tsx': (s) => s.replaceAll('isPreview()', 'false') } });
+  const box = page.getByRole('textbox', { name: 'Message the top lead' });
+  await box.fill('Please review');
+  await box.evaluate((el) => {
+    window.__TAURI_INTERNALS__ = { invoke: async (cmd) => {
+      if (cmd === 'paste_save') return '/tmp/paste.txt';
+      if (cmd === 'paste_read') return new Promise((resolve) => { window.release = () => resolve(''); });
+    } };
+    const clip = new DataTransfer();
+    clip.setData('text/plain', 'x'.repeat(2100));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true }));
+  });
+  await page.getByText('Pasted text · 1 line').waitFor({ timeout: 5000 });
+  await box.press('Enter');
+  await page.waitForFunction(() => !!window.release, undefined, { timeout: 5000 });
+  assert.equal(await page.locator('.rd-strip-model').getAttribute('aria-haspopup'), null);
+  await page.evaluate(() => window.dropNext());
+  const file = page.getByRole('button', { name: 'Take next.txt out of the reply' });
+  await file.waitFor({ timeout: 5000 });
+  await page.evaluate(() => window.release());
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await box.inputValue(), 'Please review');
+  assert.equal(await file.count(), 1);
+  assert.equal(await page.locator('.rd-paste').count(), 1);
 });

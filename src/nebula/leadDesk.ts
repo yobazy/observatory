@@ -10,6 +10,7 @@
 import { splitOption, type Option } from "./askOptions.ts";
 import { LINE_PREFIX } from "./lead.ts";
 import { DECLINE, ENDS_MARKED, MARKED, readCard, suggested, type Ask } from "./replycard.ts";
+import { changeIn } from "./stripMenus.ts";
 import { textCache } from "./textCache.ts";
 import type { Entry } from "./transcript";
 
@@ -257,6 +258,7 @@ export function readDesk(entries: readonly DeskEntry[], prior: Desk = EMPTY_DESK
   let forThread = false;
   for (const e of [...entries].sort((a, b) => a.n - b.n)) {
     if (e.kind === "you") {
+      if (changeIn(e.text.trim())) continue;
       const yours = yourLines(e.text);
       forThread = yours.forThread;
       yours.lines.forEach((line, i) => {
