@@ -27,6 +27,18 @@ test("a free spot in view comes before a nearer one out of it", () => {
   assert.equal(edgeOf(settle(board, [want("b")], { x: 0, y: 0 }, view).at.b, view), null);
 });
 
+test("a clipped arrival gets a marker on the cut edge even while its contents are visible", () => {
+  const view = { x: 0, y: 0, w: 700, h: 600 };
+  const box = { x: -154, y: 260, w: 290, h: 153 };
+  assert.equal(edgeOf(box, view), null);
+  assert.equal(edgeOf(box, view, "whole"), "left");
+  assert.equal(edgeOf({ ...box, x: 420, y: 0 }, view, "whole"), "right");
+  assert.equal(edgeOf({ ...box, x: 0, y: -10 }, view, "whole"), "top");
+  assert.equal(edgeOf({ ...box, x: 0, y: 450 }, view, "whole"), "bottom");
+  assert.equal(edgeOf({ ...box, x: 0, y: 0 }, view, "whole"), null);
+  assert.equal(edgeOf({ ...box, x: -100, w: 900 }, view, "whole"), null);
+});
+
 test("put away, pinned and tidied are yours", () => {
   let board = settle(empty(), [want("a"), want("b"), want("c")]);
   board = place(place(board, "a", { x: 3000, y: 20 }), "b", { x: -4000, pin: true });
@@ -90,7 +102,45 @@ const plans={after:new Map(),named:{}},changes=new Map();
 const where={from:"a",root:"/shop",prUrl:null,turnEndedAt:null};
 window.draw=(draft="")=>root.render(<div style={{position:"relative",height:700,width:1200}}><div className="fluid-stage" data-studio="left" style={{"--fs-work":"68%"}}><i hidden data-room=""/><FluidDesk where={where} agent={getState().agents.a} entries={entries} root="/shop" plans={plans} changes={changes} draft={draft}/><div className="fs-chat"><textarea data-composer aria-label="Reply"/></div></div></div>);
 window.say=(t)=>{entries=[...entries,say(list(t))];window.draw()};
+window.send=(text,reply)=>{entries=[...entries,say(text,"you")];if(reply)entries.push(say(list(reply)));window.draw()};
 window.draw();`;
+
+test("a mention lights a new item while typing, and sending clears just the previous turn's badges", { timeout: 90000 }, async (t) => {
+  const { page, ready } = await openPage(t, PAGE);
+  await ready(page.locator(".fo-item").first());
+  const card = (name) => page.locator(".fo-item", { hasText: name });
+  const badges = () => page.locator(".fo-new").count();
+  const flag = () => card("Launch checks").getAttribute("data-flag");
+  await page.evaluate(() => window.say("Launch checks"));
+  await until(badges, 1);
+  // Half visible, as on a crowded board. The marker should still name it.
+  await card("Launch checks").evaluate((el) => {
+    const field = el.closest(".fo-field");
+    const box = el.getBoundingClientRect(), view = field.getBoundingClientRect();
+    field.dispatchEvent(new WheelEvent("wheel", {
+      deltaX: box.left + box.width / 2 - view.left, deltaY: box.top + box.height / 2 - view.top - view.height / 2,
+    }));
+  });
+  const marker = page.locator('.fo-edge[data-edge="left"]');
+  await until(() => marker.allTextContents(), ["← New · Launch checks"]);
+  await page.evaluate(() => window.draw("Back to the launch checks."));
+  await until(flag, "lit");
+  assert.equal(await badges(), 1);
+  assert.equal(await marker.getAttribute("data-lit"), "true");
+  await page.evaluate(() => window.draw(""));
+  await until(flag, "new");
+  // One read can bring both the sent message and work from its reply.
+  await page.evaluate(() => window.send("Back to the launch checks.", "Booking form"));
+  await until(() => card("Booking form").locator(".fo-new").count(), 1);
+  assert.equal(await badges(), 1);
+  assert.equal(await flag(), "lit");
+  assert.match(await marker.innerText(), /^← Launch checks/);
+  await page.evaluate(() => window.send("Back to the launch checks."));
+  await until(badges, 0);
+  assert.equal(await flag(), "lit");
+  await page.evaluate(() => window.send("All done."));
+  await until(flag, null);
+});
 
 test("chat adds to the board without moving it, what you moved survives a reload, and undo brings a thing back", { timeout: 90000 }, async (t) => {
   const { page, ready } = await openPage(t, PAGE);

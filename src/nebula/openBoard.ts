@@ -122,13 +122,17 @@ export function zoom(cam: Camera, times: number, by: Point = { x: 0, y: 0 }): Ca
 }
 
 export type Edge = "left" | "right" | "top" | "bottom";
-/** Which way to look for something out of view; null while enough of it shows. */
-export function edgeOf(box: Box, view: Box): Edge | null {
+/** A marker can ask for the whole item (as much as fits). For reading a
+ *  visible item, focus and comparison previews, a third still suffices. */
+export function edgeOf(box: Box, view: Box, coverage: "part" | "whole" = "part"): Edge | null {
   const x = Math.min(box.x + box.w, view.x + view.w) - Math.max(box.x, view.x);
   const y = Math.min(box.y + box.h, view.y + view.h) - Math.max(box.y, view.y);
-  if (x > box.w / 3 && y > box.h / 3) return null;
+  // Ignore rounding at the edge and don't point at a side that's fully in view.
+  const cutX = coverage === "whole" ? x < Math.min(box.w, view.w) - 0.5 : x <= box.w / 3;
+  const cutY = coverage === "whole" ? y < Math.min(box.h, view.h) - 0.5 : y <= box.h / 3;
+  if (!cutX && !cutY) return null;
   const dx = (box.x + box.w / 2 - view.x - view.w / 2) / view.w, dy = (box.y + box.h / 2 - view.y - view.h / 2) / view.h;
-  return Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? "left" : "right") : dy < 0 ? "top" : "bottom";
+  return cutX && (!cutY || Math.abs(dx) >= Math.abs(dy)) ? (dx < 0 ? "left" : "right") : dy < 0 ? "top" : "bottom";
 }
 
 const short = (text: string) => Array.from(text).reduce((n, ch) => (n * 33 + ch.charCodeAt(0)) >>> 0, 5381).toString(36);

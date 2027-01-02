@@ -32,6 +32,14 @@ test("a plan survives a later question, pictures stay in order, and links have t
   assert.equal(initialWork(collectWork([entry(0, "steps", ""), entry(1, "you", "New question")], plans, new Map())).kind, "plan");
   assert.equal(initialWork([]), undefined);
 });
+test("films take a readable name from the file and keep the original paths in order", () => {
+  const films = collectWork([
+    entry(0, "claude", "Rendered /tmp/film/welcome-film.mp4"),
+    entry(1, "claude", "Compare `/tmp/other/Launch_cut 2.MOV` and /tmp/other/final.webm"),
+  ], plans, new Map()).filter((w) => w.kind === "movie");
+  assert.deepEqual(films.map((w) => w.title), ["Launch cut 2 +1", "Welcome film"]);
+  assert.deepEqual(films[0].paths, ["/tmp/other/Launch_cut 2.MOV", "/tmp/other/final.webm"]);
+});
 test("a trial accepts only bounded layout data in a response to this exact mark", () => {
   const id = "12345678-dead-beef";
   const prompt = trialPrompt("/tmp/a", "Wider work", false, false, id, standard);

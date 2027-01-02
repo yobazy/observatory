@@ -1,9 +1,10 @@
 // What's on a workspace's open board: its threads and plan, what you kept,
 // and what its chats have made. The open chat brings new things; those of the
 // others stay as last read, and a plan or list keeps up with its own thread.
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { arriving, keptKey, keyOn, keysOf, settle, siteKey, speaksOf, threadKey, type Board, type Size, type Want } from "../nebula/openBoard";
 import { workTitle, type Work } from "../nebula/fluidWork";
+import { withoutAdded } from "../nebula/addedLines";
 import { itemKey, itemLabel, type WorkspaceItem } from "../nebula/workspaceItems";
 import { openItem } from "../nebula/workspaceDock";
 import { leadOf } from "../nebula/workspaceLead";
@@ -50,15 +51,18 @@ export function useSpaceItems({ feed, ws, scope, uid, works, servers, visitors, 
   const s = useAppState();
   const { agent, entries, root, where, draft } = feed;
   const { board, change, view, shape } = space;
-  const [fresh, news] = useState<ReadonlySet<string>>(new Set());
+  // A badge belongs to the turn that brought the item, including when the
+  // message and its reply arrive in one read. A draft doesn't start a turn.
+  const [fresh, news] = useState<ReadonlyMap<string, string>>(new Map());
   const [, tell] = useState(0);
-  const said = [...entries].reverse().find((e) => e.kind === "you")?.text ?? "";
-  const talk = draft + "\n" + said;
-  const lit = (title: string) => (speaksOf(talk, title) ? ("lit" as const) : undefined);
+  const said = [...entries].reverse().find((e) => e.kind === "you");
+  const turn = uid + "/" + (said?.n ?? -1);
+  const talk = draft + "\n" + withoutAdded(said?.text ?? "");
+  const lit = (title: string) => speaksOf(talk, title);
   const lead = ws && leadOf(s, ws)?.id;
   const standing: Standing[] = [];
   const add = (key: string, kind: string, title: string, size: Size, body: ReactNode, open: () => void, loose = true) =>
-    standing.push({ key, kind, title, size, body, open, loose, flag: lit(title) });
+    standing.push({ key, kind, title, size, body, open, loose, lit: lit(title) });
   if (ws?.plan.length)
     add("plan", "Plan", ws.name + " plan", listSize(ws.plan.length),
       <ListCard title={ws.name} from="Workspace plan" steps={ws.plan.map((t) => ({ content: t.text, status: t.done ? "completed" : "pending" }))} />,
@@ -87,15 +91,14 @@ export function useSpaceItems({ feed, ws, scope, uid, works, servers, visitors, 
   const shown = new Map<string, SpaceItem>();
   const loose = (w: Work) => sizeOf(w) === OBJECT;
   for (const i of standing) shown.set(i.key, i);
-  const flagOf = (key: string, title: string) => (fresh.has(key) ? "new" as const : lit(title));
   for (const [key, w] of mine)
-    if (!shown.has(key)) shown.set(key, { key, kind: workTitle(w), title: w.title, loose: loose(w), flag: flagOf(key, w.title), open: () => show(w),
+    if (!shown.has(key)) shown.set(key, { key, kind: workTitle(w), title: w.title, loose: loose(w), flag: fresh.get(key) === turn ? "new" : undefined, lit: lit(w.title), open: () => show(w),
       body: <WorkCard w={w} from={agent.id} root={root} final={agent.archived} /> });
   const follow: Held[] = [];
   for (const [key, h] of known.get(scope) ?? []) {
     const owner = s.agents[h.owner];
     if (shown.has(key) || !board.at[key] || !owner || h.uid === uid) continue;
-    shown.set(key, { key, kind: workTitle(h.work), title: h.work.title, loose: loose(h.work), flag: lit(h.work.title), open: () => showHeld(h),
+    shown.set(key, { key, kind: workTitle(h.work), title: h.work.title, loose: loose(h.work), lit: lit(h.work.title), open: () => showHeld(h),
       body: <WorkCard w={h.work} from={h.owner} root={h.where.root ?? root} by={owner.name} final={owner.archived} /> });
     if (follow.length < 4) follow.push(h);
   }
@@ -117,19 +120,22 @@ export function useSpaceItems({ feed, ws, scope, uid, works, servers, visitors, 
       const next = settle(b, board.first ? [...made, ...wants] : [...made.slice(0, 1), ...wants, ...made.slice(1)], v ? { x: v.x + v.w / 2, y: v.y + v.h / 2 } : b.cam, v, shape.current);
       return { ...next, seen: seen < 0 ? b.seen : { ...b.seen, [uid]: seen }, first: b.first ?? (entries.length ? Object.keys(next.at) : undefined) };
     });
-    if (board.first && made.length) news((f) => new Set([...f, ...made.map((m) => m.key)]));
+    if (board.first && made.length) news((f) => {
+      const next = new Map([...f].filter(([key]) => board.at[key]));
+      for (const [i, m] of made.entries()) if (picks[i].source!.n > (said?.n ?? -1)) next.set(m.key, turn);
+      return next;
+    });
   });
-  useEffect(() => news(new Set()), [scope]);
 
   /** Onto the board where there's room, lit if you asked for it there. */
   function put(w: Work, asked = false) {
     const key = keyOn(board, w, uid) ?? keysOf(w, uid)[0];
     const v = view.current ?? undefined;
     change((b) => settle(b, [{ key, ...sizeOf(w) }], v && { x: v.x + v.w / 2, y: v.y + v.h / 2 }, v));
-    if (asked) news((f) => new Set(f).add(key));
+    if (asked) news((f) => new Map(f).set(key, turn));
   }
   function noticed(key: string) {
-    if (fresh.has(key)) news((f) => new Set([...f].filter((k) => k !== key)));
+    if (fresh.has(key)) news((f) => new Map([...f].filter(([k]) => k !== key)));
   }
   const keepUp = follow.map((h) => (
     <HeldUpdates key={h.key} held={h} update={(work) => {
