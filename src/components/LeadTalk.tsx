@@ -11,7 +11,7 @@ import { restartAssistant } from "../nebula/assistantSync";
 import { isOpening } from "../nebula/chatAside";
 import { commandOf } from "../nebula/command";
 import { changeIn } from "../nebula/stripMenus";
-import { useSends } from "../nebula/talkSends";
+import { inOrder, useSends } from "../nebula/talkSends";
 import { draftFor, filesFor } from "../nebula/drafts";
 import { keptPicks } from "../nebula/keptPicks";
 import { holdLines } from "../nebula/leadBook";
@@ -23,7 +23,7 @@ import { goPlainly } from "../nebula/appMove";
 import { PlaceButton } from "./PlaceButton";
 import { useDeskRecord } from "../nebula/leadDeskStore";
 import { splitHeld } from "../nebula/leadWake";
-import { MISSING, pastesBlock, withPastes } from "../nebula/pastes";
+import { MISSING, pastesBlock, pastesFor, withPastes } from "../nebula/pastes";
 import { chatItems, leadActivity, liveReply, readsScreen, runStarts, splitAsks } from "../nebula/projectChat";
 import { putAwayIn } from "../nebula/putAway";
 import { moveInQueue, unqueue, type Queued } from "../nebula/queue";
@@ -58,16 +58,8 @@ import { useTalkFollow } from "./useTalkFollow";
 
 import "./leadTalk.css";
 
-/** Each thread's sends one after another, in the order you made them. */
-const lines = new Map<string, Promise<unknown>>();
 /** Picks on earlier replies you haven't sent, kept while you look elsewhere. */
 const backs = keptPicks<Back>("observatory.picks.earlier", (b) => !Object.values(b).some((x) => Object.keys(x).length));
-function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
-  const next = (lines.get(thread) ?? Promise.resolve()).then(go, go);
-  lines.set(thread, next);
-  return next;
-}
-
 /** The queued message each chat is changing, kept while you look elsewhere. */
 type Edit = { text: string; was: number; draft: string; files: string[] };
 const edits = new Map<string, Edit>();
@@ -282,10 +274,13 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     }
     const wait = pastesBlock(pastes.list) ?? copyingBlock(agent.id);
     if (wait) return flash(wait, 4000);
-    busy.current = true;
-    if (pastes.list.length && !(await pastes.check())) {
+    if (pastes.list.length) {
+      busy.current = true;
+      const saved = await pastes.check();
       busy.current = false;
-      return flash(MISSING, 6000);
+      if (!saved) return flash(MISSING, 6000);
+      // A drop or edit during the read belongs to the draft still on screen.
+      if (draftFor(agent.id) !== d.draft || pastesFor(agent.id) !== pastes.list || copyingBlock(agent.id)) return;
     }
     const place = edited.current?.was ?? -1;
     edited.current = null;
@@ -304,8 +299,6 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     // A command leaves no words of yours in the log to wait for.
     if (!/^\/[\w:-]+(\s|$)/.test(words) && commandOf(words) === null) setPending((s) => [...s, mine]);
     setAnsweringQ(null);
-    // The next can be written and sent meanwhile; it goes after this one.
-    busy.current = false;
     try {
       const how = await inOrder(agent.id, () => sayToLead(agent, words, t?.turnEndedAt));
       dec.setQueued((q) => (q.text === words ? { ...q, how } : q));

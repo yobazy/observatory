@@ -25,6 +25,7 @@ import { copyingBlock } from "../nebula/sendFiles";
 import { chatItems, deskTalk, leadActivity, readsScreen, runStarts } from "../nebula/projectChat";
 import { prWord } from "../nebula/stages";
 import { flash, getState, useAppState } from "../nebula/store";
+import { inOrder } from "../nebula/talkSends";
 import type { Agent } from "../nebula/types";
 import { ChatLine, type ReplyBits } from "./ChatLines";
 import { ago, answerItem, DeskQuestions, pickWords, Receipt, useDeskItems, type DeskItem, type Said } from "./DeskQuestions";
@@ -135,7 +136,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const before = receipt;
     if (it.question) took(pickWords(it, pick));
     setGoing((n) => n + 1);
-    const words = await answerItem(agent, it, pick);
+    const words = await inOrder(agent.id, () => answerItem(agent, it, pick));
     setGoing((n) => n - 1);
     if (words === null) {
       // Unless another has gone since.
@@ -182,7 +183,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     // A command leaves no message in the log to match against.
     if (!COMMAND.test(outgoing)) setSent((s) => [...s, mine]);
     try {
-      const how = await sayToLead(agent, outgoing, t?.turnEndedAt);
+      const how = await inOrder(agent.id, () => sayToLead(agent, outgoing, t?.turnEndedAt));
       if (how === "queued") flash(`${lead.title} is busy; it gets your message when its turn ends.`);
     } catch (err) {
       setSent((s) => s.filter((m) => m !== mine));
