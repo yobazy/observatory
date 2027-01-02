@@ -259,6 +259,24 @@ export function waitingSwitch(queue: readonly { text: string }[]): { model?: str
   return out;
 }
 
+/** Only the last run of switches can change. A message ahead of them
+ *  keeps the model and effort it was sent with, even if you switch back.
+ *  A switch already being typed also stands. */
+export function switchPlan(queue: readonly { id: string; text: string; sending?: boolean; editing?: string }[], choice: Change, back: boolean) {
+  const replace: string[] = [];
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const q = queue[i];
+    const c = changeIn(q.text);
+    if (!c || q.sending || q.editing) break;
+    if (c.what === choice.what) replace.push(q.id);
+  }
+  const prior = waitingSwitch(queue.filter((q) => !replace.includes(q.id)));
+  const value = prior[choice.what];
+  const same = value === undefined ? back : value === choice.value;
+  const stays = same && (!choice.effort || !prior.effort || choice.effort === prior.effort);
+  return { replace, stays };
+}
+
 /** The menu's footer while one waits: for the turn, or for the switch
  *  before it to go through. */
 export const waitingWords = (working: boolean) => (working ? "Switches when this turn ends." : "Switching…");

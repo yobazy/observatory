@@ -241,6 +241,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const oneCard = Object.values(pickedBack).filter((x) => Object.values(x).some(Boolean)).length === 1;
   const drafted = (typedBack?.rest.trim() && oneCard && inYourWords(behindIt, draft.trim())) || [pickedBack === back ? draft.trim() : left, behindIt].filter(Boolean).join("\n");
   const said = withPastes(answerText(dec.picks, drafted), pastes.list);
+  const latestSaid = useRef(said);
+  latestSaid.current = said;
   // Its turn may end on another card before this gets there: what waits says which one it answers.
   const waitsForIt = agent.status === "running" || agent.status === "terminated" || prompted || state.link.state !== "connected" || !!line?.length;
   const named = () => {
@@ -280,7 +282,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       busy.current = false;
       if (!saved) return flash(MISSING, 6000);
       // A drop or edit during the read belongs to the draft still on screen.
-      if (draftFor(agent.id) !== d.draft || pastesFor(agent.id) !== pastes.list || copyingBlock(agent.id)) return;
+      if (latestSaid.current !== said || draftFor(agent.id) !== d.draft || pastesFor(agent.id) !== pastes.list || copyingBlock(agent.id)) return;
     }
     const place = edited.current?.was ?? -1;
     edited.current = null;

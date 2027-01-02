@@ -36,7 +36,9 @@ export function LeadComposer(p: {
   onSend: () => void;
   onKey?: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
 }) {
-  const { agent, box, d, pastes, talk, blocked } = p;
+  const { agent, box, d, pastes, talk } = p;
+  // A later model switch must not get ahead of a send checking its files.
+  const blocked = p.blocked ?? (pastes.checking ? "Checking the pasted text…" : null);
   const prefs = useStore((s) => s.prefs);
   // Only the conversation on the page goes to the suggester. The lead's
   // instructions, events and held lines aren't part of what you asked it.

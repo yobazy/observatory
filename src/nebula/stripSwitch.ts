@@ -16,7 +16,7 @@ import { enqueue, onTyped, unqueue } from "./queue";
 import { findQuestion, readScreen, sendChoice, stillAsked } from "./screen";
 import { writeSetting } from "./settings";
 import { flash, getState, useAppState } from "./store";
-import { afterSwitch, changeIn, codexAnswer, goAhead, settingFor, switchAnswered, switchCommand, waitingSwitch, type Change, type Switched } from "./stripMenus";
+import { afterSwitch, changeIn, codexAnswer, goAhead, settingFor, switchAnswered, switchCommand, switchPlan, type Change, type Switched } from "./stripMenus";
 import type { Agent, Project } from "./types";
 
 // ---- switches typed in, by agent ----
@@ -142,9 +142,9 @@ export async function switchThread(agent: Agent, c: Change, label: string, back 
   }
   const s = getState();
   const now = s.agents[agent.id] ?? agent;
-  for (const q of s.queue[agent.id] ?? []) if (!q.sending && changeIn(q.text)?.what === c.what) unqueue(agent.id, q.id);
-  // Another one waiting may set the effort too, so going back needs saying.
-  if (back && !(c.what === "effort" && waitingSwitch(getState().queue[agent.id] ?? []).effort)) return flash(`${agent.name} stays on ${label}`, 2500);
+  const plan = switchPlan(s.queue[agent.id] ?? [], c, back);
+  for (const id of plan.replace) unqueue(agent.id, id);
+  if (plan.stays) return flash(`${agent.name} stays on ${label}`, 2500);
   const what = c.what === "model" ? `to ${label}` : `to ${label} effort`;
   try {
     const how = await enqueue(now, command, { stay: true });
