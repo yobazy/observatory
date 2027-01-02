@@ -6,23 +6,39 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { OnItsWay } from "./topTalk.ts";
 
+const listeners = new Set<() => void>();
+const watch = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
+
 // A model or effort switch can wait on the log before it reaches the queue.
 // Put it in line as soon as you pick it, ahead of what you send next.
-const lines = new Map<string, Promise<unknown>>();
-export function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
-  const next = (lines.get(thread) ?? Promise.resolve()).then(go, go);
-  lines.set(thread, next);
+// The menu needs to see these too. A message (no command) separates
+// the switches before it from the ones you can still change.
+type InLine = { id: string; text: string; done: Promise<unknown> };
+const lines = new Map<string, InLine[]>();
+let serial = 0;
+
+export function inOrder<T>(thread: string, go: () => Promise<T>, command = ""): Promise<T> {
+  const line = lines.get(thread) ?? [];
+  const next = (line.at(-1)?.done ?? Promise.resolve()).then(go, go);
+  lines.set(thread, [...line, { id: `pending-${++serial}`, text: command, done: next }]);
+  listeners.forEach((l) => l());
   const clear = () => {
-    if (lines.get(thread) === next) lines.delete(thread);
+    const rest = lines.get(thread)!.slice(1);
+    if (rest.length) lines.set(thread, rest);
+    else lines.delete(thread);
+    listeners.forEach((l) => l());
   };
   void next.then(clear, clear);
   return next;
 }
 
+export function usePendingSends(thread: string) {
+  return useSyncExternalStore(watch, () => lines.get(thread));
+}
+
 const NONE: readonly OnItsWay[] = [];
 const REST_MS = 30_000;
 const all = new Map<string, readonly OnItsWay[]>();
-const listeners = new Set<() => void>();
 
 export function setSends(thread: string, next: (was: readonly OnItsWay[]) => readonly OnItsWay[]) {
   const now = next(all.get(thread) ?? NONE);
@@ -33,8 +49,6 @@ export function setSends(thread: string, next: (was: readonly OnItsWay[]) => rea
 
 /** What's on its way to a thread now. */
 export const sendsNow = (thread: string): readonly OnItsWay[] => all.get(thread) ?? NONE;
-
-const watch = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
 /** `resting`: its thread is at its prompt with nothing queued, so what it
  *  hasn't logged by now isn't coming. */

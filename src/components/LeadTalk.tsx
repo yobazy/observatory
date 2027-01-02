@@ -23,7 +23,7 @@ import { goPlainly } from "../nebula/appMove";
 import { PlaceButton } from "./PlaceButton";
 import { useDeskRecord } from "../nebula/leadDeskStore";
 import { splitHeld } from "../nebula/leadWake";
-import { MISSING, pastesBlock, pastesFor, withPastes } from "../nebula/pastes";
+import { MISSING, checkingPastes, pastesBlock, pastesFor, withPastes } from "../nebula/pastes";
 import { chatItems, leadActivity, liveReply, readsScreen, runStarts, splitAsks } from "../nebula/projectChat";
 import { putAwayIn } from "../nebula/putAway";
 import { moveInQueue, unqueue, type Queued } from "../nebula/queue";
@@ -257,12 +257,11 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   };
   const fileWait = useFileWait(agent.id);
   const blocked = gate.blocked ?? fileWait;
-  const busy = useRef(false);
   /** The queued message being edited, and what goes back if you don't. */
   const edited = useMemo(() => ({ get current() { return edits.get(thread) ?? null; }, set current(e: Edit | null) { e ? edits.set(thread, e) : edits.delete(thread); } }), [thread]);
   const send = async (given?: string) => {
     const words = (given ?? named()).trim();
-    if (!words || blocked || busy.current) return;
+    if (!words || blocked || checkingPastes(agent.id) || draftFor(agent.id) !== d.draft) return;
     // "Open the login thread": there at once, with nothing to ask (S175).
     if (assistant && !d.files.length && !pastes.list.length && words === d.draft.trim() && goPlainly(words)) return d.setDraft("");
     // Something to ask first leaves what you were writing where it was.
@@ -277,9 +276,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const wait = pastesBlock(pastes.list) ?? copyingBlock(agent.id);
     if (wait) return flash(wait, 4000);
     if (pastes.list.length) {
-      busy.current = true;
       const saved = await pastes.check();
-      busy.current = false;
       if (!saved) return flash(MISSING, 6000);
       // A drop or edit during the read belongs to the draft still on screen.
       if (latestSaid.current !== said || draftFor(agent.id) !== d.draft || pastesFor(agent.id) !== pastes.list || copyingBlock(agent.id)) return;

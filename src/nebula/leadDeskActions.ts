@@ -74,7 +74,7 @@ export function settleAnswers(agent: Pick<Agent, "id" | "name">, answers: readon
 export async function askContext(agent: Agent, q: DeskQuestion) {
   noteSent(agent.id, q, null);
   try {
-    await line(agent, [unclearLine(q)]);
+    await inOrder(agent.id, () => line(agent, [unclearLine(q)]));
   } catch (e) {
     noteSent(agent.id, q, undefined);
     throw e;

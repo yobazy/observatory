@@ -20,7 +20,7 @@ import { worktreeName } from "../nebula/branches";
 import { openAsks } from "../nebula/leadOpenAsks";
 import { draftFor, filesFor } from "../nebula/drafts";
 import { COMMAND } from "../nebula/leadWaiting";
-import { MISSING, pastesBlock, pastesFor, withPastes } from "../nebula/pastes";
+import { MISSING, checkingPastes, pastesBlock, pastesFor, withPastes } from "../nebula/pastes";
 import { copyingBlock } from "../nebula/sendFiles";
 import { chatItems, deskTalk, leadActivity, readsScreen, runStarts } from "../nebula/projectChat";
 import { prWord } from "../nebula/stages";
@@ -156,15 +156,12 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const named = items.map((item) => ({ name: item.name, options: item.q.options, item }));
     return spokenAnswer(named, d.words, named.find((x) => x.item === current));
   }, [items, d.words, d.files.length, pastes.list.length, fileWait, current]);
-  const checking = useRef(false);
   const submit = async () => {
-    if (!outgoing || blocked || checking.current || draftFor(agent.id) !== d.draft) return;
+    if (!outgoing || blocked || checkingPastes(agent.id) || draftFor(agent.id) !== d.draft) return;
     const wait = pastesBlock(pastes.list) ?? copyingBlock(agent.id);
     if (wait) return flash(wait, 4000);
     if (pastes.list.length) {
-      checking.current = true;
       const saved = await pastes.check();
-      checking.current = false;
       if (!saved) return flash(MISSING, 6000);
       if (draftFor(agent.id) !== d.draft || pastesFor(agent.id) !== pastes.list || copyingBlock(agent.id)) return;
     }
