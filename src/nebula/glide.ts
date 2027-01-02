@@ -10,8 +10,7 @@ import type { Arrival } from "./arrival.ts";
 export interface Place {
   top: number;
   height: number;
-  width: number;
-  /** A reply bubble, or the working line the reply grows out of. */
+  /** A reply bubble, or the working line the reply replaces. */
   kind?: "reply" | "waiting";
 }
 
@@ -26,15 +25,6 @@ export interface Snapshot<K> {
 export interface Move<K> {
   key: K;
   from: number;
-}
-
-/** The reply that took the waiting bubble's place: it starts at the bubble's
- *  size and place and widens to its own. */
-export interface Grow<K> {
-  key: K;
-  from: number;
-  width: number;
-  height: number;
 }
 
 /** What moves between two snapshots: how far each row's place on screen
@@ -87,24 +77,21 @@ export function changedAbove<K>(was: Snapshot<K> | null, now: Snapshot<K>): bool
   return false;
 }
 
-/** The reply that took the waiting bubble's place, if one just did: a
- *  reply is new, and the bubble (`dots`: where it last stood on screen and
- *  its size, while it's there or just gone) was waiting for it. The bubble
- *  can go a moment before the reply shows, when the turn's end is heard
- *  before its log is read again. The reply starts where the bubble stood,
- *  at its size. Under Reduce motion it just fades. */
-export function growPlan<K>(
-  dots: { top: number; width: number; height: number } | null,
+/** Start a new reply where the working line stood. The line can disappear
+ *  a moment before the reply shows, when the turn ends before its log is
+ *  read again. Under Reduce motion the reply just fades. */
+export function landPlan<K>(
+  dots: { top: number } | null,
   was: Snapshot<K> | null,
   now: Snapshot<K>,
   reduced: boolean,
-): Grow<K> | null {
+): Move<K> | null {
   if (reduced || !was || !dots) return null;
   if ([...now.rows.values()].some((p) => p.kind === "waiting")) return null;
   const reply = [...now.rows].find(([k, p]) => p.kind === "reply" && !was.rows.has(k));
   if (!reply) return null;
   const [key, at] = reply;
-  return { key, from: dots.top - (at.top - now.scroll), width: Math.min(dots.width, at.width), height: Math.min(dots.height, at.height) };
+  return { key, from: dots.top - (at.top - now.scroll) };
 }
 
 /** Whether the working line sits where the reply will go: the turn is

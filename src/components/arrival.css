@@ -34,13 +34,11 @@
   transition: opacity var(--t-micro) var(--ease-smooth);
 }
 
-/* The reply growing out of the working line: no rise of its own. */
-.reader.is-bubbles .rd-col > .rd-reply.is-new[data-grow] {
-  animation: none;
-}
-/* Your message leaving the box: the morph moves it, not its own rise. */
-.reader.is-bubbles .rd-you.is-sending[data-morph] {
-  animation: none;
+/* The receipt shares Seen’s place, including when it needs a second line. */
+.rd-receipt {
+  max-width: 100%;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 /* The working line sits where the reply will land, on the left. */
@@ -136,6 +134,12 @@
   animation-delay: calc(var(--chip-step) * 4);
 }
 
+/* Desktop bubbles ride the column's spring. Fade the whole message in,
+   including cards, without a second rise or a wipe across the words. */
+:root:not(.is-phone) .reader.is-bubbles .rd-col > :is(.rd-you.is-sending, .rd-reply.is-new) {
+  animation: fade var(--t-micro) var(--ease-smooth);
+}
+
 /* Send turned Stop while the turn runs: round, with a square, in Send's
    corner of the box, so the box keeps its width from one to the other. */
 :root:not(.is-phone) .rd-compose > .rd-stop {
@@ -191,7 +195,7 @@
   }
 }
 
-/* Rows gliding or morphing in from below the foot don't stretch what the
+/* Rows gliding in from below the foot don't stretch what the
    chat can scroll to, so staying pinned to the bottom doesn't jump. */
 :root:not(.is-phone) .reader.is-bubbles .rd-col {
   overflow-y: clip;
