@@ -30,6 +30,7 @@ import { setMode, switchThread, useRunsOn } from "../../nebula/stripSwitch";
 import { launchFor, menuBelow, pickModel, startMenu, startWords, type Launch, type Picked } from "../../nebula/startModel";
 import { flash, useAppState } from "../../nebula/store";
 import { loadStuck } from "../../nebula/stuck";
+import { inOrder } from "../../nebula/talkSends";
 import { projectOfAgent } from "../../nebula/threadCare";
 import type { Agent, AgentKind } from "../../nebula/types";
 import { ComposerStrip } from "./ComposerStrip";
@@ -147,7 +148,10 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
       ...r,
       // A setting for new threads isn't this thread's, so no tick would move.
       stay: !!menu?.live,
-      pick: () => void switchThread(agent, c, label, on.includes(r.id)),
+      pick: () => {
+        const run = () => switchThread(agent, c, label, on.includes(r.id));
+        void (lead ? inOrder(agent.id, run) : run());
+      },
       ask: on.includes(r.id) ? undefined : needsConfirm(c, !!menu?.live, open.g?.pct ?? null) ? confirmWords(agent.name, label, open.g!.pct!) : undefined,
     });
     title = `${agent.name} runs on ${now.ran || now.model ? modelName(now.ran ?? now.model!) : "the default model"}`;

@@ -15,16 +15,16 @@ const agent = { id: "lead", worktree_id: "w", name: "Lead demo", kind: "claude",
 const lead = { agentId: "lead", projectId: "p", machine: null, pet: { kind: "dog", coat: "golden" }, name: "demo", title: "Demo lead", model: "opus", acts: false, level: 1, listedAs: "p", where: null };
 setState({ agents: { lead: agent }, link: { state: "connecting" } });
 window.queue = () => (getState().queue.lead ?? []).map(q => q.text);
-window.drop = () => {
+window.drop = (paths = ["/tmp/home screen.png", "/tmp/demo.mov", "/tmp/notes.txt"]) => {
   const r = document.querySelector(".chat-compose").getBoundingClientRect();
-  dropFiles(r.left + 20, r.top + 10, ["/tmp/home screen.png", "/tmp/demo.mov", "/tmp/notes.txt"]);
+  dropFiles(r.left + 20, r.top + 10, paths);
 };
 document.getElementById("root").style.cssText = "display:grid;grid-template:680px / 1060px";
 const root = createRoot(document.getElementById("root"));
 window.show = (status, text, suggestNext = true) => {
   setState({ prefs: { ...getState().prefs, suggestNext } });
   const entries = ["Lead instructions", "What changed?", text].map((text, n) => ({ n, kind: n === 2 ? "claude" : "you", text, at: 1000 + n, steps: [] }));
-  standIn("lead", { entries, dropped: 0 });
+  standIn("lead", { entries, dropped: 0, turnEndedAt: null });
   root.render(<LeadDesk agent={{ ...agent, status }} lead={lead} />);
 };
 window.show("running", "The dashboard is ready.");
@@ -148,4 +148,24 @@ test('dictating on the web fills the lead draft for editing', async (t) => {
   await page.getByRole('button', { name: 'Dictate' }).waitFor();
   assert.equal(await box.inputValue(), 'Take a look');
   assert.deepEqual(await queued(), []);
+});
+
+test('sending immediately after a switch waits for its transcript lookup', async (t) => {
+  const { page, box, queued } = await open(t, 'web');
+  await page.evaluate(() => {
+    window.__TAURI_INTERNALS__.invoke = async (cmd) => {
+      if (cmd === 'thread_transcript') return new Promise((resolve) => { window.release = () => resolve(null); });
+    };
+    window.drop(["/tmp/notes.txt"]);
+  });
+  await box.fill('Review this');
+  await page.locator('.rd-strip-model').click();
+  await page.getByRole('menuitemradio', { name: /Sonnet/ }).first().click();
+  await page.waitForFunction(() => !!window.release);
+  await page.keyboard.press('Escape');
+  await box.press('Enter');
+  await until(() => box.inputValue(), '');
+  await page.evaluate(() => window.release());
+  await until(() => queued().then((q) => q.length), 2);
+  assert.deepEqual(await queued(), ['/model sonnet', 'Review this /tmp/notes.txt']);
 });

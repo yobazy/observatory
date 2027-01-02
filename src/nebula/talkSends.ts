@@ -6,6 +6,19 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { OnItsWay } from "./topTalk.ts";
 
+// A model or effort switch can wait on the log before it reaches the queue.
+// Put it in line as soon as you pick it, ahead of what you send next.
+const lines = new Map<string, Promise<unknown>>();
+export function inOrder<T>(thread: string, go: () => Promise<T>): Promise<T> {
+  const next = (lines.get(thread) ?? Promise.resolve()).then(go, go);
+  lines.set(thread, next);
+  const clear = () => {
+    if (lines.get(thread) === next) lines.delete(thread);
+  };
+  void next.then(clear, clear);
+  return next;
+}
+
 const NONE: readonly OnItsWay[] = [];
 const REST_MS = 30_000;
 const all = new Map<string, readonly OnItsWay[]>();
