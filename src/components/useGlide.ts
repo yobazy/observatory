@@ -72,13 +72,15 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, pin: () => voi
       }
       if (!row) live.current.delete(key);
     }
-    const glide = (key: Key, row: HTMLElement, from: number) => {
+    const glide = (key: Key, row: HTMLElement, from: number, source?: Animation) => {
       // A second change adds to any movement still under way.
       const anim = row.animate([{ transform: `translateY(${from / k}px)` }, { transform: "translateY(0)" }], {
         duration: T.chat,
         easing: ease("smooth"),
         composite: "add",
       });
+      if (source?.startTime != null) anim.startTime = source.startTime;
+      else if (source?.currentTime != null) anim.currentTime = source.currentTime;
       const gs = live.current.get(key) ?? new Map<Animation, number>();
       gs.set(anim, from);
       live.current.set(key, gs);
@@ -91,8 +93,17 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, pin: () => voi
     // New rows under the reply (its changed files) come up with it.
     const keys = [...rows.keys()];
     const together = new Set(land ? keys.slice(keys.indexOf(land.key)).filter((key) => !was.current?.rows.has(key)) : []);
-    for (const move of glidePlan(was.current, now, el.clientHeight, false)) {
-      if (!together.has(move.key)) glide(move.key, els.get(move.key)!, move.from);
+    const moves = glidePlan(was.current, now, el.clientHeight, false, new Set(live.current.keys()));
+    // Match the neighbour's spring at its current time before adding this
+    // render's movement. Otherwise a fast "Working" can pass through a send.
+    for (const { key, follow } of moves) {
+      if (follow === undefined || together.has(key)) continue;
+      for (const [anim, from] of live.current.get(follow) ?? []) {
+        glide(key, els.get(key)!, from, anim);
+      }
+    }
+    for (const { key, from } of moves) {
+      if (!together.has(key) && Math.abs(from) >= 0.5) glide(key, els.get(key)!, from);
     }
     if (land) {
       if (Math.abs(land.from) >= 0.5 && Math.abs(land.from) <= el.clientHeight) {

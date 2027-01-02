@@ -25,6 +25,8 @@ export interface Snapshot<K> {
 export interface Move<K> {
   key: K;
   from: number;
+  /** A new row also takes over this neighbour's unfinished glides. */
+  follow?: K;
 }
 
 /** What moves between two snapshots: how far each row's place on screen
@@ -36,7 +38,7 @@ export interface Move<K> {
  *  them, which stays put when something comes in above it, or else with the
  *  row above, so a row added at the foot of a chat pinned to the bottom
  *  slides up with the rest. Under Reduce motion nothing moves. */
-export function glidePlan<K>(was: Snapshot<K> | null, now: Snapshot<K>, view: number, reduced: boolean): Move<K>[] {
+export function glidePlan<K>(was: Snapshot<K> | null, now: Snapshot<K>, view: number, reduced: boolean, moving?: ReadonlySet<K>): Move<K>[] {
   if (reduced || !was) return [];
   const order = [...now.rows.keys()];
   const shift = new Map<K, number>();
@@ -51,14 +53,17 @@ export function glidePlan<K>(was: Snapshot<K> | null, now: Snapshot<K>, view: nu
     const at = now.rows.get(key)!;
     const old = was.rows.get(key);
     let from = shift.get(key);
+    let follow: K | undefined;
     if (from === undefined) {
-      const below = order.slice(i + 1).find((k) => shift.has(k));
-      const above = order.slice(0, i).reverse().find((k) => shift.has(k));
-      from = below !== undefined ? shift.get(below)! : above !== undefined ? shift.get(above)! : 0;
+      const neighbour = order.slice(i + 1).find((k) => shift.has(k)) ?? order.slice(0, i).reverse().find((k) => shift.has(k));
+      if (neighbour === undefined) return;
+      from = shift.get(neighbour)!;
+      if (moving?.has(neighbour)) follow = neighbour;
     }
     const seen = (t: number, h: number) => t + h > 0 && t < view;
     if (!seen(at.top - now.scroll, at.height) && !(old && seen(old.top - was.scroll, old.height))) return;
-    if (Math.abs(from) >= 0.5) moves.push({ key, from });
+    if (follow !== undefined) moves.push({ key, from, follow });
+    else if (Math.abs(from) >= 0.5) moves.push({ key, from });
   });
   return moves;
 }
