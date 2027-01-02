@@ -213,6 +213,7 @@ test('a drop while the top lead checks a paste keeps the whole draft for the nex
   await page.getByText('Pasted text · 1 line').waitFor({ timeout: 5000 });
   await box.press('Enter');
   await page.waitForFunction(() => !!window.release, undefined, { timeout: 5000 });
+  assert.equal(await page.locator('.rd-strip-model').getAttribute('aria-haspopup'), null);
   await page.evaluate(() => window.dropNext());
   const file = page.getByRole('button', { name: 'Take next.txt out of the reply' });
   await file.waitFor({ timeout: 5000 });

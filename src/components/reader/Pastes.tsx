@@ -44,6 +44,7 @@ export interface PasteBox {
   take: () => Paste[];
   put: (list: Paste[]) => void;
   /** Whether every chip's file is still there; a gone one is marked. */
+  checking: boolean;
   check: () => Promise<boolean>;
   /** The paste whose text is open over the box, while it is. */
   peek: { id: string; text: string | null } | null;
@@ -57,6 +58,7 @@ export interface PasteBox {
 }
 
 export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAreaElement | null>): PasteBox {
+  const [checking, setChecking] = useState(false);
   const [list, setList] = useState<Paste[]>(() => pastesFor(agentId));
   const now = useRef(list);
   now.current = list;
@@ -133,7 +135,9 @@ export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAr
       return was;
     },
     put: (back) => set([...back, ...now.current.filter((p) => !back.some((b) => b.id === p.id))]),
+    checking,
     check: async () => {
+      setChecking(true);
       const gone = new Set<string>();
       await Promise.all(
         now.current.map(async (p) => {
@@ -142,6 +146,7 @@ export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAr
           if (got === null) gone.add(p.id);
         }),
       );
+      setChecking(false);
       if (gone.size) set(now.current.map((p) => (gone.has(p.id) ? { ...p, missing: true } : p)));
       return !gone.size && !now.current.some((p) => p.missing);
     },

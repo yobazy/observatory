@@ -154,7 +154,7 @@ test('sending immediately after a switch waits for its transcript lookup', async
   const { page, box, queued } = await open(t, 'web');
   await page.evaluate(() => {
     window.__TAURI_INTERNALS__.invoke = async (cmd) => {
-      if (cmd === 'thread_transcript') return new Promise((resolve) => { window.release = () => resolve(null); });
+      if (cmd === 'thread_transcript' && !window.release) return new Promise((resolve) => { window.release = () => resolve(null); });
     };
     window.drop(["/tmp/notes.txt"]);
   });
@@ -168,4 +168,68 @@ test('sending immediately after a switch waits for its transcript lookup', async
   await page.evaluate(() => window.release());
   await until(() => queued().then((q) => q.length), 2);
   assert.deepEqual(await queued(), ['/model sonnet', 'Review this /tmp/notes.txt']);
+});
+
+test('a later model selection keeps an earlier queued message on the model it was sent to', async (t) => {
+  const { page, box, queued } = await open(t);
+  const choose = async (name) => {
+    await page.locator('.rd-strip-model').click();
+    await page.getByRole('menuitemradio', { name }).first().click();
+    await page.keyboard.press('Escape');
+  };
+  await choose(/Sonnet/);
+  await box.fill('Review this');
+  await box.press('Enter');
+  await until(queued, ['/model sonnet', 'Review this']);
+  await choose(/Opus/);
+  await box.fill('Now write it');
+  await box.press('Enter');
+  await until(() => queued().then((q) => q.at(-1)), 'Now write it');
+  assert.deepEqual(await queued(), ['/model sonnet', 'Review this', '/model opus', 'Now write it']);
+});
+
+test('a choice leaves the desk as soon as you answer, even while switching models', async (t) => {
+  const { page, box, queued } = await open(t, 'web');
+  await page.evaluate(() => {
+    window.show('running', 'QUESTION Release: Ship today? | A Yes | B Wait');
+    window.__TAURI_INTERNALS__.invoke = async (cmd) => {
+      if (cmd === 'thread_transcript' && !window.release) return new Promise((resolve) => { window.release = () => resolve(null); });
+    };
+  });
+  await page.locator('.rd-strip-model').click();
+  await page.getByRole('menuitemradio', { name: /Sonnet/ }).first().click();
+  await page.waitForFunction(() => !!window.release);
+  await page.keyboard.press('Escape');
+  await box.fill('A');
+  await page.getByText('Answers Release').waitFor();
+  await box.press('Enter');
+  await box.fill('B');
+  assert.equal(await page.locator('.desk-spoken').count(), 0);
+  await box.press('Enter');
+  await page.evaluate(() => window.release());
+  await until(() => queued().then((q) => q.length), 3);
+  const [change, answer, text] = await queued();
+  assert.equal(change, '/model sonnet');
+  assert.match(answer, /answered "Release": A/);
+  assert.equal(text, 'B');
+});
+
+test('a switch cannot get ahead of a message while the project lead checks its paste', async (t) => {
+  const { page, box, queued } = await open(t, 'web');
+  await box.evaluate((el) => {
+    window.__TAURI_INTERNALS__.invoke = async (cmd) => {
+      if (cmd === 'paste_save') return '/tmp/paste.txt';
+      if (cmd === 'paste_read') return new Promise((resolve) => { window.release = () => resolve(''); });
+    };
+    const clip = new DataTransfer();
+    clip.setData('text/plain', 'x'.repeat(2100));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true }));
+  });
+  await page.getByText('Pasted text · 1 line').waitFor();
+  await box.press('Enter');
+  await page.waitForFunction(() => !!window.release);
+  assert.equal(await page.locator('.rd-strip-model').getAttribute('aria-haspopup'), null);
+  await page.evaluate(() => window.release());
+  await until(queued, ['@/tmp/paste.txt']);
+  assert.equal(await page.locator('.rd-strip-model').getAttribute('aria-haspopup'), 'menu');
 });

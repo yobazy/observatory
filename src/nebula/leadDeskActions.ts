@@ -16,6 +16,7 @@ import { enqueue } from "./queue";
 import { readCard } from "./replycard";
 import { recordResolved } from "./resolvedStore";
 import { getState } from "./store";
+import { inOrder } from "./talkSends";
 import type { Agent } from "./types";
 
 /** [observatory] lines to a lead: batched with its others when this app
@@ -40,8 +41,12 @@ export async function answerQuestions(agent: Agent, answers: readonly { q: DeskQ
   const lines = said.map(({ q, words }) => answerLine(q, words));
   const alone = COMMAND.test(say);
   try {
-    if (say && !alone) await sayToLead(agent, say, undefined, lines);
-    else await line(agent, lines);
+    // Take the choice off the desk immediately. Only delivery waits for
+    // a previous message or a switch still looking up the thread.
+    await inOrder(agent.id, async () => {
+      if (say && !alone) await sayToLead(agent, say, undefined, lines);
+      else await line(agent, lines);
+    });
   } catch (e) {
     for (const { q } of said) noteSent(agent.id, q, undefined);
     throw e;

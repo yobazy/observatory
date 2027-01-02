@@ -136,7 +136,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const before = receipt;
     if (it.question) took(pickWords(it, pick));
     setGoing((n) => n + 1);
-    const words = await inOrder(agent.id, () => answerItem(agent, it, pick));
+    const words = await answerItem(agent, it, pick);
     setGoing((n) => n - 1);
     if (words === null) {
       // Unless another has gone since.
