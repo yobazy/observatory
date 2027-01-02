@@ -12,6 +12,7 @@ import { actionName, askKey, withoutActions, type AskAction, type Outcome, type 
 import { plainLine } from "./leadChat.ts";
 import { answerText, deskLines, withoutList } from "./leadDesk.ts";
 import { DESK_ON, DESK_RULES_END, isTopAsks } from "./leadDeskRules.ts";
+import { changeIn } from "./stripMenus.ts";
 import { splitHeld } from "./leadWake.ts";
 import { checkedCommand, verdictWords } from "./leadChecks.ts";
 import { readCard } from "./replycard.ts";
@@ -289,6 +290,8 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
   let asked: Extract<ChatItem, { kind: "event" }> | null = null;
   for (const e of sorted) {
     if (e.kind === "you") {
+      // A switch the CLI logged answers nothing on the page.
+      if (changeIn(e.text.trim())) continue;
       // Words of yours it hasn't answered yet: what it says next may be to you.
       const owed = out.filter((it) => it.kind === "me" || it.kind === "pet").pop()?.kind === "me";
       nothingNew = false;

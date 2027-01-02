@@ -10,12 +10,17 @@ import { IS_WEB, isPreview } from "../nebula/client";
 import { fileName } from "../nebula/carryFiles";
 import { VIDEO, attachToDraft, pathOf, picturesIn } from "../nebula/drafts";
 import { baseName, describe, openPreview, previewUrl, type PreviewFile } from "../nebula/preview";
-import { copyingFor, dropCopying, onCopying } from "../nebula/sendFiles";
+import { copyingBlock, copyingFor, dropCopying, onCopying, whileAttaching } from "../nebula/sendFiles";
 import { flash, useStore } from "../nebula/store";
 import { resolve } from "../nebula/termpaths";
 import { upload } from "../web/uploads";
 import { MicButton } from "../web/Dictation";
 import "../web/attach.css";
+
+/** A lead needs to know before it treats a single letter as an answer. */
+export function useFileWait(id: string) {
+  return useSyncExternalStore(onCopying, () => copyingBlock(id));
+}
 
 /** A file that's there to show: as the text named it, and as the preview has it. */
 export interface Showable {
@@ -176,7 +181,7 @@ function AttachButton({ agent }: { agent: string }) {
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (files.length) void send(files);
+          if (files.length) void whileAttaching(agent, () => send(files));
         }}
       />
       <button

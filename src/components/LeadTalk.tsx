@@ -10,6 +10,7 @@ import { systemRows, withSystemRows } from "../nebula/assistant";
 import { restartAssistant } from "../nebula/assistantSync";
 import { isOpening } from "../nebula/chatAside";
 import { commandOf } from "../nebula/command";
+import { changeIn } from "../nebula/stripMenus";
 import { useSends } from "../nebula/talkSends";
 import { draftFor, filesFor } from "../nebula/drafts";
 import { keptPicks } from "../nebula/keptPicks";
@@ -46,6 +47,7 @@ import { TalkBody, TalkLatest, TalkSteps, Typing, useDots } from "./TalkParts";
 import { TalkSide } from "./TalkSide";
 import { ThreadTabs } from "./ThreadTabs";
 import { NO_TAPS, OfflineCard, OpenDecisions, PasteChips, ReadError, SentBody, useDecisions, useDraft, usePasteBox, useSendGate, useTranscriptRead, Where } from "./reader";
+import { useFileWait } from "./ReaderAttach";
 import { LeadComposer } from "./LeadComposer";
 import { useChanging } from "./useChanging";
 import { useCarried } from "./useCarried";
@@ -106,9 +108,9 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const log = useRef<HTMLDivElement>(null);
   const { items, hidden, showAll, reveal } = useTalkFold(all, !!t, log);
 
-  // The queue as you wrote it: the lines held for it went along underneath.
+  // Model switches stay in line for delivery but answer no questions.
   const line = state.queue[agent.id];
-  const queue = useMemo(() => (line ?? []).map((q) => ({ ...q, text: splitHeld(q.text).words.trim() })).filter((q) => q.text), [line]);
+  const queue = useMemo(() => (line ?? []).map((q) => ({ ...q, text: splitHeld(q.text).words.trim() })).filter((q) => q.text && !changeIn(q.text)), [line]);
   const talk = useMemo(() => talkOf(entries ?? []), [entries]);
   const changing = useChanging(thread, talk);
   const draft = yourPicks(talk, d.draft);
@@ -224,7 +226,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   // The question on its screen, to answer here: the prompt it waits on, or
   // before its first turn one its hooks can't report.
   const screenAsk = useScreenAsk(agent, readsScreen({ status: agent.status, replied: items.some((it) => it.kind === "pet") }));
-  const gate = useSendGate(agent, false, queue.length);
+  const gate = useSendGate(agent, false, line?.length ?? 0);
   const down = state.link.state !== "connected";
   const activity = leadActivity({ status: agent.status, queued: 0, sending: going.length, onScreen: !!screenAsk });
   const working = activity === "working" && !gate.lost && !down;
@@ -248,7 +250,7 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const drafted = (typedBack?.rest.trim() && oneCard && inYourWords(behindIt, draft.trim())) || [pickedBack === back ? draft.trim() : left, behindIt].filter(Boolean).join("\n");
   const said = withPastes(answerText(dec.picks, drafted), pastes.list);
   // Its turn may end on another card before this gets there: what waits says which one it answers.
-  const waitsForIt = agent.status === "running" || agent.status === "terminated" || prompted || state.link.state !== "connected" || queue.length > 0;
+  const waitsForIt = agent.status === "running" || agent.status === "terminated" || prompted || state.link.state !== "connected" || !!line?.length;
   const named = () => {
     const quote = waitsForIt && Object.keys(dec.shown).length ? quoteOf(talk, dec.latest) : null;
     if (!quote || !dec.latestCard) return said;
@@ -259,7 +261,8 @@ export function LeadTalk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const whole = more ? inYourWords(its, draft.trim()) : null;
     return withPastes([whole ? "" : typed.rest.trim(), whole ?? its, behindIt].filter(Boolean).join("\n"), pastes.list);
   };
-  const blocked = gate.blocked;
+  const fileWait = useFileWait(agent.id);
+  const blocked = gate.blocked ?? fileWait;
   const busy = useRef(false);
   /** The queued message being edited, and what goes back if you don't. */
   const edited = useMemo(() => ({ get current() { return edits.get(thread) ?? null; }, set current(e: Edit | null) { e ? edits.set(thread, e) : edits.delete(thread); } }), [thread]);

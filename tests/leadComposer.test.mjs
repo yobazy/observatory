@@ -30,8 +30,17 @@ window.show = (status, text, suggestNext = true) => {
 window.show("running", "The dashboard is ready.");
 `;
 
-const open = async (t) => {
-  const { page, ready } = await openPage(t, PAGE);
+const open = async (t, mode = 'preview') => {
+  const options = mode === 'web' ? {
+    swap: { '/web/platform.ts': (s) => s.replace('import.meta.env?.MODE === "web"', 'true') },
+    before: [() => {
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd) => cmd === 'dictation' };
+    }],
+  } : mode === 'desktop' ? {
+    swap: { '/nebula/attach.ts': (s) => s.replaceAll('isPreview()', 'false') },
+  } : {};
+  // openPage caches each bundle by its source, including the platform.
+  const { page, ready } = await openPage(t, PAGE + '\n// ' + mode, options);
   const box = page.getByRole('textbox', { name: 'Message Demo lead' });
   await ready(box);
   await page.evaluate((css) => document.head.prepend(Object.assign(document.createElement('style'), { textContent: css })), readFileSync(`${src}styles.css`, 'utf8'));
@@ -90,4 +99,53 @@ test('a letter answers the open question only when the draft carries nothing els
   assert.equal(await page.locator('.desk-spoken').count(), 0);
   await box.press('Enter');
   await until(queued, ["A '/tmp/home screen.png' /tmp/demo.mov /tmp/notes.txt"]);
+});
+
+for (const web of [false, true]) {
+  test(`a pending ${web ? 'web upload' : 'pasted file'} keeps a letter from answering the lead`, async (t) => {
+    const { page, box, queued } = await open(t, web ? 'web' : 'desktop');
+    await page.evaluate(() => window.show('running', 'QUESTION Release: Ship today? | A Yes | B Wait'));
+    await box.fill('A');
+    await page.getByText('Answers Release').waitFor();
+    await page.evaluate(() => {
+      window.heldFile = new Promise((resolve) => { window.finish = () => resolve('/tmp/brief.pdf'); });
+      window.fetch = async () => Response.json({ path: await window.heldFile });
+    });
+    if (web) {
+      await page.locator('.chat-compose input[type=file]').setInputFiles({ name: 'brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('demo') });
+    } else {
+      await box.evaluate((el) => {
+        window.__TAURI_INTERNALS__ = { invoke: async (cmd) => cmd === 'attach_save' ? window.heldFile : [] };
+        const clip = new DataTransfer();
+        const file = new File(['demo'], 'brief.pdf', { type: 'application/pdf' });
+        clip.items.add(file);
+        el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true }));
+      });
+    }
+    await box.press('Enter');
+    assert.deepEqual(await queued(), []);
+    assert.equal(await page.locator('.chat-send').isDisabled(), true);
+    await page.evaluate(() => window.finish());
+    await page.getByRole('button', { name: 'Take brief.pdf out of the reply' }).waitFor();
+    await box.press('Enter');
+    await until(queued, ['A /tmp/brief.pdf']);
+  });
+}
+
+test('dictating on the web fills the lead draft for editing', async (t) => {
+  const { page, box, queued } = await open(t, 'web');
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [] });
+    window.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      start() { this.state = 'recording'; }
+      stop() { this.ondataavailable({ data: new Blob(['audio']) }); this.onstop(); }
+    };
+    window.fetch = async () => Response.json({ text: 'Take a look' });
+  });
+  await page.getByRole('button', { name: 'Dictate' }).click();
+  await page.getByRole('button', { name: 'Stop and put the words in the reply' }).click();
+  await page.getByRole('button', { name: 'Dictate' }).waitFor();
+  assert.equal(await box.inputValue(), 'Take a look');
+  assert.deepEqual(await queued(), []);
 });

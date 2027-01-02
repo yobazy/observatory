@@ -9,6 +9,7 @@ import { attachToDraft } from "./drafts";
 import { addToTask, attachTo } from "./dropfiles";
 import { whilePicking } from "./nativeDialogs";
 import { pastedFiles } from "./pastedFiles";
+import { whileAttaching } from "./sendFiles";
 import { flash } from "./store";
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -29,7 +30,7 @@ function pickOnPage(agent: string | null) {
   const input = document.createElement("input");
   input.type = "file";
   input.multiple = true;
-  input.onchange = () => void keepAll([...(input.files ?? [])], agent);
+  input.onchange = () => void whileAttaching(agent, () => keepAll([...(input.files ?? [])], agent));
   input.click();
 }
 
@@ -48,6 +49,10 @@ async function keepAll(files: File[], agent: string | null) {
 export async function pickFiles(agent: string | null, folder = false) {
   if (IS_WEB) return pickOnPage(agent);
   if (isPreview()) return addFiles(agent, [folder ? "/Users/dev/code/shop/assets/" : "/Users/dev/Documents/brief.pdf"]);
+  return whileAttaching(agent, () => pickOnMac(agent, folder));
+}
+
+async function pickOnMac(agent: string | null, folder: boolean) {
   try {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const got = await whilePicking(() => open({ multiple: true, directory: folder, title: folder ? "Add a folder" : "Add files or photos" }));
@@ -62,8 +67,10 @@ export async function pickFiles(agent: string | null, folder = false) {
 /** A part of the screen you pick, or a window. */
 export async function takeScreenshot(agent: string | null) {
   try {
-    const path = await whilePicking(() => invoke<string | null>("attach_screenshot", { thread: agent ?? "" }));
-    if (path) await addFiles(agent, [path]);
+    await whileAttaching(agent, async () => {
+      const path = await whilePicking(() => invoke<string | null>("attach_screenshot", { thread: agent ?? "" }));
+      if (path) await addFiles(agent, [path]);
+    });
   } catch (e) {
     flash(`Couldn't take a screenshot: ${why(e)}`, 6000);
   }
@@ -84,11 +91,11 @@ export function pasteFiles(e: ClipboardEvent, agent: string | null): boolean {
   const files = pastedFiles([...(data?.files ?? [])], data?.getData("text/plain") ?? "");
   if (!files.length) return false;
   e.preventDefault();
-  void (async () => {
+  void whileAttaching(agent, async () => {
     // Copied in Finder: the files themselves, not copies of them.
     const there = IS_WEB || isPreview() ? [] : await invoke<string[]>("pasted_paths").catch(() => []);
     if (there.length) return addFiles(agent, there);
     await keepAll(files, agent);
-  })();
+  });
   return true;
 }

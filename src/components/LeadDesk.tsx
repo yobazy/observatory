@@ -33,6 +33,7 @@ import { useSendGate } from "./reader/OfflineCard";
 import { cardAbout, DeskWork, openCard, useDeskWork } from "./DeskWork";
 import { tintVars, type AvatarStatus } from "./LeadAvatar";
 import { LeadHead, LeadPrompt } from "./LeadHead";
+import { useFileWait } from "./ReaderAttach";
 import { LeadComposer } from "./LeadComposer";
 import { TalkFace } from "./TalkHello";
 import { TalkBody, TalkLatest, TalkPane, Typing, useDots } from "./TalkParts";
@@ -108,6 +109,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const d = useDraft(agent, input);
   const pastes = usePasteBox(agent.id, d, input);
+  const fileWait = useFileWait(agent.id);
   const outgoing = withPastes(d.draft.trim(), pastes.list);
   const focusInput = () => input.current?.focus({ preventScroll: true });
   useEffect(() => {
@@ -149,13 +151,13 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const spoken = useMemo(() => {
     // An answer sends only a pick. Never lose a file or turn a message
     // with attachments into approval for a merge or archive.
-    if (d.files.length || pastes.list.length) return null;
+    if (fileWait || d.files.length || pastes.list.length) return null;
     const named = items.map((item) => ({ name: item.name, options: item.q.options, item }));
     return spokenAnswer(named, d.words, named.find((x) => x.item === current));
-  }, [items, d.words, d.files.length, pastes.list.length, current]);
+  }, [items, d.words, d.files.length, pastes.list.length, fileWait, current]);
   const checking = useRef(false);
   const submit = async () => {
-    if (!outgoing || blocked || checking.current) return;
+    if (!outgoing || blocked || checking.current || draftFor(agent.id) !== d.draft) return;
     const wait = pastesBlock(pastes.list) ?? copyingBlock(agent.id);
     if (wait) return flash(wait, 4000);
     if (pastes.list.length) {
@@ -284,7 +286,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                 box={input} d={d} pastes={pastes}
                 label={`Message ${lead.title}`}
                 placeholder={current ? `Ask ${lead.name}'s lead, give it work, or say "${current.name}${current.q.options.length ? ", A" : ": …"}"` : `Ask ${lead.name}'s lead, or give it work`}
-                blocked={blocked} outgoing={outgoing}
+                blocked={blocked ?? fileWait} outgoing={outgoing}
                 action={spoken ? "Answer" : agent.status === "running" ? "Queue" : "Send"}
                 onSend={() => void submit()}
               />
