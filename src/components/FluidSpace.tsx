@@ -17,8 +17,9 @@ export interface SpaceItem {
   body: ReactNode;
   /** Lies on the board as it is, without a sheet under it. */
   loose?: boolean;
-  /** New here, named in what you're saying, or waiting on you. */
-  flag?: "new" | "lit" | "needs";
+  flag?: "new" | "needs";
+  /** Named in what you're saying, even while new or waiting on you. */
+  lit?: boolean;
   open: () => void;
   /** Choose it to compare. */
   pick?: { on: boolean; toggle: () => void };
@@ -194,8 +195,14 @@ export function FluidSpace({ board, change, view, shape, items, previews = [], n
   }
   const edges = new Map<Edge, SpaceItem[]>();
   if (size.w) for (const i of here) {
-    const edge = i.flag && edgeOf(board.at[i.key], seen);
-    if (edge) edges.set(edge, [...(edges.get(edge) ?? []), i]);
+    if (!i.flag && !i.lit) continue;
+    const edge = edgeOf(board.at[i.key], seen, i.lit || i.flag === "new" ? "whole" : "part");
+    if (edge) {
+      const there = edges.get(edge) ?? [];
+      if (i.lit && !there[0]?.lit) there.unshift(i);
+      else there.push(i);
+      edges.set(edge, there);
+    }
   }
   const offered = previews.length ? previews.map((p) => p.box).reduce((a, b) => {
     const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
@@ -220,7 +227,7 @@ export function FluidSpace({ board, change, view, shape, items, previews = [], n
             const spot = held || board.at[item.key];
             const { pin } = board.at[item.key];
             return (
-              <div className="fo-item" key={item.key} data-key={item.key} data-loose={item.loose || undefined} data-flag={item.flag} data-held={!!held || undefined}
+              <div className="fo-item" key={item.key} data-key={item.key} data-loose={item.loose || undefined} data-flag={item.lit ? "lit" : item.flag} data-held={!!held || undefined}
                 style={{ width: spot.w, height: spot.h, transform: `translate(${spot.x}px,${spot.y}px)` }}
                 onPointerEnter={() => item.flag === "new" && noticed(item.key)}>
                 <button type="button" className="fo-open" aria-label={item.kind + " · " + item.title} title={item.title}
@@ -254,7 +261,7 @@ export function FluidSpace({ board, change, view, shape, items, previews = [], n
           look({ ...to, z: Math.min(cam.z, to.z) }, true);
         }} />}
         {[...edges].map(([edge, there]) => (
-          <button type="button" className="fo-edge" key={edge} data-edge={edge} title={there.map((i) => i.title).join(", ")}
+          <button type="button" className="fo-edge" key={edge} data-edge={edge} data-lit={there[0].lit || undefined} title={there.map((i) => i.title).join(", ")}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => { noticed(there[0].key); visit(board.at[there[0].key]); }}>
             {ARROW[edge]} {there[0].flag === "new" ? "New · " : there[0].flag === "needs" ? "Needs you · " : ""}{there[0].title}{there.length > 1 ? " +" + (there.length - 1) : ""}

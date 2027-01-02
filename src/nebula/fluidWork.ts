@@ -32,6 +32,12 @@ export function heading(text: string) {
     .slice(0, 80);
 }
 
+function movieTitle(paths: string[]) {
+  const file = paths[0].split("/").pop()!;
+  const name = file.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim() || file;
+  return name[0].toUpperCase() + name.slice(1) + (paths.length > 1 ? " +" + (paths.length - 1) : "");
+}
+
 /** Never fetch a site or open a path to populate the shelf. Keep a plan
  *  through later replies, even when the latest turn has no task updates. */
 export function collectWork(entries: Entry[], plans: Plans, changes: Map<number, ChangedFile[]>, held: readonly number[] = []) {
@@ -96,7 +102,7 @@ export function collectWork(entries: Entry[], plans: Plans, changes: Map<number,
           paths: [...pictures.keys()],
           captions: [...pictures.values()],
         });
-      if (card.videos.length) work.push({ id: "movie-" + n, kind: "movie", title: "Video", paths: card.videos, source });
+      if (card.videos.length) work.push({ id: "movie-" + n, kind: "movie", title: movieTitle(card.videos), paths: card.videos, source });
       for (const [j, m] of [...source.text.matchAll(/https?:\/\/[^\s<>"'\x60)\]]+/gi)].slice(0, 8).entries()) {
         const item = siteItem(m[0].replace(/[.,;!]+$/, ""));
         if (item?.kind !== "site" || sites.has(item.url) || sites.size >= 8) continue;

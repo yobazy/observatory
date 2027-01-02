@@ -50,6 +50,7 @@
 }
 .fo-item[data-flag] > * { position: relative; }
 .fo-item[data-flag="needs"]::before { background: none; }
+.fo-item[data-flag="lit"]::before, .fo-edge[data-lit] { outline: 2px solid var(--accent); }
 .fo-item > .fo-new {
   position: absolute;
   top: -10px;
