@@ -95,6 +95,16 @@ export function onPastes(fn: (agentId: string) => void): () => void {
   return () => void listeners.delete(fn);
 }
 
+// A send checking the files still owns this draft if you reopen its chat.
+const checking = new Set<string>();
+export const checkingPastes = (agentId: string) => checking.has(agentId);
+
+export function setCheckingPastes(agentId: string, active: boolean) {
+  if (active) checking.add(agentId);
+  else checking.delete(agentId);
+  listeners.forEach((l) => l(agentId));
+}
+
 // Pasted, sent or removed in another window: its chips are the ones now,
 // except in a box with one still saving, which only this window has.
 onOtherWindow(KEY, () => {

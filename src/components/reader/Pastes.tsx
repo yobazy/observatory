@@ -4,12 +4,12 @@
 // saved as a file (pastes.ts, pastes.rs) and shows as a chip over the box,
 // which opens to show the text; the reply carries its path. On the phone
 // the file is saved on the machine the page is served from, the same way.
-import { useEffect, useRef, useState, type ClipboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type RefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { pasteFiles } from "../../nebula/attach";
 import { isPreview } from "../../nebula/client";
 import { addRemoved, hiddenNote, stripHidden, type Stripped } from "../../nebula/hiddenChars";
-import { MISSING, goesToFile, keepPastes, lineCount, onPastes, pasteLabel, pastesFor, type Paste } from "../../nebula/pastes";
+import { MISSING, checkingPastes, setCheckingPastes, goesToFile, keepPastes, lineCount, onPastes, pasteLabel, pastesFor, type Paste } from "../../nebula/pastes";
 import { flash } from "../../nebula/store";
 import { mockPastes as mockFiles } from "../../nebula/mockPastes";
 import type { Draft } from "./useDraft";
@@ -44,6 +44,7 @@ export interface PasteBox {
   take: () => Paste[];
   put: (list: Paste[]) => void;
   /** Whether every chip's file is still there; a gone one is marked. */
+  checking: boolean;
   check: () => Promise<boolean>;
   /** The paste whose text is open over the box, while it is. */
   peek: { id: string; text: string | null } | null;
@@ -57,24 +58,11 @@ export interface PasteBox {
 }
 
 export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAreaElement | null>): PasteBox {
-  const [list, setList] = useState<Paste[]>(() => pastesFor(agentId));
-  const now = useRef(list);
-  now.current = list;
-  const set = (next: Paste[]) => {
-    now.current = next;
-    keepPastes(agentId, next);
-    setList(next);
-  };
-  // Another box for this thread (the Read view remounts) finished a save.
-  useEffect(
-    () =>
-      onPastes((id) => {
-        if (id !== agentId || pastesFor(id) === now.current) return;
-        now.current = pastesFor(id);
-        setList(now.current);
-      }),
-    [agentId],
-  );
+  // A save or a check can finish in a box that has since been closed.
+  const now = () => pastesFor(agentId);
+  const list = useSyncExternalStore(onPastes, now);
+  const checking = useSyncExternalStore(onPastes, () => checkingPastes(agentId));
+  const set = (next: Paste[]) => keepPastes(agentId, next);
   const [removed, setRemoved] = useState<Stripped["removed"]>({});
   const [peek, setPeek] = useState<PasteBox["peek"]>(null);
   useEffect(() => {
@@ -98,7 +86,7 @@ export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAr
       e.preventDefault();
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       texts.set(id, text);
-      set([...now.current, { id, path: null, lines: lineCount(text), chars: text.length }]);
+      set([...now(), { id, path: null, lines: lineCount(text), chars: text.length }]);
       // Through the thread's chips, not this box's: it may be gone by then.
       save(agentId, text).then(
         (path) => {
@@ -126,38 +114,44 @@ export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAr
   return {
     list,
     onPaste,
-    remove: (id) => set(now.current.filter((p) => p.id !== id)),
+    remove: (id) => set(now().filter((p) => p.id !== id)),
     take: () => {
-      const was = now.current;
+      const was = now();
       if (was.length) set([]);
       return was;
     },
-    put: (back) => set([...back, ...now.current.filter((p) => !back.some((b) => b.id === p.id))]),
+    put: (back) => set([...back, ...now().filter((p) => !back.some((b) => b.id === p.id))]),
+    checking,
     check: async () => {
-      const gone = new Set<string>();
-      await Promise.all(
-        now.current.map(async (p) => {
-          if (!p.path || p.missing) return;
-          const got = await readPaste(agentId, p.path, 0).catch(() => null);
-          if (got === null) gone.add(p.id);
-        }),
-      );
-      if (gone.size) set(now.current.map((p) => (gone.has(p.id) ? { ...p, missing: true } : p)));
-      return !gone.size && !now.current.some((p) => p.missing);
+      setCheckingPastes(agentId, true);
+      try {
+        const gone = new Set<string>();
+        await Promise.all(
+          now().map(async (p) => {
+            if (!p.path || p.missing) return;
+            const got = await readPaste(agentId, p.path, 0).catch(() => null);
+            if (got === null) gone.add(p.id);
+          }),
+        );
+        if (gone.size) set(now().map((p) => (gone.has(p.id) ? { ...p, missing: true } : p)));
+        return !gone.size && !now().some((p) => p.missing);
+      } finally {
+        setCheckingPastes(agentId, false);
+      }
     },
     peek,
     togglePeek: (id) => {
       if (peek?.id === id) return setPeek(null);
       setPeek({ id, text: null });
       const show = (text: string | null) => setPeek((s) => (s?.id === id ? { id, text } : s));
-      const p = now.current.find((x) => x.id === id);
+      const p = now().find((x) => x.id === id);
       if (!p) return;
       if (texts.has(id)) return show(texts.get(id)!);
       if (!p.path || p.missing) return show(null);
       void readPaste(agentId, p.path, PREVIEW_BYTES)
         .catch(() => null)
         .then((got) => {
-          if (got === null) set(now.current.map((x) => (x.id === id ? { ...x, missing: true } : x)));
+          if (got === null) set(now().map((x) => (x.id === id ? { ...x, missing: true } : x)));
           show(got);
         });
     },

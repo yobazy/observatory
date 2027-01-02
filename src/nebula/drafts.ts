@@ -175,10 +175,11 @@ export function allDrafts(): Record<string, string> {
   return Object.fromEntries([...all()].map(([id, d]) => [id, d.text]));
 }
 
-/** Put a saved draft back after a relaunch; a box already showing it takes it up. */
-export function restoreDraft(agentId: string, text: string) {
-  keepDraft(agentId, text);
-  listeners.forEach((l) => l(agentId, true));
+/** Replace the draft after a relaunch or a send, even if the box that
+ *  started the send has since been replaced. */
+export function restoreDraft(agentId: string, text: string, { files, focus = true }: { files?: string[]; focus?: boolean } = {}) {
+  keepDraft(agentId, text, files);
+  listeners.forEach((l) => l(agentId, focus));
 }
 
 /** Called with the agent whose draft changed from outside the box, and
