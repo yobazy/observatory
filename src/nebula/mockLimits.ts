@@ -26,15 +26,6 @@ export function mockLimits(now: number): LimitsReport {
         weekly: { usedPercent: 91, windowMinutes: 10_080, resetsAt: now + (6 * 24 + 7) * 60 * MIN },
         fableWeekly: null,
       },
-      {
-        ...base,
-        provider: "gemini",
-        status: "ok",
-        plan: null,
-        session: { usedPercent: 12, windowMinutes: 300, resetsAt: now + 186 * MIN },
-        weekly: { usedPercent: 4, windowMinutes: 10_080, resetsAt: now + 5 * 24 * 60 * MIN },
-        fableWeekly: null,
-      },
     ],
   };
 }

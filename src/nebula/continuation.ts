@@ -31,10 +31,9 @@ export const LIMITED_TOO = "At its usage limit too";
  *  own, since another session of the same CLI shares its usage limit (a
  *  custom harness is left out: it could be any CLI). One with a thread held
  *  at a usage limit right now is listed after the rest, unavailable. */
-export function continueChoices(from: AgentKind, enabled: AgentKind[], limited: Iterable<AgentKind>, gemini = false): ContinueChoice[] {
+export function continueChoices(from: AgentKind, enabled: AgentKind[], limited: Iterable<AgentKind>): ContinueChoice[] {
   const held = new Set(limited);
   const others = [...new Set(enabled)].filter((k) => k !== from && k !== "custom");
-  if (gemini && from !== "custom") others.push("custom");
   return [
     ...others.filter((k) => !held.has(k)).map((kind) => ({ kind, unavailable: null })),
     ...others.filter((k) => held.has(k)).map((kind) => ({ kind, unavailable: LIMITED_TOO })),

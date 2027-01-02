@@ -24,7 +24,6 @@ import type { Gauge, TContext } from "../../nebula/contextGauge";
 import { leadIds } from "../../nebula/lead";
 import { modelName } from "../../nebula/composerStrip";
 import { fitEffort, type ModelOption } from "../../nebula/modelCatalog";
-import { geminiTask } from "../../nebula/gemini";
 import { useModels } from "../../nebula/models";
 import { ELSEWHERE, SAME_CHECKOUT, agentRows, confirmWords, continueWords, listedRows, modeRows, modelMenu, moveHover, needsConfirm, waitingSwitch, waitingWords, type Change, type MenuRow } from "../../nebula/stripMenus";
 import { setMode, switchThread, useRunsOn } from "../../nebula/stripSwitch";
@@ -51,10 +50,10 @@ export type Pickable = MenuRow & { pick: () => void; /** The menu stays open for
 export type Group = { head: string | null; aside?: string; rows: Pickable[]; tight?: boolean; search?: boolean; scale?: boolean; none?: string | null; apart?: boolean };
 
 /** The rows a new thread's model and effort are picked from (startModel.ts). */
-export function startGroups(menu: NonNullable<ReturnType<typeof startMenu>>, offered: ModelOption[], now: Launch, picked: Picked, onPick: (p: Picked) => void): Group[] {
+export function startGroups(menu: NonNullable<ReturnType<typeof startMenu>>, offered: ModelOption[], now: Launch, picked: Picked, onPick: (p: Picked, field: "model" | "effort") => void): Group[] {
   return [
-    { head: "Model", tight: true, search: true, rows: menu.models.map((r) => ({ ...r, stay: true, pick: () => onPick(pickModel(offered.find((m) => m.id === r.id)!, now, picked)) })) },
-    { head: "Effort", scale: true, none: menu.noEffort, rows: menu.efforts.map((r) => ({ ...r, stay: true, pick: () => onPick({ ...picked, effort: r.id }) })) },
+    { head: "Model", tight: true, search: true, rows: menu.models.map((r) => ({ ...r, stay: true, pick: () => onPick(pickModel(offered.find((m) => m.id === r.id)!, now, picked), "model") })) },
+    { head: "Effort", scale: true, none: menu.noEffort, rows: menu.efforts.map((r) => ({ ...r, stay: true, pick: () => onPick({ ...picked, effort: r.id }, "effort") })) },
   ].filter((g) => g.rows.length || g.none);
 }
 
@@ -120,19 +119,12 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
     sub = "Every thread in the project follows it.";
     groups = [{ head: null, rows: modeRows(agent.kind, level).map((r) => ({ ...r, pick: () => void setMode(project, r.id) })) }];
   } else if (open?.which === "model" && to) {
-    const gemini = to.kind === "custom" ? geminiTask(others.settings, []) : null;
-    const l = launchFor(to.kind, others.settings, gemini?.agent, to.picked);
+    const l = launchFor(to.kind, others.settings, null, to.picked);
     const starts = startMenu(to.kind, l, toModels);
     const words = continueWords(agent.name, to.kind, agent.status === "running");
     title = words.title;
     sub = `${words.body}${!starts && l.model ? ` It runs on ${startWords(l)}.` : ""}`;
     groups = starts ? startGroups(starts, toModels, l, to.picked, (picked) => setTo({ ...to, picked })) : [];
-    if (gemini?.models.length) {
-      groups = [{ head: "Model", tight: true, search: true, rows: gemini.models.map(({ id, label }) => ({
-        id, label, current: id === l.model, key: "", line: "", note: null, stay: true,
-        pick: () => setTo({ ...to, picked: { model: id } }),
-      })) }];
-    }
     go = {
       label: words.yes,
       back: () => setTo(null),
@@ -211,6 +203,8 @@ export function StripMenu(p: {
   footer: string[];
   hint?: string | null;
   go?: Go;
+  /** The checked row can still be an explicit choice over a default. */
+  pickCurrent?: boolean;
   onClose: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -264,7 +258,11 @@ export function StripMenu(p: {
 
   const choose = (r: Pickable | undefined) => {
     if (!r || r.off) return;
-    if (r.current) return go ? undefined : onClose();
+    if (r.current) {
+      if (go) return;
+      if (p.pickCurrent) r.pick();
+      return onClose();
+    }
     if (r.ask && asking !== r) return setAsking(r);
     if (r.stay) setAsking(null);
     else onClose();
@@ -363,7 +361,7 @@ export function StripMenu(p: {
               </span>
               {r.agent && (
                 <span className="strip-row-agent" aria-hidden>
-                  <AgentIcon agent={{ kind: r.agent, custom_harness: r.agent === "custom" ? "gemini" : null }} size={14} />
+                  <AgentIcon agent={{ kind: r.agent, custom_harness: null }} size={14} />
                 </span>
               )}
               <span className="strip-row-text">

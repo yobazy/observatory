@@ -63,14 +63,3 @@ test('missing, stale, failed or broken readings give no advice', () => {
     }
   }
 });
-
-test('a configured Gemini with fresh quota can take a task when the other plans are tight', () => {
-  const report = both([99, 1], [50, 95]);
-  report.providers.push(plan('gemini', 2, 0));
-  assert.equal(limitAdvice(report, 'claude', NOW), null);
-  const options = ['claude', 'codex', 'gemini'];
-  assert.equal(limitAdvice(report, 'claude', NOW, options).agent, 'gemini');
-  assert.equal(limitAdvice(report, 'claude', NOW, ['claude', 'gemini']).agent, 'gemini');
-  report.providers[2].status = 'error';
-  assert.equal(limitAdvice(report, 'claude', NOW, options), null);
-});

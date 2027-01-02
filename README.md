@@ -115,10 +115,9 @@ projects then appear in the Mac app, and you can open the same threads in your p
 | OpenCode | Yes | Yes | Yes |
 | Pi | Yes | No | Yes |
 | Cursor, Muse | Yes | No | No |
-| [Gemini via Antigravity](docs/GEMINI.md) | Yes | No | No |
 
-Choose Gemini in **New task** after setting up Antigravity on the computer that will run it.
-Grok and other custom agents started from nebula show in their terminals too. For Muse, Grok and custom agents, Observatory can tell that they're running but not always
+Grok and custom agents you've set up in nebula show in their terminals too, but you start them from
+nebula. For Muse, Grok and custom agents, Observatory can tell that they're running but not always
 that they're waiting.
 
 ## Build from source
