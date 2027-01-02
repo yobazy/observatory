@@ -14,7 +14,7 @@ const nextFor = new Map<string, string[] | "asking">();
 /** What you might send next, asked of the thread's own agent once the latest
  *  reply is in and the agent has stopped. Only for a reply that's new to you, not
  *  an old thread opened to read. Null while there's nothing to offer. */
-export function useSuggestions(agent: Agent, folder: string, thread: string, latest: Pick<Entry, "n" | "text"> | undefined, lastMessage: () => string, prefs: DesktopPrefs): string[] | null {
+export function useSuggestions(agent: Agent, folder: string, thread: string, latest: Entry | undefined, entries: Entry[], prefs: DesktopPrefs): string[] | null {
   const key = latest ? `${thread}:${latest.n}` : "";
   const [, setGot] = useState(0);
   const next = key ? nextFor.get(key) : undefined;
@@ -24,9 +24,10 @@ export function useSuggestions(agent: Agent, folder: string, thread: string, lat
   const suggesting = suggestsFor(agent.kind, prefs.suggestNext, prefs.suggestCommand) && isIdle(agent) && freshReply(opened.unseen, opened.worked.current);
   useEffect(() => {
     if (!key || !latest || !suggesting || nextFor.has(key)) return;
+    const you = [...entries].reverse().find((e) => e.kind === "you" && e.n < latest.n)?.text ?? "";
     if (!latest.text.trim()) return;
     nextFor.set(key, "asking");
-    runSuggester(buildSuggestPrompt(lastMessage(), latest.text), suggestAsk(agent, folder, prefs.suggestCommand), previewSuggestions).then(
+    runSuggester(buildSuggestPrompt(you, latest.text), suggestAsk(agent, folder, prefs.suggestCommand), previewSuggestions).then(
       (text) => {
         nextFor.set(key, readSuggestions(text) ?? []);
         setGot((n) => n + 1);

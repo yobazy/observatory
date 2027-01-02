@@ -14,6 +14,7 @@ import { gauge, type Gauge, type TContext } from "../../nebula/contextGauge";
 import { stripParts } from "../../nebula/composerStrip";
 import { useRunsOn } from "../../nebula/stripSwitch";
 import { useThreadHealth } from "../../nebula/healthLoad";
+import { leadIds } from "../../nebula/lead";
 import { PERMISSION_LINES } from "../../nebula/settingsPages";
 import { openSettings, useAppState } from "../../nebula/store";
 import { projectOfAgent } from "../../nebula/threadCare";
@@ -26,7 +27,6 @@ const keepFocus = (e: MouseEvent) => e.preventDefault();
 export function ComposerStrip(p: {
   agent: Agent;
   context?: TContext;
-  lead: boolean;
   onMode?: (at: HTMLButtonElement) => void;
   onModel?: (at: HTMLButtonElement, g: Gauge | null) => void;
 }) {
@@ -39,8 +39,9 @@ export function ComposerStrip(p: {
   const g = useMemo(() => (context ? gauge(context, known) : null), [context, known]);
   const project = projectOfAgent(state, agent.id);
   const perms = projectPermissions(project ? cards[project.id] : null, state.prefs.permissionsDefault);
+  const lead = leadIds(cards, state.prefs.topLead).has(agent.id);
   const now = useRunsOn(agent, context);
-  const parts = stripParts({ level: p.lead ? null : perms.level, ...now, gauge: g });
+  const parts = stripParts({ level: lead ? null : perms.level, ...now, gauge: g });
   const openMode = (at: HTMLButtonElement) =>
     p.onMode
       ? p.onMode(at)
@@ -68,7 +69,6 @@ export function ComposerStrip(p: {
         title={`${agent.name} runs on ${parts.model}${now.effort && !now.asked ? ", the model's default effort" : ""}`}
       >
         {parts.model}
-        {p.lead && p.onModel && <span aria-hidden>▾</span>}
       </button>
       {g && <ContextGauge g={g} agent={agent.id} words={parts.context} />}
     </div>
