@@ -61,7 +61,7 @@ export function MicButton() {
   // Leaving the thread mid-recording lets the mic go.
   useEffect(() => () => stop(true), []);
 
-  const box = () => me.current?.closest(".rd-compose, .chat-compose")?.querySelector("textarea") ?? null;
+  const box = () => me.current?.closest(".rd-compose")?.querySelector("textarea") ?? null;
 
   const start = async () => {
     const b = box();

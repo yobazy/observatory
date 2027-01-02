@@ -4,7 +4,7 @@ import { stripParts } from '../src/nebula/composerStrip.ts';
 import { continueChoices } from '../src/nebula/continuation.ts';
 import { findQuestion } from '../src/nebula/question.ts';
 import { claudeOptions, codexOptions, effortOn } from '../src/nebula/modelCatalog.ts';
-import { afterSwitch, agentRows, changeIn, codexAnswer, confirmWords, continueWords, goAhead, listedRows, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchAnswered, switchCommand, switchPlan, waitingSwitch } from '../src/nebula/stripMenus.ts';
+import { afterSwitch, agentRows, changeIn, codexAnswer, confirmWords, continueWords, goAhead, listedRows, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchAnswered, switchCommand, waitingSwitch } from '../src/nebula/stripMenus.ts';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const claude = (id, resolved, name, older = false, efforts = EFFORTS) => ({ id, resolved, name, line: 'From the CLI', efforts, older });
@@ -260,15 +260,4 @@ test('continuing in another agent asks first, and warns when the thread still sh
   assert.equal(idle.yes, 'Continue');
   assert.doesNotMatch(idle.body, /working/);
   assert.match(continueWords('Cart Sync', 'codex', true).body, /still shows as working, so stop it first/);
-});
-
-test('going back changes only switches made since the last queued message', () => {
-  const queued = (...texts) => texts.map((text, i) => ({ id: String(i), text }));
-  const low = { what: 'effort', value: 'low' };
-  const opus = { what: 'model', value: 'opus' };
-  assert.deepEqual(switchPlan(queued('/effort high'), low, true), { replace: ['0'], stays: true });
-  assert.deepEqual(switchPlan(queued('/effort high', 'first', '/effort max'), low, true), { replace: ['2'], stays: false });
-  assert.deepEqual(switchPlan(queued('/model sonnet', 'first', '/model haiku'), opus, true), { replace: ['2'], stays: false });
-  assert.deepEqual(switchPlan(queued('/model opus', 'first', '/model haiku'), opus, false), { replace: ['2'], stays: true });
-  assert.deepEqual(switchPlan([{ id: 'now', text: '/model sonnet', sending: true }], opus, true), { replace: [], stays: false });
 });

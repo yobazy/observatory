@@ -30,7 +30,6 @@ import { setMode, switchThread, useRunsOn } from "../../nebula/stripSwitch";
 import { launchFor, menuBelow, pickModel, startMenu, startWords, type Launch, type Picked } from "../../nebula/startModel";
 import { flash, useAppState } from "../../nebula/store";
 import { loadStuck } from "../../nebula/stuck";
-import { inOrder } from "../../nebula/talkSends";
 import { projectOfAgent } from "../../nebula/threadCare";
 import type { Agent, AgentKind } from "../../nebula/types";
 import { ComposerStrip } from "./ComposerStrip";
@@ -62,7 +61,7 @@ export function startGroups(menu: NonNullable<ReturnType<typeof startMenu>>, off
 const SEARCH_FROM = 5;
 const MORE = "more-models";
 
-export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject<HTMLTextAreaElement | null>; blocked: boolean; lead?: boolean }) {
+export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject<HTMLTextAreaElement | null>; blocked: boolean }) {
   const { agent, context } = p;
   const state = useAppState();
   const cards = useCards();
@@ -72,7 +71,7 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
   const [to, setTo] = useState<{ kind: AgentKind; picked: Picked } | null>(null);
   const project = projectOfAgent(state, agent.id);
   const level = projectPermissions(project ? cards[project.id] : null, state.prefs.permissionsDefault).level;
-  const lead = p.lead || leadIds(cards, state.prefs.topLead).has(agent.id);
+  const lead = leadIds(cards, state.prefs.topLead).has(agent.id);
   const now = useRunsOn(agent, context, open?.which === "model");
   const { offered } = now;
   const toModels = useModels(to?.kind ?? agent.kind, state.machineOf[agent.id] ?? null, !!to);
@@ -102,15 +101,12 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
   // again as it does: a CLI may have reached its limit since.
   const opened = open?.which === "model";
   useEffect(() => {
-    // A lead can switch its own model, but continuing in another agent
-    // would create an ordinary thread outside its desk.
-    if (lead) return;
     let on = true;
     void choicesFor(agent).then((c) => on && setOthers(c));
     return () => {
       on = false;
     };
-  }, [agent.id, agent.kind, opened, lead]);
+  }, [agent.id, agent.kind, opened]);
 
   let title = "";
   let sub: string | null = null;
@@ -148,10 +144,7 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
       ...r,
       // A setting for new threads isn't this thread's, so no tick would move.
       stay: !!menu?.live,
-      pick: () => {
-        const run = () => switchThread(agent, c, label, on.includes(r.id));
-        void (lead ? inOrder(agent.id, run) : run());
-      },
+      pick: () => void switchThread(agent, c, label, on.includes(r.id)),
       ask: on.includes(r.id) ? undefined : needsConfirm(c, !!menu?.live, open.g?.pct ?? null) ? confirmWords(agent.name, label, open.g!.pct!) : undefined,
     });
     title = `${agent.name} runs on ${now.ran || now.model ? modelName(now.ran ?? now.model!) : "the default model"}`;
@@ -163,7 +156,7 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
         aside: SAME_CHECKOUT,
         tight: true,
         apart: true,
-        rows: agentRows(lead ? [] : others.choices).map((r) => ({
+        rows: agentRows(others.choices).map((r) => ({
           ...r,
           agent: r.id,
           stay: true,
@@ -180,7 +173,6 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
       <ComposerStrip
         agent={agent}
         context={context}
-        lead={lead}
         onMode={project && !lead ? (at) => setOpen({ which: "mode", at: at.getBoundingClientRect(), g: null }) : undefined}
         onModel={(menu || others.choices.length > 0) && !p.blocked ? (at, g) => setOpen({ which: "model", at: at.getBoundingClientRect(), g }) : undefined}
       />

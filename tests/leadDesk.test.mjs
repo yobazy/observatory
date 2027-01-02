@@ -297,14 +297,3 @@ test('a stall shows in what the lead did as something that woke it, with its thr
   const [row] = leadLog(said(['you', '[observatory] stalled: Cart Sync on cart-sync (agent a1): cut off mid-work, nothing committed']), [], [], { now: null, questions: [] });
   assert.deepEqual([row.kind, row.thread, row.text], ['woke', 'a1', 'Cart Sync stalled: cut off mid-work, nothing committed']);
 });
-
-test('logged model and effort switches leave both lists and named questions open', () => {
-  for (const ask of [LIST, RETRIES]) {
-    const lines = [['claude', ask]];
-    const before = states(readDesk(said(...lines)));
-    for (const command of ['/model sonnet', '/effort low', '/model gpt-6-luna --reasoning=low']) {
-      lines.push(['you', command]);
-      assert.deepEqual(states(readDesk(said(...lines))), before);
-    }
-  }
-});

@@ -31,26 +31,6 @@ export function onCopying(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-// Before a copy can start, the file itself may still be arriving from the
-// clipboard or the web. Two pastes can be in flight for the same draft.
-const saving = new Map<string, number>();
-
-export async function whileAttaching(thread: string | null, save: () => Promise<void>) {
-  if (!thread) return save();
-  const count = (delta: number) => {
-    const n = (saving.get(thread) ?? 0) + delta;
-    if (n) saving.set(thread, n);
-    else saving.delete(thread);
-    listeners.forEach((l) => l());
-  };
-  count(1);
-  try {
-    await save();
-  } finally {
-    count(-1);
-  }
-}
-
 /** Leave one out: its copy may still land, but it isn't added. */
 export function dropCopying(thread: string, id: number) {
   set(thread, copyingFor(thread).filter((c) => c.id !== id));
@@ -59,7 +39,7 @@ export function dropCopying(thread: string, id: number) {
 /** Why the reply can't go yet for files still being copied, or null when it can. */
 export function copyingBlock(thread: string): string | null {
   const list = copyingFor(thread);
-  if (!list.length) return saving.has(thread) ? "Still attaching files. Send once they're ready." : null;
+  if (!list.length) return null;
   return `Still copying ${list.length === 1 ? list[0].name : `${list.length} files`} to ${list[0].machine}. Send once it's there.`;
 }
 

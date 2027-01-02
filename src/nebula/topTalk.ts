@@ -10,7 +10,6 @@ import { isOpening, threadQuestion } from "./chatAside.ts";
 import { answersIn, answersSaid, answerText, onlyAnswers, readCard, suggested, type Ask } from "./replycard.ts";
 import { openDecisions } from "./openDecisions.ts";
 import { splitAsks } from "./projectChat.ts";
-import { changeIn } from "./stripMenus.ts";
 import { splitHeld } from "./leadWake.ts";
 
 type Said = { n: number; kind: string; text: string; at: number };
@@ -40,7 +39,7 @@ export function talkOf<T extends Said>(entries: readonly T[], updates = false): 
       if (threadQuestion(e.text)) forThread = out[out.length - 1]?.kind !== "you";
       else {
         const words = splitHeld(e.text.trim()).words.trim();
-        if (words && !changeIn(words)) out.push({ ...e, text: words });
+        if (words) out.push({ ...e, text: words });
       }
     } else if (e.kind === "claude") {
       const text = forThread || isVerdict(e.text) ? "" : withoutActions(e.text);
