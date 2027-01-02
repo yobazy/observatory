@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { glidePlan, growPlan, replyNext } from '../src/nebula/glide.ts';
+import { glidePlan, landPlan, replyNext } from '../src/nebula/glide.ts';
 
 // A chat 600px tall on screen, pinned to the bottom: rows at their content
 // tops, scrolled so the last one ends at the bottom.
-const place = (top, height, kind) => ({ top, height, width: 300, ...(kind ? { kind } : {}) });
+const place = (top, height, kind) => ({ top, height, ...(kind ? { kind } : {}) });
 const snap = (rows, scroll) => ({ rows: new Map(rows), scroll });
 
 const before = snap([['you', place(1000, 80)], ['seen', place(1096, 16)], ['pill', place(1128, 28)]], 556);
@@ -50,26 +50,26 @@ test('scrolling with nothing changed is not a move, and the first look has none'
   assert.deepEqual(glidePlan(null, before, 600, false), []);
 });
 
-test('under Reduce motion no row gets a transform and the reply does not grow or sweep', () => {
+test('under Reduce motion no row gets a transform and the reply lands in place', () => {
   const after = snap([['you', place(1000, 80)], ['seen', place(1096, 16)], ['dots', place(1128, 46, 'waiting')], ['pill', place(1190, 28)]], 618);
   assert.deepEqual(glidePlan(before, after, 600, true), []);
   const was = snap([['you', place(1000, 80)]], 480);
   const reply = snap([['you', place(1000, 80)], ['r', place(1096, 240, 'reply')]], 736);
-  const dots = { top: 554, width: 66, height: 46 };
-  assert.equal(growPlan(dots, was, reply, true), null);
-  assert.deepEqual(growPlan(dots, was, reply, false), { key: 'r', from: 194, width: 66, height: 46 });
+  const dots = { top: 554 };
+  assert.equal(landPlan(dots, was, reply, true), null);
+  assert.deepEqual(landPlan(dots, was, reply, false), { key: 'r', from: 194 });
 });
 
-test('the reply grows out of the waiting bubble, starting where it last stood, at its size', () => {
+test('the reply starts where the working line last stood', () => {
   // The bubble stood at 510px down the screen; the reply's place is 360px down.
-  const was = snap([['you', place(1000, 80)], ['dots', { top: 1096, height: 46, width: 66, kind: 'waiting' }]], 586);
-  const reply = snap([['you', place(1000, 80)], ['r', { top: 1096, height: 240, width: 520, kind: 'reply' }]], 736);
-  assert.deepEqual(growPlan({ top: 510, width: 66, height: 46 }, was, reply, false), { key: 'r', from: 150, width: 66, height: 46 });
+  const was = snap([['you', place(1000, 80)], ['dots', { top: 1096, height: 46, kind: 'waiting' }]], 586);
+  const reply = snap([['you', place(1000, 80)], ['r', { top: 1096, height: 240, kind: 'reply' }]], 736);
+  assert.deepEqual(landPlan({ top: 510 }, was, reply, false), { key: 'r', from: 150 });
   // No bubble waiting, a reply that isn't new, or the bubble still there: it just lands.
-  assert.equal(growPlan(null, was, reply, false), null);
-  assert.equal(growPlan({ top: 510, width: 66, height: 46 }, reply, reply, false), null);
+  assert.equal(landPlan(null, was, reply, false), null);
+  assert.equal(landPlan({ top: 510 }, reply, reply, false), null);
   const both = snap([...reply.rows, ['dots2', place(1352, 46, 'waiting')]], 798);
-  assert.equal(growPlan({ top: 510, width: 66, height: 46 }, was, both, false), null);
+  assert.equal(landPlan({ top: 510 }, was, both, false), null);
 });
 
 test('the waiting dots show while it works or thinks, not while getting ready or after a reply', () => {

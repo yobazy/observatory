@@ -3,7 +3,7 @@
 // way, and comes back to the box if it couldn't go. Send & next then opens
 // the next thread waiting on you. Queued messages go now from here too, one
 // or all of them as one.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flash, getState, setState } from "../../nebula/store";
 import { enqueue, limitHeld, putQueue as setQueue, sendNow as typeNow, sendQueued, unqueue, type Queued } from "../../nebula/queue";
 import { landedAt, letGoStale, onOutbox, outboxOf, putOutbox, type Outbox } from "../../nebula/outbox";
@@ -82,14 +82,11 @@ export function useSend(o: {
   dec: ReturnType<typeof useDecisions>;
   pointed: Pointed | null;
   setPointed: (p: Pointed | null) => void;
-  box: RefObject<HTMLTextAreaElement | null>;
   /** The long pastes the reply carries (Pastes.tsx). */
   pastes: PasteBox;
   queue: Queued[] | undefined;
   /** Follows the end again: what you send goes there. */
   follow: () => void;
-  /** Your message leaves the box as a shape (useGlide). */
-  morphFrom: (box: Element | null) => void;
   showReply: (n: number) => void;
 }) {
   const { agent, entries, turnEndedAt, dec } = o;
@@ -162,7 +159,6 @@ export function useSend(o: {
     dec.setTapped(NO_TAPS);
     o.setPointed(null);
     o.follow();
-    o.morphFrom(o.box.current);
     const after = lastEntry();
     const at = Date.now();
     setOutbox({ text, after, at, sent: false });

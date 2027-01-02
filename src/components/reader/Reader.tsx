@@ -276,8 +276,7 @@ export function Reader({
     setPointed({ entry, quote: reply.clean(text), shot: null, passage: true, mine });
     box.current?.focus();
   };
-  // Sending, and Send & next (useSend.ts); the glide takes your message from the box.
-  const glideRef = useRef<ReturnType<typeof useGlide> | null>(null);
+  // Sending, and Send & next (useSend.ts).
   const { outbox, landedN, nextUp, goNext, send, sendNow, sendAll } = useSend({
     studio,
     agent,
@@ -292,11 +291,9 @@ export function Reader({
     dec,
     pointed,
     setPointed,
-    box,
     pastes: reply.pastes,
     queue,
     follow: () => (scroll.leaveForEnd(), scroll.follow()),
-    morphFrom: (el) => glideRef.current?.morphFrom(el),
     showReply,
   });
   const landed = landedN !== undefined;
@@ -310,8 +307,7 @@ export function Reader({
   );
   // With chat bubbles, rows glide to their places on a spring (S109),
   // measured when what's in the column changes.
-  const glide = useGlide(scroller, scroll.pin, bubbles && !still && !onPhone(), agent.id, [t?.entries, shown, outbox, queue?.length, arrival, !!run]);
-  glideRef.current = glide;
+  useGlide(scroller, scroll.pin, bubbles && !still && !onPhone(), agent.id, [t?.entries, shown, outbox, queue?.length, arrival, !!run]);
   const gate = useSendGate(agent, atPrompt, queue?.length ?? 0);
   useReaderKeys({
     agent,
@@ -461,7 +457,7 @@ export function Reader({
                       <RowList shown={shown} leaving={going} rowOf={rowOf} fold={earlier.fold} opens={opens} />
                     </StepSource.Provider>
                     <Compacting agent={agent} known={t.compactions?.length ?? 0} />
-                    {outbox && !landed && <Sending out={outbox} agent={agent} />}
+                    {outbox && !landed && <Sending out={outbox} agent={agent} bubbles={bubbles} />}
                     <QueueList
                       agent={agent}
                       queue={queue ?? []}

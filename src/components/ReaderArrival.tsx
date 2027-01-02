@@ -64,7 +64,7 @@ export function Seen({ show, since }: { show: boolean; since: number | null }) {
 }
 
 /** Your message on its way, until the thread's own copy of it shows up. */
-export function Sending({ out, agent }: { out: Outbox; agent: Agent }) {
+export function Sending({ out, agent, bubbles }: { out: Outbox; agent: Agent; bubbles: boolean }) {
   const glide = `sent-${out.at}`;
   const stuck = notTaken(out, agent.status, useNow(out.sent));
   const line = stuck
@@ -74,22 +74,26 @@ export function Sending({ out, agent }: { out: Outbox; agent: Agent }) {
       : agent.alive
         ? "Sending…"
         : `Waking ${agent.name} to send it…`;
+  // Keep the desktop bubble the size of its eventual transcript copy.
+  // A long thread name in the receipt would otherwise stretch it twice.
+  const separate = bubbles && !onPhone();
   return (
-    <div className="rd-you is-sending" data-glide={glide}>
-      <SentBody text={out.text} from={agent.id} fold={glide} />
-      <span className="rd-queued-bar" role="status">
-        <span>{line}</span>
-      </span>
-    </div>
+    <>
+      <div className="rd-you is-sending" data-glide={glide}>
+        <SentBody text={out.text} from={agent.id} fold={glide} />
+        {!separate && <span className="rd-queued-bar" role="status"><span>{line}</span></span>}
+      </div>
+      {separate && <p className="rd-seen rd-receipt" role="status">{line}</p>}
+    </>
   );
 }
 
 /** The working line. With chat bubbles it's one quiet row where the reply
- *  will go, and grows into it (useGlide). It fades as the reply arrives. */
+ *  will go, and gives it its starting position (useGlide). It fades as the reply arrives. */
 export function Working(props: {
   show: boolean;
   bubbles: boolean;
-  /** The reply will come in its place: it grows out of the row. */
+  /** The reply will come in its place. */
   grows: boolean;
   title?: string;
   /** What it's doing, said already: a command you ran, agents in the
